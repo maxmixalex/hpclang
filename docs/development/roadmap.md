@@ -12,6 +12,9 @@ Accepted main is `c9672704` after the [verified SDK release checks #82](https://
   [Explicit replay](https://github.com/maxmixalex/hpclang/pull/86) freed a deleted allocation locally on HP49g+ and HP50g
   with an offline authorization record. Public library management, execution roots, trusted recovery installation,
   authority lifecycle, automatic startup and reclamation remain open.
+  The public Port 2 writer uses one record buffer. On HP49g+ and HP50g an 84 KiB backup survived
+  two relaunches. In host SDK tests the same 130,808-byte request failed before reclaim and wrote
+  and read back at the selected slot on both recovered ROM images. Automatic initiation remains open.
 - **M8.1–M8.5** are complete. The local integration at `31f44992` passed 180 host tests and SDK relocation,
   reproduced 613 release outputs and rebuilt Notebook for all six models with byte-identical model outputs.
 - **M8.6 applications and release.** All six original-ROM Notebook jobs passed for the [verified SDK](https://github.com/maxmixalex/hpclang/actions/runs/46158651085).
