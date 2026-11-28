@@ -12,6 +12,7 @@ CASES = {
     "native": b"",
     "native-new-message": b"",
     "native-port1-message": b"",
+    "native-port1-attach": b"\5",
     "native-missing-message": b"\0",
     "native-remove": b"\0",
     "native-detach": b"\1",
@@ -175,9 +176,10 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         raise ValueError("Call-root fixture requires an unregistered library 123")
     results = []
     for name, encoding in CASES.items():
-        program = "CALLBANK" if name == "native-port1-message" else "CALLROOT"
-        registered_message = name in ("native-new-message", "native-port1-message")
-        if name == "native-port1-message" and before(0x26C39) != 0x23C21:
+        banked = name in ("native-port1-message", "native-port1-attach")
+        program = "CALLBANK" if banked else "CALLROOT"
+        registered_message = banked or name == "native-new-message"
+        if banked and before(0x26C39) != 0x23C21:
             raise ValueError("Unexpected Stock ERAM selector")
         case = output / name
         package_dir = case / "package"
@@ -210,7 +212,14 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 program,
                 installed=True,
                 execute=False,
-                remote_commands=["IFERR #7B01h DOERR THEN ERRM 'NEWMSG' STO END"],
+                remote_commands=[
+                    "IFERR #7B01h DOERR THEN ERRM 'NEWMSG' STO END",
+                    *(
+                        ["IFERR 123. ATTACH THEN DROP ERRM ELSE \"OK\" END 'ATTRESULT' STO"]
+                        if name == "native-port1-message"
+                        else []
+                    ),
+                ],
             )
             state = case / "message-run/state"
             require_stock_pc(state)
@@ -322,6 +331,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             "native",
             "native-new-message",
             "native-port1-message",
+            "native-port1-attach",
             "native-missing-message",
             "native-remove",
             "native-detach",
@@ -362,7 +372,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         expected_ids = original_ids if removed else sorted(original_ids + [123])
         if ids != expected_ids or len(ids) != len(set(ids)):
             raise ValueError("Native call did not produce the expected catalog")
-        if name == "native-port1-message":
+        if banked:
             bank = (state / "sram").read_bytes()[0x20000:0x40000]
             verify_bindings(original_records, read, bank=bank, selector=before(0x26C39))
         else:
@@ -422,6 +432,22 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 verify_cache_lookup_program(read)
             else:
                 verify_cache_message(read)
+        if name == "native-port1-attach":
+            wrapper = before(0x806E9) + 16
+            header = next(record[1] for record in catalog_records(read) if record[0] == 123)
+            # Fixture 123 has no hash table. Its message offset is fifteen nibbles.
+            if (read(wrapper), read(wrapper + 5), read(wrapper + 10)) != (
+                0x2BAA,
+                header + 8 + 15,
+                before(0x26C39),
+            ):
+                raise ValueError("HOME message wrapper does not refer to the Port 1 message table")
+            expected_attachments.append((123, 0, wrapper))
+        if (
+            name == "native-port1-message"
+            and home_string(read, b"ATTRESULT") != b"Bad Argument Value"
+        ):
+            raise ValueError("Unexpected Stock ATTACH outcome for library 123")
         if attachment_records(read) != expected_attachments:
             raise ValueError("Native call did not preserve the expected HOME attachments")
         if registered_message or name == "native-missing-message":
@@ -440,6 +466,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     "native",
                     "native-new-message",
                     "native-port1-message",
+                    "native-port1-attach",
                     "native-missing-message",
                     "native-remove",
                     "native-detach",

@@ -14,7 +14,7 @@
 #include "rpl-stock-view.h"
 #include "rpl-bank-effects.h"
 extern volatile uint32_t hpclang_e2e_result;
-static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *);
+static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, int *);
 
 /* Controlled Stock fixture only: the clean test catalog and fixture programs
  * supply the input provenance. Opaque execution coverage stays unresolved;
@@ -465,8 +465,8 @@ static int probe_register(int port1)
     if (!hpclang_rpl_stock_mutation_io(&io, &memory))
         return 1;
     uint32_t *roots[10];
-    int remove = 0;
-    if (prepare_call(&io, roots, &remove))
+    int remove = 0, attach = 0;
+    if (prepare_call(&io, roots, &remove, &attach) || (attach && !port1))
         return 61;
     if (probe_attached_rejection(&io)) {
         hpclang_e2e_result = 0x46410ffc;
@@ -538,6 +538,20 @@ static int probe_register(int port1)
         for (;;)
             __asm__ volatile("nop");
     }
+    if (attach) {
+        struct hpclang_rpl_library_attachment_targets tables;
+        uint32_t wrapper;
+        probe_destroy(p);
+        p = NULL;
+        if (hpclang_rpl_library_attachment_resolve(&source, registration.source.address,
+                                                   registration.source.address +
+                                                       registration.source.span,
+                                                   registration.header, 123, &tables) != 1 ||
+            tables.present != 2 || probe_read_word(&io, 0x806e9, 5, &wrapper) ||
+            probe_cache_move(&io, wrapper, 0x40000u + tables.messages, selector, 0) ||
+            hpclang_rpl_mutation_home_attach(&io, 123, 0, wrapper))
+            goto failed_roundtrip;
+    }
     if (remove) {
         struct hpclang_rpl_catalog_removal removal;
         probe_buffers_free(p);
@@ -602,7 +616,8 @@ static int stage_word(void *context, uint32_t at, unsigned width, uint32_t *valu
     return !probe_read_word(context, at, width, value);
 }
 
-static int prepare_call(struct hpclang_rpl_mutation_io *io, uint32_t **roots, int *remove)
+static int prepare_call(struct hpclang_rpl_mutation_io *io, uint32_t **roots, int *remove,
+                        int *attach)
 {
     if (io->native_root_count != 3 || !io->native_roots[1])
         return -1;
@@ -619,8 +634,11 @@ static int prepare_call(struct hpclang_rpl_mutation_io *io, uint32_t **roots, in
      * original return roots. Do not manufacture a call or rewrite its payload. */
     if (length == 21)
         return 0;
-    if (length == 23 && !probe_read_word(io, object + 26, 2, &encoded) && encoded <= 4) {
-        *remove = 1 + encoded;
+    if (length == 23 && !probe_read_word(io, object + 26, 2, &encoded) && encoded <= 5) {
+        if (encoded == 5)
+            *attach = 1;
+        else
+            *remove = 1 + encoded;
         return 0;
     }
     if (probe_read_word(io, object + 26, 2, &encoded))

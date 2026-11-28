@@ -778,6 +778,14 @@ returns to the original RPL caller. A fresh Stock session resolves message
 the catalog binding with the library header, and checks that Port 0 contains
 no library 123. The existing catalog bindings and HOME attachments are also checked.
 
+The separate `native-port1-attach` probe constructs a HOME entry for this
+message-only fixture using the internal storage routines. It checks the empty
+hash field and the message wrapper's address, prologue, table target and bank
+selector after Stock resumes. In the registration-only control, the original
+Stock `123. ATTACH` command reports `Bad Argument Value` and leaves the library
+unattached. Resolving the message succeeds in both cases. Stock attachment
+eligibility and execution of library configuration code remain open.
+
 When insertion is retained, reviewed original HOME cache pointers must advance
 by 16 nibbles; zero and direct-ROM pointers stay fixed. The verifier rejects
 main-RAM attachment fields outside the original complete-wrapper cache bounds.
