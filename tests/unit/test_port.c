@@ -566,6 +566,34 @@ static void check_port1_terminal(const struct hpclang_object *value,
     memset(memory, 0, port1_limit);
 }
 
+/* With a one-byte name, the string and both native envelopes add 22 bytes. */
+static void test_maximum_flash_backup(void)
+{
+    enum
+    {
+        length = 130808 - 22
+    };
+    static uint8_t input[length + 1], output[length];
+    for (size_t i = 0; i < sizeof input; ++i)
+        input[i] = (uint8_t)(i * 13u);
+    struct hpclang_object *value;
+    const uint8_t name[] = {'M'};
+    assert(!hpclang_object_create_string(input, length, &value));
+    assert(!hpclang_port_backup_create(2, name, sizeof name, value));
+    hpclang_object_release(value);
+    unsigned before = flash_writes;
+    assert(!hpclang_object_create_string(input, length + 1, &value));
+    assert(hpclang_port_backup_replace(2, name, sizeof name, value) == -1 && errno == ENOSPC);
+    assert(flash_writes == before);
+    hpclang_object_release(value);
+    value = hpclang_port_backup_get(2, name, sizeof name);
+    size_t size;
+    assert(value && !hpclang_object_string_size(value, &size) && size == length);
+    assert(!hpclang_object_string_copy(value, output, sizeof output));
+    assert(!memcmp(input, output, length));
+    hpclang_object_release(value);
+}
+
 int main(void)
 {
     test_discovery();
@@ -779,5 +807,6 @@ int main(void)
     assert(hpclang_object_kind(copy) == HPCLANG_OBJECT_LIBRARY);
     hpclang_object_release(copy);
     hpclang_object_release(object);
+    test_maximum_flash_backup();
     return 0;
 }

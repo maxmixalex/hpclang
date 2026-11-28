@@ -589,10 +589,8 @@ static int encode_record(const struct hpclang_rpl_reader *reader, uint32_t addre
 {
     if (!record || !bytes)
         return HPCLANG_RPL_SPAN_MALFORMED;
-    /* A native bank has 0x40000 nibbles, a 0x20A-nibble prefix and an
-     * erased end marker. Never allocate a record that cannot fit one bank. */
-    if (span > ((0x40000u - 0x20au - 2u) & ~7u) - 8u || address >= 0x100000u ||
-        span > 0x100000u - address)
+    uint32_t count = hpclang_rpl_flash_record_bytes(span);
+    if (!count || address >= 0x100000u || span > 0x100000u - address)
         return HPCLANG_RPL_SPAN_BOUNDS;
     struct hpclang_rpl_port_cursor cursor = {address, address + span, 0};
     struct hpclang_rpl_port_entry view;
@@ -601,19 +599,11 @@ static int encode_record(const struct hpclang_rpl_reader *reader, uint32_t addre
         return result;
     if (result != 1 || view.prologue != prologue || view.span != span)
         return HPCLANG_RPL_SPAN_MALFORMED;
-    /* Native STO rounds the complete allocation to a four-byte size. The
-     * slot itself may start at an odd byte address within the native chain. */
-    uint32_t nibbles = (span + 8u + 7u) & ~7u;
-    uint32_t count = nibbles / 2u;
     uint8_t *data = malloc(count);
     if (!data)
         return HPCLANG_RPL_BACKUP_NOMEM;
     memset(data, 0xff, count);
-    uint32_t extent = nibbles - 2u;
-    data[0] = 0x53;
-    data[1] = (uint8_t)extent;
-    data[2] = (uint8_t)(extent >> 8);
-    data[3] = (uint8_t)(0x10u | (extent >> 16));
+    hpclang_rpl_flash_record_header(data, count);
     for (uint32_t i = 0; i < span; ++i) {
         uint8_t nibble;
         if (!reader->read_nibble(reader->context, address + i, &nibble)) {
