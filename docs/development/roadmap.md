@@ -8,10 +8,10 @@ The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 s
 - **M8.0 native ports.** Port 1 removal, replacement, catalog registration and message-library relocation
   passed local tests on HP49g+ and HP50g ([#79](https://github.com/maxmixalex/hpclang/pull/79), [#81](https://github.com/maxmixalex/hpclang/pull/81), [#90](https://github.com/maxmixalex/hpclang/pull/90), [#93](https://github.com/maxmixalex/hpclang/pull/93)). Public library management and execution-root handling remain open.
   At `fdf66d63`, Port 1 registration uses the runtime scanner for adjacent temporary objects. All 180 host tests, ARM analysis and user-library registration and attachment cases on both HP49g+ and HP50g original ROMs passed locally. Updated #90 CI submitted.
-  Port 2 [planning](https://github.com/maxmixalex/hpclang/pull/84), [replay](https://github.com/maxmixalex/hpclang/pull/86), [explicit SDK recovery](https://github.com/maxmixalex/hpclang/pull/92) and [native staging](https://github.com/maxmixalex/hpclang/pull/95) are in CI.
-  [#97](https://github.com/maxmixalex/hpclang/pull/97) reclaimed a single sector on reset on both ROMs.
+  Port 2 [planning #84](https://github.com/maxmixalex/hpclang/pull/84) is in CI. [Explicit replay #86](https://github.com/maxmixalex/hpclang/pull/86) passed all five workflows and awaits its base #84. [Explicit SDK recovery #92](https://github.com/maxmixalex/hpclang/pull/92) and [native staging #95](https://github.com/maxmixalex/hpclang/pull/95) are in CI.
+  [#97](https://github.com/maxmixalex/hpclang/pull/97) reclaimed one sector on reset on both ROMs. At `da332be0`, host tests prepared journals for 32 sectors across two donor banks and verified three-sector replay after an interrupted erase on copies of HP49g+ and HP50g Flash. Updated CI submitted.
   [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
-  Automatic initiation, multi-sector reclaim and startup ordering remain open.
+  Automatic initiation, multi-sector recovery on calculator startup and startup ordering remain open.
 - **M8.1–M8.5** are accepted. Integration `6637aa96` reproduced the same 4,134-file SDK ZIP from LF and CRLF source trees, 613 external build outputs and six model-specific Notebook builds.
   [#94](https://github.com/maxmixalex/hpclang/pull/94) at `9fc803b6` reduced peak memory for comparing two 288 MiB ZIPs from 587 MiB to 12 MiB, with byte-identical output. Updated CI submitted.
 - **M8.6 applications and release.** The [accepted SDK run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085) exercised Notebook on all six original ROMs.
