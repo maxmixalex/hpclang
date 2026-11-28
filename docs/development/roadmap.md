@@ -25,6 +25,7 @@ Accepted main is `c9672704` after the [verified SDK release checks #82](https://
   [final release acceptance](roadmap-history.md#m86-application-and-release-acceptance) remain open.
   Notebook reports a full FAT card during export. The SDK regression filled a FAT volume,
   checked short writes and ENOSPC, freed space and retried. All 180 host tests passed locally.
+  HP49g+ and HP50g original-ROM tests filled the last two FAT clusters, observed ENOSPC on the next export and verified retained file contents after relaunch.
 
 ## Scope and retained requirements
 
