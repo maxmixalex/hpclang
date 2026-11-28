@@ -1,4 +1,6 @@
 *.sh text eol=lf
+# x50ng treats a carriage return on an empty sequence line as a command.
+*.seq text eol=lf
 # Keep installed source SDK bytes stable on text-converting checkouts.
 LICENSE text eol=lf
 cmake/** text=auto eol=lf
