@@ -470,7 +470,7 @@ static int probe_register(int port1, unsigned number)
         return 1;
     uint32_t *roots[10];
     int remove = 0, attach = 0;
-    if (prepare_call(&io, roots, &remove, &attach) || (attach && !port1))
+    if (prepare_call(&io, roots, &remove, &attach) || (attach && (!port1 || remove)))
         return 61;
     if (probe_attached_rejection(&io)) {
         hpclang_e2e_result = 0x46410ffc;
