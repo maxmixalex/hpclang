@@ -2,7 +2,7 @@
 
 Current checkpoint: 2026-11-29. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
 
-Main `9878f8e3` includes [Port 1 final-library removal #79](https://github.com/maxmixalex/hpclang/pull/79). All four workflows passed (189 checks passed, one skipped), including the [original-ROM object suite](https://github.com/maxmixalex/hpclang/actions/runs/46172242081). Port 1 replacement [#81](https://github.com/maxmixalex/hpclang/pull/81) now targets main. Integration `0396d3b4` has the same tree as `80a103a3`, which passed all 180 host tests.
+Main `c3120a66` includes [Port 1 removal #79](https://github.com/maxmixalex/hpclang/pull/79) and [guarded replacement #81](https://github.com/maxmixalex/hpclang/pull/81). All five #81 workflows passed (190 checks passed, two skipped), including [Runtime E2E](https://github.com/maxmixalex/hpclang/actions/runs/46172240756). The merged tree passed 180 local host tests and three Stock launches each on HP49g+ and HP50g. [Message-library relocation #93](https://github.com/maxmixalex/hpclang/pull/93) now targets main. Its merge candidate passed the same local gates and awaits CI.
 The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 startup fix [#88](https://github.com/maxmixalex/hpclang/pull/88) are also on main.
 
 - **M8.0 native ports.** Port 1 removal, replacement, catalog registration and message-library relocation
@@ -13,7 +13,7 @@ The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 s
   [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
   Automatic initiation, multi-sector reclaim and startup ordering remain open.
 - **M8.1–M8.5** are accepted. Integration `d7481e4d` reproduced 613 SDK release outputs and six model-specific Notebook builds.
-  [#94](https://github.com/maxmixalex/hpclang/pull/94) passed local independent-checkout archive and executable-tool checks. Updated CI submitted.
+  [#94](https://github.com/maxmixalex/hpclang/pull/94) passed local independent-checkout archive and executable-tool checks. At `8bda1444`, all 22 emulator sequences also match their Git blobs with either checkout newline setting. Updated CI submitted.
 - **M8.6 applications and release.** The [accepted SDK run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085) exercised Notebook on all six original ROMs.
   Local runs also passed [live editing across moving GC](https://github.com/maxmixalex/hpclang/pull/80),
   [same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85), [full-card export handling](https://github.com/maxmixalex/hpclang/pull/96)
