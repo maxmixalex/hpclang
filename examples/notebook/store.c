@@ -196,16 +196,19 @@ static int save_note(int port, const char *text)
     struct destination destination;
     if (open_destination(&destination, 1, port))
         return -1;
-    int result = read_note(&destination, NULL);
+    char bytes[sizeof(signature) - 1 + NOTEBOOK_CAPACITY];
+    int result = read_note(&destination, port >= 0 ? bytes : NULL);
     int exists = result == 0;
     struct hpclang_object *object = NULL;
     if (exists || errno == ENOENT) {
         uint32_t operation = exists ? HPCLANG_PORT_REPLACE_BACKUP : HPCLANG_PORT_CREATE_BACKUP;
+        if (port >= 0 && exists && !strcmp(bytes, text) &&
+            (destination.available & (HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP)))
+            return 0;
         if (port >= 0 && !(destination.available & operation)) {
             errno = ENOSYS;
             return -1;
         }
-        char bytes[sizeof(signature) - 1 + NOTEBOOK_CAPACITY];
         memcpy(bytes, signature, sizeof(signature) - 1);
         memcpy(bytes + sizeof(signature) - 1, text, length);
         result = hpclang_object_create_string((const uint8_t *)bytes,

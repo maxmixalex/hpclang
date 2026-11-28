@@ -49,7 +49,9 @@ the primary store. Restore changes only the edit buffer; Save explicitly
 copies it into the primary Aplet/HOME destination. A failed restore retains
 the edit buffer. Backup does not automatically save the primary destination.
 
-Backup checks whether the name exists before choosing creation or replacement.
+Backup reads the existing note before choosing creation or replacement. Repeating a
+backup with identical text succeeds without writing to the port. On Flash this
+preserves space for the next changed note.
 An existing foreign record is rejected. A port with creation but no replacement
 can accept a new backup but cannot overwrite an existing one. There is no
 delete-and-recreate fallback. These controls follow the public Port capability

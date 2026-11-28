@@ -59,10 +59,23 @@ static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
     if (index == 2)
         strcpy(note->text, phase ? second : first);
     struct hpclang_ui_event backup = {.kind = HPCLANG_UI_ACTIVATE, .action = {BACKUP, index}};
+    if (notebook_update(note, &backup) || strcmp(note->status, "Backup saved"))
+        return -1;
     if (notebook_update(note, &backup) || strcmp(note->status, "Backup saved") ||
         notebook_backup_load(index, value) || strcmp(value, note->text))
         return -1;
     return 0;
+}
+
+static int retained_port1_backup(unsigned phase)
+{
+    const char *text = "Port 1 copy";
+    char value[NOTEBOOK_CAPACITY];
+    if (phase && (notebook_backup_load(1, value) || strcmp(value, text)))
+        return -1;
+    if (notebook_backup_save(1, text))
+        return -1;
+    return notebook_backup_load(1, value) || strcmp(value, text) ? -1 : 0;
 }
 
 int main(void)
@@ -91,7 +104,8 @@ int main(void)
     }
     failure = 3;
     if (backup_cycle(&note, phase, 0) ||
-        (hpclang_device_info()->family == HPCLANG_FAMILY_HP4950 && backup_cycle(&note, phase, 2)))
+        (hpclang_device_info()->family == HPCLANG_FAMILY_HP4950 &&
+         (retained_port1_backup(phase) || backup_cycle(&note, phase, 2))))
         goto done;
     failure = 4;
     if (notebook_load(previous) ||
