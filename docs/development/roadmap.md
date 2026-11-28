@@ -18,7 +18,7 @@ The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 s
   The local `6637aa96` SDK (SHA-256 `fc2a214bf633202d982a5ec5fce1506b2a5f8d5edf6395917fcbd52b0d1ef9c2`) passed Notebook on all six original ROMs. The HP39/40 Aplets preserved the original when editing a copy, HP48gII preserved the user stack from HOME and Port 0, and HP49g+/50g resumed the editor across moving GC.
   Local runs also passed [live editing across moving GC](https://github.com/maxmixalex/hpclang/pull/80),
   [same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85), [full-card export handling](https://github.com/maxmixalex/hpclang/pull/96)
-  and HP48gII HOME and Port 0 launch from the unpacked SDK with user stack preservation. These changes await CI.
+  and HP48gII HOME and Port 0 launch from the unpacked SDK with user stack preservation. At `e903396d`, all 180 host tests and three launches each on HP48gII, HP49g+ and HP50g passed locally. Repeating an unchanged backup produced byte-identical Flash on both Flash-capable models. Updated #85 CI submitted.
   At `5590a147`, HP49g+ and HP50g original-ROM tests filled the card, observed ENOSPC and verified retained files after relaunch. Updated #96 CI submitted.
   Existing launchers remain the supported defaults. [Family assessment](sdk-design.md#notebook-assessment-on-original-roms) and [final release criteria](roadmap-history.md#m86-application-and-release-acceptance).
 
