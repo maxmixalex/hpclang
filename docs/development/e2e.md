@@ -786,7 +786,12 @@ Stock `123. ATTACH` command reports `Bad Argument Value` and leaves the library
 unattached. Resolving the message succeeds in both cases. In a separate control
 on both original ROMs, Stock installed two copies into Port 1 with different
 library numbers and matching checksums. Stock rejected ATTACH for 123 and
-accepted 1023. The library number therefore matters for this fixture.
+accepted 1023. The `native-port1-user` case registers 1023 through hpclang,
+checks its Port 1 catalog binding and absence from HOME, then runs Stock
+`ATTACH` and `DETACH` in successive sessions. It checks the message text,
+HOME wrapper target and bank selector, then compares the catalog and HOME
+entries with their values immediately after registration. Port 1 and Flash
+must retain their contents across both Stock commands.
 Execution of library configuration code remains open.
 
 After hpclang detaches the original Flash library 275, a fresh Stock session

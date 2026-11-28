@@ -458,7 +458,7 @@ done:
     return result;
 }
 
-static int probe_register(int port1)
+static int probe_register(int port1, unsigned number)
 {
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -492,7 +492,8 @@ static int probe_register(int port1)
         port = 0;
     }
     if (hpclang_rpl_library_registration_plan(&source, port, limit, &reader, io.library_table,
-                                              0x100000 - io.library_table, 123, &registration) != 1)
+                                              0x100000 - io.library_table, number,
+                                              &registration) != 1)
         return 2;
     const struct hpclang_rpl_catalog_insertion insertion = registration.insertion;
     if (!port1 && registration.header < end)
@@ -531,9 +532,9 @@ static int probe_register(int port1)
     const struct hpclang_rpl_catalog_repairs repairs = {
         1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
     /* After this boundary an error must halt the test, never return Stock. */
-    if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, selector, 123,
+    if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, selector, number,
                                                             &registration, &repairs)
-              : hpclang_rpl_port0_register_library_repaired(&io, 123, &registration, &repairs)) {
+              : hpclang_rpl_port0_register_library_repaired(&io, number, &registration, &repairs)) {
         hpclang_e2e_result = 0x46410ffe;
         for (;;)
             __asm__ volatile("nop");
@@ -546,10 +547,10 @@ static int probe_register(int port1)
         if (hpclang_rpl_library_attachment_resolve(&source, registration.source.address,
                                                    registration.source.address +
                                                        registration.source.span,
-                                                   registration.header, 123, &tables) != 1 ||
+                                                   registration.header, number, &tables) != 1 ||
             tables.present != 2 || probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_cache_move(&io, wrapper, 0x40000u + tables.messages, selector, 0) ||
-            hpclang_rpl_mutation_home_attach(&io, 123, 0, wrapper))
+            hpclang_rpl_mutation_home_attach(&io, number, 0, wrapper))
             goto failed_roundtrip;
     }
     if (remove) {
@@ -564,12 +565,12 @@ static int probe_register(int port1)
         if (probe_read_word(&io, 0x80711, 5, &current_home) ||
             probe_collect(p, &reader, current_home) ||
             hpclang_rpl_catalog_plan_remove(&reader, io.library_table, 0x100000 - io.library_table,
-                                            123, &removal) != 1)
+                                            number, &removal) != 1)
             goto failed_roundtrip;
         const struct hpclang_rpl_catalog_repairs undo = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
             NULL, 0};
-        if (hpclang_rpl_catalog_remove_repaired(&io, 123, &removal, &undo))
+        if (hpclang_rpl_catalog_remove_repaired(&io, number, &removal, &undo))
             goto failed_roundtrip;
         for (uint32_t i = 0; i < snapshot_size; ++i) {
             uint8_t value;
@@ -692,17 +693,19 @@ static int prepare_call(struct hpclang_rpl_mutation_io *io, uint32_t **roots, in
     return 0;
 }
 
-/* Library 123, title X, one packed string-array message; relative tables and CRC. */
-static const char library_encoding[] =
-    "04b2027000108510b7000000f000000000000008e92074000c2a20100001000033000860736c616e67602c69626271"
-    "6279702d6563737167656f17d";
+/* Same title and message table; library number and trailing CRC differ. */
+#define MESSAGE_TABLE                                                                              \
+    "00000f000000000000008e92074000c2a20100001000033000860736c616e67602c69626271"                  \
+    "6279702d6563737167656"
+static const char library_encoding[] = "04b2027000108510b70" MESSAGE_TABLE "f17d";
+static const char user_library_encoding[] = "04b2027000108510ff3" MESSAGE_TABLE "baed";
+
 static int library_nibble(void *context, uint32_t at, uint8_t *out)
 {
-    (void)context;
+    const char *encoding = context;
     if (at >= sizeof library_encoding - 1)
         return 0;
-    *out =
-        library_encoding[at] <= '9' ? library_encoding[at] - '0' : library_encoding[at] - 'a' + 10;
+    *out = encoding[at] <= '9' ? encoding[at] - '0' : encoding[at] - 'a' + 10;
     return 1;
 }
 
@@ -2425,6 +2428,12 @@ int hpclang_call_roots_probe(void)
     if (probe_read_word(&io, 0x80711, 5, &home))
         return 60;
     int found = hpclang_rpl_directory_find(&reader, home, (const uint8_t *)"CALLBANK", 8, &entry);
+    unsigned number = 123;
+    if (found == HPCLANG_RPL_STORE_NOT_FOUND) {
+        found = hpclang_rpl_directory_find(&reader, home, (const uint8_t *)"CALLUSER", 8, &entry);
+        if (!found)
+            number = 1023;
+    }
     int port1 = found == 0;
     if (found == HPCLANG_RPL_STORE_NOT_FOUND)
         found = hpclang_rpl_directory_find(&reader, home, (const uint8_t *)"CALLROOT", 8, &entry);
@@ -2434,15 +2443,16 @@ int hpclang_call_roots_probe(void)
         return 60;
     if (capture_entry(&io, home) || capture_execution(&io, home))
         return 64;
-    struct hpclang_rpl_reader encoded = {library_nibble, NULL};
+    struct hpclang_rpl_reader encoded = {
+        library_nibble, (void *)(number == 1023 ? user_library_encoding : library_encoding)};
     struct hpclang_object *source = NULL, *existing = NULL;
     if (hpclang_object_snapshot_copy(&encoded, 0, sizeof library_encoding - 1, &source))
         return 62;
-    existing = hpclang_port_library_get(port1, 123);
+    existing = hpclang_port_library_get(port1, number);
     int valid = existing ? existing->nibble_count == source->nibble_count &&
                                !memcmp(existing->data, source->data, (source->nibble_count + 1) / 2)
                          : errno == ENOENT && !hpclang_port_library_create(port1, source);
     hpclang_object_release(existing);
     hpclang_object_release(source);
-    return valid ? probe_register(port1) : 63;
+    return valid ? probe_register(port1, number) : 63;
 }
