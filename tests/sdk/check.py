@@ -95,6 +95,8 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
         installer = work / f"installer-{index}"
         run("cmake", "-S", str(source), "-B", str(installer), env=env)
         run("cmake", "--install", str(installer), "--prefix", str(location), env=env)
+        if os.name == "posix":
+            run(str(location / "share/hpclang/tools/hpclang-pack.py"), "--help", env=env)
         if index:
             for path in location.rglob("*"):
                 if path.is_file():
@@ -120,7 +122,15 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
             data = archive.read(name)
             if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
                 raise AssertionError("SDK archive content mismatch: " + name)
-        archive.extractall(sdk)
+            if (archive.getinfo(name).external_attr >> 16) & 0o777 != entry["mode"]:
+                raise AssertionError("SDK archive mode mismatch: " + name)
+    sdk.mkdir()
+    run("cmake", "-E", "chdir", str(sdk), "cmake", "-E", "tar", "xf", str(archives[0]), env=env)
+    if os.name == "posix":
+        for name, entry in manifest["files"].items():
+            if ((sdk / name).stat().st_mode ^ entry["mode"]) & 0o100:
+                raise AssertionError("SDK extraction changed owner execute permission: " + name)
+        run(str(sdk / "share/hpclang/tools/hpclang-pack.py"), "--help", env=env)
     archives[1].unlink()
     print(
         f"SDK distribution: {len(manifest['files'])} files, identical archives, extracted build input"

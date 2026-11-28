@@ -40,11 +40,22 @@ terms; see the installed `docs/licensing.md` and `runtime/fonts/fonts.zip`.
 
 ## Distribute or unpack the SDK
 
-After installation, create a reproducible archive from its prefix:
+To use the SDK tested by CI, download the `verified-sdk` artifact from a successful
+**CI / Core runtime** run. The browser download contains `hpclang-sdk.zip`.
+With GitHub CLI you can fetch that inner ZIP directly by substituting the run ID:
 
 ```sh
-python3 tools/package-sdk.py --prefix /path/to/sdk --output hpclang-sdk.zip
-python3 -m zipfile -e hpclang-sdk.zip /path/to/unpacked-sdk
+gh run download RUN_ID --repo maxmixalex/hpclang --name verified-sdk --dir release
+```
+
+To package a local installation instead, run
+`python3 tools/package-sdk.py --prefix /path/to/sdk --output release/hpclang-sdk.zip`
+from the checkout. Extract either distribution into an empty directory using CMake.
+This preserves executable permissions for SDK tools on Unix:
+
+```sh
+cmake -E make_directory /path/to/unpacked-sdk
+cmake -E chdir /path/to/unpacked-sdk cmake -E tar xf /absolute/path/to/release/hpclang-sdk.zip
 ```
 
 Use `/path/to/unpacked-sdk` as the prefix in the build commands below. The
