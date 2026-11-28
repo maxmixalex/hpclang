@@ -671,7 +671,8 @@ R0–R4 and the stage0 source prefix. Recording does not resize the string.
 The verifier requires a complete versioned record and matches 32 source bytes
 against the current model's generated stage0 image. `entry.json` keeps the
 observed values separately from the later controlled mutation results. C still
-names ROM helper `0x1596fc`; R3.H identifies the stage0 source. These fields must
+names the ARMToolbox helper at `0x1596fc` in the Flash fixture or at its verified
+library-relative address in Port 1. R3.H identifies the stage0 source. These fields must
 not be conflated with an ARM PC sample. The record proves that the native
 payload reached its observation point through Stock; it is not a trace of every
 instruction before entry, nor proof of arbitrary live-register/banked safety.
@@ -794,8 +795,13 @@ entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
 Execution of library configuration code remains open.
 
-After hpclang detaches the original Flash library 275, a fresh Stock session
-reattaches it. The verifier checks the original catalog and ordered HOME
+The detach case accepts library 275 in Flash or Port 1. For the Port 1
+fixture, store the same ARMToolbox library in Port 1 on a clean ROM and
+warm-start Stock to rebuild its catalog. The probe validates each ERAM HOME
+wrapper against the catalog switch, library ID, exact hash/message offset
+and bounded table object before detaching. The host checks the ARM helper at
+its offset in that library and compares the library bytes after detachment.
+A fresh Stock session reattaches library 275. The verifier checks the original catalog and ordered HOME
 entries, both bank wrappers, unchanged Port 1 and Flash, and compilation of
 the library command PrRUN to its original ROM pointer.
 

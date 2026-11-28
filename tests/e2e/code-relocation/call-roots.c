@@ -21,13 +21,13 @@ static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, in
  * this is not a public registration or recovery implementation. */
 struct probe_scratch
 {
-    uint32_t roots[2048];
     struct hpclang_rpl_reference_node work[512];
+    uint32_t roots[];
 };
 struct live_probe
 {
     struct hpclang_rpl_mutation_io *io;
-    uint32_t first, end, root_count;
+    uint32_t first, end, root_count, root_capacity;
     struct probe_scratch *scratch;
     int32_t delta;
     struct hpclang_rpl_reference_edit_builder builder;
@@ -76,7 +76,7 @@ static int probe_root(void *context, enum hpclang_rpl_root_source source, uint32
     struct live_probe *p = context;
     if (source == HPCLANG_RPL_ROOT_NATIVE)
         return 0; /* catalog_grow owns these. */
-    if (!slot || p->root_count == 2048)
+    if (!slot || p->root_count == p->root_capacity)
         return -1;
     p->scratch->roots[p->root_count++] = slot;
     return 0;
@@ -161,9 +161,7 @@ static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reader *r
 }
 static int probe_collect(struct live_probe *p, struct hpclang_rpl_reader *reader, uint32_t home)
 {
-    p->scratch = malloc(sizeof *p->scratch);
-    if (!p->scratch)
-        return 5;
+    p->root_capacity = 128;
     int result = 5;
     /* Keep the full capacity ceiling without reserving two maximum-size tables
      * for every case. Discovery is read-only; a capacity retry starts afresh. */
@@ -173,9 +171,11 @@ static int probe_collect(struct live_probe *p, struct hpclang_rpl_reader *reader
     unsigned edit_capacity = 64, guard_capacity = 512;
     for (;;) {
         probe_buffers_free(p);
+        free(p->scratch);
+        p->scratch = malloc(sizeof *p->scratch + p->root_capacity * sizeof *p->scratch->roots);
         p->edits = malloc(edit_capacity * sizeof *p->edits);
         p->guards = malloc(guard_capacity * sizeof *p->guards);
-        if (!p->edits || !p->guards) {
+        if (!p->scratch || !p->edits || !p->guards) {
             result = 5;
             break;
         }
@@ -184,6 +184,10 @@ static int probe_collect(struct live_probe *p, struct hpclang_rpl_reader *reader
             break;
         int edits_full = p->builder.error == HPCLANG_RPL_SPAN_BOUNDS;
         int guards_full = p->guard_builder.error == HPCLANG_RPL_SPAN_BOUNDS;
+        if (result == 6 && p->root_count == p->root_capacity && p->root_capacity < 2048) {
+            p->root_capacity *= 2;
+            continue;
+        }
         if ((!edits_full && !guards_full) || (edits_full && edit_capacity == 4096) ||
             (guards_full && guard_capacity == 4096))
             break;

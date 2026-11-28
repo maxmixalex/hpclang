@@ -75,6 +75,16 @@ def library_bindings(read_port, start, end, at, selector, number):
     return matches
 
 
+def port1_word(bank, address, width=5):
+    offset = address - 0x40000
+    if offset < 0 or offset + width > len(bank) * 2:
+        raise ValueError("Port 1 address outside the captured ERAM")
+    return sum(
+        ((bank[i // 2] >> (4 * (i % 2))) & 15) << (4 * n)
+        for n, i in enumerate(range(offset, offset + width))
+    )
+
+
 def verify_bindings(before, read, *, removed=False, bank=None, selector=0, number=123):
     records = catalog_records(read)
     if [record for record in records if record[0] != number] != before:
@@ -85,11 +95,7 @@ def verify_bindings(before, read, *, removed=False, bank=None, selector=0, numbe
             raise ValueError("Port 1 lookup fixture also present in Port 0")
 
         def read_bank(address, width=5):
-            offset = address - 0x40000
-            return sum(
-                ((bank[i // 2] >> (4 * (i % 2))) & 15) << (4 * n)
-                for n, i in enumerate(range(offset, offset + width))
-            )
+            return port1_word(bank, address, width)
 
         matches = library_bindings(read_bank, 0x40000, 0x80000, 0x40000, selector, number)
     expected = [] if removed else matches
@@ -114,7 +120,23 @@ def package(launcher, name):
     )
 
 
-def verify_entry(observation, stage0):
+def toolbox_helper_address(source, before, original_records):
+    toolbox = next(row for row in original_records if row[0] == 275)
+    helper_address = 0x1596FC
+    if toolbox[2] == before(0x26C39):
+        # ARMToolbox's native helper is 0x1852 bytes beyond its library ID.
+        if not 0x40000 <= toolbox[1] < 0x80000 or toolbox[1] & 1:
+            raise ValueError("Unexpected ERAM library header for ARMToolbox")
+        offset = 0x20000 + (toolbox[1] - 0x40000) // 2 + 0x1852
+        ram = (source / "sram").read_bytes()
+        prefix = bytes.fromhex("ff5f2de901a0a0e10c099ae5020510e3")
+        if offset + len(prefix) > 0x40000 or ram[offset : offset + len(prefix)] != prefix:
+            raise ValueError("Missing ARMToolbox helper in Port 1")
+        helper_address = 0x08000000 + offset
+    return helper_address
+
+
+def verify_entry(observation, stage0, helper_address):
     """Validate the original native entry, independently of simulated returns."""
     if len(observation) != 128:
         raise ValueError("Missing native entry observation")
@@ -122,7 +144,7 @@ def verify_entry(observation, stage0):
     if (
         words[0] != 1
         or words[30] != 0x454E5452
-        or words[31] != 0x1596FC
+        or words[31] != helper_address
         or words[8] != 3
         or words[3] >= 8
         or not 0 < words[4] <= 256
@@ -264,7 +286,11 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             raise ValueError("Call-root fixture changed Flash")
         read = native_words((state / "sram").read_bytes(), flash)
         observation = home_string(read, b"ENTRYOBS")
-        words = verify_entry(observation, (build / "launchers" / f"{args.model}.bin").read_bytes())
+        words = verify_entry(
+            observation,
+            (build / "launchers" / f"{args.model}.bin").read_bytes(),
+            toolbox_helper_address(source, before, original_records),
+        )
         execution = struct.unpack("<31I", home_string(read, b"EXECOBS"))
         if (
             execution[0:3] != (30, 1, 271)
@@ -526,6 +552,23 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             ):
                 raise ValueError("Stock DETACH did not restore the registration-only state")
         if name == "native-detach":
+            binding = next(row for row in original_records if row[0] == 275)
+            if binding[2] == before(0x26C39):
+                # The launcher can use free ERAM. Compare the occupied library record.
+                bank = (source / "sram").read_bytes()[0x20000:0x40000]
+                current_bank = (state / "sram").read_bytes()[0x20000:0x40000]
+                header = binding[1]
+                first = header - 14 - 2 * port1_word(bank, header - 2, 2)
+                end = first + 5 + port1_word(bank, first + 5)
+                if (
+                    port1_word(bank, first) != 0x2B40
+                    or port1_word(bank, header, 3) != 275
+                    or not (header < end <= 0x80000)
+                ):
+                    raise ValueError("Unexpected Port 1 library extent for SDK detachment")
+                for at in range(first, end):
+                    if port1_word(bank, at, 1) != port1_word(current_bank, at, 1):
+                        raise ValueError("SDK detachment changed the Port 1 library")
             # The producing run already proved HOME no longer contains library 275.
             restored = case / "stock-reattach"
             transfer(
