@@ -31,6 +31,11 @@ int hpclang_rpl_port_next(const struct hpclang_rpl_reader *reader,
                           struct hpclang_rpl_port_cursor *cursor,
                           struct hpclang_rpl_port_entry *entry);
 
+/* For a CRC-validated library entry from port_next: 1 for a self-contained
+ * empty or string-message library, 0 for other layouts, negative span error on read. */
+int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
+                                     const struct hpclang_rpl_port_entry *entry);
+
 /* Find the RAM-port record containing an interior target, including its header
  * and CRC. Validate the complete chain through its zero terminator before
  * publishing a match. The terminator and free tail are not objects. Mapping

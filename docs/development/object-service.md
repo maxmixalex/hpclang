@@ -1070,12 +1070,13 @@ These probes cover ordinary program execution; library and other banked
 references still require their own checks before public replacement/removal.
 Internal ERAM edit primitives now validate complete backup chains, resize or
 remove records within the launcher ownership fence, and can move a following
-library if its validated encoding contains only its header, four zero table
-offsets and CRC. An unregistered, unattached target library can have a body
-when it is removed or replaced by a header-only library of the same ID.
-The guard must cover the whole shifted suffix. A body or
-nonzero table offset prevents the move. Their caller must establish reference safety; they are not
-yet connected to the public write API. Host/sanitizer tests cover growth,
+library with an empty body or a single inline, one-dimensional string message array.
+The classifier verifies that the message offset points to the array, the other three
+offsets are zero and the string bodies exactly fill the record up to its CRC. The
+same layouts are accepted as replacement libraries of the same ID. The old target
+may have a different body. The caller must establish that the library is unregistered
+and unattached and guard the entire affected range for live references. These
+internal operations still require a public mutation backend. Host/sanitizer tests cover growth,
 shrinkage, same-size replacement, removal, CRC damage, I/O failure and bounds.
 
 For the owned Port 1 fixture on Stock 2.15, a match in Saturn D0, D1 or any
