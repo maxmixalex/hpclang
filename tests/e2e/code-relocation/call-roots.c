@@ -135,15 +135,8 @@ static int probe_temp(void *context, uint32_t first, uint32_t span)
 {
     struct live_probe *p = context;
     struct hpclang_rpl_reader reader = {p->io->read_nibble, p->io->context};
-    uint32_t stop = first + span;
-    while (first < stop) {
-        uint32_t object_span;
-        if (hpclang_rpl_object_span(&reader, first, stop - first, &object_span) || !object_span ||
-            probe_node(p, &reader, first, object_span))
-            return 7;
-        first += object_span;
-    }
-    return 0;
+    return hpclang_rpl_reference_visit_guarded_objects(&reader, first, span, p->scratch->work, 512,
+                                                       10000, probe_edge, probe_dependency, p);
 }
 static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reader *reader,
                               uint32_t home, unsigned edit_capacity, unsigned guard_capacity)
