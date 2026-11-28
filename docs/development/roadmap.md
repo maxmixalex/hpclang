@@ -2,7 +2,7 @@
 
 Current checkpoint: 2026-11-29. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
 
-Accepted main is `c9672704` after the [verified SDK release checks #82](https://github.com/maxmixalex/hpclang/pull/82) merged.
+Main `18e1637f` contains the [verified SDK #82](https://github.com/maxmixalex/hpclang/pull/82), the shell checkout fix and the [accepted roadmap #89](https://github.com/maxmixalex/hpclang/pull/89).
 
 - **M8.0 native ports.** Port 1 reference checks and Port 2 append planning are on main. Guarded
   [Port 1 removal](https://github.com/maxmixalex/hpclang/pull/79) and [replacement](https://github.com/maxmixalex/hpclang/pull/81)
@@ -10,19 +10,25 @@ Accepted main is `c9672704` after the [verified SDK release checks #82](https://
   CI is pending on the four updated heads. The [Port 2 planner](https://github.com/maxmixalex/hpclang/pull/84)
   passed the HP49g+ and HP50g installation suites in [Core CI](https://github.com/maxmixalex/hpclang/actions/runs/46156279111).
   [Explicit replay](https://github.com/maxmixalex/hpclang/pull/86) freed a deleted allocation locally on HP49g+ and HP50g
-  with an offline authorization record. Public library management, execution roots, trusted recovery installation,
+  with an offline authorization record. [Port 1 catalog registration #90](https://github.com/maxmixalex/hpclang/pull/90) passed 180 host tests
+  and reproduced the Stock entry for library 275 in four HP49/50 snapshot comparisons. Both ROMs resolved an SDK-registered Port 1 message and used Stock
+  commands to attach and detach library 1023. At `6dce8621`, SDK detachment and Stock reattachment of
+  library 275 passed in Flash and ERAM on both models, including HOME restoration and PrRUN lookup. CI submitted.
+  Public attachment,
+  library management, execution roots, trusted recovery installation,
   authority lifecycle, automatic startup and reclamation remain open.
-- **M8.1–M8.5** are complete. The local integration at `31f44992` passed 180 host tests and SDK relocation,
-  reproduced 613 release outputs and rebuilt Notebook for all six models with byte-identical model outputs.
-- **M8.6 applications and release.** All six original-ROM Notebook jobs passed for the [verified SDK](https://github.com/maxmixalex/hpclang/actions/runs/46158651085).
-  HP40gs reopened a 191-byte copy and retained the original note. Core, Quality and Documentation passed. [#80 Core CI](https://github.com/maxmixalex/hpclang/actions/runs/46155383833)
-  verified that both HP49/50 models retain their mappings across a moving GC, enter Notebook with the saved
-  text and return to Stock. The reconciled #80 head `6e907e75` repeated both ROM runs locally using
-  the released SDK ZIP and passed the Kermit retry test. CI is pending. [Same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85)
-  passed locally and await CI.
-  Windows shell checkout and Kermit startup fixes are tracked in [#87](https://github.com/maxmixalex/hpclang/pull/87)
-  and [#88](https://github.com/maxmixalex/hpclang/pull/88). Resuming an active editor across GC and
-  [final release acceptance](roadmap-history.md#m86-application-and-release-acceptance) remain open.
+- **M8.1–M8.5** are complete. Local integration `451eb1fc` passed all 180 host tests.
+  The relocated SDK reproduced 613 release outputs, including the six model-specific Notebook builds.
+- **M8.6 applications and release.** The [accepted SDK run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085)
+  exercised the independent Notebook on all six original ROMs. The [family assessment](sdk-design.md#notebook-assessment-on-original-roms)
+  records the storage and launcher differences. Local integration `451eb1fc` repeated all six
+  original-ROM Notebook runs from the relocated SDK. HP49g+ and HP50g each passed all ten
+  scenarios, including saving an unsaved edit after a moving GC. Existing launchers remain the supported defaults.
+  [#80](https://github.com/maxmixalex/hpclang/pull/80) adds regression coverage for an unsaved edit across moving GC on HP49g+ and HP50g.
+  [#85](https://github.com/maxmixalex/hpclang/pull/85) checks same-name backups across ports on HP48gII, HP49g+ and HP50g.
+  Both changes passed targeted local runs and await CI on their updated heads.
+  [#88](https://github.com/maxmixalex/hpclang/pull/88) tracks HP39 transfer startup.
+  [Final release acceptance](roadmap-history.md#m86-application-and-release-acceptance) remains open.
 
 ## Scope and retained requirements
 
@@ -115,7 +121,7 @@ M7 acceptance does not imply those capabilities are implemented.
 | M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
 | M8.4 HPGCC source adapters | **Accepted complete** | Preserve original-source adapters, explicit migrations, tone/RTC ownership and supported-model regressions |
 | M8.5 Modern C++/migration | **Accepted complete** | Preserve ownership/error/lifetime, migration tooling, installed C/C++ examples and deterministic resources |
-| M8.6 Applications/release | Production Notebook release checks accepted | Complete the independent-launcher evaluation across three families |
+| M8.6 Applications/release | Production Notebook release checks accepted | Accept the integrated application regressions and final release against the documented family assessment |
 
 Detailed stage contracts are preserved under [M8 stages](roadmap-history.md#m8-stages).
 UI must retain the user's declarative C design: nested ordinary C declarations,

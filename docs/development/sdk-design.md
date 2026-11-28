@@ -1797,13 +1797,11 @@ documented target adaptations, not removed application requirements.
 
 ### Independent-launcher assessment and migration proposal
 
-The retained M8.6 requirement is an evaluation with an HPC1-connected prototype
-and an explicit migration/acceptance plan. It does not equate an entry probe
-with a replacement launcher. The proposal is to keep the existing launchers as
-the supported default while developing an optional independent path. No
-historical dependency is retired by this proposal. The source and packaging
-evaluation below supports retaining the current default; the separate rollout
-criteria describe what a future replacement would still have to prove.
+The SDK retains the existing launchers as the supported default. Developers can
+build experimental independent Notebook packages for all six models. Each
+family supplies its own entry and storage arrangements. The installation guide
+lists the CMake targets, transfer files and Stock commands for each package.
+[Notebook installation instructions](https://github.com/maxmixalex/hpclang/blob/main/examples/notebook/README.md#install-on-the-calculator)
 
 **Concrete benefit:** a qualified independent package could remove library-275
 installation and launcher-version coupling on classic models. Sharing the
@@ -1833,9 +1831,9 @@ the standard pool ledger excludes native allocation policy/overhead, stored
 objects and transfer staging, and the prototype's internal arena must not be
 added again to its containing RPL object. HP39 rows also exclude Aplet envelopes.
 Rebuilding the standard packages reproduces their bytes; source/input hashes
-remain unchanged. Report: `/work/nov14-launcher-comparison.json`.
+remain unchanged. [Original packaging comparison](m8-validation-history.md#2026-11-14-independent-launcher-evaluation-decision)
 
-The current evidence separates three layers:
+The original compute prototype established the following properties:
 
 - The maintained `tests/e2e/independent-entry` fixture proves HP50g Stock ARM/C
   entry and RPL return without library 275, owned stack/storage and privileged
@@ -1859,54 +1857,30 @@ The current evidence separates three layers:
   and rejects fifteen corrupted copies. Core CI includes build reproducibility;
   the native USB run remains a separate locally executed gate.
 
-The family assessment follows the existing implementation, rather than assuming
-that the HP50g entry addresses or page ownership transfer unchanged:
+#### Notebook assessment on original ROMs
 
-| Family | Existing contract that an independent path must reproduce | Evaluation result / remaining proof |
+All six model jobs exercised the installed SDK in Core CI at `6e499793`.
+The HP48gII job includes a separate step for the installed Notebook. The
+allocation and transfer figures above describe the earlier 380-byte compute
+prototype. Notebook has its own code, writable data and storage costs.
+[Six-model original-ROM run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085)
+
+| Family | Independent Notebook path | Behavior verified in the emulator |
 | --- | --- | --- |
-| HP39g+/39gs/40gs | `tools/package-hp39-aplet.sh` and `package-aplet.py` package model-specific Aplets. `stage0.S` leaves two Stock pool pages for native calls. `hp39_portal_configure` in `stage1.c` carries the saved Saturn/ARM context, Aplet arena and pinned cells; model-specific font pages are mapped separately. | Retain the Aplet boundary and custom-data ownership. Qualify independently owned backing pages and the portal's stable lifetime on all three models, including the smallest supported application's transfer/startup budget. No independent HP39 run is claimed. |
-| HP48gII | The existing ARMToolbox48 path supplies the pool and suspended Stock context. `stage1.c` checks stage/code/RW/stack admission, preserves the return trampoline and publishes native bounds. The physical SRAM limit is 256 KiB, as enforced by the resource snapshot verifier. | Do not reuse the HP50g 512 KiB address assumptions or SAVE/RESTORE constants. Establish HP48 entry/return and allocation ownership before testing its full application and native services. No independent HP48 run is claimed. |
-| HP49g+/HP50g | `stage1.c` publishes live Saturn context, hidden launcher/return roots and native mutation bounds. `port-memory.h` excludes every reserved ERAM pool page from Port1 growth. The wrapper's 240-byte native stack-growth request is a policy request, not the HPC1 RW arena size. | Both HP49g+ and HP50g now pass the bounded compute prototype using model-specific manifests and ROM fingerprints; HP49g+ uses a fresh baseline made with its own bootloader. Reproduce the live-context/return-root/fence contracts and verify each model's actual allocations, native service calls and release. |
+| HP39g+, HP39gs, HP40gs | The four-file Aplet transfer set owns its note in Aplet custom data. Its model-specific layout includes the native workspace and font mappings. | All three models save, exit and reopen the note. HP40gs also reopens a 191-byte copy while preserving the original. |
+| HP48gII | A HOME-resident launcher uses the read-only object store. A separate Port 0 resident launcher supports saving the HOME note on the 256 KiB model. | Both launcher forms return to Stock. The Port 0 case exercises save and relaunch. |
+| HP49g+, HP50g | The launcher maps the Notebook image from a named Port 1 record and leases nine aligned KOS pages for writable data and page tables. | Both models open the editor, save and reload a HOME note, exercise Port 0 backup and export to an SD image. The verifier checks the return to Stock and the release of the leased blocks. |
 
-The shared bootstrap can remain unchanged if the independent launcher supplies
-valid owned code/RW pages, L2 workspace, model/context metadata and a live return
-path. `hpclang_bootstrap_run` installs temporary mappings with IRQ/FIQ masked,
-then restores mappings before restoring the caller interrupt state. It does not
-allocate those pages, establish native object ownership, or recover arbitrary
-launcher failures. The candidate must implement and validate those surrounding
-contracts explicitly.
+Integration `451eb1fc` measured a 77,824-byte aligned bitmap frame for the
+Notebook on each HP39/40 model. On HP48gII the Port 0 launcher mapped 16
+code pages and eight writable pages. Across save and return the verifier
+checked the Stock stack bounds and free-cell count, and found both original
+stack values intact on return. These measurements apply to this Notebook build.
 
-The evaluation conclusions by contract are:
-
-- **Allocation and smallest-model budget:** the prototype proves ownership of
-  its bounded classic-model arena, not a general allocator. Existing HP39 needs
-  the Aplet/native workspace split; HP48 has only 256 KiB SRAM, and the current
-  prototype's 512 KiB physical range check is unsuitable there. The measured
-  wrapper layout already needs 48 KiB of pool on HP48 and 56 KiB on HP39 before
-  the excluded costs. Therefore the current independent storage scheme provides
-  no demonstrated admission advantage for the smallest models.
-- **MMU and portability:** all paths can share the existing bootstrap contract,
-  but owned backing pages must come from the family-specific allocator. HP39
-  additionally needs model-specific NOR font mappings. The prototype qualifies
-  temporary map restoration on HP49g+/HP50g only; it is not a transferable HP39
-  or HP48 entry implementation.
-- **Relocation and native services:** the current launchers supply the hidden
-  return roots, native memory bounds and HP39 portal lifetime described above.
-  A zero native context in the prototype cannot satisfy those contracts. It is
-  suitable for the demonstrated bounded compute workload, not for replacing
-  the existing Notebook/object/file/UI launch path.
-- **Exit recovery:** common bootstrap mapping/IRQ restoration is reusable, while
-  the surrounding stage must still retain its Stock context and backing pages
-  through cleanup and return. Existing stage0/stage1 handle their family-specific
-  return/portal restoration; the prototype proves normal compute return only.
-  Failure and exit/_Exit with active native services remain rollout tests for
-  a future replacement, not behavior established by the compute experiment.
-
-**Migration decision:** retain all current launchers and dependencies as the
-supported default. Keep the independent fixture as a reproducible experimental
-path. This delivers the retained evaluation/prototype/decision locally; it does
-not approve retirement or claim a replacement implementation. M8.6 still needs
-its release/resource acceptance and remote integration gates.
+The independent packages remain experimental. The supported launchers retain
+their documented service coverage and installation paths. Promoting an
+independent path would require qualifying additional applications against the
+family's allocator, relocation roots, native services and exit behavior.
 
 Before offering a future independent replacement for application use:
 
@@ -1923,13 +1897,6 @@ Before offering a future independent replacement for application use:
    compatibility with the existing paths. Publish installation/migration and
    fallback instructions before considering a default change or dependency
    retirement. A default change requires its own explicit decision and evidence.
-
-Current experiment reports are
-`/work/nov14-independent-entry-swi-live/verified-final.json` and
-`/work/nov14-independent-hpc1-swi-live/verified.json`. The proposal and source
-assessment are evaluation deliverables, supported by the two-model prototype
-and measured packaging comparison. They do not mark a launcher replacement or
-M8.6 complete. HP49g+ evidence: `/work/nov14-hpc1-hp49-live-rpn/independent-audit.json`.
 
 ### Startup resource admission
 
