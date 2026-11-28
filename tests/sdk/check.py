@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+import filecmp
 import hashlib
 import json
 import os
@@ -112,7 +113,7 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
         )
         shutil.rmtree(location)
         shutil.rmtree(installer)
-    if archives[0].read_bytes() != archives[1].read_bytes():
+    if not filecmp.cmp(*archives, shallow=False):
         raise AssertionError("Nonreproducible SDK distribution archive")
     with zipfile.ZipFile(archives[0]) as archive:
         manifest = json.loads(archive.read("hpclang-sdk-manifest.json"))
