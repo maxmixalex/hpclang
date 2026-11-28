@@ -783,8 +783,16 @@ message-only fixture using the internal storage routines. It checks the empty
 hash field and the message wrapper's address, prologue, table target and bank
 selector after Stock resumes. In the registration-only control, the original
 Stock `123. ATTACH` command reports `Bad Argument Value` and leaves the library
-unattached. Resolving the message succeeds in both cases. Stock attachment
-eligibility and execution of library configuration code remain open.
+unattached. Resolving the message succeeds in both cases. In a separate control
+on both original ROMs, Stock installed two copies into Port 1 with different
+library numbers and matching checksums. Stock rejected ATTACH for 123 and
+accepted 1023. The library number therefore matters for this fixture.
+Execution of library configuration code remains open.
+
+After hpclang detaches the original Flash library 275, a fresh Stock session
+reattaches it. The verifier checks the original catalog and ordered HOME
+entries, both bank wrappers, unchanged Port 1 and Flash, and compilation of
+the library command PrRUN to its original ROM pointer.
 
 When insertion is retained, reviewed original HOME cache pointers must advance
 by 16 nibbles; zero and direct-ROM pointers stay fixed. The verifier rejects

@@ -456,6 +456,42 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 raise ValueError("Newly registered library message was not resolved")
             if name == "native-missing-message" and message == b"hpclang library message":
                 raise ValueError("Unregistered library message unexpectedly resolved")
+        if name == "native-detach":
+            # The producing run already proved HOME no longer contains library 275.
+            restored = case / "stock-reattach"
+            transfer(
+                args,
+                restored,
+                state,
+                package_dir,
+                program,
+                installed=True,
+                execute=False,
+                remote_commands=[
+                    "275. ATTACH",
+                    r"\{171} PrRUN \{187} 'CACHELOOK' STO",
+                ],
+            )
+            snapshot = restored / "state"
+            require_stock_pc(snapshot)
+            ram = (snapshot / "sram").read_bytes()
+            if (snapshot / "flash").read_bytes() != original_flash:
+                raise ValueError("Stock ATTACH changed Flash")
+            if ram[0x20000:0x40000] != (state / "sram").read_bytes()[0x20000:0x40000]:
+                raise ValueError("Stock ATTACH changed Port 1")
+            after = native_words(ram, original_flash)
+            original = next(row for row in original_attachments if row[0] == 275)
+            if (
+                catalog_records(after) != original_records
+                or attachment_records(after) != original_attachments
+            ):
+                raise ValueError("Stock ATTACH did not restore the original library binding")
+            for wrapper in original[1:]:
+                if before(wrapper) != 0x2BAA or any(
+                    after(wrapper + offset) != before(wrapper + offset) for offset in (0, 5, 10)
+                ):
+                    raise ValueError("Stock ATTACH changed a library wrapper")
+            verify_cache_lookup_program(after)
         results.append(
             dict(
                 case=name,
@@ -479,6 +515,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 new_library_message=registered_message,
                 missing_library_message=name == "native-missing-message",
                 home_detached=name == "native-detach",
+                stock_reattached=name == "native-detach",
                 cache_roundtrip=name == "native-cache",
                 cache_lookup=name == "native-cache-lookup",
                 cache_message=name == "native-cache-message",
