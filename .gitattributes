@@ -1,3 +1,26 @@
 *.sh text eol=lf
+# Keep installed source SDK bytes stable on text-converting checkouts.
+LICENSE text eol=lf
+cmake/** text=auto eol=lf
+include/** text=auto eol=lf
+platform/** text=auto eol=lf
+runtime/** text=auto eol=lf
+examples/** text=auto eol=lf
+docs/sdk/** text=auto eol=lf
+docs/development/licensing.md text eol=lf
+tools/*.py text eol=lf
+tests/e2e/independent-entry/** text=auto eol=lf
+tests/e2e/independent-pool/** text=auto eol=lf
+tests/e2e/independent-hpc1/** text=auto eol=lf
+tests/e2e/independent-notebook/** text=auto eol=lf
+third_party/tinf/** text=auto eol=lf
+third_party/fatfs/** text=auto eol=lf
+# These five upstream FatFs blobs already contain CRLF in Git.
+third_party/fatfs/LICENSE.txt -text !eol
+third_party/fatfs/diskio.h -text !eol
+third_party/fatfs/ff.c -text !eol
+third_party/fatfs/ff.h -text !eol
+third_party/fatfs/ffunicode.c -text !eol
+
 runtime/fonts/fonts.zip filter=lfs diff=lfs merge=lfs -text
 tests/e2e/fixtures/hp39gplus/flash.bin.xz filter=lfs diff=lfs merge=lfs -text

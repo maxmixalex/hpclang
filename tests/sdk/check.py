@@ -89,11 +89,11 @@ def check_cpp_headers(package, work, env):
     print(f"Installed SDK: {len(headers)} standalone C++ headers/profile PASS")
 
 
-def check_sdk_archive(root, prefixes, sdk, work, env):
+def check_sdk_archive(sources, prefixes, sdk, work, env):
     archives = [work / "sdk-first.zip", work / "sdk-second.zip"]
-    for index, location in enumerate(prefixes):
+    for index, (source, location) in enumerate(zip(sources, prefixes, strict=True)):
         installer = work / f"installer-{index}"
-        run("cmake", "-S", str(root), "-B", str(installer), env=env)
+        run("cmake", "-S", str(source), "-B", str(installer), env=env)
         run("cmake", "--install", str(installer), "--prefix", str(location), env=env)
         if index:
             for path in location.rglob("*"):
@@ -101,7 +101,7 @@ def check_sdk_archive(root, prefixes, sdk, work, env):
                     os.utime(path, (1700000000, 1700000000))
         run(
             sys.executable,
-            str(root / "tools/package-sdk.py"),
+            str(source / "tools/package-sdk.py"),
             "--prefix",
             str(location),
             "--output",
@@ -337,6 +337,9 @@ def main():
     parser.add_argument(
         "--output-archive", type=Path, help="save the verified SDK ZIP after all checks pass"
     )
+    parser.add_argument(
+        "--compare-source", type=Path, help="install the second archive from another checkout"
+    )
     parser.add_argument("--aplet-tool", type=Path)
     parser.add_argument("--aplet-assets", type=Path)
     parser.add_argument(
@@ -361,7 +364,8 @@ def main():
             notebooks = Path(staging) / "inputs"
         sdk = work / "relocated sdk"
         prefixes = [work / "first install", work / "second install"]
-        verified_archive = check_sdk_archive(root, prefixes, sdk, work, env)
+        sources = (root, args.compare_source.resolve() if args.compare_source else root)
+        verified_archive = check_sdk_archive(sources, prefixes, sdk, work, env)
         package = sdk / "share/hpclang"
         check_cpp_headers(package, work, env)
         check_public_docs(package)

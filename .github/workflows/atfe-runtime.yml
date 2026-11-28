@@ -7,6 +7,7 @@ on:
     paths:
       - "CMakeLists.txt"
       - "examples/**"
+      - ".gitattributes"
       - "tests/sdk/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -69,6 +70,7 @@ on:
     paths:
       - "CMakeLists.txt"
       - "examples/**"
+      - ".gitattributes"
       - "tests/sdk/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -378,9 +380,11 @@ jobs:
           fi
           bash tools/bootstrap-hp39-aplet.sh
           host_tool="$(mktemp -d)"
-          trap 'rm -rf "$host_tool"' EXIT
+          checkout="$host_tool/autocrlf"
+          git -c core.autocrlf=true worktree add --detach "$checkout" HEAD
+          trap 'git worktree remove --force "$checkout"; rm -rf "$host_tool"' EXIT
           clang -O2 .cache/hp39-aplet/sdk/src/hp2aplet.c -o "$host_tool/hp2aplet"
-          python3 tests/sdk/check.py --aplet-tool "$host_tool/hp2aplet" \
+          python3 tests/sdk/check.py --compare-source "$checkout" --aplet-tool "$host_tool/hp2aplet" \
             --aplet-assets .cache/hp39-aplet/sdk/data \
             --output-archive build/release/hpclang-sdk.zip \
             --independent-notebooks build/independent-hp39-inputs
