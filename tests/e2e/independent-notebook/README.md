@@ -54,7 +54,9 @@ the mappings and returns to Stock. After collection the second call rechecks
 the leased pages, obtains the current Stock stack bounds and execution roots,
 and enters Notebook. An editor SRAM capture records the tagged object's
 addresses before and after the move. The screen must show the saved text
-`20`, and exiting must release the leases and return to Stock.
+`20`. Key events append a second `2` and save the note. After the leases are
+released and the calculator returns to Stock, the HOME string must contain
+the version header and the new text `202`.
 
 A second launch asks KOS for 35 aligned pages. On partial allocation the
 loader releases every acquired block before installing any mappings. The test

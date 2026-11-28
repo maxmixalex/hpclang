@@ -283,11 +283,11 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
     )
 
 
-def check_phase(phase, editor_text, flash, original, font, expected_result):
+def check_phase(phase, editor_text, flash, original, font, expected_result, home_text=b"20"):
     ram = (phase / "state/sram").read_bytes()
     assert (phase / "state/flash").read_bytes() == flash
     _, read, _ = no_toolbox(ram, flash)
-    assert bytes(home_string(read, b"HPCNOTE")) == b"hpclang-notebook/1\n20"
+    assert bytes(home_string(read, b"HPCNOTE")) == b"hpclang-notebook/1\n" + home_text
     assert original == ram[0x20000:0x40000]
     stack = read(0x806F8)
     if expected_result is None:
@@ -525,7 +525,10 @@ def main():
             "NBAFT",
             package_name="AFTERGC.HP",
             remote_commands=["HOME 'NBAFT' RCL CKCOPY"],
-            actions="3500 capture editor\n8500 tap on\n15000 capture returned\n",
+            actions=(
+                "3500 capture editor\n4300 tap two\n5000 tap down\n5800 tap enter\n"
+                "8500 tap on\n15000 capture returned\n"
+            ),
             execution_ms=18000,
             resource_prefix=Path(tmp) / "mem",
         )
@@ -534,9 +537,10 @@ def main():
         moved = entry_verifier["moving_gc_result"](read, read(0x806F8) + 5)
     hashes["entry-after-gc"] = {
         "moved_before_editor": moved,
+        "saved_text": "202",
         "editor": "20",
         "settled_sha256": check_phase(
-            after_gc, "20", flash, staged[0x20000:0x40000], font, NORMAL_RESULT
+            after_gc, "20", flash, staged[0x20000:0x40000], font, NORMAL_RESULT, home_text=b"202"
         ),
     }
     media["verify"](files, card)
