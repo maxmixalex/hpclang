@@ -99,6 +99,15 @@ int hpclang_rpl_flash_plan_installed_reclaim(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *journal,
     uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed);
 
+/* Under exclusive Flash, catalog and execution ownership, publish the reclaim
+ * image and an UNPUBLISHED authority. The target remains untouched. On a
+ * publication failure retain ownership and inspect the partial transaction
+ * before recovery. Only a fully verified stage publishes installed to caller. */
+int hpclang_rpl_flash_stage_installed_reclaim(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *scratch,
+    uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed);
+
 /* Read-only validation of a complete staged (7F) authority and READY journal
  * addressed by the trusted executing layout. Validate both actual allocation
  * boundaries, the intact current port and the proposed target image, with the

@@ -12,7 +12,9 @@ Accepted main is `8f225f5b` after [#78](https://github.com/maxmixalex/hpclang/pu
   Local checks cover 180 host tests and HP49g+/HP50g original-ROM edits. [#84](https://github.com/maxmixalex/hpclang/pull/84)
   plans a deleted-suffix sector at the installed recovery library's bound journal slot. Both original-ROM
   models verified the complete 4 KiB image and unchanged Flash. On simulated NOR, the installed transaction
-  reclaimed the suffix and a new backup occupied the same address. Full-image comparison passed.
+  reclaimed the suffix and a new backup occupied the same address. Both Stock ROMs now also
+  stage the reclaim journal and unarmed authority through native Flash writes. Full-image comparison
+  passed; the replay fixture still sets the activation bit offline.
   CI is pending. Public library management, execution
   roots, Port 2 recovery installation, authority, automatic startup and reclamation remain open.
 - **M8.1 through M8.5** remain accepted. The local integration at `5d0b90b6` passed all 180 host tests,

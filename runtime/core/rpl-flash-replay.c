@@ -453,6 +453,31 @@ int hpclang_rpl_flash_plan_installed_reclaim(const struct hpclang_rpl_flash_io *
                                             HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES, installed);
 }
 
+int hpclang_rpl_flash_stage_installed_reclaim(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *scratch,
+    uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed)
+{
+    if (!io || !io->program16 || !installed)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_installed_recovery plan;
+    int result = hpclang_rpl_flash_plan_installed_reclaim(io, layout, catalog, target, scratch,
+                                                          capacity, &plan);
+    if (result)
+        return result;
+    uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    result = hpclang_rpl_flash_publish_sector(io, plan.journal_slot, scratch, bytes);
+    if (result)
+        return result;
+    result = hpclang_rpl_flash_stage_authority(io, plan.authority_slot, plan.journal_slot, scratch,
+                                               bytes);
+    if (result)
+        return HPCLANG_RPL_FLASH_DIRTY; /* The journal is already durable. */
+    result = hpclang_rpl_flash_preflight_staged_installed(io, layout, catalog, scratch, capacity,
+                                                          installed);
+    return result ? HPCLANG_RPL_FLASH_DIRTY : HPCLANG_RPL_FLASH_WRITTEN;
+}
+
 int hpclang_rpl_flash_preflight_staged_installed(
     const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
     const struct hpclang_rpl_flash_catalog *catalog, uint8_t *scratch, uint32_t capacity,

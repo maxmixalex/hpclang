@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import struct
+import zlib
 from types import SimpleNamespace
 
 from prepare import armed_authority, free_tail, prepare
@@ -363,8 +364,23 @@ def verify_reclaim_plan(args, before, root, slot, transfer):
     (source / "flash").write_bytes(flash)
     dest = root / "reclaim"
     transfer(args, dest, source, args.build, "RCPLAN", package_name="installation-reclaim.hp")
+    require(free_tail(flash, JOURNAL_SLOT & ~0x1FFFF) == JOURNAL_SLOT, "Journal slot occupied")
+    capsule = bytearray.fromhex("7e362030") + b"HPCSECT1"
+    capsule += struct.pack("<3I", JOURNAL_SLOT, target, len(sector)) + sector
+    capsule += struct.pack("<I", zlib.crc32(capsule[1:]))
+    authority = armed_authority(JOURNAL_SLOT, target, capsule)
+    authority[0] = 0x7F
+    flash[JOURNAL_SLOT:AUTHORITY_SLOT] = capsule
+    flash[AUTHORITY_SLOT : AUTHORITY_SLOT + len(authority)] = authority
     base = verify_probe(
-        source, dest / "state", args.build, args.nm, 0, slot, image="installation-reclaim"
+        source,
+        dest / "state",
+        args.build,
+        args.nm,
+        0,
+        slot,
+        image="installation-reclaim",
+        expected_flash=flash,
     )
     symbols = symbol_offsets(args.build / "installation-reclaim.elf", args.nm)
     ram = (dest / "state/sram").read_bytes()
@@ -374,22 +390,12 @@ def verify_reclaim_plan(args, before, root, slot, transfer):
         "Unexpected reclaim plan coordinates",
     )
     start = base + symbols["transaction_scratch"]
-    capsule = ram[start : start + 4124]
-    require(
-        capsule[4:12] == b"HPCSECT1"
-        and struct.unpack_from("<3I", capsule, 12) == (JOURNAL_SLOT, target, 4096),
-        "Unexpected reclaim journal header",
-    )
-    require(capsule[24:-4] == sector, "Reclaim journal changed retained sector bytes")
+    require(ram[start : start + len(capsule)] == capsule, "Reclaim readback differs from plan")
 
-    # Start explicit recovery from the state left by the planner. Supply the
-    # durable READY/ARMED pair offline, leaving the deleted sector untouched.
+    # The two records are durable. Model only the remaining authorization step.
     armed = root / "reclaim-armed"
     shutil.copytree(dest / "state", armed)
-    authority = armed_authority(JOURNAL_SLOT, target, capsule)
-    require(free_tail(flash, JOURNAL_SLOT & ~0x1FFFF) == JOURNAL_SLOT, "Journal slot occupied")
-    flash[JOURNAL_SLOT:AUTHORITY_SLOT] = capsule
-    flash[AUTHORITY_SLOT : AUTHORITY_SLOT + len(authority)] = authority
+    flash[AUTHORITY_SLOT] = 0x7E
     (armed / "flash").write_bytes(flash)
 
     recovered = root / "reclaim-replayed"
@@ -398,6 +404,7 @@ def verify_reclaim_plan(args, before, root, slot, transfer):
     verify_flash(flash, after, JOURNAL_SLOT, target, retire=True, authority_slot=AUTHORITY_SLOT)
     require(free_tail(after, target) == target + 0x105, "Deleted slot did not become free")
     require_stock_pc(recovered / "state")
+    return struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
 
 
 def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_reads):
@@ -421,7 +428,10 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
-    verify_reclaim_plan(args, before, root, slot, transfer)
+    staged = verify_reclaim_plan(args, before, root, slot, transfer)
+    require(staged > 0, "Empty reclaim publication")
+    if args.flash_busy_reads:
+        require(verify_busy_reads(args, root / "reclaim") == staged, "Reclaim staging busy count")
     reclaim_operations = verify_busy_reads(args, root / "reclaim-replayed")
     if args.flash_busy_reads:
         require(reclaim_operations > 0, "Reclaim replay performed no Flash operations")
