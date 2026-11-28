@@ -52,12 +52,14 @@ def build_phase(
     phase,
     user_return=False,
     enter_after_gc=False,
+    live_editor=False,
 ):
     source = out / (phase + ".c")
     source.write_text(
         ("#define NOTEBOOK_USER_RETURN\n" if user_return else "")
         + f"#define NOTEBOOK_MAPPED_GC {int(not user_return and expected_status == 0)}\n"
         + f"#define NOTEBOOK_ENTER_AFTER_GC {int(enter_after_gc)}\n"
+        + f"#define NOTEBOOK_LIVE_EDITOR {int(live_editor)}\n"
         + f"#define NOTEBOOK_MODEL {MODELS[model]}u\n"
         f"#define NOTEBOOK_RW_BYTES {rw_bytes}u\n"
         f"#define NOTEBOOK_EXPECTED_STATUS {expected_status or 0}u\n"

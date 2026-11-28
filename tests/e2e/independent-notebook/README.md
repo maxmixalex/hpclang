@@ -58,6 +58,15 @@ addresses before and after the move. The screen must show the saved text
 released and the calculator returns to Stock, the HOME string must contain
 the version header and the new text `202`.
 
+The live-editor case builds a private copy of the installed Notebook example.
+After the first edit its test hook releases the display and yields to Stock.
+The launcher keeps the editor stack, heap, UI state and a small ARM return
+routine in leased pages. After Stock moves the tagged object, the second
+launcher call validates the leases and refreshes the stack bounds and roots
+before resuming the same editor. Its focused input must display the unsaved
+digit `2` while HOME still lacks HPCNOTE. Further input and Save must produce
+`20` and a normal Stock return. The distributed example has no test hook.
+
 A second launch asks KOS for 35 aligned pages. On partial allocation the
 loader releases every acquired block before installing any mappings. The test
 reacquires all those block sizes together and releases them again. Stock GC
