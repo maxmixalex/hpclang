@@ -23,6 +23,8 @@ Accepted main is `c9672704` after the [verified SDK release checks #82](https://
   Windows shell checkout and Kermit startup fixes are tracked in [#87](https://github.com/maxmixalex/hpclang/pull/87)
   and [#88](https://github.com/maxmixalex/hpclang/pull/88). Resuming an active editor across GC and
   [final release acceptance](roadmap-history.md#m86-application-and-release-acceptance) remain open.
+  Notebook reports a full FAT card during export. The SDK regression filled a FAT volume,
+  checked short writes and ENOSPC, freed space and retried. All 180 host tests passed locally.
 
 ## Scope and retained requirements
 
