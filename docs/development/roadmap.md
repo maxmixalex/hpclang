@@ -12,9 +12,10 @@ The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 s
   [#97](https://github.com/maxmixalex/hpclang/pull/97) reclaimed a single sector on reset on both ROMs.
   [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
   Automatic initiation, multi-sector reclaim and startup ordering remain open.
-- **M8.1–M8.5** are accepted. Integration `d7481e4d` reproduced 613 SDK release outputs and six model-specific Notebook builds.
-  [#94](https://github.com/maxmixalex/hpclang/pull/94) passed local independent-checkout archive and executable-tool checks. At `8bda1444`, all 22 emulator sequences also match their Git blobs with either checkout newline setting. Updated CI submitted.
+- **M8.1–M8.5** are accepted. Integration `6637aa96` reproduced the same 4,134-file SDK ZIP from LF and CRLF source trees, 613 external build outputs and six model-specific Notebook builds.
+  [#94](https://github.com/maxmixalex/hpclang/pull/94) at `9fc803b6` reduced peak memory for comparing two 288 MiB ZIPs from 587 MiB to 12 MiB, with byte-identical output. Updated CI submitted.
 - **M8.6 applications and release.** The [accepted SDK run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085) exercised Notebook on all six original ROMs.
+  The local `6637aa96` SDK (SHA-256 `fc2a214bf633202d982a5ec5fce1506b2a5f8d5edf6395917fcbd52b0d1ef9c2`) passed Notebook on all six original ROMs. The HP39/40 Aplets preserved the original when editing a copy, HP48gII preserved the user stack from HOME and Port 0, and HP49g+/50g resumed the editor across moving GC.
   Local runs also passed [live editing across moving GC](https://github.com/maxmixalex/hpclang/pull/80),
   [same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85), [full-card export handling](https://github.com/maxmixalex/hpclang/pull/96)
   and HP48gII HOME and Port 0 launch from the unpacked SDK with user stack preservation. These changes await CI.
