@@ -142,6 +142,9 @@ new hardware or universal-memory-bound claim. #43 follow-ups are accepted on mai
 
 ## Current work: balanced M8 delivery
 
+The public Port 2 recovery call passed local HP49g+ and HP50g Stock ROM runs,
+including recovery of an interrupted write and a clean repeat. CI acceptance is pending.
+
 Advance native ports and release qualification in parallel. Keep the installed
 SDK, declarative UI, HPGCC and C++ regression suites running. Port 2 automatic
 recovery and space reclamation stay within M8. At the current checkpoint the
