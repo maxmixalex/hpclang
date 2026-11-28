@@ -901,6 +901,11 @@ metadata and status programming, then resume using only Flash bytes and verify
 preservation and idempotence. This discard marker is separate from metadata-one
 backups, which still require valid CRC and padding. Unknown encodings, partial
 libraries and damaged later banks are rejected without preflight writes.
+Port 2 backup creation and replacement encode the caller's snapshot directly into one
+heap buffer for the padded Flash record. Allow room for both the snapshot and that
+buffer. A bank can hold a record of up to 130,808 bytes including its envelopes and
+name. A larger record returns `ENOSPC` before programming Flash.
+
 Normal Port 2 backup create/replace/remove and library creation now run recovery
 under their existing mapping lease before the requested mutation. Preflight
 errors return without writes; after programming starts, recovery keeps ownership
