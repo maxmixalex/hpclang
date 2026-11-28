@@ -19,7 +19,8 @@ Accepted main is `8f225f5b` after [#78](https://github.com/maxmixalex/hpclang/pu
   roots, Port 2 recovery installation, authority, automatic startup and reclamation remain open.
   A fresh registered installation on both HP49g+ and HP50g armed its own reclaim journal.
   A normal Stock reset reclaimed a 40-byte suffix in six Flash operations and a second reset wrote nothing.
-  This fixture selects one sector explicitly. Automatic selection on a full port remains open.
+  With all six tails too small for 130,808 bytes, the same program selected different sectors on the
+  two models. After reset, retry found a direct append slot without writes. Public write integration remains open.
 - **M8.1 through M8.5** remain accepted. The local integration at `5d0b90b6` passed all 180 host tests,
   six original-ROM Notebook regressions and the relocated SDK checks.
 - **M8.6 applications and release.** The HP39/40 editor frees 4 KiB

@@ -20,11 +20,7 @@ extern const uint32_t template_reservation_name_length, template_reservation_byt
 #define EXPECTED_RECOVERY_BINDING template_recovery_binding
 #define EXPECTED_ADMISSION_BINDING template_admission_binding
 #define EXPECTED_IDENTITY_NIBBLE template_identity
-#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
-#define EXPECTED_TARGET 0x1c0000u
-#else
 #define EXPECTED_TARGET 0x140000u
-#endif
 
 int hpclang_installation_load_template(const struct hpclang_rpl_reader *reader);
 

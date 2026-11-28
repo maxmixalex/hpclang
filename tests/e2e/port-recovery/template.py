@@ -771,7 +771,7 @@ def run_registered_activation(
         from prepare import free_tail
 
         image = "installation-template-creation-reclaim-store"
-        target = 0x1C0000
+        target = 0x1C0000 if args.model == "hp50g" else 0x1A0000
         source = root / "deleted"
         shutil.copytree(before, source)
         flash = bytearray((source / "flash").read_bytes())
@@ -779,6 +779,15 @@ def run_registered_activation(
         require(tail + 40 <= target + 4096, "Deleted fixture must fit the target sector")
         sector = bytes(flash[target : target + 4096])
         flash[tail : tail + 40] = bytes.fromhex("004e0000") + b"R" * 36
+        request = 0x1FEF8
+        for bank in range(0x140000, 0x200000, 0x20000):
+            end = bank + 0x20000
+            start = free_tail(flash, bank)
+            if end - start > request:
+                # A two-sector tombstone is a more expensive alternative.
+                require(bank != target and start == bank + 0x105, "Unexpected empty bank")
+                flash[start : start + 4] = b"\x00" + (4100 * 2 - 2).to_bytes(3, "little")
+            require(end - free_tail(flash, bank) <= request, "Request fits without reclaim")
         (source / "flash").write_bytes(flash)
         before = source
     transfer(
@@ -858,7 +867,17 @@ def run_registered_activation(
         actual_tail = free_tail((repeated / "flash").read_bytes(), target)
         reclaimed = free_tail((before / "flash").read_bytes(), target) - actual_tail
         require(actual_tail == tail and reclaimed == 40, "Deleted allocation was not reclaimed")
+        from installation import verify_probe
+
+        retry = root / "retry"
+        transfer(
+            args, retry, repeated, args.build, "RETRY", package_name=image + ".hp", consume=True
+        )
+        verify_probe(repeated, retry / "state", args.build, args.nm, 0, tail, image=image)
+        require(verify_busy_reads(args, retry) == 0, "Available tail triggered another Flash write")
         return {
+            "request_bytes": request,
+            "append_slot": tail,
             "reclaimed_bytes": reclaimed,
             "operations": operations,
             "recovery_operations": recovery_operations,

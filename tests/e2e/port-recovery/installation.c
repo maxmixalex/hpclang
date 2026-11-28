@@ -92,6 +92,24 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     for (unsigned i = 0; i < EXPECTED_LIBRARY_BYTES; ++i)
         prepared_library[i] = 0xa5;
 #endif
+#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+    /* Largest four-byte-aligned allocation an empty user bank can accommodate. */
+    struct hpclang_rpl_flash_append_space append;
+    preparation_result[0] = hpclang_rpl_flash_plan_append_space(io, 0x1fef8u, &append);
+    if (preparation_result[0])
+        return;
+    if (!append.sector_count) {
+        preparation_result[1] = append.slot;
+        return;
+    }
+    if (append.sector_count != 1) {
+        preparation_result[0] = HPCLANG_RPL_FLASH_UNSUPPORTED;
+        return;
+    }
+    uint32_t target = append.slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
+#else
+    uint32_t target = EXPECTED_TARGET;
+#endif
     struct hpclang_rpl_flash_recovery_space space = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
     const struct hpclang_rpl_flash_recovery_layout layout = {
         expected_library, preparation_bytes, EXPECTED_RECOVERY_BINDING, EXPECTED_ADMISSION_BINDING};
@@ -100,7 +118,7 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
 #ifdef HPCLANG_INSTALLATION_REGISTERED
     preparation_result[0] =
         (uint32_t)hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
-            io, &layout, EXPECTED_IDENTITY_NIBBLE, template_creation, catalog, EXPECTED_TARGET,
+            io, &layout, EXPECTED_IDENTITY_NIBBLE, template_creation, catalog, target,
             prepared_library, EXPECTED_LIBRARY_BYTES, &space, &claim);
 #else
     preparation_result[0] = (uint32_t)
@@ -109,13 +127,13 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
 #else
         hpclang_rpl_recovery_installation_prepare_creation(
 #endif
-            io, &layout, EXPECTED_IDENTITY_NIBBLE, template_creation, ports, catalog,
-            EXPECTED_TARGET, prepared_library, EXPECTED_LIBRARY_BYTES, &space, &claim);
+            io, &layout, EXPECTED_IDENTITY_NIBBLE, template_creation, ports, catalog, target,
+            prepared_library, EXPECTED_LIBRARY_BYTES, &space, &claim);
 #endif
     preparation_creation_slot = claim;
 #else
     preparation_result[0] = (uint32_t)hpclang_rpl_recovery_installation_prepare(
-        io, &layout, EXPECTED_IDENTITY_NIBBLE, ports, catalog, EXPECTED_TARGET, prepared_library,
+        io, &layout, EXPECTED_IDENTITY_NIBBLE, ports, catalog, target, prepared_library,
         EXPECTED_LIBRARY_BYTES, &space);
 #endif
     preparation_result[1] = space.library_slot;
@@ -160,7 +178,7 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
             ++at;
             identity[i] |= ((prepared_library[at / 2] >> (4 * (at & 1))) & 15) << 4;
         }
-        stored_result = hpclang_installation_stage(io, &space, EXPECTED_TARGET, claim, identity,
+        stored_result = hpclang_installation_stage(io, &space, target, claim, identity,
                                                    catalog->reader->context, catalog);
     }
 #endif
