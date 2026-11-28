@@ -328,6 +328,13 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
     if (hpclang_time_read_us(&now))
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
 #endif
+    int result;
+#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+    result =
+        hpclang_rpl_flash_read_reclaim_image(source, target, staged_image, sizeof staged_image);
+    if (result)
+        return result;
+#else
     for (uint32_t i = 0; i < sizeof staged_image; i += 2) {
         uint16_t word;
         if (!source->read16(source->context, target + i, &word))
@@ -335,7 +342,8 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
         staged_image[i] = word;
         staged_image[i + 1] = word >> 8;
     }
-    int result =
+#endif
+    result =
         hpclang_rpl_flash_sector_encode(source->first, source->end, space->journal_slot, target,
                                         staged_image, staged_journal, sizeof staged_journal);
     if (result)

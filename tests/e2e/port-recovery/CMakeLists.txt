@@ -171,7 +171,8 @@ if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
     list(APPEND installation_witnesses installation-template installation-template-store
         installation-template-creation installation-template-creation-store
         installation-template-creation-cancel-store installation-template-creation-root-store
-        installation-template-creation-registered-store installation-template-creation-active-store)
+        installation-template-creation-registered-store installation-template-creation-active-store
+        installation-template-creation-reclaim-store)
 endif()
 foreach(witness IN LISTS installation_witnesses)
     add_executable(${witness} EXCLUDE_FROM_ALL admission-entry.S installation.c predicate.c memory.c
@@ -274,10 +275,13 @@ foreach(witness IN LISTS installation_witnesses)
         target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c")
     endif()
     if(witness STREQUAL "installation-template-creation-registered-store" OR
-            witness STREQUAL "installation-template-creation-active-store")
+            witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_REGISTERED)
     endif()
-    if(witness STREQUAL "installation-template-creation-active-store")
+    if(witness STREQUAL "installation-template-creation-reclaim-store")
+        target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_IMAGE)
+    endif()
+    if(witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ACTIVATE)
     endif()
     if(witness STREQUAL "installation-template-creation-root-store")
