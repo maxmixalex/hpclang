@@ -127,6 +127,15 @@ int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, u
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
                                          uint8_t *image, uint32_t capacity);
 
+/* Prepare all journals for count consecutive sectors of one bank under a stable
+ * exclusive mapping. records is scratch for count consecutive sector records.
+ * On success slots[0..count) gives their distinct native locations in other
+ * banks in publication order. An error leaves slots unchanged. This only reads
+ * Flash. Durable publication and recovery authority are separate operations. */
+int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io *io,
+                                              uint32_t target, uint32_t count, uint8_t *records,
+                                              uint32_t capacity, uint32_t *slots);
+
 /* Under a stable exclusive mapping, prepare a RAM journal for one sector intersecting
  * the trailing deleted allocations. Validate all six banks and choose an erased tail
  * in another bank so journal discovery can survive loss of the target bank header.
