@@ -2,13 +2,12 @@
 
 Current checkpoint: 2026-11-29. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
 
-Main `352c0c66` includes the [verified SDK #82](https://github.com/maxmixalex/hpclang/pull/82) and
-the [HP39 transfer startup fix #88](https://github.com/maxmixalex/hpclang/pull/88). All four #88 workflows passed,
-including [Core runtime](https://github.com/maxmixalex/hpclang/actions/runs/46166205664) and
-[Runtime E2E](https://github.com/maxmixalex/hpclang/actions/runs/46166205585).
+Main `9878f8e3` includes [Port 1 final-library removal #79](https://github.com/maxmixalex/hpclang/pull/79). All four workflows passed (189 checks passed, one skipped), including the [original-ROM object suite](https://github.com/maxmixalex/hpclang/actions/runs/46172242081). Port 1 replacement [#81](https://github.com/maxmixalex/hpclang/pull/81) now targets main. Integration `0396d3b4` has the same tree as `80a103a3`, which passed all 180 host tests.
+The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 startup fix [#88](https://github.com/maxmixalex/hpclang/pull/88) are also on main.
 
 - **M8.0 native ports.** Port 1 removal, replacement, catalog registration and message-library relocation
   passed local tests on HP49g+ and HP50g ([#79](https://github.com/maxmixalex/hpclang/pull/79), [#81](https://github.com/maxmixalex/hpclang/pull/81), [#90](https://github.com/maxmixalex/hpclang/pull/90), [#93](https://github.com/maxmixalex/hpclang/pull/93)). Public library management and execution-root handling remain open.
+  At `fdf66d63`, Port 1 registration uses the runtime scanner for adjacent temporary objects. All 180 host tests, ARM analysis and user-library registration and attachment cases on both HP49g+ and HP50g original ROMs passed locally. Updated #90 CI submitted.
   Port 2 [planning](https://github.com/maxmixalex/hpclang/pull/84), [replay](https://github.com/maxmixalex/hpclang/pull/86), [explicit SDK recovery](https://github.com/maxmixalex/hpclang/pull/92) and [native staging](https://github.com/maxmixalex/hpclang/pull/95) are in CI.
   [#97](https://github.com/maxmixalex/hpclang/pull/97) reclaimed a single sector on reset on both ROMs.
   [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
@@ -19,6 +18,7 @@ including [Core runtime](https://github.com/maxmixalex/hpclang/actions/runs/4616
   Local runs also passed [live editing across moving GC](https://github.com/maxmixalex/hpclang/pull/80),
   [same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85), [full-card export handling](https://github.com/maxmixalex/hpclang/pull/96)
   and HP48gII HOME and Port 0 launch from the unpacked SDK with user stack preservation. These changes await CI.
+  At `5590a147`, HP49g+ and HP50g original-ROM tests filled the card, observed ENOSPC and verified retained files after relaunch. Updated #96 CI submitted.
   Existing launchers remain the supported defaults. [Family assessment](sdk-design.md#notebook-assessment-on-original-roms) and [final release criteria](roadmap-history.md#m86-application-and-release-acceptance).
 
 ## Scope and retained requirements
