@@ -109,8 +109,8 @@ M7 acceptance does not imply those capabilities are implemented.
 
 | Stage | Current state | Remaining completion gate |
 | --- | --- | --- |
-| M8.0 Native Port 0/1/2 | Implemented in part; active mainline | Complete safe reference handling and movement, public library management and Port 1 edits; Port2 trusted recovery installation, authority lifecycle, safe startup and reclamation |
-| M8.1 Installable SDK | **Accepted complete** | Keep external builds and relocation passing. At `06f720f0` both checkout modes produced identical SDK ZIPs. Installed and unpacked CLI tools executed directly; HP48gII ran HOME and Port 0 Notebook from the archive with the user stack preserved. CI submitted |
+| M8.0 Native Port 0/1/2 | Partially implemented. Guarded Port 1 message-library replacement and movement passed locally on HP49g+ and HP50g; CI acceptance pending | Complete safe reference handling and movement, public library management and Port 1 edits; Port2 trusted recovery installation, authority lifecycle, safe startup and reclamation |
+| M8.1 Installable SDK | **Accepted complete** | Preserve installed external C/C++ builds, relocatability, packaging and reproducibility |
 | M8.2 Declarative C UI core | **Accepted complete** under the approved resource scope | Preserve declarative identity/layout/input/effects and supported-flow resource regressions |
 | M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
 | M8.4 HPGCC source adapters | **Accepted complete** | Preserve original-source adapters, explicit migrations, tone/RTC ownership and supported-model regressions |
@@ -141,6 +141,9 @@ This uses existing accepted execution plus source-identity reconciliation; no
 new hardware or universal-memory-bound claim. #43 follow-ups are accepted on main 38e9472a.
 
 ## Current work: balanced M8 delivery
+
+The public Port 2 recovery call passed local HP49g+ and HP50g Stock ROM runs,
+including recovery of an interrupted write and a clean repeat. CI acceptance is pending.
 
 Advance native ports and release qualification in parallel. Keep the installed
 SDK, declarative UI, HPGCC and C++ regression suites running. Port 2 automatic

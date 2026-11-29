@@ -20,7 +20,7 @@ entry = runpy.run_path(str(E2E / "independent-entry/build.py"))
 word = entry["word"]
 sys.path.insert(0, str(E2E / "port-recovery"))
 from run import emulator, completed, transfer  # noqa: E402
-from verify import home_string, require_stock_pc  # noqa: E402
+from verify import home_object, home_string, require_stock_pc  # noqa: E402
 
 entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify.py"))
 free_list_covers = runpy.run_path(str(E2E / "ui/verify.py"))["free_list_covers"]
@@ -42,7 +42,7 @@ builder = runpy.run_path(str(HERE / "build.py"))
 pack = builder["pack"]
 
 
-def build(dest, toolchain, profile, sdk, at):
+def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
     env = dict(os.environ, PATH=str(toolchain) + os.pathsep + os.environ["PATH"])
     if sdk is None:
         sdk = dest / "sdk"
@@ -53,11 +53,22 @@ def build(dest, toolchain, profile, sdk, at):
         )
         subprocess.run(["cmake", "--install", dest / "install"], env=env, check=True)
     sdk = sdk.resolve()
+    example = sdk / "share/hpclang/examples/notebook"
+    if live_editor:
+        # Instrument only the main loop of a private copy of the installed example.
+        example = shutil.copytree(example, dest / "example")
+        shutil.copyfile(HERE / "live-update.c", example / "live-update.c")
+        with (example / "CMakeLists.txt").open("a") as cmake:
+            cmake.write(
+                "\nset_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "
+                '"notebook_update=notebook_live_update")\n'
+                "target_sources(notebook PRIVATE live-update.c)\n"
+            )
     for cmd in [
         [
             "cmake",
             "-S",
-            sdk / "share/hpclang/examples/notebook",
+            example,
             "-B",
             dest / "app",
             "-DCMAKE_BUILD_TYPE=MinSizeRel",
@@ -82,8 +93,24 @@ def build(dest, toolchain, profile, sdk, at):
     image, checksum, offset = builder["read_image"](hpc)
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         shutil.copyfile(dest / "app/notebook-independent" / name, dest / name)
+    if live_editor:
+        build_runner(
+            dest,
+            dest / "LIVE.HP",
+            toolchain,
+            profile,
+            len(image),
+            checksum,
+            offset,
+            32768,
+            0,
+            enter_after_gc=False,
+            live_editor=True,
+        )
+        return image
     for package, rw_bytes, expected_status in (
         ("RUN.HP", 32768, 0),
+        ("AFTERGC.HP", 32768, 0),
         ("LOWMEM.HP", 20480, 1),
         ("REFUSE.HP", 32768, None),
     ):
@@ -99,6 +126,7 @@ def build(dest, toolchain, profile, sdk, at):
             offset,
             rw_bytes,
             expected_status,
+            enter_after_gc=package == "AFTERGC.HP",
         )
     return image
 
@@ -113,6 +141,8 @@ def build_runner(
     offset,
     rw_bytes,
     expected_status,
+    enter_after_gc,
+    live_editor=False,
 ):
     parts = [
         builder["build_phase"](
@@ -125,6 +155,8 @@ def build_runner(
             rw_bytes,
             expected_status,
             phase,
+            enter_after_gc=enter_after_gc,
+            live_editor=live_editor,
         )
         for phase in ("acquire", "check")
     ]
@@ -279,11 +311,26 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
     )
 
 
-def check_phase(phase, editor_text, flash, original, font, expected_result):
+def check_editor_screen(f, editor_text, font):
+    magic, dims, maximum, img = f.read_bytes().split(b"\n", 3)
+    width, height = map(int, dims.split())
+    assert (
+        magic == b"P5"
+        and maximum == b"255"
+        and width in (131, 132)
+        and height == 80
+        and len(img) == width * height
+    )
+    pixels = b"".join(img[i * width : i * width + 131] for i in range(height))
+    ui["check_line"](pixels, font, 0, "Notebook", f)
+    ui["check_line"](pixels, font, 24, editor_text, f, focused=True)
+
+
+def check_phase(phase, editor_text, flash, original, font, expected_result, home_text=b"20"):
     ram = (phase / "state/sram").read_bytes()
     assert (phase / "state/flash").read_bytes() == flash
     _, read, _ = no_toolbox(ram, flash)
-    assert bytes(home_string(read, b"HPCNOTE")) == b"hpclang-notebook/1\n20"
+    assert bytes(home_string(read, b"HPCNOTE")) == b"hpclang-notebook/1\n" + home_text
     assert original == ram[0x20000:0x40000]
     stack = read(0x806F8)
     if expected_result is None:
@@ -303,20 +350,66 @@ def check_phase(phase, editor_text, flash, original, font, expected_result):
     if editor_text is None:
         return hashlib.sha256(returned).hexdigest()
     f = phase / "stock-editor.pgm"
-    magic, dims, maximum, img = f.read_bytes().split(b"\n", 3)
-    width, height = map(int, dims.split())
-    assert (
-        magic == b"P5"
-        and maximum == b"255"
-        and width in (131, 132)
-        and height == 80
-        and len(img) == width * height
-    )
-    pixels = b"".join(img[i * width : i * width + 131] for i in range(height))
-    ui["check_line"](pixels, font, 0, "Notebook", f)
-    ui["check_line"](pixels, font, 24, editor_text, f, focused=True)
+    check_editor_screen(f, editor_text, font)
     assert returned != f.read_bytes()
     return hashlib.sha256(returned).hexdigest()
+
+
+def verify_live_editor(dest, padding, at, toolchain, sdk, spec, flash, font):
+    dest.mkdir()
+    build(dest, toolchain, spec.profile, sdk, at, live_editor=True)
+    transfer(
+        spec,
+        dest / "setup",
+        padding,
+        dest,
+        "LEASRC",
+        package_name="DATA.HP",
+        execute=False,
+        remote_commands=["HOME LEASRC :1:NBLSE STO", "'LEASRC' PURGE"],
+    )
+    staged = dest / "setup/state"
+    phase = dest / "run"
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        transfer(
+            spec,
+            phase,
+            staged,
+            dest,
+            "NBLIVE",
+            package_name="LIVE.HP",
+            extra_files=[("COPY.HP", "CKCOPY")],
+            remote_commands=["HOME 'NBLIVE' RCL CKCOPY"],
+            actions=(
+                "3500 capture opened\n4400 tap two\n7500 capture editor\n"
+                "8300 tap zero\n9300 tap down\n10100 tap enter\n12000 tap on\n"
+                "18000 capture returned\n"
+            ),
+            execution_ms=21000,
+            resource_prefix=Path(tmp) / "mem",
+        )
+
+        check_editor_screen(phase / "stock-opened.pgm", "", font)
+        ram = (Path(tmp) / "mem-editor.sram").read_bytes()
+        _, rd = entry_verifier["mapping"](ram, flash, spec.model)
+        moved = entry_verifier["moving_gc_result"](rd, rd(0x806F8) + 5)
+        try:
+            home_object(rd, b"HPCNOTE")
+        except ValueError as exc:
+            if str(exc) != "HOME fixture variable is missing":
+                raise
+        else:
+            raise ValueError("Draft reached HOME before Save")
+    digest = check_phase(
+        phase,
+        "2",
+        flash,
+        (staged / "sram").read_bytes()[0x20000:0x40000],
+        font,
+        NORMAL_RESULT,
+        home_text=b"20",
+    )
+    return {"moving_gc": moved, "resumed_draft": "2", "saved_text": "20", "settled_sha256": digest}
 
 
 def main():
@@ -509,6 +602,36 @@ def main():
             ),
         }
         source = name
+    # Branch from the saved-note state so the existing reload and Port 0 checks
+    # retain their own installation and source chain.
+    after_gc = dest / "entry-after-gc"
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        transfer(
+            spec,
+            after_gc,
+            dest / "save/state",
+            dest,
+            "NBAFT",
+            package_name="AFTERGC.HP",
+            remote_commands=["HOME 'NBAFT' RCL CKCOPY"],
+            actions=(
+                "3500 capture editor\n4300 tap two\n5000 tap down\n5800 tap enter\n"
+                "8500 tap on\n15000 capture returned\n"
+            ),
+            execution_ms=18000,
+            resource_prefix=Path(tmp) / "mem",
+        )
+        ram = (Path(tmp) / "mem-editor.sram").read_bytes()
+        _, read = entry_verifier["mapping"](ram, flash, args.model)
+        moved = entry_verifier["moving_gc_result"](read, read(0x806F8) + 5)
+    hashes["entry-after-gc"] = {
+        "moved_before_editor": moved,
+        "saved_text": "202",
+        "editor": "20",
+        "settled_sha256": check_phase(
+            after_gc, "20", flash, staged[0x20000:0x40000], font, NORMAL_RESULT, home_text=b"202"
+        ),
+    }
     media["verify"](files, card)
     hashes["reload"]["export"] = files["expected_files"]
     hashes["refused"].update(requested_pages=35, rpl_result=REFUSED_RESULT)
@@ -565,6 +688,16 @@ def main():
         "code_offset": page,
         "settled_sha256": check_phase(removed, None, flash, after, font, REFUSED_RESULT),
     }
+    hashes["live-editor"] = verify_live_editor(
+        dest / "live-editor",
+        baseline,
+        at,
+        args.toolchain.resolve(),
+        args.sdk or dest / "sdk",
+        spec,
+        flash,
+        font,
+    )
     (dest / "report.json").write_text(json.dumps(hashes, indent=2))
     print(
         f"PASS independent {args.model} Notebook HOME bytes, editor reload, GC and settled return"

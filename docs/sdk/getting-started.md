@@ -313,6 +313,11 @@ numeric, text and legacy-call boundaries.
 
 ### Find a classic Stock library
 
+On HP49g+ and HP50g, call `hpclang_port2_recover()` to finish recognized
+interrupted Flash writes before opening a Port 2 object. Check the
+`HPCLANG_PORT_RECOVER` bit in the port's available operations. A clean port
+returns zero without writing Flash. Deleted records continue to occupy Flash space. Normal Port 2 access already performs this recovery.
+
 On HP48gII, HP49g+ and HP50g, `hpclang_library_query(number)` returns flags
 for a 12-bit library number. Check for `-1` before testing
 `HPCLANG_LIBRARY_REGISTERED` (system catalog) or

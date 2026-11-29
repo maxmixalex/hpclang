@@ -285,15 +285,16 @@ static void test_discovery(void)
             assert((info.medium != HPCLANG_PORT_ABSENT) == present);
             assert((info.implemented & reads) == (present ? reads : 0));
             assert(!!(info.implemented & HPCLANG_PORT_CREATE_LIBRARY) == present);
+            assert(!!(info.implemented & HPCLANG_PORT_RECOVER) == (present && port == 2));
             if (present)
                 assert(info.medium == port + HPCLANG_PORT_MAIN_RAM);
             boot.saturn_state = 1;
             assert(hpclang_port_query(port, &info) == 0);
             assert(info.available == info.implemented);
             if (present && port == 2)
-                assert(info.available ==
-                       (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
-                        HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY));
+                assert(info.available == (reads | HPCLANG_PORT_CREATE_BACKUP |
+                                          HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
+                                          HPCLANG_PORT_CREATE_LIBRARY | HPCLANG_PORT_RECOVER));
         }
     }
     device.model = boot.model = HPCLANG_MODEL_HP48GII;
@@ -389,9 +390,16 @@ static void test_flash_read_recovery(const struct hpclang_object *original)
         if (scenario == 4) {
             flash[5][0x202] ^= 1u;
             unsigned before = flash_writes;
+            assert(hpclang_port2_recover() == -1 && errno == EILSEQ && flash_writes == before);
             assert(!hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8));
             assert(errno == EILSEQ && flash_writes == before);
             flash[5][0x202] ^= 1u;
+        }
+        unsigned explicit_writes = 0;
+        if (scenario == 2) {
+            unsigned before = flash_writes;
+            assert(!hpclang_port2_recover() && flash_writes > before);
+            explicit_writes = flash_writes;
         }
         if (scenario == 1) {
             struct hpclang_port_iterator *iterator = hpclang_port_iterator_open(2);
@@ -406,8 +414,11 @@ static void test_flash_read_recovery(const struct hpclang_object *original)
         int64_t number;
         assert(value && !hpclang_object_integer_i64(value, &number));
         assert(number == (scenario < 2 ? 123 : 986));
+        if (scenario == 2)
+            assert(flash_writes == explicit_writes);
         hpclang_object_release(value);
         unsigned recovered = flash_writes;
+        assert(!hpclang_port2_recover() && flash_writes == recovered);
         value = hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8);
         assert(value && flash_writes == recovered);
         hpclang_object_release(value);
@@ -433,9 +444,11 @@ static void test_flash(void)
                 records[j][i] <= '9' ? records[j][i] - '0' : records[j][i] - 'a' + 10;
     port2_available = 1;
     device.family = HPCLANG_FAMILY_HP48;
+    assert(hpclang_port2_recover() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     device.family = HPCLANG_FAMILY_HP4950;
     boot.saturn_state = 0;
+    assert(hpclang_port2_recover() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     boot.saturn_state = 1;
     struct hpclang_port_iterator *iterator = hpclang_port_iterator_open(2);

@@ -7,10 +7,11 @@ import shutil
 import struct
 from types import SimpleNamespace
 
-from prepare import prepare
+from prepare import armed_authority, free_tail, prepare
 from reservation import packager, reader
 from verify import (
     installed_recovery,
+    verify_flash,
     nibbles,
     require,
     require_stock_pc,
@@ -349,6 +350,56 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
+def verify_reclaim_plan(args, before, root, slot, transfer):
+    # Model a logically removed 40-byte allocation in the first sector of bank 12.
+    target = 0x1C0000
+    source = root / "deleted-suffix"
+    shutil.copytree(before, source)
+    flash = bytearray((source / "flash").read_bytes())
+    sector = bytes(flash[target : target + 4096])
+    require(sector[0x100:0x102] == b"\xf0\x0c", "Unexpected target bank identity")
+    require(sector[0x105:] == b"\xff" * (4096 - 0x105), "Target sector already occupied")
+    flash[target + 0x105 : target + 0x105 + 40] = bytes.fromhex("004e0000") + b"R" * 36
+    (source / "flash").write_bytes(flash)
+    dest = root / "reclaim"
+    transfer(args, dest, source, args.build, "RCPLAN", package_name="installation-reclaim.hp")
+    base = verify_probe(
+        source, dest / "state", args.build, args.nm, 0, slot, image="installation-reclaim"
+    )
+    symbols = symbol_offsets(args.build / "installation-reclaim.elf", args.nm)
+    ram = (dest / "state/sram").read_bytes()
+    require(
+        struct.unpack_from("<3I", ram, base + symbols["transaction_pair"])
+        == (JOURNAL_SLOT, AUTHORITY_SLOT, target),
+        "Unexpected reclaim plan coordinates",
+    )
+    start = base + symbols["transaction_scratch"]
+    capsule = ram[start : start + 4124]
+    require(
+        capsule[4:12] == b"HPCSECT1"
+        and struct.unpack_from("<3I", capsule, 12) == (JOURNAL_SLOT, target, 4096),
+        "Unexpected reclaim journal header",
+    )
+    require(capsule[24:-4] == sector, "Reclaim journal changed retained sector bytes")
+
+    # Start explicit recovery from the state left by the planner. Supply the
+    # durable READY/ARMED pair offline, leaving the deleted sector untouched.
+    armed = root / "reclaim-armed"
+    shutil.copytree(dest / "state", armed)
+    authority = armed_authority(JOURNAL_SLOT, target, capsule)
+    require(free_tail(flash, JOURNAL_SLOT & ~0x1FFFF) == JOURNAL_SLOT, "Journal slot occupied")
+    flash[JOURNAL_SLOT:AUTHORITY_SLOT] = capsule
+    flash[AUTHORITY_SLOT : AUTHORITY_SLOT + len(authority)] = authority
+    (armed / "flash").write_bytes(flash)
+
+    recovered = root / "reclaim-replayed"
+    transfer(args, recovered, armed, args.build, "RCREPLAY")
+    after = (recovered / "state/flash").read_bytes()
+    verify_flash(flash, after, JOURNAL_SLOT, target, retire=True, authority_slot=AUTHORITY_SLOT)
+    require(free_tail(after, target) == target + 0x105, "Deleted slot did not become free")
+    require_stock_pc(recovered / "state")
+
+
 def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_reads):
     from startup import run_port1_inventory, verify_startup
     from staging import run_staging
@@ -370,6 +421,10 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
+    verify_reclaim_plan(args, before, root, slot, transfer)
+    reclaim_operations = verify_busy_reads(args, root / "reclaim-replayed")
+    if args.flash_busy_reads:
+        require(reclaim_operations > 0, "Reclaim replay performed no Flash operations")
     matched = root / "matched"
     transfer(args, matched, before, build, "INSTEST", package_name="installation.hp")
     base = verify_probe(before, matched / "state", build, args.nm, 0, slot)
@@ -478,6 +533,8 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 slot=slot,
                 bytes=size,
                 transactions=transactions,
+                reclaim_replay=True,
+                reclaim_flash_operations=reclaim_operations,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,
