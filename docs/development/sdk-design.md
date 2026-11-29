@@ -1871,6 +1871,28 @@ prototype. Notebook has its own code, writable data and storage costs.
 | HP48gII | A HOME-resident launcher uses the read-only object store. A separate Port 0 resident launcher supports saving the HOME note on the 256 KiB model. | Both launcher forms return to Stock. The Port 0 case exercises save and relaunch. |
 | HP49g+, HP50g | The launcher maps the Notebook image from a named Port 1 record and leases nine aligned KOS pages for writable data and page tables. | Both models open the editor, save and reload a HOME note, exercise Port 0 backup and export to an SD image. The verifier checks the return to Stock and the release of the leased blocks. |
 
+The following sizes are the transfer files from six model-specific MinSizeRel
+builds of the same installed Notebook source at `a84e87c8` (ATfE 22.1.0).
+HP39/40 totals include all Connectivity Kit files, including the bundled library
+in the default Aplet. The classic default column assumes ARMToolbox is already
+installed. HP49g+ and HP50g use the default offset for an empty Port 1.
+These are file lengths before transfer; wire overhead, calculator
+storage allocation and runtime RAM have separate costs.
+
+| Model | Default transfer bytes (files) | Independent transfer bytes (files) |
+| --- | ---: | ---: |
+| HP39g+ | 51,965 (5) | 56,578 (4) |
+| HP39gs | 51,973 (5) | 56,562 (4) |
+| HP40gs | 51,957 (5) | 56,570 (4) |
+| HP48gII | 56,860 (1) | 120,301 (1, HOME) or 122,333 (1, writable Port 0 launcher) |
+| HP49g+ | 75,048 (1) | 108,479 (3) |
+| HP50g | 75,040 (1) | 108,479 (3) |
+
+On HP39/40, dropping library 275 removes one transfer file but adds about
+4.6 kB to the Aplet set. On HP48gII the writable independent launcher more
+than doubles the application transfer. On HP49g+ and HP50g the three-file
+set adds about 33.4 kB and requires the destination Port 1 offset at build time.
+
 Integration `451eb1fc` measured a 77,824-byte aligned bitmap frame for the
 Notebook on each HP39/40 model. On HP48gII the Port 0 launcher mapped 16
 code pages and eight writable pages. Across save and return the verifier

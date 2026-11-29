@@ -2,13 +2,13 @@
 
 Current checkpoint: 2026-11-29. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
 
-Main `c3120a66` includes [Port 1 removal #79](https://github.com/maxmixalex/hpclang/pull/79) and [guarded replacement #81](https://github.com/maxmixalex/hpclang/pull/81). All five #81 workflows passed (190 checks passed, two skipped), including [Runtime E2E](https://github.com/maxmixalex/hpclang/actions/runs/46172240756). The merged tree passed 180 local host tests and three Stock launches each on HP49g+ and HP50g. [Message-library relocation #93](https://github.com/maxmixalex/hpclang/pull/93) now targets main. Its merge candidate passed the same local gates and awaits CI.
+Main `5b5b0a74` includes Port 1 [removal #79](https://github.com/maxmixalex/hpclang/pull/79) and [guarded replacement #81](https://github.com/maxmixalex/hpclang/pull/81), plus Port 2 planning and explicit replay. [Message-library relocation #93](https://github.com/maxmixalex/hpclang/pull/93) now targets main. Its merge candidate passed 180 host tests and three Stock launches each on HP49g+ and HP50g; CI is pending.
 The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 startup fix [#88](https://github.com/maxmixalex/hpclang/pull/88) are also on main.
 
 - **M8.0 native ports.** Port 1 removal, replacement, catalog registration and message-library relocation
   passed local tests on HP49g+ and HP50g ([#79](https://github.com/maxmixalex/hpclang/pull/79), [#81](https://github.com/maxmixalex/hpclang/pull/81), [#90](https://github.com/maxmixalex/hpclang/pull/90), [#93](https://github.com/maxmixalex/hpclang/pull/93)). Public library management and execution-root handling remain open.
   At `fdf66d63`, Port 1 registration uses the runtime scanner for adjacent temporary objects. All 180 host tests, ARM analysis and user-library registration and attachment cases on both HP49g+ and HP50g original ROMs passed locally. Updated #90 CI submitted.
-  Port 2 [planning #84](https://github.com/maxmixalex/hpclang/pull/84) is in CI. [Explicit replay #86](https://github.com/maxmixalex/hpclang/pull/86) passed all five workflows and awaits its base #84. [Explicit SDK recovery #92](https://github.com/maxmixalex/hpclang/pull/92) and [native staging #95](https://github.com/maxmixalex/hpclang/pull/95) are in CI.
+  Port 2 [planning #84](https://github.com/maxmixalex/hpclang/pull/84) and [explicit replay #86](https://github.com/maxmixalex/hpclang/pull/86) each passed all five CI workflows and merged. The main tree `30f6802a` passed 180 host tests and the full installation suite on HP49g+ and HP50g original ROMs. Each replay used six Flash operations. [Explicit SDK recovery #92](https://github.com/maxmixalex/hpclang/pull/92) and [native staging #95](https://github.com/maxmixalex/hpclang/pull/95) target main and await CI.
   [#97](https://github.com/maxmixalex/hpclang/pull/97) reclaimed one sector on reset on both ROMs. At `da332be0`, host tests prepared journals for 32 sectors across two donor banks and verified three-sector replay after an interrupted erase on copies of HP49g+ and HP50g Flash. Updated CI submitted.
   [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
   Automatic initiation, multi-sector recovery on calculator startup and startup ordering remain open.
@@ -20,7 +20,7 @@ The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 s
   [same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85), [full-card export handling](https://github.com/maxmixalex/hpclang/pull/96)
   and HP48gII HOME and Port 0 launch from the unpacked SDK with user stack preservation. At `e903396d`, all 180 host tests and three launches each on HP48gII, HP49g+ and HP50g passed locally. Repeating an unchanged backup produced byte-identical Flash on both Flash-capable models. Updated #85 CI submitted.
   At `5590a147`, HP49g+ and HP50g original-ROM tests filled the card, observed ENOSPC and verified retained files after relaunch. Updated #96 CI submitted.
-  Existing launchers remain the supported defaults. [Family assessment](sdk-design.md#notebook-assessment-on-original-roms) and [final release criteria](roadmap-history.md#m86-application-and-release-acceptance).
+  Same-source builds measured the default and independent transfer sets on all six models. Existing launchers remain the supported defaults. [Family assessment](sdk-design.md#notebook-assessment-on-original-roms) and [final release criteria](roadmap-history.md#m86-application-and-release-acceptance).
 
 ## Scope and retained requirements
 
