@@ -252,7 +252,7 @@ int hpclang_recovery_predicate(const uint32_t *map)
     installation_result[4] = l1[1];
     unsigned descriptors[2] = {(l1[0] & ~0xcu) | 0xc00u, (l1[1] & ~0xcu) | 0xc00u};
     hpclang_flash_mapping_swap(descriptors);
-#ifndef HPCLANG_INSTALLATION_CLEANUP
+#if !defined(HPCLANG_INSTALLATION_CLEANUP) && !defined(HPCLANG_INSTALLATION_RECLAIM_BATCH)
     const struct hpclang_rpl_reader reader = {mapped_nibble, (void *)map};
 #ifdef HPCLANG_INSTALLATION_TEMPLATE
     if (!hpclang_installation_load_template(&reader)) {
