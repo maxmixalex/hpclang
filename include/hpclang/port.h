@@ -29,7 +29,8 @@ extern "C"
         HPCLANG_PORT_CREATE_BACKUP = 1u << 3,
         HPCLANG_PORT_REPLACE_BACKUP = 1u << 4,
         HPCLANG_PORT_REMOVE_BACKUP = 1u << 5,
-        HPCLANG_PORT_CREATE_LIBRARY = 1u << 6
+        HPCLANG_PORT_CREATE_LIBRARY = 1u << 6,
+        HPCLANG_PORT_RECOVER = 1u << 7
     };
 
     struct hpclang_port_info
@@ -139,6 +140,12 @@ extern "C"
      * runtime with ownership retained; it does not return a recoverable error.
      */
     int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library);
+
+    /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.
+     * A clean port returns success without programming Flash. Returns 0 or -1
+     * with ENOSYS (unsupported context), EILSEQ (invalid Flash state) or EIO
+     * (I/O failure). Runs synchronously and performs no sector reclamation. */
+    int hpclang_port2_recover(void);
 
     /* Port 2 access first recovers validated interrupted backups and marked
      * incomplete tails under the same exclusive Flash ownership. Recovery may
