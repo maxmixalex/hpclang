@@ -43,7 +43,8 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
         else
             result.implemented |= HPCLANG_PORT_CREATE_BACKUP;
         if (port == 2)
-            result.implemented |= HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP;
+            result.implemented |=
+                HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_RECOVER;
         if (port > 0)
             result.implemented |= HPCLANG_PORT_CREATE_LIBRARY;
         const struct hpclang_boot_info *boot = hpclang_boot_info();
@@ -268,6 +269,13 @@ static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
         return port_error(HPCLANG_RPL_SPAN_BOUNDS);
     *cursor = (struct hpclang_rpl_port_cursor){start, 0x100000, 0};
     return 0;
+}
+
+int hpclang_port2_recover(void)
+{
+    struct hpclang_rpl_reader reader;
+    struct hpclang_rpl_port_cursor cursor;
+    return open_cursor(2, &reader, &cursor);
 }
 
 static int next_entry(uint32_t port, uint32_t *bank, struct hpclang_rpl_reader *reader,
