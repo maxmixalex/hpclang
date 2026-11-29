@@ -108,26 +108,6 @@ int hpclang_rpl_port1_create_library(const struct hpclang_rpl_mutation_io *io, u
     return port1_append(io, limit, packed, span, 0x02b40u);
 }
 
-/* The port iterator already validated the title, length and CRC. Only a
- * header without a body or table offsets has no internal placement needs. */
-static int port1_library_header_only(const struct hpclang_rpl_reader *reader,
-                                     const struct hpclang_rpl_port_entry *entry)
-{
-    uint32_t fields = 17u + 2u * entry->name_length;
-    if (entry->span != fields + 20u + 4u)
-        return 0;
-    for (unsigned i = 0; i < 20; ++i) {
-        uint8_t nibble;
-        if (!reader->read_nibble(reader->context, entry->address + fields + i, &nibble))
-            return HPCLANG_RPL_MUTATION_IO;
-        if (nibble > 15u)
-            return HPCLANG_RPL_MUTATION_MALFORMED;
-        if (nibble)
-            return 0;
-    }
-    return 1;
-}
-
 static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, const uint8_t *name,
                       uint32_t name_length, const uint32_t *library_id, const uint8_t *packed,
                       uint32_t span, const struct hpclang_rpl_port1_guard *guard)
@@ -148,9 +128,9 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         if (library_id) {
             if (replacement.library_number != *library_id)
                 return HPCLANG_RPL_MUTATION_MALFORMED;
-            int movable = port1_library_header_only(&input, &replacement);
+            int movable = hpclang_rpl_library_data_movable(&input, &replacement);
             if (movable != 1)
-                return movable ? movable : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+                return movable ? parse_error(movable) : HPCLANG_RPL_MUTATION_UNSUPPORTED;
         }
         name = replacement.name;
         name_length = replacement.name_length;
@@ -168,9 +148,9 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         /* Only surviving records after a size-changing edit are relocated.
          * The target is discarded and the replacement was validated above. */
         if (library && target.span && span != target.span && !fixed_library) {
-            int movable = port1_library_header_only(&reader, &entry);
+            int movable = hpclang_rpl_library_data_movable(&reader, &entry);
             if (movable < 0)
-                return movable;
+                return parse_error(movable);
             fixed_library = !movable;
         }
         if (match) {

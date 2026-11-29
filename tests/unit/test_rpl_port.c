@@ -1651,8 +1651,45 @@ static void test_registration_plan(void)
     assert(!memcmp(&catalog, &saved_catalog, sizeof catalog));
 }
 
+static void test_movable_message_library(void)
+{
+    struct image original = {.fail_at = UINT32_MAX};
+    append(&original, "04b2027000108510b7000000f000000000000008e92074000c2a20100001000033000860736c"
+                      "616e67602c696262716279702d6563737167656f17d");
+    const struct hpclang_rpl_port_entry entry = {.span = original.count, .name_length = 1};
+    struct image image = original;
+    const struct hpclang_rpl_reader reader = {read_nibble, &image};
+    assert(hpclang_rpl_library_data_movable(&reader, &entry) == 1);
+    /* Insert an empty message ahead of the existing one, keeping both length
+     * words and the record CRC consistent with the larger array. */
+    memmove(image.data + 69, image.data + 64, image.count - 64);
+    image.count += 5;
+    put_word(&image, 5, image.count - 5, 5);
+    put_word(&image, 44, image.count - 48, 5);
+    put_word(&image, 59, 2, 5);
+    put_word(&image, 64, 5, 5);
+    seal_library(&image);
+    struct hpclang_rpl_port_cursor cursor = {.end = image.count};
+    struct hpclang_rpl_port_entry expanded;
+    assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
+    assert(hpclang_rpl_library_data_movable(&reader, &expanded) == 1);
+    /* Hash, message offset, links, config, array prologue/extent, element
+     * type, dimension, element count, and embedded string length. */
+    const unsigned fields[] = {19, 24, 29, 34, 39, 44, 49, 54, 59, 64};
+    for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; ++i) {
+        image = original;
+        image.data[fields[i]] ^= 1;
+        seal_library(&image);
+        assert(hpclang_rpl_library_data_movable(&reader, &entry) == 0);
+        image = original;
+        image.fail_at = fields[i];
+        assert(hpclang_rpl_library_data_movable(&reader, &entry) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+    }
+}
+
 int main(void)
 {
+    test_movable_message_library();
     test_registration_plan();
     test_geometry_capture();
     test_catalog_rebind();
