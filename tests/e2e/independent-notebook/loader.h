@@ -92,6 +92,53 @@ static u32 notebook_code(void)
     return 0;
 }
 
+static u32 pool_digest(const u32 *pg)
+{
+    u32 digest = 2166136261u;
+    for (unsigned i = 0; i < POOL_PAGES; i++)
+        for (unsigned j = 0; j < 1024; j++)
+            digest = (digest ^ ((volatile u32 *)pg[i])[j]) * 16777619u;
+    return digest;
+}
+
+#if NOTEBOOK_LIVE_EDITOR
+/* The two entry points stay in the leased mapping while the RPL launcher may
+ * move. The owner and application each keep their callee-saved frame on their
+ * own stack. On normal exit, return through the most recent owner's frame. */
+__asm__(".arm\n.balign 4\n.global nb_handoff_code\nnb_handoff_code:\n"
+        "b 1f\nb 3f\n"
+        "1: stmdb sp!,{r4-r11,lr}\nstr sp,[r0]\nmov r4,r0\n"
+        "cmp r1,#0\nbeq 2f\nmov sp,r1\nmov lr,pc\nbx r2\n"
+        "mov r1,#0\nstr r1,[r4,#4]\nb 4f\n"
+        "2: ldr sp,[r4,#4]\nldmia sp!,{r4-r11,lr}\nbx lr\n"
+        "3: stmdb sp!,{r4-r11,lr}\nstr sp,[r0,#4]\nmov r4,r0\nmov r0,#0\n"
+        "4: ldr sp,[r4]\nmov r1,#0\nstr r1,[r4]\nldmia sp!,{r4-r11,lr}\nbx lr\n"
+        ".global nb_handoff_end\nnb_handoff_end:\n");
+enum
+{
+    HANDOFF_OFFSET = 2048,
+    HANDOFF_ADDRESS = 0x0121f000 + HANDOFF_OFFSET
+};
+typedef u32 (*nb_handoff_fn)(volatile u32 *, u32, u32);
+
+static void install_handoff(volatile u32 *page)
+{
+    const u32 *at;
+    u32 size;
+    __asm__ volatile("adr %0,1f\nldr %1,[%0]\nadd %0,%0,%1\nldr %1,2f\nb 3f\n"
+                     ".balign 4\n1: .word nb_handoff_code-1b\n"
+                     "2: .word nb_handoff_end-nb_handoff_code\n3:"
+                     : "=&r"(at), "=&r"(size));
+    if (!size || size > 4096 - HANDOFF_OFFSET)
+        for (;;) {
+        }
+    for (unsigned i = 0; i < size / 4; ++i)
+        page[HANDOFF_OFFSET / 4 + i] = at[i];
+    extern void hpclang_cache_clean(const volatile void *, u32);
+    hpclang_cache_clean(page + HANDOFF_OFFSET / 4, size);
+}
+#endif
+
 static u32 split(volatile u32 *rec, unsigned second, const u32 *map, u32 *frame, u32 code)
 {
     u32 pg[POOL_PAGES], cnt = 0;
@@ -112,6 +159,9 @@ static u32 split(volatile u32 *rec, unsigned second, const u32 *map, u32 *frame,
         if (oldrw != (pg[RW_PAGES] | 0x11) || oldcode != ((pg[RW_PAGES] + 1024) | 0x11))
             for (;;) {
             }
+        if (pool_digest(pg) != rec[30])
+            for (;;) {
+            }
         oldrw = rec[28];
         oldcode = rec[29];
     } else {
@@ -125,6 +175,10 @@ static u32 split(volatile u32 *rec, unsigned second, const u32 *map, u32 *frame,
         l2[256 + 31] = pg[RW_PAGES] | 0xaa2;
         l1[17] = pg[RW_PAGES] | 0x11;
         l1[18] = (pg[RW_PAGES] + 1024) | 0x11;
+#if NOTEBOOK_LIVE_EDITOR
+        install_handoff(l2);
+        rec[31] = rec[32] = 0;
+#endif
         hpclang_mmu_sync(l2, l1);
     }
     unsigned hash = 2166136261u;
@@ -139,7 +193,7 @@ static u32 split(volatile u32 *rec, unsigned second, const u32 *map, u32 *frame,
                 }
         }
 
-    if (!second) {
+    if (NOTEBOOK_LIVE_EDITOR || second == NOTEBOOK_ENTER_AFTER_GC) {
         volatile u32 *boot = (void *)0x01100000;
         boot[0] = NOTEBOOK_MODEL;
         boot[1] = NOTEBOOK_RW_BYTES;
@@ -175,28 +229,37 @@ static u32 split(volatile u32 *rec, unsigned second, const u32 *map, u32 *frame,
         u32 bounds[] = {0x354c5052, hi, lo, 0, (u32)roots, n, 0, (u32)masks, (u32)frame};
         boot[3] = (u32)bounds | 1;
 
+#if NOTEBOOK_LIVE_EDITOR
+        if (hash != IMAGE_HASH)
+            for (;;) {
+            }
+        boot[4] = (u32)(rec + 31);
+        if (second && (rec[32] < 0x01101000 || rec[32] > 0x01100000 + NOTEBOOK_RW_BYTES - 36 ||
+                       (rec[32] & 3)))
+            for (;;) {
+            }
+        u32 top = second ? 0 : 0x01100000 + NOTEBOOK_RW_BYTES;
+        rec[40] = ((nb_handoff_fn)HANDOFF_ADDRESS)(rec + 31, top, 0x01220000 + ENTRY_OFFSET);
+        if (rec[31] || (!!rec[32] != !second))
+            for (;;) {
+            }
+#else
         extern int nb_enter(u32, u32);
         rec[40] = nb_enter(0x01220000 + ENTRY_OFFSET, 0x01100000 + NOTEBOOK_RW_BYTES);
+#endif
         rec[41] = 0x4e424558;
-    } else if (rec[41] != 0x4e424558)
+    } else if (second && rec[41] != 0x4e424558)
         for (;;) {
         }
     if (NOTEBOOK_MAPPED_GC) {
         /* Words 4..27 hold up to twelve KOS pointer/count pairs. */
-        u32 digest = 2166136261u;
-        for (unsigned i = 0; i < POOL_PAGES; i++)
-            for (unsigned j = 0; j < 1024; j++)
-                digest = (digest ^ ((volatile u32 *)pg[i])[j]) * 16777619u;
         if (!second) {
             rec[28] = oldrw;
             rec[29] = oldcode;
-            rec[30] = digest;
+            rec[30] = pool_digest(pg);
             hpclang_irq_restore(irq);
             return hash;
         }
-        if (digest != rec[30])
-            for (;;) {
-            }
     }
     l1[17] = oldrw;
     l1[18] = oldcode;
