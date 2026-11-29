@@ -773,8 +773,10 @@ registered case may return the fixture message. Host checks retain exact catalog
 bindings, original Stock return, Flash and HOME attachment checks.
 
 The `native-port1-message` case installs the same fixture exclusively in Port 1.
-Its launcher registers the ERAM header using the Stock 2.15 bank selector and
-returns to the original RPL caller. A fresh Stock session resolves message
+Its launcher takes the ERAM selector from the ROM profile matched by firmware
+digest. Registration and HOME message wrappers use that same selector. The
+verifier reads the expected selector independently from the original ROM at
+Saturn address `0x26c39`. A fresh Stock session resolves message
 `#7B01h`. The verifier independently walks the saved ERAM records, compares
 the catalog binding with the library header, and checks that Port 0 contains
 no library 123. The existing catalog bindings and HOME attachments are also checked.

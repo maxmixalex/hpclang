@@ -16,6 +16,7 @@ int hpclang_rpl_rom_digest(hpclang_rpl_rom_read_fn read, void *context, uint32_t
 struct hpclang_rpl_rom_profile
 {
     uint32_t model, flash_bytes, immutable_bytes, geometry_operands, geometry_bases;
+    uint32_t eram_switch; /* Native ERAM access routine named by the Stock library catalog. */
 };
 
 /* Match the complete immutable prefix of the two reviewed HP49g+/HP50g images.

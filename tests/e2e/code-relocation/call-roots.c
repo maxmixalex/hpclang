@@ -455,7 +455,7 @@ done:
     return result;
 }
 
-static int probe_register(int port1, unsigned number)
+static int probe_register(int port1, unsigned number, uint32_t eram_switch)
 {
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -478,14 +478,12 @@ static int probe_register(int port1, unsigned number)
         return 3;
     struct hpclang_rpl_library_registration registration;
     struct hpclang_rpl_reader source = reader;
-    uint32_t limit = 0x100000u, selector = 0;
+    uint32_t limit = 0x100000u;
     if (port1) {
         struct hpclang_rpl_mutation_io eram;
         if (!hpclang_rpl_stock_port1_mutation_io(&eram, &limit))
             return 4;
         source = (struct hpclang_rpl_reader){eram.read_nibble, eram.context};
-        /* Stock 2.15 ERAM selector, verified against the original ROM by the driver. */
-        selector = 0x23c21u;
         port = 0;
     }
     if (hpclang_rpl_library_registration_plan(&source, port, limit, &reader, io.library_table,
@@ -529,8 +527,8 @@ static int probe_register(int port1, unsigned number)
     const struct hpclang_rpl_catalog_repairs repairs = {
         1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
     /* After this boundary an error must halt the test, never return Stock. */
-    if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, selector, number,
-                                                            &registration, &repairs)
+    if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, eram_switch,
+                                                            number, &registration, &repairs)
               : hpclang_rpl_port0_register_library_repaired(&io, number, &registration, &repairs)) {
         hpclang_e2e_result = 0x46410ffe;
         for (;;)
@@ -546,7 +544,7 @@ static int probe_register(int port1, unsigned number)
                                                        registration.source.span,
                                                    registration.header, number, &tables) != 1 ||
             tables.present != 2 || probe_read_word(&io, 0x806e9, 5, &wrapper) ||
-            probe_cache_move(&io, wrapper, 0x40000u + tables.messages, selector, 0) ||
+            probe_cache_move(&io, wrapper, 0x40000u + tables.messages, eram_switch, 0) ||
             hpclang_rpl_mutation_home_attach(&io, number, 0, wrapper))
             goto failed_roundtrip;
     }
@@ -2413,7 +2411,7 @@ static int capture_entry(struct hpclang_rpl_mutation_io *io, uint32_t home)
     return 0;
 }
 
-int hpclang_call_roots_probe(void)
+int hpclang_call_roots_probe(uint32_t eram_switch)
 {
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -2451,5 +2449,5 @@ int hpclang_call_roots_probe(void)
                          : errno == ENOENT && !hpclang_port_library_create(port1, source);
     hpclang_object_release(existing);
     hpclang_object_release(source);
-    return valid ? probe_register(port1, number) : 63;
+    return valid ? probe_register(port1, number, eram_switch) : 63;
 }

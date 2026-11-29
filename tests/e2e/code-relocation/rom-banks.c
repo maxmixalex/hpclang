@@ -159,7 +159,8 @@ static int eram_table_probe(const struct hpclang_rpl_reader *saturn, uint32_t nu
 }
 
 static int target_probe(struct hpclang_rpl_stock_view *view,
-                        const struct hpclang_rpl_bank_sources *sources, unsigned *observations)
+                        const struct hpclang_rpl_bank_sources *sources, uint32_t eram_switch,
+                        unsigned *observations)
 {
     uint32_t home, prologue, count;
     const struct hpclang_rpl_reader *reader = sources->saturn;
@@ -188,7 +189,7 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
             int result =
                 hpclang_rpl_bank_target_prepare(view, sources, &edge, 4, &workspace.target,
                                                 &planned.target, plan_observe, observations);
-            if (edge.auxiliary == 0x23c21u) {
+            if (edge.auxiliary == eram_switch) {
                 uint32_t number;
                 if (result != HPCLANG_RPL_SPAN_UNSUPPORTED ||
                     !word(reader, home + 8 + i * 13, 3, &number) ||
@@ -284,7 +285,7 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
             ++hpclang_bank_read_evidence[3];
         }
     }
-    int result = target_probe(&view, &sources, &observations);
+    int result = target_probe(&view, &sources, profile->eram_switch, &observations);
     if (result)
         return result;
     for (unsigned i = 0; i < sizeof native_before; ++i)
@@ -302,7 +303,7 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
 }
 
 /* Identify the reviewed immutable image before using its layout locations. */
-static int rom_banks_probe(void)
+static int rom_banks_probe(uint32_t *eram_switch)
 {
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     if (!boot || (boot->model != HPCLANG_MODEL_HP49GPLUS && boot->model != HPCLANG_MODEL_HP50G))
@@ -384,13 +385,16 @@ static int rom_banks_probe(void)
     hpclang_rom_bank_evidence[1] = samples;
     hpclang_rom_bank_evidence[2] = l1[0];
     hpclang_rom_bank_evidence[3] = l1[1];
-    return tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
+    int result = tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
+    if (!result)
+        *eram_switch = profile->eram_switch;
+    return result;
 }
 
-int hpclang_rom_banks_probe(void)
+int hpclang_rom_banks_probe(uint32_t *eram_switch)
 {
     uint32_t irq = hpclang_irq_save_disable();
-    int result = rom_banks_probe();
+    int result = rom_banks_probe(eram_switch);
     hpclang_irq_restore(irq);
     return result;
 }
