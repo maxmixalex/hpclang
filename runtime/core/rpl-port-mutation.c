@@ -134,7 +134,8 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
 {
     if (!io || !io->read_nibble || !io->write_nibble || !guard || !guard->check)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if (limit > 0x40000u || span > 0xfffffu || (!name && name_length) || name_length > 255)
+    if (limit > 0x40000u || span > 0xfffffu || (!packed && span) || (!name && name_length) ||
+        name_length > 255)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     struct hpclang_rpl_port_entry replacement;
     if (packed) {
@@ -164,7 +165,9 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         int match = library ? library_id && entry.library_number == *library_id
                             : !library_id && entry.name_length == name_length &&
                                   (!name_length || !memcmp(entry.name, name, name_length));
-        if (library && (match || (target.span && span != target.span)) && !fixed_library) {
+        /* Only surviving records after a size-changing edit are relocated.
+         * The target is discarded and the replacement was validated above. */
+        if (library && target.span && span != target.span && !fixed_library) {
             int movable = port1_library_header_only(&reader, &entry);
             if (movable < 0)
                 return movable;
