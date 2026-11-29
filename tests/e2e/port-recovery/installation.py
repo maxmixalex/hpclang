@@ -351,6 +351,47 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
+def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
+    target = 0x1C0000
+    source = root / "batch-suffix"
+    shutil.copytree(before, source)
+    flash = bytearray((source / "flash").read_bytes())
+    tail = free_tail(flash, target)
+    require(tail == target + 0x105, "Batch fixture needs an empty target bank")
+    original = bytes(flash[target : target + 3 * 4096])
+    size = 2 * 4096 + 40
+    flash[tail : tail + size] = b"\0" + (2 * size - 2).to_bytes(3, "little") + b"R" * (size - 4)
+    (source / "flash").write_bytes(flash)
+    dest = root / "batch-staged"
+    image = "installation-reclaim-batch"
+    transfer(args, dest, source, args.build, "RCBATCH", package_name=image + ".hp")
+    # Independently select the first donor with room for a journal. Both ROM
+    # fixtures have room for all three there. Compare the entire Flash image.
+    first = next(
+        start
+        for bank in range(0x140000, 0x200000, 0x20000)
+        if bank != target and bank + 0x20000 - (start := free_tail(flash, bank)) > 4124
+    )
+    require(3 * 4124 < 0x20000 - (first & 0x1FFFF), "Batch fixture donor is too small")
+    for i in range(3):
+        slot = first + 4124 * i
+        address = target + 4096 * i
+        record = bytearray.fromhex("7e362030") + b"HPCSECT1"
+        record += struct.pack("<3I", slot, address, 4096) + original[4096 * i : 4096 * (i + 1)]
+        record += struct.pack("<I", zlib.crc32(record[1:]))
+        flash[slot : slot + len(record)] = record
+    base = verify_probe(
+        source, dest / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
+    )
+    symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
+    ram = (dest / "state/sram").read_bytes()
+    operations = struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
+    require(operations > 0, "Empty batch publication")
+    if args.flash_busy_reads:
+        require(verify_busy_reads(args, dest) == operations, "Batch staging busy count")
+    return operations
+
+
 def verify_reclaim_plan(args, before, root, slot, transfer):
     # Model a logically removed 40-byte allocation in the first sector of bank 12.
     target = 0x1C0000
@@ -428,6 +469,7 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
+    batch_writes = verify_batch_staging(args, before, root, transfer, verify_busy_reads)
     staged = verify_reclaim_plan(args, before, root, slot, transfer)
     require(staged > 0, "Empty reclaim publication")
     if args.flash_busy_reads:
@@ -545,6 +587,7 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 transactions=transactions,
                 reclaim_replay=True,
                 reclaim_flash_operations=reclaim_operations,
+                batch_staging_flash_operations=batch_writes,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,

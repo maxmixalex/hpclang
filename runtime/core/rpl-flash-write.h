@@ -136,6 +136,15 @@ int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io 
                                               uint32_t target, uint32_t count, uint8_t *records,
                                               uint32_t capacity, uint32_t *slots);
 
+/* Under the same exclusive mapping, stage the complete range in other banks
+ * with one sector record of scratch. Preflight failures leave slots and Flash
+ * unchanged. Before publication, slots receives all intended locations.
+ * DIRTY means one or more journals may be partially or fully published.
+ * The target bank stays intact. Activation and replay are separate operations. */
+int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                            uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                            uint32_t *slots);
+
 /* Under a stable exclusive mapping, prepare a RAM journal for one sector intersecting
  * the trailing deleted allocations. Validate all six banks and choose an erased tail
  * in another bank so journal discovery can survive loss of the target bank header.

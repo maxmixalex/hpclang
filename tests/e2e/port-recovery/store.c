@@ -117,6 +117,37 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
     return status == HPCLANG_SST_OK && hpclang_flash_read16(context, address) == value;
 }
 
+#ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
+int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
+{
+    static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    uint32_t slots[3], first;
+    uint64_t now;
+    if (hpclang_time_read_us(&now))
+        return HPCLANG_RPL_FLASH_FAILED;
+    const uint32_t target = 0x1c0000u;
+    int result =
+        hpclang_rpl_flash_prepare_reclaim_sector(source, target, scratch, sizeof scratch, &first);
+    if (result)
+        return result;
+    /* The original-ROM fixture owns three consecutive donor slots in one bank. */
+    if (3u * sizeof scratch >= 0x20000u - (first & 0x1ffffu))
+        return HPCLANG_RPL_FLASH_NOSPACE;
+    owned_first = first;
+    owned_end = first + 3u * sizeof scratch;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    result =
+        hpclang_rpl_flash_stage_reclaim_sectors(&io, target, 3, scratch, sizeof scratch, slots);
+    if (result && storage_result[1])
+        for (;;)
+            __asm__ volatile("nop");
+    if (!result)
+        *slot = slots[0];
+    return result;
+}
+#endif
+
 #ifdef HPCLANG_INSTALLATION_RECLAIM
 #include "expected-library.h"
 #include "rpl-flash-replay.h"

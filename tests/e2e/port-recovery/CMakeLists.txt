@@ -132,7 +132,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${HPCLANG_ROOT}/tools/package-recovery.py")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/installation.py"
     "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
-set(installation_witnesses installation installation-transaction installation-reclaim installation-publication
+set(installation_witnesses installation installation-transaction installation-reclaim installation-reclaim-batch installation-publication
         installation-cancellation installation-identity installation-reservation-failure
         installation-store installation-cleanup installation-staging installation-abort
         installation-activation-reject installation-creation installation-creation-admission
@@ -194,7 +194,7 @@ foreach(witness IN LISTS installation_witnesses)
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_TEMPLATE)
     endif()
     if(witness STREQUAL "installation-store" OR witness STREQUAL "installation-cleanup" OR
-            witness STREQUAL "installation-reclaim" OR witness MATCHES "^installation-template.*-store$")
+            witness MATCHES "^installation-reclaim(-batch)?$" OR witness MATCHES "^installation-template.*-store$")
         target_sources(${witness} PRIVATE store.c predicate-tls.S)
         foreach(module IN ITEMS time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
@@ -229,6 +229,8 @@ foreach(witness IN LISTS installation_witnesses)
         target_sources(${witness} PRIVATE "${CORE}/rpl-recovery-identity.c"
             "${CORE}/rpl-recovery-installation.c")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_IDENTITY)
+    elseif(witness STREQUAL "installation-reclaim-batch")
+        target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_BATCH)
     elseif(witness STREQUAL "installation-transaction" OR witness STREQUAL "installation-reclaim")
         if(witness STREQUAL "installation-reclaim")
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM)

@@ -218,6 +218,38 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
         }
     }
 
+    uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    uint32_t staged[count];
+    uint8_t *before = malloc(sizeof flash);
+    assert(before);
+    memcpy(before, flash, sizeof flash);
+    assert(!hpclang_rpl_flash_stage_reclaim_sectors(io, base, 1, scratch, sizeof scratch, staged));
+    unsigned first_writes = writes;
+    assert(first_writes);
+    memcpy(flash, before, sizeof flash);
+    writes = 0;
+    fail_write_at = first_writes;
+    assert(hpclang_rpl_flash_stage_reclaim_sectors(io, base, count, scratch, sizeof scratch,
+                                                   staged) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!memcmp(slots, staged, sizeof slots));
+    assert(!memcmp(flash, before, 0x20000u));
+    assert(!memcmp(flash + (slots[0] - base), journals, bytes));
+
+    memcpy(flash, before, sizeof flash);
+    writes = 0;
+    fail_write_at = UINT32_MAX;
+    assert(
+        !hpclang_rpl_flash_stage_reclaim_sectors(io, base, count, scratch, sizeof scratch, staged));
+    assert(!memcmp(slots, staged, sizeof slots));
+    for (unsigned i = 0; i < count; ++i)
+        assert(!memcmp(flash + (slots[i] - base), journals + i * bytes, bytes));
+    /* Removing exactly the expected journals must reproduce all six banks. */
+    for (unsigned i = 0; i < count; ++i)
+        memcpy(flash + (slots[i] - base), before + (slots[i] - base), bytes);
+    assert(!memcmp(flash, before, sizeof flash));
+    free(before);
+    writes = 0;
+
     /* Only one donor remains: the last journal cannot fit. */
     for (unsigned bank = 2; bank < 6; ++bank)
         fill_bank(bank);
@@ -228,6 +260,8 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     assert(hpclang_rpl_flash_prepare_reclaim_sectors(io, base + HPCLANG_RPL_FLASH_SECTOR_BYTES,
                                                      count, journals, sizeof journals,
                                                      slots) == HPCLANG_RPL_FLASH_INVALID);
+    assert(hpclang_rpl_flash_stage_reclaim_sectors(io, base, count, scratch, sizeof scratch,
+                                                   slots) == HPCLANG_RPL_FLASH_NOSPACE);
     for (unsigned i = 0; i < count; ++i)
         assert(slots[i] == UINT32_MAX);
     assert(!writes && original == fingerprint(sizeof flash));

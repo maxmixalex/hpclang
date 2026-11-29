@@ -1004,6 +1004,13 @@ sector stays unchanged. The replay fixture still supplies the activation byte of
 restores the free tail, retires both records and returns to Stock. The complete
 2 MiB Flash image matches the expected sector and record updates.
 The caller still needs exclusive ownership and startup recovery before erasing Flash.
+
+For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
+checks the whole range and donor space, then writes each journal using one
+4,124-byte record buffer. It reports the planned donor addresses before the
+first write. A later failure returns `DIRTY` with those addresses available
+to the owner. The target bank stays intact throughout staging. Activating a
+multi-sector recovery at startup is a separate operation.
 The separate `port-flash-replace` client passes three HP49g+/HP50g Stock launches.
 Native RPL independently recalls the grown and shrunken integer values before
 relaunch; owned snapshots retain the prior value. Normal return, `exit()` and
