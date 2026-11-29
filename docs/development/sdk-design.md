@@ -1859,17 +1859,23 @@ The original compute prototype established the following properties:
 
 #### Notebook assessment on original ROMs
 
-All six model jobs exercised the installed SDK in Core CI at `6e499793`.
-The HP48gII job includes a separate step for the installed Notebook. The
-allocation and transfer figures above describe the earlier 380-byte compute
-prototype. Notebook has its own code, writable data and storage costs.
-[Six-model original-ROM run](https://github.com/maxmixalex/hpclang/actions/runs/46158651085)
+Core CI exercised Notebook from the verified SDK on all six original ROMs for
+#80 at `15028794`. The transfer and allocation figures above apply to the
+380-byte compute prototype. The Notebook measurements below use the editor.
+A local rebuild from the downloaded CI archive (SHA-256
+`2e917391339fff1137adfccb026463ef07760abc07c64cc05b9543dc323be9ee`)
+reproduced all three HP39/40 Aplet transfer sets and both HP48gII launcher
+hashes from the emulator reports. Local HP49g+ and HP50g emulator runs from
+the same archive reproduced the complete ten-case JSON reports byte for byte.
+The prospective merge tree `17e8281f`
+produced identical Notebook images and independent transfer files for all six models.
+[Six-model original-ROM run](https://github.com/maxmixalex/hpclang/actions/runs/46181600945)
 
 | Family | Independent Notebook path | Behavior verified in the emulator |
 | --- | --- | --- |
 | HP39g+, HP39gs, HP40gs | The four-file Aplet transfer set owns its note in Aplet custom data. Its model-specific layout includes the native workspace and font mappings. | All three models save, exit and reopen the note. HP40gs also reopens a 191-byte copy while preserving the original. |
-| HP48gII | A HOME-resident launcher uses the read-only object store. A separate Port 0 resident launcher supports saving the HOME note on the 256 KiB model. | Both launcher forms return to Stock. The Port 0 case exercises save and relaunch. |
-| HP49g+, HP50g | The launcher maps the Notebook image from a named Port 1 record and leases nine aligned KOS pages for writable data and page tables. | Both models open the editor, save and reload a HOME note, exercise Port 0 backup and export to an SD image. The verifier checks the return to Stock and the release of the leased blocks. |
+| HP48gII | A HOME-resident launcher uses the read-only object store. A separate Port 0 resident launcher supports saving the HOME note on the 256 KiB model. | Both launchers return to Stock with the caller’s two stack values in order and unchanged Flash. The Port 0 case also saves and reopens the HOME note. |
+| HP49g+, HP50g | The launcher maps the Notebook image from a named Port 1 record and leases nine aligned KOS pages for writable data and page tables. | Both models save and reload a HOME note, back up to Port 0 and export to SD. The live-editor test retains the unsaved digit `2` across moving GC, saves `20` after the next edit and returns to Stock. |
 
 The following sizes are the transfer files from six model-specific MinSizeRel
 builds of the same installed Notebook source at `a84e87c8` (ATfE 22.1.0).
