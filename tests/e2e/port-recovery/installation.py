@@ -389,7 +389,20 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     require(operations > 0, "Empty batch publication")
     if args.flash_busy_reads:
         require(verify_busy_reads(args, dest) == operations, "Batch staging busy count")
-    return operations
+    replay = root / "batch-replayed"
+    image += "-replay"
+    transfer(args, replay, source, args.build, "RCREPLAY", package_name=image + ".hp")
+    flash[target : target + len(original)] = original
+    base = verify_probe(
+        source, replay / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
+    )
+    ram = (replay / "state/sram").read_bytes()
+    symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
+    total = struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
+    require(total >= operations + 3, "Batch replay did not erase all three target sectors")
+    if args.flash_busy_reads:
+        require(verify_busy_reads(args, replay) == total, "Batch replay busy count")
+    return operations, total - operations
 
 
 def verify_reclaim_plan(args, before, root, slot, transfer):
@@ -469,7 +482,9 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
-    batch_writes = verify_batch_staging(args, before, root, transfer, verify_busy_reads)
+    batch_writes, batch_replay = verify_batch_staging(
+        args, before, root, transfer, verify_busy_reads
+    )
     staged = verify_reclaim_plan(args, before, root, slot, transfer)
     require(staged > 0, "Empty reclaim publication")
     if args.flash_busy_reads:
@@ -588,6 +603,7 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 reclaim_replay=True,
                 reclaim_flash_operations=reclaim_operations,
                 batch_staging_flash_operations=batch_writes,
+                batch_replay_flash_operations=batch_replay,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,

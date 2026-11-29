@@ -1009,8 +1009,12 @@ For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
 checks the whole range and donor space, then writes each journal using one
 4,124-byte record buffer. It reports the planned donor addresses before the
 first write. A later failure returns `DIRTY` with those addresses available
-to the owner. The target bank stays intact throughout staging. Activating a
-multi-sector recovery at startup is a separate operation.
+to the owner. The target bank stays intact throughout staging.
+Under continuing exclusive ownership, `hpclang_rpl_flash_replay_reclaim_sectors`
+checks every READY journal against the ordered donor slots and consecutive
+targets, then restores the suffix from last sector to first with one record
+buffer. Retrying skips sectors that already match. Recovery across a calculator
+reset still requires a trusted installation that can recover ownership of the batch.
 The separate `port-flash-replace` client passes three HP49g+/HP50g Stock launches.
 Native RPL independently recalls the grown and shrunken integer values before
 relaunch; owned snapshots retain the prior value. Normal return, `exit()` and

@@ -747,6 +747,17 @@ static void reclaim_published_sector_test(void)
     assert(!memcmp(flash, original, live_end));
 }
 
+static int batch_erase(void *context, uint32_t address)
+{
+    assert(address == FIRST || address == FIRST + SECTOR);
+    if (address == FIRST) {
+        for (unsigned i = SECTOR; i < 2u * SECTOR; ++i)
+            assert(flash[i] == 255);
+    }
+    sector_address = address;
+    return erase(context, address);
+}
+
 static void reclaim_suffix_test(void)
 {
     const struct hpclang_rpl_reader bank = {bank_nibble, flash};
@@ -796,6 +807,29 @@ static void reclaim_suffix_test(void)
     publishing = 0;
     publication_slot = SLOT;
     assert(!memcmp(flash, original, sizeof flash));
+    struct hpclang_rpl_flash_replay_io batch = io;
+    batch.erase_sector = batch_erase;
+    reset_counters();
+    flash[slots[0] - FIRST + 24] ^= 1;
+    assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!programs && !erases);
+    flash[slots[0] - FIRST + 24] ^= 1;
+    /* Interrupt the first sector after the continuation was erased. */
+    fail_program = 1;
+    assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(erases == 2);
+    reset_counters();
+    assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    assert(erases == 1 && !memcmp(flash, desired, SECTOR));
+    reset_counters();
+    assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    assert(!erases && !programs &&
+           !memcmp(flash + 2 * SECTOR, original + 2 * SECTOR, sizeof flash - 2 * SECTOR));
+    memcpy(flash, original, sizeof flash);
     const uint32_t second_slot = slots[1];
     reset_counters();
     erase_error = 1;

@@ -118,6 +118,21 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
 }
 
 #ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
+#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+#include "rpl-flash-replay.h"
+static int erase_owned(void *context, uint32_t address)
+{
+    if (address < owned_first || address >= owned_end || (address & 4095u))
+        return 0;
+    const struct hpclang_sst_bus bus = {context, bus_read, bus_write, flash_time};
+    const struct hpclang_sst_region region = {0x140000, 0x200000, 4096};
+    int status = hpclang_sst_erase_sector(&bus, &region, address, 100000);
+    ++storage_result[1];
+    while (status == HPCLANG_SST_BUSY)
+        status = hpclang_sst_wait_ready(&bus, address, 100000);
+    return status == HPCLANG_SST_OK;
+}
+#endif
 int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
 {
     static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
@@ -139,6 +154,21 @@ int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, 
     io.program16 = program_owned;
     result =
         hpclang_rpl_flash_stage_reclaim_sectors(&io, target, 3, scratch, sizeof scratch, slots);
+#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+    const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
+    owned_first = target;
+    owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    if (!result)
+        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
+    if (!result) {
+        uint32_t operations = storage_result[1];
+        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
+        if (!result && operations != storage_result[1])
+            result = HPCLANG_RPL_FLASH_DIRTY;
+    }
+#endif
     if (result && storage_result[1])
         for (;;)
             __asm__ volatile("nop");
