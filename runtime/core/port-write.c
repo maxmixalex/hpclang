@@ -1,5 +1,7 @@
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
+#include "rpl-port.h"
 #include <hpclang/abi.h>
 #include <hpclang/device.h>
 #include <hpclang/port.h>
@@ -151,6 +153,41 @@ int hpclang_port_backup_create(uint32_t port, const uint8_t *name, uint32_t name
                                const struct hpclang_object *value)
 {
     return write_backup(port, name, name_length, value, 0);
+}
+
+struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32_t nibble_count)
+{
+    if (!packed) {
+        errno = EINVAL;
+        return NULL;
+    }
+    if (nibble_count < 5 || nibble_count > 0x100000u) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    size_t bytes = (nibble_count + 1u) / 2u;
+    struct hpclang_object *object = malloc(sizeof(*object) + bytes);
+    if (!object) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    object->kind = HPCLANG_OBJECT_LIBRARY;
+    object->native_prologue = 0x02b40u;
+    object->nibble_count = nibble_count;
+    memcpy(object->data, packed, bytes);
+    if (nibble_count & 1u)
+        object->data[bytes - 1] &= 0x0fu;
+    const struct hpclang_object *source = object;
+    const struct hpclang_rpl_reader reader = {snapshot_read, &source};
+    struct hpclang_rpl_port_cursor cursor = {.end = nibble_count};
+    struct hpclang_rpl_port_entry entry;
+    if (hpclang_rpl_port_next(&reader, &cursor, &entry) != 1 ||
+        entry.prologue != object->native_prologue || entry.span != nibble_count) {
+        free(object);
+        errno = EILSEQ;
+        return NULL;
+    }
+    return object;
 }
 
 int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library)
