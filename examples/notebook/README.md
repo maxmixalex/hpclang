@@ -193,8 +193,8 @@ not overwrite an existing file. Move or remove a previous export using the
 filesystem tools before exporting again. Service availability does not promise
 that a writable SD card is present.
 
-If the card fills during export, Notebook reports `Export: storage full`.
-Check the card for a partial `HPCNOTE.TXT` and move or remove it before retrying.
+When the SD card reports too little space for the note and its newline, Notebook reports `Export: storage full` before creating the file. Free space and retry Export.
+If a write or close fails after creation, check the card for a partial `HPCNOTE.TXT` before retrying.
 The write loop handles short writes and interruption, always closes the file
 and reports write or close errors. A failed export can leave a partial new
 file; it is not a transactional file replacement. The application leaves that
