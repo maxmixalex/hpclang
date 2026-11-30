@@ -3417,8 +3417,8 @@ static void test_port0_registration_commit(void)
                                               0x100000 - io.library_table, 123, &binding) == 1);
             assert(binding.address == plan.header && !binding.bank_switch && !binding.flags);
             struct hpclang_rpl_catalog_removal removal;
-            assert(hpclang_rpl_ram_library_removal_plan(&reader, plan.source.address, 0x100000,
-                                                        0, &reader, io.library_table, 51, 123,
+            assert(hpclang_rpl_ram_library_removal_plan(&reader, plan.source.address, 0x100000, 0,
+                                                        &reader, io.library_table, 51, 123,
                                                         &removal) == 1);
             assert(removal.binding.address == plan.header);
             assert(!memcmp(before + plan.source.address, memory + plan.source.address, 48));

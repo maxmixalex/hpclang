@@ -1229,7 +1229,7 @@ int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_
     if (found < 0)
         return found;
     int result = hpclang_rpl_catalog_plan_insert(catalog_reader, catalog, catalog_limit, number,
-                                             &next.insertion);
+                                                 &next.insertion);
     if (result < 0)
         return result;
     if (!found)
@@ -1242,10 +1242,10 @@ int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_
 }
 
 int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_reader,
-                                        uint32_t first, uint32_t end, uint32_t bank_switch,
-                                        const struct hpclang_rpl_reader *catalog_reader,
-                                        uint32_t catalog, uint32_t catalog_limit, uint32_t number,
-                                        struct hpclang_rpl_catalog_removal *plan)
+                                         uint32_t first, uint32_t end, uint32_t bank_switch,
+                                         const struct hpclang_rpl_reader *catalog_reader,
+                                         uint32_t catalog, uint32_t catalog_limit, uint32_t number,
+                                         struct hpclang_rpl_catalog_removal *plan)
 {
     if (!plan || number > 0xfffu || bank_switch > 0xfffffu)
         return HPCLANG_RPL_SPAN_MALFORMED;
@@ -1256,8 +1256,8 @@ int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_r
     if (result != 1)
         return result;
     struct hpclang_rpl_catalog_removal removal;
-    result = hpclang_rpl_catalog_plan_remove(catalog_reader, catalog, catalog_limit, number,
-                                             &removal);
+    result =
+        hpclang_rpl_catalog_plan_remove(catalog_reader, catalog, catalog_limit, number, &removal);
     if (result != 1)
         return result;
     uint32_t header = ram_library_header(&source) + (bank_switch ? 0x40000u : 0u);

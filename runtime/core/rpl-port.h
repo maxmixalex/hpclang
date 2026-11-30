@@ -130,10 +130,10 @@ int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_
  * removal plan, 0 for a missing source or catalog entry, or a span error.
  * Hold both mappings stable through the repaired unregister commit. */
 int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_reader,
-                                        uint32_t first, uint32_t end, uint32_t bank_switch,
-                                        const struct hpclang_rpl_reader *catalog_reader,
-                                        uint32_t catalog, uint32_t catalog_limit, uint32_t number,
-                                        struct hpclang_rpl_catalog_removal *plan);
+                                         uint32_t first, uint32_t end, uint32_t bank_switch,
+                                         const struct hpclang_rpl_reader *catalog_reader,
+                                         uint32_t catalog, uint32_t catalog_limit, uint32_t number,
+                                         struct hpclang_rpl_catalog_removal *plan);
 
 /* Visit each validated 13-nibble HOME attachment, including zero pointer fields.
  * The two targets remain in their original mappings. Discard partial output on error. */
