@@ -225,6 +225,33 @@ static unsigned date(unsigned year, unsigned month, unsigned day)
     return ((year - 1980u) << 9) | (month << 5) | day;
 }
 
+static int full_volume_write(void)
+{
+    static const char block[4093] = {0};
+    int fd = hpclang_namespace_open("FULL.TXT", O_CREAT | O_RDWR);
+    CHECK(fd >= 0);
+    size_t total = 0;
+    ssize_t written;
+    do {
+        written = hpclang_namespace_write(fd, block, sizeof block);
+        CHECK(written > 0 && written <= (ssize_t)sizeof block);
+        total += (size_t)written;
+        CHECK(total <= VOLUME_SECTORS * 512u);
+    } while (written == (ssize_t)sizeof block);
+    CHECK(hpclang_namespace_write(fd, block, 1) == -1 && errno == ENOSPC);
+    CHECK(hpclang_namespace_write(fd, block, 0) == 0);
+    CHECK(hpclang_namespace_lseek(fd, 1, SEEK_END) == (off_t)total + 1);
+    CHECK(hpclang_namespace_write(fd, block, 1) == -1 && errno == ENOSPC);
+    CHECK(hpclang_namespace_lseek(fd, 0, SEEK_CUR) == (off_t)total + 1);
+    CHECK(hpclang_namespace_close(fd) == 0);
+    CHECK(hpclang_namespace_unlink("FULL.TXT") == 0);
+    fd = hpclang_namespace_open("FULL.TXT", O_CREAT | O_WRONLY);
+    CHECK(fd >= 0 && hpclang_namespace_write(fd, block, sizeof block) == (ssize_t)sizeof block);
+    CHECK(hpclang_namespace_close(fd) == 0);
+    CHECK(hpclang_namespace_unlink("FULL.TXT") == 0);
+    return 0;
+}
+
 int main(void)
 {
     // Independent FAT12 fixture with three deliberately distinct timestamps.
@@ -278,6 +305,7 @@ int main(void)
     CHECK(hpclang_stream_directory_close(dir) == 0);
 
     test_stream_directory_cpp();
+    CHECK(full_volume_write() == 0);
 
     const uint32_t ro = HPCLANG_STREAM_PATH_ATTRIBUTE_READ_ONLY;
     const uint32_t hidden = HPCLANG_STREAM_PATH_ATTRIBUTE_HIDDEN;

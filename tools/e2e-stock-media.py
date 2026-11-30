@@ -3,14 +3,17 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 
 def manifest(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or set(data) != {"version", "initial_files", "expected_files"}:
+    required = {"version", "initial_files", "expected_files"}
+    if not isinstance(data, dict) or set(data) - {"free_clusters"} != required:
         raise ValueError("Expected version, initial_files and expected_files")
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError("Unsupported media manifest version")
@@ -24,6 +27,12 @@ def manifest(path):
                 raise ValueError(f"Invalid fixture text: {name}")
     if not data["expected_files"]:
         raise ValueError("Media witness must declare an expected output")
+    if "free_clusters" in data:
+        count = data["free_clusters"]
+        if type(count) is not int or count < 0:
+            raise ValueError("free_clusters must be a nonnegative integer")
+        if "FILLER.BIN" in data["initial_files"] or "FILLER.BIN" in data["expected_files"]:
+            raise ValueError("FILLER.BIN is reserved when limiting free space")
     return data
 
 
@@ -38,6 +47,25 @@ def prepare(data, image):
             check=True,
             capture_output=True,
         )
+
+    if "free_clusters" in data:
+        with image.open("rb") as boot:
+            boot.seek(11)
+            cluster_bytes = int.from_bytes(boot.read(2), "little") * boot.read(1)[0]
+        listing = subprocess.check_output(
+            ["mdir", "-i", str(image), "::/"], env={**os.environ, "LC_ALL": "C"}, text=True
+        )
+        free = re.search(r"([0-9][0-9 ]*) bytes free", listing)
+        if not free:
+            raise ValueError("Cannot determine free space on fixture card")
+        fill = int(free[1].replace(" ", "")) - data["free_clusters"] * cluster_bytes
+        if fill < 0:
+            raise ValueError("Requested free space exceeds fixture capacity")
+        with tempfile.TemporaryDirectory() as directory:
+            filler = Path(directory) / "filler"
+            with filler.open("wb") as output:
+                output.truncate(fill)
+            subprocess.run(["mcopy", "-i", str(image), str(filler), "::/FILLER.BIN"], check=True)
 
 
 def verify(data, image):

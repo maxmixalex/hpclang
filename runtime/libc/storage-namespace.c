@@ -502,11 +502,21 @@ ssize_t hpclang_namespace_write(int fd, const void *buffer, size_t count)
     if (fr != FR_OK)
         return set_fatfs_errno(fr);
 
+    /* FatFs can clip a seek beyond EOF when the volume is full. */
+    if (f_tell(&slot->file) != target) {
+        errno = ENOSPC;
+        return -1;
+    }
+
     UINT written = 0u;
     fr = f_write(&slot->file, buffer, (UINT)count, &written);
     if (fr != FR_OK)
         return set_fatfs_errno(fr);
 
+    if (!written) {
+        errno = target == UINT32_MAX ? EFBIG : ENOSPC;
+        return -1;
+    }
     slot->position = target + written;
     return (ssize_t)written;
 }
