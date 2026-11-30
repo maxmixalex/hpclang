@@ -176,6 +176,13 @@ const volatile struct hpclang_recovery_binding hpclang_recovery_binding =
 const volatile unsigned char hpclang_recovery_identity[48] = "HPCROOT1";
 volatile unsigned transaction_pair[3];
 #endif
+#ifdef HPCLANG_INSTALLATION_RECLAIM
+int hpclang_installation_stage_reclaim(const struct hpclang_rpl_flash_io *source,
+                                       const struct hpclang_rpl_flash_recovery_layout *layout,
+                                       const struct hpclang_rpl_flash_catalog *catalog,
+                                       uint8_t *scratch, uint32_t capacity,
+                                       struct hpclang_rpl_flash_installed_recovery *installed);
+#endif
 #ifdef HPCLANG_INSTALLATION_TRANSACTION
 static uint8_t transaction_scratch[2 * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
 volatile unsigned transaction_pair[3];
@@ -292,9 +299,8 @@ int hpclang_recovery_predicate(const uint32_t *map)
         expected_library, expected_bytes, EXPECTED_RECOVERY_BINDING, EXPECTED_ADMISSION_BINDING};
     struct hpclang_rpl_flash_installed_recovery installed;
 #ifdef HPCLANG_INSTALLATION_RECLAIM
-    int result = hpclang_rpl_flash_plan_installed_reclaim(&io, &layout, &catalog, 0x1c0000u,
-                                                          transaction_scratch,
-                                                          sizeof transaction_scratch, &installed);
+    int result = hpclang_installation_stage_reclaim(&io, &layout, &catalog, transaction_scratch,
+                                                    sizeof transaction_scratch, &installed);
 #else
     int result = hpclang_rpl_flash_preflight_installed(&io, &layout, &catalog, transaction_scratch,
                                                        sizeof transaction_scratch, &installed);

@@ -117,6 +117,35 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
     return status == HPCLANG_SST_OK && hpclang_flash_read16(context, address) == value;
 }
 
+#ifdef HPCLANG_INSTALLATION_RECLAIM
+#include "expected-library.h"
+#include "rpl-flash-replay.h"
+
+int hpclang_installation_stage_reclaim(const struct hpclang_rpl_flash_io *source,
+                                       const struct hpclang_rpl_flash_recovery_layout *layout,
+                                       const struct hpclang_rpl_flash_catalog *catalog,
+                                       uint8_t *scratch, uint32_t capacity,
+                                       struct hpclang_rpl_flash_installed_recovery *installed)
+{
+    _Static_assert(EXPECTED_AUTHORITY_SLOT ==
+                       EXPECTED_JOURNAL_SLOT + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES,
+                   "contiguous witness slots");
+    uint64_t now;
+    if (hpclang_time_read_us(&now))
+        return HPCLANG_RPL_FLASH_FAILED;
+    owned_first = EXPECTED_JOURNAL_SLOT;
+    owned_end = EXPECTED_AUTHORITY_SLOT + HPCLANG_RPL_FLASH_AUTHORITY_BYTES;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    int result = hpclang_rpl_flash_stage_installed_reclaim(&io, layout, catalog, 0x1c0000u, scratch,
+                                                           capacity, installed);
+    if (result && storage_result[1])
+        for (;;)
+            __asm__ volatile("nop"); /* Retain ownership after a partial publication. */
+    return result;
+}
+#endif
+
 int hpclang_installation_store(const struct hpclang_rpl_flash_io *source, const uint8_t *record,
                                uint32_t bytes, uint32_t slot)
 {

@@ -193,7 +193,7 @@ foreach(witness IN LISTS installation_witnesses)
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_TEMPLATE)
     endif()
     if(witness STREQUAL "installation-store" OR witness STREQUAL "installation-cleanup" OR
-            witness MATCHES "^installation-template.*-store$")
+            witness STREQUAL "installation-reclaim" OR witness MATCHES "^installation-template.*-store$")
         target_sources(${witness} PRIVATE store.c predicate-tls.S)
         foreach(module IN ITEMS time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
