@@ -113,6 +113,10 @@ int main(void)
         bad = 1;
     if (close(fd) || bad)
         goto done;
+    /* The two successful exports consumed the last clusters. The failed
+     * exclusive creation leaves an empty file visible on the next launch. */
+    if (notebook_export_file("/FULL.TXT", note.text) != -1 || errno != (phase ? EEXIST : ENOSPC))
+        goto done;
     strcpy(note.status, "Export verified");
     failure = 7;
     if (notebook_view(ui, renderer, &note, (int)device->display_width,
