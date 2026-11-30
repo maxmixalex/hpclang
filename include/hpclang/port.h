@@ -126,7 +126,8 @@ extern "C"
      * Returns an owned copy after validating the native record and CRC.
      * Failure returns NULL with EINVAL for invalid arguments, EILSEQ for an
      * invalid record or length, or ENOMEM. No calculator context is required. */
-    struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32_t nibble_count);
+    struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
+                                                       uint32_t nibble_count);
 
     /* Copy a complete library encoding by its 12-bit native library number.
      * This does not attach, install or execute the library. */
