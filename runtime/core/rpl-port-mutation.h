@@ -29,13 +29,12 @@ struct hpclang_rpl_port1_guard
 
 /* Internal ERAM edits require the reference guard; absence is UNAVAILABLE.
  * These routines do not relocate banked references. Libraries after the target
- * can move only when they consist of a header, four zero offsets and a CRC,
- * and the guard covers the whole shifted tail (including catalog/HOME references).
- * The launcher ownership fence and append commit contract apply.
- * Input/guard/preflight failures do not write. Once the guarded commit begins,
- * a backend read/write failure is INCOMPLETE, not a preflight IO failure. Retain
- * ownership and do not resume Stock or retry: earlier writes may have changed
- * the chain and the reference guard does not provide rollback. */
+ * can move only when they consist of a header and CRC, optionally with an inline array of message
+ * strings, and the guard covers the whole shifted tail (including catalog/HOME references). The
+ * launcher ownership fence and append commit contract apply. Input/guard/preflight failures do not
+ * write. Once the guarded commit begins, a backend read/write failure is INCOMPLETE, not a
+ * preflight IO failure. Retain ownership and do not resume Stock or retry: earlier writes may have
+ * changed the chain and the reference guard does not provide rollback. */
 int hpclang_rpl_port1_replace_backup(const struct hpclang_rpl_mutation_io *io, uint32_t limit,
                                      const uint8_t *packed, uint32_t span,
                                      const struct hpclang_rpl_port1_guard *guard);
@@ -43,12 +42,12 @@ int hpclang_rpl_port1_remove_backup(const struct hpclang_rpl_mutation_io *io, ui
                                     const uint8_t *name, uint32_t name_length,
                                     const struct hpclang_rpl_port1_guard *guard);
 
-/* Replace an owned, unregistered and unattached header-only library with a
- * CRC-valid header-only record of the same ID. The title may change length. */
+/* Replace an owned, unregistered and unattached library with a
+ * CRC-valid empty or string-message library of the same ID. The title may change length. */
 int hpclang_rpl_port1_replace_library(const struct hpclang_rpl_mutation_io *io, uint32_t limit,
                                       uint32_t number, const uint8_t *packed, uint32_t span,
                                       const struct hpclang_rpl_port1_guard *guard);
-/* Remove a header-only library by 12-bit ID under the same range guard.
+/* Remove an owned library by 12-bit ID under the same range guard.
  * Caller owns the records and verifies the ID is neither registered nor attached. */
 int hpclang_rpl_port1_remove_library(const struct hpclang_rpl_mutation_io *io, uint32_t limit,
                                      uint32_t number, const struct hpclang_rpl_port1_guard *guard);

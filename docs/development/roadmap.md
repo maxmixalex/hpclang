@@ -1,31 +1,21 @@
 # hpclang roadmap
 
-Current checkpoint: 2026-11-29. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
+Current checkpoint: 2026-11-30. **M8.1 through M8.5 are accepted complete. M8.0 and M8.6 remain open.**
 
-Accepted main is `c9672704` after the [verified SDK release checks #82](https://github.com/maxmixalex/hpclang/pull/82) merged.
+Main `a300866d` includes Port 1 [removal #79](https://github.com/maxmixalex/hpclang/pull/79) and [guarded replacement #81](https://github.com/maxmixalex/hpclang/pull/81), plus Port 2 planning and explicit replay. [Port 1 message-library relocation #93](https://github.com/maxmixalex/hpclang/pull/93) passed all five CI workflows and merged. Its merge tree (`b2ae9d7e`) passed 180 host tests and three Stock launches each on HP49g+ and HP50g.
+The verified SDK [#82](https://github.com/maxmixalex/hpclang/pull/82) and HP39 startup fix [#88](https://github.com/maxmixalex/hpclang/pull/88) are also on main.
 
-- **M8.0 native ports.** Port 1 reference checks and Port 2 append planning are on main. Guarded
-  [Port 1 removal](https://github.com/maxmixalex/hpclang/pull/79) and [replacement](https://github.com/maxmixalex/hpclang/pull/81)
-  and the two Port 2 branches were reconciled with the accepted SDK. Integration `6081c2d9` passed all 180 host tests.
-  CI is pending on the four updated heads. The [Port 2 planner](https://github.com/maxmixalex/hpclang/pull/84)
-  passed the HP49g+ and HP50g installation suites in [Core CI](https://github.com/maxmixalex/hpclang/actions/runs/46156279111).
-  [Explicit replay](https://github.com/maxmixalex/hpclang/pull/86) freed a deleted allocation locally on HP49g+ and HP50g
-  with an offline authorization record. Public library management, execution roots, trusted recovery installation,
-  authority lifecycle, automatic startup and reclamation remain open.
-  The public Port 2 writer uses one record buffer. On HP49g+ and HP50g an 84 KiB backup survived
-  two relaunches. In host SDK tests the same 130,808-byte request failed before reclaim and wrote
-  and read back at the selected slot on both recovered ROM images. Automatic initiation remains open.
-- **M8.1–M8.5** are complete. The local integration at `31f44992` passed 180 host tests and SDK relocation,
-  reproduced 613 release outputs and rebuilt Notebook for all six models with byte-identical model outputs.
-- **M8.6 applications and release.** All six original-ROM Notebook jobs passed for the [verified SDK](https://github.com/maxmixalex/hpclang/actions/runs/46158651085).
-  HP40gs reopened a 191-byte copy and retained the original note. Core, Quality and Documentation passed. [#80 Core CI](https://github.com/maxmixalex/hpclang/actions/runs/46155383833)
-  verified that both HP49/50 models retain their mappings across a moving GC, enter Notebook with the saved
-  text and return to Stock. The reconciled #80 head `6e907e75` repeated both ROM runs locally using
-  the released SDK ZIP and passed the Kermit retry test. CI is pending. [Same-name backups across ports](https://github.com/maxmixalex/hpclang/pull/85)
-  passed locally and await CI.
-  Windows shell checkout and Kermit startup fixes are tracked in [#87](https://github.com/maxmixalex/hpclang/pull/87)
-  and [#88](https://github.com/maxmixalex/hpclang/pull/88). Resuming an active editor across GC and
-  [final release acceptance](roadmap-history.md#m86-application-and-release-acceptance) remain open.
+- **M8.0 native ports.** Port 1 removal, replacement, catalog registration and message-library relocation
+  passed local tests on HP49g+ and HP50g ([#79](https://github.com/maxmixalex/hpclang/pull/79), [#81](https://github.com/maxmixalex/hpclang/pull/81), [#90](https://github.com/maxmixalex/hpclang/pull/90), [#93](https://github.com/maxmixalex/hpclang/pull/93)). Public library management and execution-root handling remain open.
+  Port 1 registration and HOME message wrappers at `796020ae` use the ERAM selector from the identified ROM profile. The Port branch and integration each passed 180 host tests. HP49g+ and HP50g original ROMs each passed user-library, message, attachment and Port 0 control cases. The follow-up was pushed to #90.
+  Port 2 [planning #84](https://github.com/maxmixalex/hpclang/pull/84) and [explicit replay #86](https://github.com/maxmixalex/hpclang/pull/86) each passed all five CI workflows and merged. The main tree `30f6802a` passed 180 host tests and the full installation suite on HP49g+ and HP50g original ROMs. Each replay used six Flash operations. [Explicit SDK recovery #92](https://github.com/maxmixalex/hpclang/pull/92) passed on both original ROMs with #80 included (tree `9e8892f9`). A second recovery preserved Flash, 180 host tests passed, and an external C application linked the installed recovery API. #92 passed all five workflows and merged with that exact tree. [Native staging #95](https://github.com/maxmixalex/hpclang/pull/95) passed five workflows and merged as `e6e43e04`.
+  [#97](https://github.com/maxmixalex/hpclang/pull/97) recovered one sector on reset. At `f142d71e`, explicit replay under continuous ownership recovered a three-sector suffix using one 4,124-byte buffer. On HP49g+ and HP50g, staging used 51 Flash operations, replay used six, and retry used zero. Both full installation suites and all 180 host tests on branch and integration passed locally. #97 passed five workflows and merged as `a300866d`.
+  [#98](https://github.com/maxmixalex/hpclang/pull/98) wrote 84 KiB on both ROMs and a full-bank record on the recovered images in host tests.
+  Automatic initiation, multi-sector recovery on calculator startup and startup ordering remain open.
+- **M8.1–M8.5** are accepted. [#94](https://github.com/maxmixalex/hpclang/pull/94) at `48f8663d` reproduced the same 4,134-file SDK ZIP from independent LF and CRLF Git checkouts (SHA-256 `4746fab3598d513d9642260e08b555e379be50c9ef236172e1d5b272bdb2222a`). All 613 external build outputs matched byte for byte, including the six model-specific Notebook builds. Five CI workflows passed. The HP49g+ Stock port-flash launcher timed out in the runtime workflow; the failed job was submitted again.
+- **M8.6 applications and release.** The [#80 Core CI run](https://github.com/maxmixalex/hpclang/actions/runs/46181600945) passed the installed Notebook on all six original ROMs. HP39/40 preserved the original when editing a copy, including a 191-byte HP40gs copy. HP48gII preserved the user stack with both launchers. HP49g+/50g resumed an unsaved edit after moving GC and saved the next input. Local runs from the downloaded SDK reproduced both ten-case reports byte for byte. [#80](https://github.com/maxmixalex/hpclang/pull/80) passed all five workflows and merged. The #80 merge tree matches the candidate (`17e8281f`) that passed 180 host tests.
+  Notebook rebuilt from the #94 SDK passed all six original-ROM regressions locally, including the 191-byte HP40gs copy and both ten-case HP49g+/50g suites. [Repeated backups #85](https://github.com/maxmixalex/hpclang/pull/85) preserved Flash after a repeat backup. With #80 included, candidate `67cac27c` passed 180 host tests and three Stock launches each on HP48gII, HP49g+ and HP50g. The [#96](https://github.com/maxmixalex/hpclang/pull/96) candidate on `85d66c25` (`ac95c6ff`) passed 180 host tests. On HP49g+ and HP50g, two Stock launches each preserved both exports and the original card file after ENOSPC. Independent FAT reads confirmed zero free bytes on both cards. All seven #96 storage checks passed and the verified tree merged as `02979621`.
+  Existing launchers remain the supported defaults. See the [six-model packaging comparison](sdk-design.md#notebook-assessment-on-original-roms) and [release criteria](roadmap-history.md#m86-application-and-release-acceptance).
 
 ## Scope and retained requirements
 
@@ -112,13 +102,13 @@ M7 acceptance does not imply those capabilities are implemented.
 
 | Stage | Current state | Remaining completion gate |
 | --- | --- | --- |
-| M8.0 Native Port 0/1/2 | Implemented in part; active mainline | Complete safe reference handling and movement, public library management and Port 1 edits; Port2 trusted recovery installation, authority lifecycle, safe startup and reclamation |
-| M8.1 Installable SDK | **Accepted complete** | Preserve installed external C/C++ builds, relocatability, packaging and reproducibility |
+| M8.0 Native Port 0/1/2 | Port 1 message-library relocation and explicit Port 2 recovery merged | Complete safe reference handling and movement, public library management and Port 1 edits; Port2 trusted recovery installation, authority lifecycle, safe startup and reclamation |
+| M8.1 Installable SDK | **Accepted complete** | Keep external builds, relocation and reproducible packaging passing |
 | M8.2 Declarative C UI core | **Accepted complete** under the approved resource scope | Preserve declarative identity/layout/input/effects and supported-flow resource regressions |
 | M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
 | M8.4 HPGCC source adapters | **Accepted complete** | Preserve original-source adapters, explicit migrations, tone/RTC ownership and supported-model regressions |
 | M8.5 Modern C++/migration | **Accepted complete** | Preserve ownership/error/lifetime, migration tooling, installed C/C++ examples and deterministic resources |
-| M8.6 Applications/release | Production Notebook release checks accepted | Complete the independent-launcher evaluation across three families |
+| M8.6 Applications/release | Production Notebook release checks accepted | Accept the integrated application regressions and final release against the documented family assessment |
 
 Detailed stage contracts are preserved under [M8 stages](roadmap-history.md#m8-stages).
 UI must retain the user's declarative C design: nested ordinary C declarations,

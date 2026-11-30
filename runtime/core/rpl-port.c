@@ -1037,6 +1037,50 @@ static int library(const struct hpclang_rpl_reader *reader, uint32_t limit,
     return 0;
 }
 
+/* The port iterator has already checked the library extent, title and CRC. */
+int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
+                                     const struct hpclang_rpl_port_entry *entry)
+{
+    uint32_t fields = entry->address + 17 + 2 * entry->name_length;
+    uint32_t body = fields + 20, end = entry->address + entry->span - 4;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint32_t offset;
+        int result = word(reader, fields + 5 * i, 5, &offset);
+        if (result)
+            return result;
+        /* Only the message field may refer to the immediately following body. */
+        if (offset != (i == 1 && body < end ? 15u : 0u))
+            return 0;
+    }
+    if (body == end)
+        return 1;
+    /* A one-dimensional direct array of strings has no absolute addresses.
+     * All five header words and every compact string must fit before the CRC. */
+    if (end - body < 25)
+        return 0;
+    uint32_t header[5];
+    for (unsigned i = 0; i < 5; ++i) {
+        int result = word(reader, body + 5 * i, 5, &header[i]);
+        if (result)
+            return result;
+    }
+    if (header[0] != 0x29e8 || header[1] != end - body - 5 || header[2] != 0x2a2c || header[3] != 1)
+        return 0;
+    uint32_t at = body + 25;
+    for (uint32_t i = 0; i < header[4]; ++i) {
+        if (end - at < 5)
+            return 0;
+        uint32_t span;
+        int result = word(reader, at, 5, &span);
+        if (result)
+            return result;
+        if (span < 5 || span > end - at || (span - 5) % 2)
+            return 0;
+        at += span;
+    }
+    return at == end;
+}
+
 static int library_target(const struct hpclang_rpl_reader *reader, uint32_t field, uint32_t first,
                           uint32_t end, uint32_t *target)
 {
