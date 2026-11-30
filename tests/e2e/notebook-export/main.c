@@ -113,9 +113,12 @@ int main(void)
         bad = 1;
     if (close(fd) || bad)
         goto done;
-    /* The two successful exports consumed the last clusters. The failed
-     * exclusive creation leaves an empty file visible on the next launch. */
-    if (notebook_export_file("/FULL.TXT", note.text) != -1 || errno != (phase ? EEXIST : ENOSPC))
+    /* Reserve the last cluster, then free it on relaunch and retry the same name. */
+    if (!phase && notebook_export_file("/RESERVE.TMP", "reserved"))
+        goto done;
+    if (notebook_export_file("/FULL.TXT", "Retry") != -1 || errno != ENOSPC)
+        goto done;
+    if (phase && (unlink("/RESERVE.TMP") || notebook_export_file("/FULL.TXT", "Retry")))
         goto done;
     strcpy(note.status, "Export verified");
     failure = 7;
