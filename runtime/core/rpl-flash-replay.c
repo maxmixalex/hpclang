@@ -786,13 +786,8 @@ static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t 
         flash->end - flash->first != 6u * 0x20000u || slot < flash->first || slot >= flash->end ||
         HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES >= flash->end - slot)
         return HPCLANG_RPL_FLASH_INVALID;
-    uint16_t word = 0;
-    for (uint32_t i = 0; i < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES; ++i) {
-        uint32_t at = slot + i;
-        if ((!i || !(at & 1u)) && !flash->read16(flash->context, at & ~1u, &word))
-            return HPCLANG_RPL_FLASH_DIRTY;
-        scratch[i] = (uint8_t)(word >> (8u * (at & 1u)));
-    }
+    if (!load_bytes(flash, slot, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
+        return HPCLANG_RPL_FLASH_DIRTY;
     if (expected_record && memcmp(expected_record, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
         return HPCLANG_RPL_FLASH_DIRTY;
     uint32_t target;
@@ -800,6 +795,7 @@ static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t 
     if (hpclang_rpl_flash_sector_decode(flash->first, flash->end, slot, scratch,
                                         HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES, &target, &image))
         return HPCLANG_RPL_FLASH_INVALID;
+    uint16_t word;
     int matches = 1;
     for (uint32_t offset = 0; offset < HPCLANG_RPL_FLASH_SECTOR_BYTES; offset += 2u) {
         if (!flash->read16(flash->context, target + offset, &word))
@@ -844,6 +840,42 @@ int hpclang_rpl_flash_sector_replay(const struct hpclang_rpl_flash_replay_io *io
                                     uint8_t *scratch, uint32_t capacity)
 {
     return sector_replay(io, slot, NULL, scratch, capacity);
+}
+
+int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity)
+{
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    if (!io || !io->flash.read16 || !io->flash.program16 || !io->erase_sector || !slots ||
+        !scratch || capacity < bytes || !count || target % sector ||
+        count > (0x20000u - (target & 0x1ffffu)) / sector)
+        return HPCLANG_RPL_FLASH_INVALID;
+    const struct hpclang_rpl_flash_io *flash = &io->flash;
+    if ((flash->first & 0x1ffffu) || flash->end < flash->first ||
+        flash->end - flash->first != 6u * 0x20000u || target < flash->first || target >= flash->end)
+        return HPCLANG_RPL_FLASH_INVALID;
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t slot = slots[i], destination;
+        if (slot < flash->first || slot >= flash->end || bytes >= flash->end - slot ||
+            (slot >> 17) == (target >> 17) || (i && slot < slots[i - 1] + bytes))
+            return HPCLANG_RPL_FLASH_INVALID;
+        if (!load_bytes(flash, slot, scratch, bytes))
+            return HPCLANG_RPL_FLASH_DIRTY;
+        const uint8_t *image;
+        if (hpclang_rpl_flash_sector_decode(flash->first, flash->end, slot, scratch, bytes,
+                                            &destination, &image) ||
+            destination != target + i * sector)
+            return HPCLANG_RPL_FLASH_DIRTY;
+    }
+    /* Finish continuation sectors before publishing the reclaimed suffix start. */
+    for (uint32_t i = count; i > 0; --i) {
+        int result = sector_replay(io, slots[i - 1], NULL, scratch, capacity);
+        if (result)
+            return result;
+    }
+    return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
 int hpclang_rpl_flash_sector_replay_expected(const struct hpclang_rpl_flash_replay_io *io,
