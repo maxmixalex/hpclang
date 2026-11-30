@@ -49,7 +49,10 @@ class ApletPackageTests(unittest.TestCase):
             output = root / "bundle"
             with patch.object(APLET.subprocess, "run") as run:
                 for tool in (None, root / "hp2aplet"):
-                    with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, "no Reset view"):
+                    with (
+                        self.subTest(tool=tool),
+                        self.assertRaisesRegex(ValueError, "no Reset view"),
+                    ):
                         APLET.package(payload, output, tool, root, "Example", "Author")
                 run.assert_not_called()
             self.assertFalse(output.exists())
