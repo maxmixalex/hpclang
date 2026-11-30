@@ -36,6 +36,24 @@ class ApletPackageTests(unittest.TestCase):
                     )
             run.assert_not_called()
 
+    def test_unprepared_views_with_reset_companion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for asset in APLET.ASSETS:
+                (root / asset).write_bytes(b"HP39AscD test")
+            (root / "apletepilog.bin").write_bytes(
+                bytes.fromhex("742ab012030c0000c0a2020500c0000000742ab01203")
+            )
+            payload = root / "input.hp"
+            payload.write_bytes(b"HPHP49-Cpayload")
+            output = root / "bundle"
+            with patch.object(APLET.subprocess, "run") as run:
+                for tool in (None, root / "hp2aplet"):
+                    with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, "no Reset view"):
+                        APLET.package(payload, output, tool, root, "Example", "Author")
+                run.assert_not_called()
+            self.assertFalse(output.exists())
+
     def test_oversized_input_and_tool_failure_preserve_existing_output(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
