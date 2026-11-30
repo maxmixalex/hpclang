@@ -991,7 +991,30 @@ discard-on-error policy. Host tests interrupt every actual replacement write,
 recover without transaction RAM, and retain the refusal to resolve legacy
 duplicate backups lacking an intent. Returned zero/full programming failures
 and readback failures are tested at each write; repeated outcome queries do not
-write again. Startup integration and sector reclamation remain open.
+write again. The internal reclaim planner builds a sector image from the native deleted suffix and
+encodes it for the journal slot named by the installed recovery library. It checks
+the catalog, the journal and authority slots, and the projected native allocation
+chain before returning the image. Both slots must be outside the target bank.
+A host NOR regression stages and activates that binding, replays one sector,
+retires the journal and closes the authority. It appends a CRC-valid backup at
+the previously occupied address and compares the entire six-bank image.
+On HP49g+ and HP50g original ROMs, the witness programs the planner's READY journal and its
+UNPUBLISHED authority, then reads back and validates the installed pair. The target
+sector stays unchanged. The replay fixture still supplies the activation byte offline. Explicit recovery
+restores the free tail, retires both records and returns to Stock. The complete
+2 MiB Flash image matches the expected sector and record updates.
+The caller still needs exclusive ownership and startup recovery before erasing Flash.
+
+For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
+checks the whole range and donor space, then writes each journal using one
+4,124-byte record buffer. It reports the planned donor addresses before the
+first write. A later failure returns `DIRTY` with those addresses available
+to the owner. The target bank stays intact throughout staging.
+Under continuing exclusive ownership, `hpclang_rpl_flash_replay_reclaim_sectors`
+checks every READY journal against the ordered donor slots and consecutive
+targets, then restores the suffix from last sector to first with one record
+buffer. Retrying skips sectors that already match. Recovery across a calculator
+reset still requires a trusted installation that can recover ownership of the batch.
 The separate `port-flash-replace` client passes three HP49g+/HP50g Stock launches.
 Native RPL independently recalls the grown and shrunken integer values before
 relaunch; owned snapshots retain the prior value. Normal return, `exit()` and
@@ -1070,11 +1093,20 @@ These probes cover ordinary program execution; library and other banked
 references still require their own checks before public replacement/removal.
 Internal ERAM edit primitives now validate complete backup chains, resize or
 remove records within the launcher ownership fence, and can move a following
-library if its validated encoding contains only its header, four zero table
-offsets and CRC. The guard must cover the whole shifted suffix. A body or
-nonzero table offset prevents the move. Their caller must establish reference safety; they are not
-yet connected to the public write API. Host/sanitizer tests cover growth,
+library with an empty body or a single inline, one-dimensional string message array.
+The classifier verifies that the message offset points to the array, the other three
+offsets are zero and the string bodies exactly fill the record up to its CRC. The
+same layouts are accepted as replacement libraries of the same ID. The old target
+may have a different body. The caller must establish that the library is unregistered
+and unattached and guard the entire affected range for live references. These
+internal operations still require a public mutation backend. Host/sanitizer tests cover growth,
 shrinkage, same-size replacement, removal, CRC damage, I/O failure and bounds.
+
+For the owned Port 1 fixture on Stock 2.15, a match in Saturn D0, D1 or any
+of the eight hardware return-stack slots refuses the edit. The check compares
+20-bit addresses with the half-open range of affected records while interrupts
+are masked. An ordinary numeric value in a return slot can also cause a refusal.
+The caller still checks catalog, HOME, RPL stack and launcher roots separately.
 
 On HP49g+ and HP50g Stock 2.15, a native Port 1 test stored integer 456
 as `:1:BEFORE`, then installed library 123 (title X) immediately after it.
