@@ -15,14 +15,14 @@ from verify import (
 )
 
 
-def staged_records(flash, journal, authority):
+def staged_records(flash, journal, authority, *, target=TARGET, sector=None):
     capsule = bytearray.fromhex("7e362030") + b"HPCSECT1"
-    capsule += struct.pack("<3I", journal, TARGET, 4096)
-    capsule += flash[TARGET : TARGET + 4096]
+    capsule += struct.pack("<3I", journal, target, 4096)
+    capsule += flash[target : target + 4096] if sector is None else sector
     crc = zlib.crc32(capsule[1:])
     capsule += struct.pack("<I", crc)
     permission = bytearray.fromhex("7f3e0040") + b"HPCAUTH1"
-    permission += struct.pack("<4I", authority, journal, TARGET, crc)
+    permission += struct.pack("<4I", authority, journal, target, crc)
     permission += struct.pack("<I", zlib.crc32(permission[1:]))
     return {journal: capsule, authority: permission}
 
@@ -39,6 +39,8 @@ def verify_storage(
     closed=False,
     existing_slot=None,
     active=False,
+    target=TARGET,
+    sector=None,
 ):
     require(not closed or staged, "Closed installation requires staged records")
     require(not active or (staged and not closed), "Activation requires an open staged transaction")
@@ -66,7 +68,7 @@ def verify_storage(
         "Stored library leaves a user-bank allocation",
     )
     require(
-        slot + len(original) <= TARGET or slot >= TARGET + 4096,
+        slot + len(original) <= target or slot >= target + 4096,
         "Stored library overlaps the planned transaction target",
     )
     record = actual[slot : slot + len(original)]
@@ -96,7 +98,7 @@ def verify_storage(
         name = layout["reservation"]["name"].encode("ascii")
         capacity = layout["reservation"]["bytes"]
 
-        records = staged_records(prior, journal, authority)
+        records = staged_records(prior, journal, authority, target=target, sector=sector)
         if active:
             records[authority][0] = 0x7E
         for address, data in records.items():
@@ -107,7 +109,7 @@ def verify_storage(
         identity = b"".join(word(identity_at + 8 * i).to_bytes(4, "little") for i in range(12))
         crc = int.from_bytes(records[journal][-4:], "little")
         binding = b"HPCMEM2\0" + identity
-        binding += struct.pack("<6I", slot, journal, authority, TARGET, crc, capacity)
+        binding += struct.pack("<6I", slot, journal, authority, target, crc, capacity)
         claim = extra["claim_slot"]
         expected_flash[claim : claim + 240] = creation_record(
             binding, name, claim, 0 if closed else 0x7E
@@ -173,7 +175,7 @@ def verify_storage(
                 "Stored binding extent leaves native allocation space",
             )
             require(
-                address + size <= TARGET or address >= TARGET + 4096,
+                address + size <= target or address >= target + 4096,
                 "Stored binding extent overlaps target",
             )
             require(

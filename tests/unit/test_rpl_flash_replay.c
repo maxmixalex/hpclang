@@ -16,6 +16,7 @@ static int erase_error, silent_program;
 static uint16_t failed_program_bits, failed_erase_bits;
 static int masked_erase;
 static int publishing;
+static uint32_t publication_slot = SLOT;
 static uint32_t sector_address = FIRST, last_program;
 static const uint8_t backup[] = {0x53, 0x3e, 0x00, 0x10, 0x62, 0x2b, 0x10, 0x03, 0x00, 0x08, 0x46,
                                  0x4c, 0x41, 0x53, 0x48, 0x4f, 0x4e, 0x45, 0x08, 0x14, 0x26, 0x90,
@@ -38,9 +39,11 @@ static int program16(void *context, uint32_t address, uint16_t value)
 {
     assert(context == flash && !(address & 1u));
     if (publishing) {
-        assert(address >= (SLOT & ~1u) && address < SLOT + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES);
-        if (address == (SLOT & ~1u))
-            assert(!memcmp(flash + SLOT - FIRST + 1, original + SLOT - FIRST + 1,
+        assert(address >= (publication_slot & ~1u) &&
+               address < publication_slot + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES);
+        if (address == (publication_slot & ~1u))
+            assert(!memcmp(flash + publication_slot - FIRST + 1,
+                           original + publication_slot - FIRST + 1,
                            HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES - 1));
     } else {
         assert(address >= sector_address && address < sector_address + SECTOR);
@@ -744,11 +747,22 @@ static void reclaim_published_sector_test(void)
     assert(!memcmp(flash, original, live_end));
 }
 
+static int batch_erase(void *context, uint32_t address)
+{
+    assert(address == FIRST || address == FIRST + SECTOR);
+    if (address == FIRST) {
+        for (unsigned i = SECTOR; i < 2u * SECTOR; ++i)
+            assert(flash[i] == 255);
+    }
+    sector_address = address;
+    return erase(context, address);
+}
+
 static void reclaim_suffix_test(void)
 {
     const struct hpclang_rpl_reader bank = {bank_nibble, flash};
     uint32_t live_end = 0x105u + sizeof backup;
-    memset(flash, 255, sizeof flash);
+    prepare_preflight();
     for (unsigned i = 0; i < 0x100; ++i)
         flash[i] = (uint8_t)i;
     /* Stock user bank 8 identity. */
@@ -776,14 +790,47 @@ static void reclaim_suffix_test(void)
     assert(!memcmp(desired, flash, live_end));
     for (unsigned i = live_end; i < SECTOR; ++i)
         assert(desired[i] == 255);
-    /* A caller-owned journal in another bank replays the staged sector after a cut. */
-    assert(!hpclang_rpl_flash_sector_encode(FIRST, END, SLOT, FIRST, desired, flash + SLOT - FIRST,
-                                            HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES));
-    const uint32_t second_slot = SLOT + 2 * SECTOR;
-    assert(!hpclang_rpl_flash_sector_encode(FIRST, END, second_slot, FIRST + SECTOR, continuation,
-                                            flash + second_slot - FIRST,
-                                            HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES));
+    /* Publish every planned journal while the original bank is intact. */
+    uint32_t slots[2];
+    uint8_t journals[2][HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    assert(!hpclang_rpl_flash_prepare_reclaim_sectors(&io.flash, FIRST, 2, (uint8_t *)journals,
+                                                      sizeof journals, slots));
+    assert(slots[0] == SLOT && slots[1] == SLOT + sizeof journals[0]);
     memcpy(original, flash, sizeof flash);
+    publishing = 1;
+    for (unsigned i = 0; i < 2; ++i) {
+        publication_slot = slots[i];
+        memcpy(original + publication_slot - FIRST, journals[i], sizeof journals[i]);
+        assert(!hpclang_rpl_flash_publish_sector(&io.flash, publication_slot, journals[i],
+                                                 sizeof journals[i]));
+    }
+    publishing = 0;
+    publication_slot = SLOT;
+    assert(!memcmp(flash, original, sizeof flash));
+    struct hpclang_rpl_flash_replay_io batch = io;
+    batch.erase_sector = batch_erase;
+    reset_counters();
+    flash[slots[0] - FIRST + 24] ^= 1;
+    assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!programs && !erases);
+    flash[slots[0] - FIRST + 24] ^= 1;
+    /* Interrupt the first sector after the continuation was erased. */
+    fail_program = 1;
+    assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(erases == 2);
+    reset_counters();
+    assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    assert(erases == 1 && !memcmp(flash, desired, SECTOR));
+    reset_counters();
+    assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    assert(!erases && !programs &&
+           !memcmp(flash + 2 * SECTOR, original + 2 * SECTOR, sizeof flash - 2 * SECTOR));
+    memcpy(flash, original, sizeof flash);
+    const uint32_t second_slot = slots[1];
     reset_counters();
     erase_error = 1;
     erase_prefix = 512;

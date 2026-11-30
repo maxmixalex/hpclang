@@ -197,6 +197,17 @@ int hpclang_rpl_flash_preflight_installed(const struct hpclang_rpl_flash_io *io,
 int hpclang_rpl_flash_sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t slot,
                                     uint8_t *scratch, uint32_t capacity);
 
+/* Replay an exclusively owned batch from stage_reclaim_sectors. Caller retains
+ * the trusted target, count and ordered donor slots (disjoint from scratch),
+ * unchanged READY journals, and ownership across any interruption. Check all
+ * records before touching the target, then replay from the end of the suffix
+ * backwards using one sector-record buffer. Retry the complete batch before
+ * allowing native access. Matching sectors incur no erase or program.
+ * This does not discover or arm a batch at startup or retire its journals. */
+int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
 /* Replay only the exact ready journal previously inspected/authorized by the
  * caller. Reload and compare all durable bytes before any target mutation.
  * expected is a stable SECTOR_RECORD_BYTES RAM snapshot, disjoint from scratch
