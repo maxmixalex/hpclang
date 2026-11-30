@@ -167,7 +167,10 @@ int notebook_update(struct notebook *note, const struct hpclang_ui_event *event)
             strcpy(note->status, "Restored; Save to keep here");
         break;
     case EXPORT:
-        if (notebook_export_file("/HPCNOTE.TXT", note->text)) {
+        if (hpclang_device_capability(HPCLANG_CAPABILITY_STREAM_STORAGE) !=
+            HPCLANG_CAPABILITY_SUPPORTED)
+            storage_error(note, "Export", ENOSYS);
+        else if (notebook_export_file("/HPCNOTE.TXT", note->text)) {
             if (errno == EEXIST)
                 strcpy(note->status, "HPCNOTE.TXT already exists");
             else
