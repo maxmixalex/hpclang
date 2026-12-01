@@ -124,6 +124,7 @@ def main():
         key: (args.assets / key).read_bytes()
         for key in ("apletcode.bin", "apletepilog.bin", "blank.gro")
     }
+    writer.check_reset_views(assets["apletepilog.bin"])
     assets["apletcode.bin"] = independent_template(assets["apletcode.bin"])
     marker = b"hpclang-enter"
     action = word(0x2D9D)

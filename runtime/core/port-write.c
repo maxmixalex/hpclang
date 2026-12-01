@@ -1,5 +1,7 @@
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
+#include "rpl-port.h"
 #include <hpclang/abi.h>
 #include <hpclang/device.h>
 #include <hpclang/port.h>
@@ -46,32 +48,17 @@ static int writable_port(uint32_t port, int allow_extended)
     return 0;
 }
 
-struct packed_backup
+static int write_flash_backup(const struct hpclang_rpl_reader *source, uint32_t value_span,
+                              const uint8_t *name, uint32_t name_length, int replace)
 {
-    const uint8_t *data;
-    uint32_t span;
-};
-
-static int packed_read(void *context, uint32_t offset, uint8_t *value)
-{
-    const struct packed_backup *source = context;
-    if (offset >= source->span)
-        return 0;
-    *value = (source->data[offset / 2u] >> ((offset & 1u) * 4u)) & 15u;
-    return 1;
-}
-
-static int write_flash_backup(const uint8_t *packed, uint32_t span, int replace)
-{
-    struct packed_backup source = {packed, span};
-    const struct hpclang_rpl_reader reader = {packed_read, &source};
     uint8_t *record = NULL;
     uint32_t bytes;
-    int result = hpclang_rpl_flash_backup_record(&reader, 0, span, &record, &bytes);
+    int result =
+        hpclang_rpl_flash_encode_backup(source, 0, value_span, name, name_length, &record, &bytes);
     if (result) {
-        errno = result == HPCLANG_RPL_BACKUP_NOMEM  ? ENOMEM
-                : result == HPCLANG_RPL_SPAN_BOUNDS ? ENOSPC
-                                                    : EILSEQ;
+        errno = result == HPCLANG_RPL_BACKUP_NOMEM       ? ENOMEM
+                : result == HPCLANG_RPL_BACKUP_TOO_LARGE ? ENOSPC
+                                                         : EILSEQ;
         return -1;
     }
     result = replace ? hpclang_stock_flash_replace_backup(record, bytes)
@@ -117,6 +104,8 @@ static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length
     if (writable_port(port, !replace || port == 2))
         return -1;
     const struct hpclang_rpl_reader source = {snapshot_read, &value};
+    if (port == 2)
+        return write_flash_backup(&source, value->nibble_count, name, name_length, replace);
     uint8_t *packed = NULL;
     uint32_t span;
     int result = hpclang_rpl_backup_encode(&source, 0, value->nibble_count, name, name_length,
@@ -124,11 +113,6 @@ static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length
     if (result) {
         errno = result == HPCLANG_RPL_BACKUP_NOMEM ? ENOMEM : EILSEQ;
         return -1;
-    }
-    if (port == 2) {
-        result = write_flash_backup(packed, span, replace);
-        free(packed);
-        return result;
     }
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -151,6 +135,41 @@ int hpclang_port_backup_create(uint32_t port, const uint8_t *name, uint32_t name
                                const struct hpclang_object *value)
 {
     return write_backup(port, name, name_length, value, 0);
+}
+
+struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32_t nibble_count)
+{
+    if (!packed) {
+        errno = EINVAL;
+        return NULL;
+    }
+    if (nibble_count < 5 || nibble_count > 0x100000u) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    size_t bytes = (nibble_count + 1u) / 2u;
+    struct hpclang_object *object = malloc(sizeof(*object) + bytes);
+    if (!object) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    object->kind = HPCLANG_OBJECT_LIBRARY;
+    object->native_prologue = 0x02b40u;
+    object->nibble_count = nibble_count;
+    memcpy(object->data, packed, bytes);
+    if (nibble_count & 1u)
+        object->data[bytes - 1] &= 0x0fu;
+    const struct hpclang_object *source = object;
+    const struct hpclang_rpl_reader reader = {snapshot_read, &source};
+    struct hpclang_rpl_port_cursor cursor = {.end = nibble_count};
+    struct hpclang_rpl_port_entry entry;
+    if (hpclang_rpl_port_next(&reader, &cursor, &entry) != 1 ||
+        entry.prologue != object->native_prologue || entry.span != nibble_count) {
+        free(object);
+        errno = EILSEQ;
+        return NULL;
+    }
+    return object;
 }
 
 int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library)

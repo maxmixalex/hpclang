@@ -23,7 +23,8 @@ int hpclang_rpl_backup_view(const struct hpclang_rpl_reader *reader, uint32_t ad
 
 enum
 {
-    HPCLANG_RPL_BACKUP_NOMEM = -6
+    HPCLANG_RPL_BACKUP_NOMEM = -6,
+    HPCLANG_RPL_BACKUP_TOO_LARGE = -7
 };
 
 /* Build an owned packed DOBAK from one bounded source object. The caller frees

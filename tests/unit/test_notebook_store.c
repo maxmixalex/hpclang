@@ -299,9 +299,14 @@ static void ports(void)
         assert(!strcmp(text, "retained"));
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
         assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "backup"));
+        assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
         assert(notebook_backup_save(selected_port, "new") == -1 && errno == ENOSYS && writes == 1);
         port_operations |= HPCLANG_PORT_REPLACE_BACKUP;
         assert(notebook_backup_save(selected_port, "new") == 0 && writes == 2);
+        assert(notebook_backup_save(selected_port, "new") == 0 && writes == 2);
+        port_operations = HPCLANG_PORT_READ_BACKUP;
+        assert(notebook_backup_save(selected_port, "new") == -1 && errno == ENOSYS && writes == 2);
+        port_operations |= HPCLANG_PORT_REPLACE_BACKUP;
         assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "new"));
         saved.bytes[0] = '!';
         assert(notebook_backup_save(selected_port, "no") == -1 && errno == EILSEQ && writes == 2);
