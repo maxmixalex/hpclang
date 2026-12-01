@@ -705,10 +705,13 @@ int main(void)
     memset(memory, 0, sizeof(memory));
     assert(hpclang_object_kind(object) == HPCLANG_OBJECT_LIBRARY);
     assert(hpclang_object_kind(port1_library) == HPCLANG_OBJECT_LIBRARY);
+    assert(hpclang_port_library_number(port1_library) == 123);
     hpclang_object_release(port1_library);
     struct hpclang_object *library_snapshot =
         hpclang_port_library_import(object->data, object->nibble_count);
     assert(library_snapshot && library_snapshot->nibble_count == object->nibble_count);
+    assert(hpclang_port_library_number(library_snapshot) == 123);
+    assert(hpclang_port_library_number(NULL) == -1 && errno == EINVAL);
     assert(!memcmp(library_snapshot->data, object->data, (object->nibble_count + 1) / 2));
     assert(!hpclang_port_library_import(NULL, object->nibble_count) && errno == EINVAL);
     assert(!hpclang_port_library_import(object->data, object->nibble_count - 1) && errno == EILSEQ);
@@ -716,11 +719,13 @@ int main(void)
     assert(!hpclang_port_library_import(object->data, object->nibble_count) && errno == EILSEQ);
     object->data[0] ^= 1;
     object->data[(object->nibble_count - 1) / 2] ^= 1;
+    assert(hpclang_port_library_number(object) == -1 && errno == EILSEQ);
     assert(!hpclang_port_library_import(object->data, object->nibble_count) && errno == EILSEQ);
     hpclang_object_release(object);
     fixture();
     object = hpclang_port_backup_get(0, (const uint8_t *)"PORTZERO", 8);
     assert(object);
+    assert(hpclang_port_library_number(object) == -1 && errno == EINVAL);
     memset(memory, 0, sizeof(memory));
     put_word(0x806ee, 0x84000);
     put_word(0x806f3, 0x85000);
