@@ -346,10 +346,11 @@ int hpclang_rpl_catalog_plan_remove(const struct hpclang_rpl_reader *reader, uin
     struct catalog_removal_search search = {.number = number};
     int result = hpclang_rpl_catalog_visit(reader, address, limit, catalog_removal_visit, &search);
     if (result)
-        return result;
-    if (search.found)
-        *plan = search.plan;
-    return search.found;
+        return result < 0 ? result : HPCLANG_RPL_SPAN_MALFORMED;
+    if (!search.found)
+        return 0;
+    *plan = search.plan;
+    return 1;
 }
 
 int hpclang_rpl_library_lookup(const struct hpclang_rpl_reader *reader, uint32_t address,
