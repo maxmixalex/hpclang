@@ -128,7 +128,7 @@ new hardware or universal-memory-bound claim. #43 follow-ups are accepted on mai
 
 ## Current work: balanced M8 delivery
 
-Advance native ports and release qualification in parallel. The shared Port 1 catalog and HOME preflight passed three Stock launches each on HP49g+ and HP50g and 180 host tests locally. Public Port 1 edits still require the remaining live-reference checks. Keep the installed
+Advance native ports and release qualification in parallel. Port 1 edit checks cover catalog bindings, HOME attachments and unresolved indexed commands on the user stack. The local regression verifies refusal before writes on HP49g+ and HP50g. Public Port 1 edits still require the remaining live-reference checks. Keep the installed
 SDK, declarative UI, HPGCC and C++ regression suites running. Port 2 automatic
 recovery and space reclamation stay within M8. At the current checkpoint the
 unexplained HP39gs/HP40gs USB stalls and HP49g+ PWM IRQ failure remain historical
