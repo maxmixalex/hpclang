@@ -606,9 +606,15 @@ int main(void)
     uint32_t span;
     assert(hpclang_rpl_backup_encode(&reader, 0, 21, (const uint8_t *)"R", 1, &backup, &span) == 0);
     assert(span == 47);
+    uint8_t *direct;
+    uint32_t direct_bytes;
+    assert(!hpclang_rpl_flash_encode_backup(&reader, 0, 21, (const uint8_t *)"R", 1, &direct,
+                                            &direct_bytes));
     source = (struct image){backup, span, 0, 0, UINT32_MAX};
     assert(hpclang_rpl_flash_backup_record(&reader, 0, span, &record, &bytes) == 0);
     assert(bytes == 28 && (record[bytes - 1] & 0xf0u) == 0xf0u);
+    assert(bytes == direct_bytes && !memcmp(record, direct, bytes));
+    free(direct);
     free(record);
     free(backup);
 

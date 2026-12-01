@@ -22,6 +22,45 @@ static int read_integer(struct hpclang_object_store *home, const uint8_t *name, 
     return result;
 }
 
+static int large_backup(int create)
+{
+    enum
+    {
+        length = 84 * 1024
+    };
+    const uint8_t name[] = "BIG";
+    struct hpclang_object *object = NULL;
+    /* Release the source before encoding. The same block can then hold the
+     * slightly larger native record alongside the snapshot. */
+    uint8_t *data = malloc(length + 64);
+    if (!data)
+        return -1;
+    int result = -1;
+    if (create) {
+        for (unsigned i = 0; i < length; ++i)
+            data[i] = i % 1024 ? 0xff : (uint8_t)(i / 1024);
+        result = hpclang_object_create_string(data, length, &object);
+        free(data);
+        if (!result)
+            result = hpclang_port_backup_create(2, name, sizeof name - 1, object);
+    } else {
+        object = hpclang_port_backup_get(2, name, sizeof name - 1);
+        size_t size;
+        if (object && !hpclang_object_string_size(object, &size) && size == length &&
+            !hpclang_object_string_copy(object, data, length)) {
+            result = 0;
+            for (unsigned i = 0; i < length; ++i)
+                if (data[i] != (i % 1024 ? 0xff : (uint8_t)(i / 1024))) {
+                    result = -1;
+                    break;
+                }
+        }
+        free(data);
+    }
+    hpclang_object_release(object);
+    return result;
+}
+
 int main(void)
 {
     unsigned failure = 1;
@@ -71,6 +110,9 @@ int main(void)
         goto done;
     hpclang_object_release(object);
     object = NULL;
+    failure = 9;
+    if (large_backup(!phase))
+        goto done;
     /* Require native RCL to run again before the next launch. */
     if (phase && hpclang_object_store_remove(home, (const uint8_t *)"HPCFWIT", 7))
         goto done;

@@ -3,6 +3,31 @@
 
 #include "rpl-backup.h"
 
+/* Four-byte envelope plus payload, rounded to a four-byte allocation. The
+ * 0x20a-nibble bank prefix and erased end marker must fit in the same bank. */
+static inline uint32_t hpclang_rpl_flash_record_bytes(uint32_t span)
+{
+    if (span > ((0x40000u - 0x20au - 2u) & ~7u) - 8u)
+        return 0;
+    return ((span + 15u) & ~7u) / 2u;
+}
+
+static inline void hpclang_rpl_flash_record_header(uint8_t *record, uint32_t bytes)
+{
+    uint32_t extent = 2u * bytes - 2u;
+    record[0] = 0x53;
+    record[1] = (uint8_t)extent;
+    record[2] = (uint8_t)(extent >> 8);
+    record[3] = (uint8_t)(0x10u | (extent >> 16));
+}
+
+/* Encode a bounded value directly into an owned Flash backup allocation.
+ * On success the caller frees *record and *bytes is its padded byte length.
+ * A valid backup that exceeds one bank returns HPCLANG_RPL_BACKUP_TOO_LARGE. */
+int hpclang_rpl_flash_encode_backup(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                    uint32_t value_span, const uint8_t *name, uint32_t name_length,
+                                    uint8_t **record, uint32_t *bytes);
+
 #define HPCLANG_RPL_FLASH_INTENT_BYTES 44u
 
 #define HPCLANG_RPL_FLASH_CREATION_CLAIM_BYTES 240u
