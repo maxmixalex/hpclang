@@ -142,6 +142,10 @@ and [M8 validation history](m8-validation-history.md).
 
 ## Delivery and evidence policy
 
+M8.6 SDK handoff: the producer's ZIP digest matched the main CI download.
+The HP48gII and HP49g+/HP50g workflow checks rejected altered archives locally;
+acceptance of the job-to-job handoff awaits remote CI.
+
 Before each push, inspect the preceding push's exact-head CI and investigate
 failures. Do not poll newly pushed CI in the same turn or merge incomplete gates.
 Private saved-state/ROM interpreter checks supplement full Stock tests; they do

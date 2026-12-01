@@ -67,6 +67,12 @@ do not depend on source timestamps, installation path or zlib version. The
 bundled font archive remains compressed. Symbolic links in an installation are
 rejected; package a normal `cmake --install` output.
 
+For a CI distribution, compare `cmake -E sha256sum release/hpclang-sdk.zip`
+with **Verified SDK** in the **CI / Core runtime** run summary before extracting.
+The summary gives the tested commit and the digest of the inner SDK ZIP.
+Older runs print that digest in the **Verify installed SDK with external
+applications** step.
+
 The SDK acceptance check configures two clean CMake build directories and installs
 each into its own prefix. Core CI installs the second copy from a fresh Git
 checkout with Windows-style automatic newline conversion enabled. The check
