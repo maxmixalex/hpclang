@@ -28,7 +28,8 @@ struct hpclang_rpl_port1_guard
 };
 
 /* Internal ERAM edits require the reference guard; absence is UNAVAILABLE.
- * These routines do not relocate banked references. Libraries after the target
+ * Surviving backups and the proposed replacement are checked for references into
+ * the invalidated range before writing. These routines do not relocate banked references. Libraries after the target
  * can move only when they consist of a header and CRC, optionally with an inline array of message
  * strings, and the guard covers the whole shifted tail (including catalog/HOME references). The
  * launcher ownership fence and append commit contract apply. Input/guard/preflight failures do not
