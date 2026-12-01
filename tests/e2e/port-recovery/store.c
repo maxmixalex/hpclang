@@ -171,6 +171,18 @@ int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, 
         if (!result && operations != storage_result[1])
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
+    if (!result) {
+        owned_first = first;
+        owned_end = first + 3u * sizeof scratch;
+        uint32_t operations = storage_result[1];
+        result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
+                                                          sizeof scratch);
+        if (!result)
+            result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
+                                                              sizeof scratch);
+        if (!result && storage_result[1] != operations + 3u)
+            result = HPCLANG_RPL_FLASH_DIRTY;
+    }
 #endif
     if (result && storage_result[1])
         for (;;)
