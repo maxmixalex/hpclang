@@ -276,6 +276,31 @@ int hpclang_rpl_port1_home_overlap(const struct hpclang_rpl_reader *reader, uint
     return result ? result : range.hit;
 }
 
+int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *reader,
+                                              uint32_t first, uint32_t end)
+{
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first >= end || end > 0x40000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    uint32_t selector, home;
+    int result = word(reader, 0x26c39u, 5, &selector);
+    if (result)
+        return result;
+    if (selector != 0x23c21u)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    result = word(reader, 0x80711u, 5, &home);
+    if (result)
+        return result;
+    const uint32_t catalog = 0x8611du;
+    int binding = hpclang_rpl_port1_catalog_overlap(reader, catalog, 0x100000u - catalog,
+                                                    selector, first, end);
+    if (binding < 0)
+        return binding;
+    int attachment = hpclang_rpl_port1_home_overlap(reader, home, 0x100000u - home, first, end);
+    return attachment < 0 ? attachment : binding || attachment;
+}
+
 struct attachment_search
 {
     uint32_t number;
