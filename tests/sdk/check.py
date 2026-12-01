@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+import filecmp
 import hashlib
 import json
 import os
@@ -89,19 +90,21 @@ def check_cpp_headers(package, work, env):
     print(f"Installed SDK: {len(headers)} standalone C++ headers/profile PASS")
 
 
-def check_sdk_archive(root, prefixes, sdk, work, env):
+def check_sdk_archive(sources, prefixes, sdk, work, env):
     archives = [work / "sdk-first.zip", work / "sdk-second.zip"]
-    for index, location in enumerate(prefixes):
+    for index, (source, location) in enumerate(zip(sources, prefixes, strict=True)):
         installer = work / f"installer-{index}"
-        run("cmake", "-S", str(root), "-B", str(installer), env=env)
+        run("cmake", "-S", str(source), "-B", str(installer), env=env)
         run("cmake", "--install", str(installer), "--prefix", str(location), env=env)
+        if os.name == "posix":
+            run(str(location / "share/hpclang/tools/hpclang-pack.py"), "--help", env=env)
         if index:
             for path in location.rglob("*"):
                 if path.is_file():
                     os.utime(path, (1700000000, 1700000000))
         run(
             sys.executable,
-            str(root / "tools/package-sdk.py"),
+            str(source / "tools/package-sdk.py"),
             "--prefix",
             str(location),
             "--output",
@@ -110,7 +113,7 @@ def check_sdk_archive(root, prefixes, sdk, work, env):
         )
         shutil.rmtree(location)
         shutil.rmtree(installer)
-    if archives[0].read_bytes() != archives[1].read_bytes():
+    if not filecmp.cmp(*archives, shallow=False):
         raise AssertionError("Nonreproducible SDK distribution archive")
     with zipfile.ZipFile(archives[0]) as archive:
         manifest = json.loads(archive.read("hpclang-sdk-manifest.json"))
@@ -120,7 +123,15 @@ def check_sdk_archive(root, prefixes, sdk, work, env):
             data = archive.read(name)
             if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
                 raise AssertionError("SDK archive content mismatch: " + name)
-        archive.extractall(sdk)
+            if (archive.getinfo(name).external_attr >> 16) & 0o777 != entry["mode"]:
+                raise AssertionError("SDK archive mode mismatch: " + name)
+    sdk.mkdir()
+    run("cmake", "-E", "chdir", str(sdk), "cmake", "-E", "tar", "xf", str(archives[0]), env=env)
+    if os.name == "posix":
+        for name, entry in manifest["files"].items():
+            if ((sdk / name).stat().st_mode ^ entry["mode"]) & 0o100:
+                raise AssertionError("SDK extraction changed owner execute permission: " + name)
+        run(str(sdk / "share/hpclang/tools/hpclang-pack.py"), "--help", env=env)
     archives[1].unlink()
     print(
         f"SDK distribution: {len(manifest['files'])} files, identical archives, extracted build input"
@@ -337,6 +348,9 @@ def main():
     parser.add_argument(
         "--output-archive", type=Path, help="save the verified SDK ZIP after all checks pass"
     )
+    parser.add_argument(
+        "--compare-source", type=Path, help="install the second archive from another checkout"
+    )
     parser.add_argument("--aplet-tool", type=Path)
     parser.add_argument("--aplet-assets", type=Path)
     parser.add_argument(
@@ -361,7 +375,8 @@ def main():
             notebooks = Path(staging) / "inputs"
         sdk = work / "relocated sdk"
         prefixes = [work / "first install", work / "second install"]
-        verified_archive = check_sdk_archive(root, prefixes, sdk, work, env)
+        sources = (root, args.compare_source.resolve() if args.compare_source else root)
+        verified_archive = check_sdk_archive(sources, prefixes, sdk, work, env)
         package = sdk / "share/hpclang"
         check_cpp_headers(package, work, env)
         check_public_docs(package)

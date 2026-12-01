@@ -40,11 +40,22 @@ terms; see the installed `docs/licensing.md` and `runtime/fonts/fonts.zip`.
 
 ## Distribute or unpack the SDK
 
-After installation, create a reproducible archive from its prefix:
+To use the SDK tested by CI, download the `verified-sdk` artifact from a successful
+**CI / Core runtime** run. The browser download contains `hpclang-sdk.zip`.
+With GitHub CLI you can fetch that inner ZIP directly by substituting the run ID:
 
 ```sh
-python3 tools/package-sdk.py --prefix /path/to/sdk --output hpclang-sdk.zip
-python3 -m zipfile -e hpclang-sdk.zip /path/to/unpacked-sdk
+gh run download RUN_ID --repo maxmixalex/hpclang --name verified-sdk --dir release
+```
+
+To package a local installation instead, run
+`python3 tools/package-sdk.py --prefix /path/to/sdk --output release/hpclang-sdk.zip`
+from the checkout. Extract either distribution into an empty directory using CMake.
+This preserves executable permissions for SDK tools on Unix:
+
+```sh
+cmake -E make_directory /path/to/unpacked-sdk
+cmake -E chdir /path/to/unpacked-sdk cmake -E tar xf /absolute/path/to/release/hpclang-sdk.zip
 ```
 
 Use `/path/to/unpacked-sdk` as the prefix in the build commands below. The
@@ -56,8 +67,16 @@ do not depend on source timestamps, installation path or zlib version. The
 bundled font archive remains compressed. Symbolic links in an installation are
 rejected; package a normal `cmake --install` output.
 
+For a CI distribution, compare `cmake -E sha256sum release/hpclang-sdk.zip`
+with **Verified SDK** in the **CI / Core runtime** run summary before extracting.
+The summary gives the tested commit and the digest of the inner SDK ZIP.
+Older runs print that digest in the **Verify installed SDK with external
+applications** step.
+
 The SDK acceptance check configures two clean CMake build directories and installs
-each into its own prefix. It changes the second installation's file timestamps,
+each into its own prefix. Core CI installs the second copy from a fresh Git
+checkout with Windows-style automatic newline conversion enabled. The check
+changes the second installation's file timestamps,
 compares the archives byte for byte, validates the manifest and builds the external
 examples from the unpacked distribution after removing both installations.
 

@@ -10,7 +10,7 @@ install(DIRECTORY third_party/tinf DESTINATION "${sdk_root}/third_party")
 install(DIRECTORY cmake/profiles cmake/toolchains DESTINATION "${sdk_root}/cmake")
 install(FILES cmake/fonts.cmake cmake/ui-text.cmake cmake/hpclangConfig.cmake cmake/launchers.cmake
     DESTINATION "${sdk_root}/cmake")
-install(FILES tools/hpclang-pack.py tools/build-launchers.py tools/armtoolbox-wrap.py
+install(PROGRAMS tools/hpclang-pack.py tools/build-launchers.py tools/armtoolbox-wrap.py
     tools/package-aplet.py tools/prepare-hp39-aplet.py tools/check-migration.py
     DESTINATION "${sdk_root}/tools")
 # The experimental Notebook builder retains the layout used to find the SDK bootstrap.
