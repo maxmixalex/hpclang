@@ -809,6 +809,8 @@ static void reclaim_suffix_test(void)
     assert(!memcmp(flash, original, sizeof flash));
     struct hpclang_rpl_flash_replay_io batch = io;
     batch.erase_sector = batch_erase;
+    struct hpclang_rpl_flash_io readonly = batch.flash;
+    readonly.program16 = NULL;
     reset_counters();
     flash[slots[0] - FIRST + 24] ^= 1;
     assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
@@ -821,10 +823,19 @@ static void reclaim_suffix_test(void)
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     assert(erases == 2);
     reset_counters();
+    assert(hpclang_rpl_flash_verify_reclaim_sectors(&readonly, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!programs && !erases);
     assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(erases == 1 && !memcmp(flash, desired, SECTOR));
     reset_counters();
+    assert(!hpclang_rpl_flash_verify_reclaim_sectors(&readonly, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    flash[2 * SECTOR - 1] ^= 1;
+    assert(hpclang_rpl_flash_verify_reclaim_sectors(&readonly, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    flash[2 * SECTOR - 1] ^= 1;
     assert(!hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(!erases && !programs &&
