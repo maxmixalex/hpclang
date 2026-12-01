@@ -293,8 +293,8 @@ int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *r
     if (result)
         return result;
     const uint32_t catalog = 0x8611du;
-    int binding = hpclang_rpl_port1_catalog_overlap(reader, catalog, 0x100000u - catalog,
-                                                    selector, first, end);
+    int binding = hpclang_rpl_port1_catalog_overlap(reader, catalog, 0x100000u - catalog, selector,
+                                                    first, end);
     if (binding < 0)
         return binding;
     int attachment = hpclang_rpl_port1_home_overlap(reader, home, 0x100000u - home, first, end);
