@@ -465,6 +465,8 @@ jobs:
             build: configuration
           - name: creation
             build: configuration
+          - name: reclamation
+            build: configuration
           - name: registration
             build: configuration
           - name: retirement

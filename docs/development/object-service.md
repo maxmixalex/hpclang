@@ -901,6 +901,11 @@ metadata and status programming, then resume using only Flash bytes and verify
 preservation and idempotence. This discard marker is separate from metadata-one
 backups, which still require valid CRC and padding. Unknown encodings, partial
 libraries and damaged later banks are rejected without preflight writes.
+Port 2 backup creation and replacement encode the caller's snapshot directly into one
+heap buffer for the padded Flash record. Allow room for both the snapshot and that
+buffer. A bank can hold a record of up to 130,808 bytes including its envelopes and
+name. A larger record returns `ENOSPC` before programming Flash.
+
 Normal Port 2 backup create/replace/remove and library creation now run recovery
 under their existing mapping lease before the requested mutation. Preflight
 errors return without writes; after programming starts, recovery keeps ownership
@@ -998,11 +1003,23 @@ chain before returning the image. Both slots must be outside the target bank.
 A host NOR regression stages and activates that binding, replays one sector,
 retires the journal and closes the authority. It appends a CRC-valid backup at
 the previously occupied address and compares the entire six-bank image.
-On HP49g+ and HP50g original ROMs, a fixture copies the planner's READY journal
-from RAM into Flash and supplies its ARMED record offline. Explicit recovery
+On HP49g+ and HP50g original ROMs, the witness programs the planner's READY journal and its
+UNPUBLISHED authority, then reads back and validates the installed pair. The target
+sector stays unchanged. The replay fixture still supplies the activation byte offline. Explicit recovery
 restores the free tail, retires both records and returns to Stock. The complete
 2 MiB Flash image matches the expected sector and record updates.
 The caller still needs exclusive ownership and startup recovery before erasing Flash.
+
+For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
+checks the whole range and donor space, then writes each journal using one
+4,124-byte record buffer. It reports the planned donor addresses before the
+first write. A later failure returns `DIRTY` with those addresses available
+to the owner. The target bank stays intact throughout staging.
+Under continuing exclusive ownership, `hpclang_rpl_flash_replay_reclaim_sectors`
+checks every READY journal against the ordered donor slots and consecutive
+targets, then restores the suffix from last sector to first with one record
+buffer. Retrying skips sectors that already match. Recovery across a calculator
+reset still requires a trusted installation that can recover ownership of the batch.
 The separate `port-flash-replace` client passes three HP49g+/HP50g Stock launches.
 Native RPL independently recalls the grown and shrunken integer values before
 relaunch; owned snapshots retain the prior value. Normal return, `exit()` and

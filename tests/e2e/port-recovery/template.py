@@ -748,11 +748,12 @@ def run_registered_activation(
     completed,
     verify_busy_reads,
     retire_claim=False,
+    reclaim=False,
 ):
-    """Arm a freshly created real transaction, then interrupt its target sector.
+    """Arm a freshly created transaction and reboot into its installed recovery guard.
 
-    Only target damage is injected: root, journal, authority, claim and RAM
-    reservation must all come from the native installer. This isolated reset
+    The reclaim case starts from a deleted allocation. The repair case injects
+    target damage. Both require native root, journal, authority, claim and RAM. This isolated reset
     fixture does not prove ordering before arbitrary user startup libraries.
     """
     import shutil
@@ -760,10 +761,35 @@ def run_registered_activation(
     from store import verify_storage
     from verify import verify_flash, verify_restart, verify_retired
 
-    root = root / "registered-activation"
+    root = root / ("registered-reclamation" if reclaim else "registered-activation")
     root.mkdir()
     stored = root / "stored"
     image = "installation-template-creation-active-store"
+    target = 0x140000
+    sector = None
+    if reclaim:
+        from prepare import free_tail
+
+        image = "installation-template-creation-reclaim-store"
+        target = 0x1C0000 if args.model == "hp50g" else 0x1A0000
+        source = root / "deleted"
+        shutil.copytree(before, source)
+        flash = bytearray((source / "flash").read_bytes())
+        tail = free_tail(flash, target)
+        require(tail + 40 <= target + 4096, "Deleted fixture must fit the target sector")
+        sector = bytes(flash[target : target + 4096])
+        flash[tail : tail + 40] = bytes.fromhex("004e0000") + b"R" * 36
+        request = 0x1FEF8
+        for bank in range(0x140000, 0x200000, 0x20000):
+            end = bank + 0x20000
+            start = free_tail(flash, bank)
+            if end - start > request:
+                # A two-sector tombstone is a more expensive alternative.
+                require(bank != target and start == bank + 0x105, "Unexpected empty bank")
+                flash[start : start + 4] = b"\x00" + (4100 * 2 - 2).to_bytes(3, "little")
+            require(end - free_tail(flash, bank) <= request, "Request fits without reclaim")
+        (source / "flash").write_bytes(flash)
+        before = source
     transfer(
         args, stored, before, args.build, "REGACTIVE", package_name=image + ".hp", consume=True
     )
@@ -777,6 +803,8 @@ def run_registered_activation(
         staged=True,
         existing_slot=slot,
         active=True,
+        target=target,
+        sector=sector,
     )
     require(verify_busy_reads(args, stored) == operations, "Activation bypassed Flash polling")
     require_absent(reader(stored / "state"), b"REGACTIVE")
@@ -785,13 +813,14 @@ def run_registered_activation(
     at = layout["recovery_binding_nibble"] - 8
     journal = int(obj[at + 16 : at + 24][::-1], 16)
     authority = int(obj[at + 24 : at + 32][::-1], 16)
-    target = 0x140000
-    fault = root / "fault"
-    shutil.copytree(stored / "state", fault)
+    fault = stored / "state"
     flash = bytearray((fault / "flash").read_bytes())
     require(flash[target : target + 4096] != b"\xff" * 4096, "Target is already erased")
-    flash[target : target + 4096] = b"\xff" * 4096
-    (fault / "flash").write_bytes(flash)
+    if not reclaim:
+        fault = root / "fault"
+        shutil.copytree(stored / "state", fault)
+        flash[target : target + 4096] = b"\xff" * 4096
+        (fault / "flash").write_bytes(flash)
 
     def boot(source, label):
         phase = root / label
@@ -834,6 +863,25 @@ def run_registered_activation(
         verify_source(state, library)
         require_absent(reader(state), layout["reservation"]["name"].encode("ascii"))
     print("Native-created registered transaction recovered through its installed guard", flush=True)
+    if reclaim:
+        actual_tail = free_tail((repeated / "flash").read_bytes(), target)
+        reclaimed = free_tail((before / "flash").read_bytes(), target) - actual_tail
+        require(actual_tail == tail and reclaimed == 40, "Deleted allocation was not reclaimed")
+        from installation import verify_probe
+
+        retry = root / "retry"
+        transfer(
+            args, retry, repeated, args.build, "RETRY", package_name=image + ".hp", consume=True
+        )
+        verify_probe(repeated, retry / "state", args.build, args.nm, 0, tail, image=image)
+        require(verify_busy_reads(args, retry) == 0, "Available tail triggered another Flash write")
+        return {
+            "request_bytes": request,
+            "append_slot": tail,
+            "reclaimed_bytes": reclaimed,
+            "operations": operations,
+            "recovery_operations": recovery_operations,
+        }
     if retire_claim:
         from retirement import run_closed_restart, run_closure_cuts, run_retirement
         from retirement_conflict import run_conflict
@@ -940,7 +988,16 @@ def run_registered_activation(
 
 
 def run_registration(
-    args, clean, root, *, transfer, emulator, completed, verify_busy_reads, retire_claim=False
+    args,
+    clean,
+    root,
+    *,
+    transfer,
+    emulator,
+    completed,
+    verify_busy_reads,
+    retire_claim=False,
+    reclaim=False,
 ):
     claim_before, claim_library, claim_layout = run_creation_template(
         args, clean, root, transfer=transfer, verify_busy_reads=verify_busy_reads
@@ -957,7 +1014,7 @@ def run_registration(
         verify_busy_reads=verify_busy_reads,
     )
     registered_creation = None
-    if not retire_claim:
+    if not (retire_claim or reclaim):
         registered_creation = run_registered_creation(
             args,
             root / "creation-registration/restart/state",
@@ -982,6 +1039,7 @@ def run_registration(
         completed=completed,
         verify_busy_reads=verify_busy_reads,
         retire_claim=retire_claim,
+        reclaim=reclaim,
     )
     result = {"registration": registration, "activation": activation}
     if registered_creation is not None:

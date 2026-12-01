@@ -809,6 +809,13 @@ static int reclaim_program(void *context, uint32_t address, uint16_t value)
     return 1;
 }
 
+static int reject_reclaim_authority(void *context, uint32_t address, uint16_t value)
+{
+    if (address >= (ROOT & ~1u) && address < ROOT + sizeof authority)
+        return 0;
+    return reclaim_program(context, address, value);
+}
+
 static int reclaim_erase(void *context, uint32_t address)
 {
     assert(context == flash && address == FIRST + 4u * 0x20000u);
@@ -833,11 +840,9 @@ static void reuse_deleted_suffix(const struct hpclang_rpl_flash_recovery_layout 
     uint8_t scratch[2 * sizeof journal];
     assert(hpclang_rpl_flash_append(nor, slot, backup, sizeof backup) ==
            HPCLANG_RPL_FLASH_OCCUPIED);
-    assert(!hpclang_rpl_flash_plan_installed_reclaim(nor, layout, catalog, target, journal,
-                                                     sizeof journal, &installed));
+    assert(!hpclang_rpl_flash_stage_installed_reclaim(nor, layout, catalog, target, journal,
+                                                      sizeof journal, &installed));
     uint32_t j = installed.journal_slot, a = installed.authority_slot;
-    assert(!hpclang_rpl_flash_publish_sector(nor, j, journal, sizeof journal));
-    assert(!hpclang_rpl_flash_stage_authority(nor, a, j, journal, sizeof journal));
     assert(!hpclang_rpl_flash_preflight_staged_installed(nor, layout, catalog, scratch,
                                                          sizeof scratch, &installed));
     assert(!hpclang_rpl_flash_activate_staged_authority(nor, a, j, journal, sizeof journal));
@@ -989,7 +994,21 @@ static void installed_preflight_tests(void)
                                                     sizeof journal, &output) < 0);
     assert(!memcmp(&sentinel, &output, sizeof output));
     assert(!memcmp(initial, flash, sizeof flash) && !programs && !erases);
+    assert(hpclang_rpl_flash_stage_installed_reclaim(&io, &layout, &catalog, target, journal,
+                                                     sizeof journal, &output) < 0);
+    assert(!memcmp(&sentinel, &output, sizeof output) && !memcmp(initial, flash, sizeof flash));
+    assert(!programs && !erases);
     packed_word(catalog_data, 126, 0x40222, 5);
+    struct hpclang_rpl_flash_io interrupted = {flash, read16, reject_reclaim_authority, FIRST, END};
+    assert(hpclang_rpl_flash_stage_installed_reclaim(&interrupted, &layout, &catalog, target,
+                                                     journal, sizeof journal,
+                                                     &output) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!memcmp(&sentinel, &output, sizeof output));
+    assert(!memcmp(flash + JOURNAL - FIRST, journal, sizeof journal));
+    assert(!memcmp(flash, initial, JOURNAL - FIRST));
+    assert(!memcmp(flash + JOURNAL - FIRST + sizeof journal,
+                   initial + JOURNAL - FIRST + sizeof journal, END - JOURNAL - sizeof journal));
+    memcpy(flash, initial, sizeof flash);
     reuse_deleted_suffix(&layout, &catalog, target);
     for (unsigned geometry = 0; geometry < 6; ++geometry) {
         cancel_journal = JOURNAL;

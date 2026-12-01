@@ -132,7 +132,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${HPCLANG_ROOT}/tools/package-recovery.py")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/installation.py"
     "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
-set(installation_witnesses installation installation-transaction installation-reclaim installation-publication
+set(installation_witnesses installation installation-transaction installation-reclaim installation-reclaim-batch
+        installation-reclaim-batch-replay installation-publication
         installation-cancellation installation-identity installation-reservation-failure
         installation-store installation-cleanup installation-staging installation-abort
         installation-activation-reject installation-creation installation-creation-admission
@@ -171,7 +172,8 @@ if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
     list(APPEND installation_witnesses installation-template installation-template-store
         installation-template-creation installation-template-creation-store
         installation-template-creation-cancel-store installation-template-creation-root-store
-        installation-template-creation-registered-store installation-template-creation-active-store)
+        installation-template-creation-registered-store installation-template-creation-active-store
+        installation-template-creation-reclaim-store)
 endif()
 foreach(witness IN LISTS installation_witnesses)
     add_executable(${witness} EXCLUDE_FROM_ALL admission-entry.S installation.c predicate.c memory.c
@@ -193,7 +195,7 @@ foreach(witness IN LISTS installation_witnesses)
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_TEMPLATE)
     endif()
     if(witness STREQUAL "installation-store" OR witness STREQUAL "installation-cleanup" OR
-            witness MATCHES "^installation-template.*-store$")
+            witness MATCHES "^installation-reclaim" OR witness MATCHES "^installation-template.*-store$")
         target_sources(${witness} PRIVATE store.c predicate-tls.S)
         foreach(module IN ITEMS time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
@@ -228,6 +230,12 @@ foreach(witness IN LISTS installation_witnesses)
         target_sources(${witness} PRIVATE "${CORE}/rpl-recovery-identity.c"
             "${CORE}/rpl-recovery-installation.c")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_IDENTITY)
+    elseif(witness MATCHES "^installation-reclaim-batch")
+        target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_BATCH)
+        if(witness STREQUAL "installation-reclaim-batch-replay")
+            target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c")
+            target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_REPLAY_BATCH)
+        endif()
     elseif(witness STREQUAL "installation-transaction" OR witness STREQUAL "installation-reclaim")
         if(witness STREQUAL "installation-reclaim")
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM)
@@ -274,10 +282,13 @@ foreach(witness IN LISTS installation_witnesses)
         target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c")
     endif()
     if(witness STREQUAL "installation-template-creation-registered-store" OR
-            witness STREQUAL "installation-template-creation-active-store")
+            witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_REGISTERED)
     endif()
-    if(witness STREQUAL "installation-template-creation-active-store")
+    if(witness STREQUAL "installation-template-creation-reclaim-store")
+        target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_IMAGE)
+    endif()
+    if(witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ACTIVATE)
     endif()
     if(witness STREQUAL "installation-template-creation-root-store")

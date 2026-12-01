@@ -99,6 +99,15 @@ int hpclang_rpl_flash_plan_installed_reclaim(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *journal,
     uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed);
 
+/* Under exclusive Flash, catalog and execution ownership, publish the reclaim
+ * image and an UNPUBLISHED authority. The target remains untouched. On a
+ * publication failure retain ownership and inspect the partial transaction
+ * before recovery. Only a fully verified stage publishes installed to caller. */
+int hpclang_rpl_flash_stage_installed_reclaim(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *scratch,
+    uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed);
+
 /* Read-only validation of a complete staged (7F) authority and READY journal
  * addressed by the trusted executing layout. Validate both actual allocation
  * boundaries, the intact current port and the proposed target image, with the
@@ -187,6 +196,17 @@ int hpclang_rpl_flash_preflight_installed(const struct hpclang_rpl_flash_io *io,
  * durable publication, startup recovery or permission to reclaim native data. */
 int hpclang_rpl_flash_sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t slot,
                                     uint8_t *scratch, uint32_t capacity);
+
+/* Replay an exclusively owned batch from stage_reclaim_sectors. Caller retains
+ * the trusted target, count and ordered donor slots (disjoint from scratch),
+ * unchanged READY journals, and ownership across any interruption. Check all
+ * records before touching the target, then replay from the end of the suffix
+ * backwards using one sector-record buffer. Retry the complete batch before
+ * allowing native access. Matching sectors incur no erase or program.
+ * This does not discover or arm a batch at startup or retire its journals. */
+int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
 
 /* Replay only the exact ready journal previously inspected/authorized by the
  * caller. Reload and compare all durable bytes before any target mutation.

@@ -49,7 +49,9 @@ the primary store. Restore changes only the edit buffer; Save explicitly
 copies it into the primary Aplet/HOME destination. A failed restore retains
 the edit buffer. Backup does not automatically save the primary destination.
 
-Backup checks whether the name exists before choosing creation or replacement.
+Backup reads the existing note before choosing creation or replacement. Repeating a
+backup with identical text succeeds without writing to the port. On Flash this
+preserves space for the next changed note.
 An existing foreign record is rejected. A port with creation but no replacement
 can accept a new backup but cannot overwrite an existing one. There is no
 delete-and-recreate fallback. These controls follow the public Port capability
@@ -61,10 +63,12 @@ port returns `ENOSPC`. This does not provide automatic power-on recovery or
 compaction. The example preserves the editable note when an operation fails.
 
 Host tests cover operation selection and rejected writes for all three port
-indices using simulated service capabilities. The separate `notebook-backup`
-Stock fixture verifies Port 0 create, restore without changing the primary save,
-replacement, and removal across three launches. Recorded acceptance includes
-HP48gII, HP49g+ and HP50g ROM-emulator runs. The UI fixture separately checks primary persistence and pixels,
+indices using simulated service capabilities. The `notebook-backup` Stock fixture creates a backup, restores it after
+relaunch, replaces it and removes it on a third launch. It checks that HOME
+retains the primary note and that the removed backup can no longer be read.
+HP48gII exercises Port 0. HP49g+ and HP50g use distinct texts under the same
+backup name in Port 0 and Port 2, checking that each restore reads its own port.
+The UI fixture separately checks primary persistence and pixels,
 including all three HP39g+ launches with the model-specific build;
 this example does not establish completion of M8.6.
 
@@ -193,6 +197,8 @@ not overwrite an existing file. Move or remove a previous export using the
 filesystem tools before exporting again. Service availability does not promise
 that a writable SD card is present.
 
+If the card fills during export, Notebook reports `Export: storage full`.
+Check the card for a partial `HPCNOTE.TXT` and move or remove it before retrying.
 The write loop handles short writes and interruption, always closes the file
 and reports write or close errors. A failed export can leave a partial new
 file; it is not a transactional file replacement. The application leaves that

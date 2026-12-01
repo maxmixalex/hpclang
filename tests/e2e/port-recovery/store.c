@@ -117,6 +117,96 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
     return status == HPCLANG_SST_OK && hpclang_flash_read16(context, address) == value;
 }
 
+#ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
+#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+#include "rpl-flash-replay.h"
+static int erase_owned(void *context, uint32_t address)
+{
+    if (address < owned_first || address >= owned_end || (address & 4095u))
+        return 0;
+    const struct hpclang_sst_bus bus = {context, bus_read, bus_write, flash_time};
+    const struct hpclang_sst_region region = {0x140000, 0x200000, 4096};
+    int status = hpclang_sst_erase_sector(&bus, &region, address, 100000);
+    ++storage_result[1];
+    while (status == HPCLANG_SST_BUSY)
+        status = hpclang_sst_wait_ready(&bus, address, 100000);
+    return status == HPCLANG_SST_OK;
+}
+#endif
+int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
+{
+    static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    uint32_t slots[3], first;
+    uint64_t now;
+    if (hpclang_time_read_us(&now))
+        return HPCLANG_RPL_FLASH_FAILED;
+    const uint32_t target = 0x1c0000u;
+    int result =
+        hpclang_rpl_flash_prepare_reclaim_sector(source, target, scratch, sizeof scratch, &first);
+    if (result)
+        return result;
+    /* The original-ROM fixture owns three consecutive donor slots in one bank. */
+    if (3u * sizeof scratch >= 0x20000u - (first & 0x1ffffu))
+        return HPCLANG_RPL_FLASH_NOSPACE;
+    owned_first = first;
+    owned_end = first + 3u * sizeof scratch;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    result =
+        hpclang_rpl_flash_stage_reclaim_sectors(&io, target, 3, scratch, sizeof scratch, slots);
+#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+    const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
+    owned_first = target;
+    owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    if (!result)
+        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
+    if (!result) {
+        uint32_t operations = storage_result[1];
+        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
+        if (!result && operations != storage_result[1])
+            result = HPCLANG_RPL_FLASH_DIRTY;
+    }
+#endif
+    if (result && storage_result[1])
+        for (;;)
+            __asm__ volatile("nop");
+    if (!result)
+        *slot = slots[0];
+    return result;
+}
+#endif
+
+#ifdef HPCLANG_INSTALLATION_RECLAIM
+#include "expected-library.h"
+#include "rpl-flash-replay.h"
+
+int hpclang_installation_stage_reclaim(const struct hpclang_rpl_flash_io *source,
+                                       const struct hpclang_rpl_flash_recovery_layout *layout,
+                                       const struct hpclang_rpl_flash_catalog *catalog,
+                                       uint8_t *scratch, uint32_t capacity,
+                                       struct hpclang_rpl_flash_installed_recovery *installed)
+{
+    _Static_assert(EXPECTED_AUTHORITY_SLOT ==
+                       EXPECTED_JOURNAL_SLOT + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES,
+                   "contiguous witness slots");
+    uint64_t now;
+    if (hpclang_time_read_us(&now))
+        return HPCLANG_RPL_FLASH_FAILED;
+    owned_first = EXPECTED_JOURNAL_SLOT;
+    owned_end = EXPECTED_AUTHORITY_SLOT + HPCLANG_RPL_FLASH_AUTHORITY_BYTES;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    int result = hpclang_rpl_flash_stage_installed_reclaim(&io, layout, catalog, 0x1c0000u, scratch,
+                                                           capacity, installed);
+    if (result && storage_result[1])
+        for (;;)
+            __asm__ volatile("nop"); /* Retain ownership after a partial publication. */
+    return result;
+}
+#endif
+
 int hpclang_installation_store(const struct hpclang_rpl_flash_io *source, const uint8_t *record,
                                uint32_t bytes, uint32_t slot)
 {
@@ -299,6 +389,13 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
     if (hpclang_time_read_us(&now))
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
 #endif
+    int result;
+#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+    result =
+        hpclang_rpl_flash_read_reclaim_image(source, target, staged_image, sizeof staged_image);
+    if (result)
+        return result;
+#else
     for (uint32_t i = 0; i < sizeof staged_image; i += 2) {
         uint16_t word;
         if (!source->read16(source->context, target + i, &word))
@@ -306,7 +403,8 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
         staged_image[i] = word;
         staged_image[i + 1] = word >> 8;
     }
-    int result =
+#endif
+    result =
         hpclang_rpl_flash_sector_encode(source->first, source->end, space->journal_slot, target,
                                         staged_image, staged_journal, sizeof staged_journal);
     if (result)

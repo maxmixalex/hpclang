@@ -7,17 +7,10 @@
 
 volatile uint32_t hpclang_e2e_result;
 
-/* Minimal CRC-valid library 123, title X, no executable tables. The private
- * reader only constructs an owned test input; storage uses the public API. */
-static const char encoding[] = "04b2062000108510b7000000000000000000000d5c2";
-static int read_nibble(void *context, uint32_t at, uint8_t *out)
-{
-    (void)context;
-    if (at >= sizeof encoding - 1)
-        return 0;
-    *out = encoding[at] <= '9' ? encoding[at] - '0' : encoding[at] - 'a' + 10;
-    return 1;
-}
+/* Native library 123, title X, no executable tables. */
+static const uint8_t encoding[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01,
+                                   0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
 
 static int equal(const struct hpclang_object *a, const struct hpclang_object *b)
 {
@@ -52,7 +45,6 @@ static int check_inventory(int launcher_state)
 
 int main(void)
 {
-    struct hpclang_rpl_reader reader = {read_nibble, NULL};
     struct hpclang_object *source = NULL, *copy = NULL, *witness = NULL;
     struct hpclang_object_store *home = NULL;
     unsigned failure = 1, phase = 0;
@@ -61,7 +53,8 @@ int main(void)
     if (launcher_state < 0 || !(launcher_state & HPCLANG_LIBRARY_REGISTERED))
         goto done;
     failure = 1;
-    if (hpclang_object_snapshot_copy(&reader, 0, sizeof encoding - 1, &source))
+    source = hpclang_port_library_import(encoding, 43);
+    if (!source)
         goto done;
     for (uint32_t port = 0; port < 3; ++port) {
         failure = 1 + 16 * port;
