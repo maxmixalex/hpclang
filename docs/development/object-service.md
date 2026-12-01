@@ -1066,7 +1066,9 @@ the edit.
 The fixture also checks address fields inside
 sequences, tags, backups, directories and ordinary or linked arrays. For arrays
 it decodes compact elements using their declared prologue. A pointer into the
-edited range blocks the write. A parse failure or exceeded traversal budget
+edited range blocks the write. Standalone ROMPTR and FLASHPTR commands and
+native CODE on the stack also prevent editing: their target or instructions
+cannot be resolved by this range check. The same rule applies inside containers. A parse failure or exceeded traversal budget
 also prevents the edit. The guard covers these stack objects; complete external
 reference handling and public Port 1 replacement/removal remain M8.0 work.
 Port 2 reclamation and full library mutation also remain open.
