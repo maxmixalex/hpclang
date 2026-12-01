@@ -19,7 +19,8 @@ enum stack_fixture
     DIRECT_ACPTR,
     PROGRAM,
     ARRAY,
-    TAGGED_LIST
+    TAGGED_LIST,
+    ROM_POINTER
 };
 
 struct owned_tail
@@ -44,6 +45,12 @@ static int stock_nibble(void *context, uint32_t address, uint8_t *value)
                                        : owned->fixture == ARRAY     ? 35u
                                                                      : 15u)) {
         uint32_t offset = address - owned->test_acptr;
+        if (owned->fixture == ROM_POINTER) {
+            /* ROMPTR for library 123, command zero. */
+            const uint32_t fields[] = {0x2e92u, 123u, 0};
+            *value = (fields[offset / 5u] >> (4u * (offset % 5u))) & 15u;
+            return 1;
+        }
         if (owned->fixture == ARRAY) {
             const uint32_t array[] = {0x29e8u, 30u, 0x2baau, 1u, 1u, owned->test_stack_target,
                                       0x23c21u};
@@ -247,7 +254,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
             if (result != HPCLANG_RPL_MUTATION_BUSY ||
                 !fingerprint(&reader, owned.end + 6u, &hash) || hash != before)
                 goto done;
-            /* Present the level-one object as an ACPTR without changing Stock RAM. */
+            /* Present different level-one objects without changing Stock RAM. */
             owned.test_acptr = level_one;
             const enum stack_fixture fixtures[] = {DIRECT_ACPTR, PROGRAM, ARRAY, TAGGED_LIST};
             for (unsigned j = 0; j < sizeof fixtures / sizeof *fixtures; ++j) {
@@ -257,6 +264,11 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
                     !fingerprint(&reader, owned.end + 6u, &hash) || hash != before)
                     goto done;
             }
+            owned.fixture = ROM_POINTER;
+            result = hpclang_rpl_port1_replace_backup(&io, limit, packed, span, &guard);
+            if (result != HPCLANG_RPL_MUTATION_UNAVAILABLE ||
+                !fingerprint(&reader, owned.end + 6u, &hash) || hash != before)
+                goto done;
             owned.test_acptr = 0;
         }
         if (hpclang_rpl_port1_replace_backup(&io, limit, packed, span, &guard) ||

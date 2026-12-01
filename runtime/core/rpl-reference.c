@@ -1096,6 +1096,9 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
     case 0x2a96: /* directory */
     case 0x2afc: /* tagged object */
     case 0x2b62: /* backup */
+    case 0x2e92: /* ROMPTR */
+    case 0x26ac: /* FLASHPTR */
+    case 0x2dcc: /* CODE */
         break;
     default:
         if (!hpclang_rpl_sequence_prologue(prologue))

@@ -179,7 +179,8 @@ int hpclang_rpl_reference_visit_nested(const struct hpclang_rpl_reader *reader,
                                        hpclang_rpl_reference_visit_fn visit, void *context);
 
 /* Stack inspector for sequences, tags, arrays, directories and backups. Check native address
- * fields in inline and compact descendants. Other root types are handled by the caller. External
+ * fields in inline and compact descendants. ROMPTR, FLASHPTR and CODE roots use the same
+ * unresolved-edge checks as nested values. Other root types are handled by the caller. External
  * targets are not traversed; unresolved opaque or indexed edges in an inspected object reject the
  * check. */
 int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *reader,
