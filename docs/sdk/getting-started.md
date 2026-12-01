@@ -313,6 +313,14 @@ contains the number. A library stored in a port can have this state; use the
 port iterator to find its stored record. HP39 and launches without a classic
 Stock context report `ENOSYS`.
 
+An application carrying a packed native library can import it with
+`hpclang_port_library_import(payload, nibble_count)`. Supply the DOLIB
+payload starting at its prologue, with the low nibble first in each byte.
+The importer checks the record length and CRC and returns an owned snapshot.
+Pass it to `hpclang_port_library_create(port, snapshot)` to store the library,
+then release the snapshot with `hpclang_object_release`. Catalog registration
+and HOME attachment are separate operations.
+
 For example, this function counts the libraries attached to HOME. The list
 contains each number once, in ascending order, with both flags available.
 
