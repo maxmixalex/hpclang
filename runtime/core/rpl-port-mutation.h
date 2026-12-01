@@ -129,6 +129,15 @@ int hpclang_rpl_catalog_insert_repaired(const struct hpclang_rpl_mutation_io *io
                                         const struct hpclang_rpl_catalog_repairs *repairs);
 
 struct hpclang_rpl_catalog_removal;
+/* Recheck the stored Port 0/1 library and its catalog binding at commit.
+ * Caller retains both mappings, proves the source bounds, and supplies the
+ * same ownership, liveness and repair guarantees as catalog_remove_repaired. */
+int hpclang_rpl_ram_library_unregister_repaired(const struct hpclang_rpl_mutation_io *io,
+                                                const struct hpclang_rpl_reader *source,
+                                                uint32_t first, uint32_t limit,
+                                                uint32_t bank_switch, uint32_t number,
+                                                const struct hpclang_rpl_catalog_removal *expected,
+                                                const struct hpclang_rpl_catalog_repairs *repairs);
 /* Internal unregister commit. Caller proves the library is detached and unused
  * and supplies all relocation repairs. Revalidate the complete ordered catalog
  * and exact expected binding before contraction. Validate the entire HOME

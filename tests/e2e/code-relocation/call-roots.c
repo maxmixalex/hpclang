@@ -566,7 +566,8 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         const struct hpclang_rpl_catalog_repairs undo = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
             NULL, 0};
-        if (hpclang_rpl_catalog_remove_repaired(&io, number, &removal, &undo))
+        if (hpclang_rpl_ram_library_unregister_repaired(
+                &io, &source, port, limit, port1 ? eram_switch : 0, number, &removal, &undo))
             goto failed_roundtrip;
         for (uint32_t i = 0; i < snapshot_size; ++i) {
             uint8_t value;

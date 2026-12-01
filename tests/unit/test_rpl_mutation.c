@@ -3481,7 +3481,13 @@ static void test_port1_registration_commit(void)
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);
-    assert(!hpclang_rpl_catalog_remove_repaired(&io, 123, &removal, NULL));
+    bank[42] ^= 1; /* The source CRC changed after planning. */
+    assert(hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
+                                                       NULL) < 0);
+    assert(writes == published);
+    bank[42] ^= 1;
+    assert(!hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
+                                                        NULL));
     assert(!memcmp(source, bank, sizeof source));
     assert(!hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                  51, 123, &removal));
