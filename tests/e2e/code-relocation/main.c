@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 volatile uint32_t hpclang_e2e_result;
-int hpclang_call_roots_probe(void);
-int hpclang_rom_banks_probe(void);
+int hpclang_call_roots_probe(uint32_t eram_switch);
+int hpclang_rom_banks_probe(uint32_t *eram_switch);
 static int word(struct hpclang_rpl_mutation_io *io, uint32_t at, unsigned width, uint32_t *out)
 {
     *out = 0;
@@ -223,9 +223,10 @@ static int run(void)
 }
 int main(void)
 {
-    int status = hpclang_rom_banks_probe();
+    uint32_t eram_switch;
+    int status = hpclang_rom_banks_probe(&eram_switch);
     if (!status)
-        status = hpclang_call_roots_probe();
+        status = hpclang_call_roots_probe(eram_switch);
     if (status == -1)
         status = run();
     hpclang_e2e_result = status ? (0x46410000u | status) : 0x50415353u;

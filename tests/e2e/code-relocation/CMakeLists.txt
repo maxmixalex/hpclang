@@ -35,7 +35,10 @@ set_source_files_properties(main.c PROPERTIES COMPILE_OPTIONS
 target_compile_options(hpclang_code_relocation_e2e PRIVATE
     -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables
     -fno-pic -fno-pie -ffunction-sections -fdata-sections)
-target_link_options(hpclang_code_relocation_e2e PRIVATE
+# The universal probe runs inside the same constrained Stock heap as its
+# relocation plans. Eliminate unused cross-file code before packaging it.
+target_compile_options(hpclang_code_relocation_e2e PRIVATE "$<$<COMPILE_LANGUAGE:C>:-flto>")
+target_link_options(hpclang_code_relocation_e2e PRIVATE -flto
     -nostartfiles -Wl,--gc-sections "-Wl,-T,${HPCLANG_LINKER_SCRIPT}")
 set_target_properties(hpclang_code_relocation_e2e
     PROPERTIES OUTPUT_NAME hpclang-code-relocation-e2e SUFFIX ".elf")

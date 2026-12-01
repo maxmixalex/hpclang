@@ -1110,6 +1110,25 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
                                               range);
 }
 
+static int visit_nested_root(const struct hpclang_rpl_reader *reader,
+                             const struct hpclang_rpl_reference_node *root,
+                             struct nested_traversal *walk)
+{
+    if (!walk->remaining)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    walk->count = 1;
+    walk->workspace[0] = *root;
+    while (walk->count) {
+        struct hpclang_rpl_reference_node node = walk->workspace[--walk->count];
+        --walk->remaining;
+        int result = hpclang_rpl_reference_visit(reader, node.address, node.limit,
+                                                 node.body_prologue, nested_reference, walk);
+        if (result)
+            return result;
+    }
+    return 0;
+}
+
 int hpclang_rpl_reference_visit_nested(const struct hpclang_rpl_reader *reader,
                                        const struct hpclang_rpl_reference_node *root,
                                        struct hpclang_rpl_reference_node *workspace,
@@ -1120,17 +1139,8 @@ int hpclang_rpl_reference_visit_nested(const struct hpclang_rpl_reader *reader,
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
     if (!capacity || !node_budget)
         return HPCLANG_RPL_SPAN_BOUNDS;
-    struct nested_traversal walk = {workspace, capacity, 1, node_budget, visit, context};
-    workspace[0] = *root;
-    while (walk.count) {
-        struct hpclang_rpl_reference_node node = workspace[--walk.count];
-        --walk.remaining;
-        int result = hpclang_rpl_reference_visit(reader, node.address, node.limit,
-                                                 node.body_prologue, nested_reference, &walk);
-        if (result)
-            return result;
-    }
-    return 0;
+    struct nested_traversal walk = {workspace, capacity, 0, node_budget, visit, context};
+    return visit_nested_root(reader, root, &walk);
 }
 
 struct guarded_reference_scan
@@ -1169,6 +1179,40 @@ int hpclang_rpl_reference_visit_guarded_nested(const struct hpclang_rpl_reader *
     int result = hpclang_rpl_reference_visit_nested(&observed, root, workspace, capacity,
                                                     node_budget, visit, context);
     return scan.error ? scan.error : result;
+}
+
+int hpclang_rpl_reference_visit_guarded_objects(const struct hpclang_rpl_reader *reader,
+                                                uint32_t first, uint32_t length,
+                                                struct hpclang_rpl_reference_node *workspace,
+                                                uint32_t capacity, uint32_t node_budget,
+                                                hpclang_rpl_reference_visit_fn visit,
+                                                hpclang_rpl_reference_dependency_fn dependency,
+                                                void *context)
+{
+    if (!reader || !reader->read_nibble || !visit || !dependency || !workspace)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first >= 0x100000u || length > 0x100000u - first || !capacity)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    struct guarded_reference_scan scan = {reader, dependency, context, 0};
+    const struct hpclang_rpl_reader observed = {guarded_reference_read, &scan};
+    struct nested_traversal walk = {workspace, capacity, 0, node_budget, visit, context};
+    while (length) {
+        if (!walk.remaining)
+            return HPCLANG_RPL_SPAN_BOUNDS;
+        uint32_t span;
+        int result = hpclang_rpl_object_span(&observed, first, length, &span);
+        if (!result) {
+            if (!span || span > length)
+                return HPCLANG_RPL_SPAN_BOUNDS;
+            const struct hpclang_rpl_reference_node root = {first, span, 0};
+            result = visit_nested_root(&observed, &root, &walk);
+        }
+        if (scan.error || result)
+            return scan.error ? scan.error : result;
+        first += span;
+        length -= span;
+    }
+    return 0;
 }
 
 int hpclang_rpl_dispatch_reference_visit_guarded(

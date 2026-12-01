@@ -2086,6 +2086,30 @@ static void guarded_nested_references(void)
                HPCLANG_RPL_SPAN_MALFORMED);
         image.data[i] ^= 1;
     }
+    /* A second top-level object shares the first object's three-node budget. */
+    image.size += 10;
+    put(&image, 45, 0x2911, 5);
+    put(&image, 50, 1, 5);
+    begin_guarded_edges(&state);
+    assert(!hpclang_rpl_reference_visit_guarded_objects(&reader, 0, 55, work, 1, 4, guarded_edge,
+                                                        observe_reference, &state));
+    assert(state.seen[45] && state.edges.count == 4);
+    begin_guarded_edges(&state);
+    assert(hpclang_rpl_reference_visit_guarded_objects(&reader, 0, 55, work, 1, 3, guarded_edge,
+                                                       observe_reference,
+                                                       &state) == HPCLANG_RPL_SPAN_BOUNDS);
+    assert(!state.seen[45]);
+    begin_guarded_edges(&state);
+    assert(hpclang_rpl_reference_visit_guarded_objects(&reader, 0, 54, work, 1, 4, guarded_edge,
+                                                       observe_reference, &state) != 0);
+    begin_guarded_edges(&state);
+    state.stop_at = 1;
+    assert(hpclang_rpl_reference_visit_guarded_objects(&reader, 0, 55, work, 1, 4, guarded_edge,
+                                                       observe_reference, &state) == 73);
+    image = original;
+    begin_guarded_edges(&state);
+    assert(!hpclang_rpl_reference_visit_guarded_nested(&reader, &root, work, 1, 3, guarded_edge,
+                                                       observe_reference, &state));
     /* Every callback failure must survive the parser's read-error conversion. */
     uint32_t observations = state.observations;
     for (uint32_t stop = 1; stop <= observations; ++stop) {

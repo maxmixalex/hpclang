@@ -671,7 +671,8 @@ R0–R4 and the stage0 source prefix. Recording does not resize the string.
 The verifier requires a complete versioned record and matches 32 source bytes
 against the current model's generated stage0 image. `entry.json` keeps the
 observed values separately from the later controlled mutation results. C still
-names ROM helper `0x1596fc`; R3.H identifies the stage0 source. These fields must
+names the ARMToolbox helper at `0x1596fc` in the Flash fixture or at its verified
+library-relative address in Port 1. R3.H identifies the stage0 source. These fields must
 not be conflated with an ARM PC sample. The record proves that the native
 payload reached its observation point through Stock; it is not a trace of every
 instruction before entry, nor proof of arbitrary live-register/banked safety.
@@ -770,6 +771,41 @@ same library object in Port0 and add no HOME attachment for 123. A subsequent
 Stock session executes `IFERR #7B01h DOERR THEN ERRM 'NEWMSG' STO END`; only the
 registered case may return the fixture message. Host checks retain exact catalog
 bindings, original Stock return, Flash and HOME attachment checks.
+
+The `native-port1-message` case installs the same fixture exclusively in Port 1.
+Its launcher takes the ERAM selector from the ROM profile matched by firmware
+digest. Registration and HOME message wrappers use that same selector. The
+verifier reads the expected selector independently from the original ROM at
+Saturn address `0x26c39`. A fresh Stock session resolves message
+`#7B01h`. The verifier independently walks the saved ERAM records, compares
+the catalog binding with the library header, and checks that Port 0 contains
+no library 123. The existing catalog bindings and HOME attachments are also checked.
+
+The separate `native-port1-attach` probe constructs a HOME entry for this
+message-only fixture using the internal storage routines. It checks the empty
+hash field and the message wrapper's address, prologue, table target and bank
+selector after Stock resumes. In the registration-only control, the original
+Stock `123. ATTACH` command reports `Bad Argument Value` and leaves the library
+unattached. Resolving the message succeeds in both cases. In a separate control
+on both original ROMs, Stock installed two copies into Port 1 with different
+library numbers and matching checksums. Stock rejected ATTACH for 123 and
+accepted 1023. The `native-port1-user` case registers 1023 through hpclang,
+checks its Port 1 catalog binding and absence from HOME, then runs Stock
+`ATTACH` and `DETACH` in successive sessions. It checks the message text,
+HOME wrapper target and bank selector, then compares the catalog and HOME
+entries with their values immediately after registration. Port 1 and Flash
+must retain their contents across both Stock commands.
+Execution of library configuration code remains open.
+
+The detach case accepts library 275 in Flash or Port 1. For the Port 1
+fixture, store the same ARMToolbox library in Port 1 on a clean ROM and
+warm-start Stock to rebuild its catalog. The probe validates each ERAM HOME
+wrapper against the catalog switch, library ID, exact hash/message offset
+and bounded table object before detaching. The host checks the ARM helper at
+its offset in that library and compares the library bytes after detachment.
+A fresh Stock session reattaches library 275. The verifier checks the original catalog and ordered HOME
+entries, both bank wrappers, unchanged Port 1 and Flash, and compilation of
+the library command PrRUN to its original ROM pointer.
 
 When insertion is retained, reviewed original HOME cache pointers must advance
 by 16 nibbles; zero and direct-ROM pointers stay fixed. The verifier rejects
