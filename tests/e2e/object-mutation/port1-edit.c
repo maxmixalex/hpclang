@@ -284,7 +284,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
         hpclang_rpl_port1_remove_backup(&io, limit, tail_name, 6, &guard))
         goto done;
     step = 7;
-    if (owned.calls != 10 || !chain_end(&reader, &end) || end != owned.first ||
+    if (owned.calls != 11 || !chain_end(&reader, &end) || end != owned.first ||
         !fingerprint(&reader, end, &hash) || hash != original_hash)
         goto done;
     /* Store the unregistered header-only library 123 ahead of a named backup. */
