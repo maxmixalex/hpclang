@@ -82,7 +82,7 @@ case "$HPCLANG_E2E_FAMILY" in
     hp48)
         nor="$ROOT/build/$TARGET-nor.bin"
         if [[ ! -s "$nor" ]]; then
-            curl -fL --retry 3 \
+            curl -fL --retry 3 --retry-all-errors \
                 https://blog.lyc8503.net/en/post/hp39gs-modify/48gii.bin \
                 -o "$nor.tmp"
             mv "$nor.tmp" "$nor"
