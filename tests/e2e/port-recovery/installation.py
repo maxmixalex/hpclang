@@ -22,6 +22,7 @@ from verify import (
 
 LIBRARY_ID = 1703
 IDENTITY_LIBRARY_ID = 1704
+BATCH_JOURNAL_SLOT = 0x1580B1
 JOURNAL_SLOT = 0x160105
 AUTHORITY_SLOT = JOURNAL_SLOT + 4124
 TARGET = 0x140000
@@ -81,6 +82,7 @@ def generate_fixture(output):
         + f"#define EXPECTED_RECOVERY_BINDING {layout['recovery_binding_nibble']}u\n"
         + f"#define EXPECTED_ADMISSION_BINDING {layout['admission_binding_nibble']}u\n"
         + f"#define EXPECTED_IDENTITY_NIBBLE {layout['identity_object_nibble']}u\n"
+        + f"#define EXPECTED_BATCH_JOURNAL_SLOT {BATCH_JOURNAL_SLOT}u\n"
         + f"#define EXPECTED_JOURNAL_SLOT {JOURNAL_SLOT}u\n"
         + f"#define EXPECTED_AUTHORITY_SLOT {AUTHORITY_SLOT}u\n"
         + f"#define EXPECTED_TARGET {TARGET}u\n"
@@ -372,6 +374,7 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
         for bank in range(0x140000, 0x200000, 0x20000)
         if bank != target and bank + 0x20000 - (start := free_tail(flash, bank)) > 4124
     )
+    require(first == BATCH_JOURNAL_SLOT, "Batch journals left the fixture-owned slots")
     require(3 * 4124 < 0x20000 - (first & 0x1FFFF), "Batch fixture donor is too small")
     for i in range(3):
         slot = first + 4124 * i
@@ -391,7 +394,10 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
         require(verify_busy_reads(args, dest) == operations, "Batch staging busy count")
     replay = root / "batch-replayed"
     image += "-replay"
-    transfer(args, replay, source, args.build, "RCREPLAY", package_name=image + ".hp")
+    published = root / "batch-published"
+    shutil.copytree(before, published)
+    shutil.copyfile(dest / "state/flash", published / "flash")
+    transfer(args, replay, published, args.build, "RCREPLAY", package_name=image + ".hp")
     flash[target : target + len(original)] = original
     for i in range(3):
         flash[first + 4124 * i] = 0
@@ -401,10 +407,53 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     ram = (replay / "state/sram").read_bytes()
     symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
     total = struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
-    require(total >= operations + 6, "Batch replay did not erase all three target sectors")
+    # Each changed sector needs one erase and one program per non-erased halfword.
+    per_sector = [
+        1 + sum(word != 0xFFFF for (word,) in struct.iter_unpack("<H", original[i : i + 4096]))
+        for i in range(0, len(original), 4096)
+    ]
+    require(total == sum(per_sector) + 3, "Unexpected replay or journal retirement count")
     if args.flash_busy_reads:
         require(verify_busy_reads(args, replay) == total, "Batch replay busy count")
-    return operations, total - operations - 3
+    if args.flash_busy_reads >= 2:
+        # Interrupt the second erase. The highest sector is already restored and
+        # all journals must survive intact for the new invocation.
+        cut = root / "batch-cut"
+        mask = 0x5555
+        transfer(
+            args,
+            cut,
+            published,
+            args.build,
+            "RCREPLAY",
+            (per_sector[-1] + 1, args.flash_busy_reads // 2, mask),
+            package_name=image + ".hp",
+        )
+        torn = bytearray((published / "flash").read_bytes())
+        torn[target + 8192 : target + 12288] = original[8192:]
+        for i in range(target + 4096, target + 8192):
+            torn[i] |= mask >> (8 * (i % 2)) & 255
+        require((cut / "state/flash").read_bytes() == torn, "Unexpected torn second sector")
+        restart = root / "batch-restart"
+        shutil.copytree(before, restart)
+        shutil.copyfile(cut / "state/flash", restart / "flash")
+        resumed = root / "batch-resumed"
+        transfer(args, resumed, restart, args.build, "RCREPLAY", package_name=image + ".hp")
+        verify_probe(
+            before,
+            resumed / "state",
+            args.build,
+            args.nm,
+            0,
+            first,
+            image=image,
+            expected_flash=flash,
+        )
+        require(
+            verify_busy_reads(args, resumed) == total - per_sector[-1],
+            "Resume rewrote a completed sector or skipped remaining work",
+        )
+    return operations, total - 3
 
 
 def verify_reclaim_plan(args, before, root, slot, transfer):
@@ -607,6 +656,7 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 batch_staging_flash_operations=batch_writes,
                 batch_replay_flash_operations=batch_replay,
                 batch_retirement_flash_operations=3,
+                batch_middle_erase_restart=args.flash_busy_reads >= 2,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,
