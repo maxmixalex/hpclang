@@ -49,7 +49,7 @@ static int check_inventory(int launcher_state)
 
 int main(void)
 {
-    struct hpclang_object *source = NULL, *copy = NULL, *witness = NULL;
+    struct hpclang_object *source = NULL, *renamed = NULL, *copy = NULL, *witness = NULL;
     struct hpclang_object_store *home = NULL;
     unsigned failure = 1, phase = 0;
     failure = 0x40;
@@ -59,7 +59,8 @@ int main(void)
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);
     int number = hpclang_port_library_number(source);
-    if (number != 123)
+    renamed = hpclang_port_library_import(renamed_encoding, 45);
+    if (number != 123 || !renamed)
         goto done;
     for (uint32_t port = 0; port < 3; ++port) {
         failure = 1 + 16 * port;
@@ -72,12 +73,28 @@ int main(void)
             goto done;
         failure = 2 + 16 * port;
         copy = hpclang_port_library_get(port, (uint32_t)number);
-        if (!port)
-            phase = copy != NULL;
-        if (phase && port == 2 && !copy && errno == ENOENT)
-            phase = 2;
+        if (!copy && errno != ENOENT)
+            goto done;
+        if (!port) {
+            if (copy)
+                phase = equal(copy, renamed) ? 2 : 1;
+            else {
+                home = hpclang_object_store_home();
+                if (!home)
+                    goto done;
+                if (!hpclang_object_store_get(home, (const uint8_t *)"HPCWIT", 6, &witness)) {
+                    if (!equal(witness, renamed))
+                        goto done;
+                    phase = 3;
+                    hpclang_object_release(witness);
+                    witness = NULL;
+                } else if (errno != ENOENT)
+                    goto done;
+            }
+        }
+        const struct hpclang_object *expected = phase >= 2 && port != 1 ? renamed : source;
         if (!phase) {
-            if (copy || errno != ENOENT || hpclang_port_library_create(port, source))
+            if (copy || hpclang_port_library_create(port, source))
                 goto done;
             failure = 0x41 + port;
             if (hpclang_library_query(123) != 0)
@@ -91,37 +108,37 @@ int main(void)
                                                    : port    ? "HPCWIT1"
                                                              : "HPCWIT");
             if (!home || hpclang_object_store_get(home, key, port ? 7 : 6, &witness) ||
-                !equal(witness, source))
+                !equal(witness, expected))
                 goto done;
         }
         failure = 4 + 16 * port;
-        if (phase == 2 && port == 2) {
-            if (hpclang_port_library_remove(2, 123) != -1 || errno != ENOENT)
+        if (phase == 3 && port != 1) {
+            if (copy || hpclang_port_library_remove(port, 123) != -1 || errno != ENOENT)
                 goto done;
             hpclang_object_release(witness);
             witness = NULL;
             continue;
         }
-        if (!equal(copy, source))
+        if (!equal(copy, expected))
             goto done;
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
         if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
-            struct hpclang_object *renamed = hpclang_port_library_import(renamed_encoding, 45);
-            int replaced = renamed && (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
+            int replaced = (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
                            !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;
             replaced = replaced && equal(copy, renamed);
-            hpclang_object_release(renamed);
-            if (!replaced || !(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
+            if (!replaced)
+                goto done;
+        }
+        if (phase == 2 && port != 1) {
+            failure = 0x47;
+            if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
                 hpclang_port_library_remove(port, 275) != -1 || errno != EBUSY ||
                 hpclang_port_library_remove(port, 123))
-                goto done;
-            if (port == 0 && (hpclang_port_library_remove(0, 123) != -1 || errno != ENOENT ||
-                              hpclang_port_library_create(0, source)))
                 goto done;
         }
         hpclang_object_release(copy);
@@ -136,6 +153,7 @@ int main(void)
     hold();
     failure = 0;
 done:
+    hpclang_object_release(renamed);
     hpclang_object_release(source);
     hpclang_object_release(copy);
     hpclang_object_release(witness);
