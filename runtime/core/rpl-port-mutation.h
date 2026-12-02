@@ -96,6 +96,8 @@ int hpclang_rpl_port0_shift_backups(const struct hpclang_rpl_mutation_io *io, ui
 int hpclang_rpl_port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *name,
                                     uint32_t name_length);
 
+int hpclang_rpl_port0_remove_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
+
 struct hpclang_rpl_catalog_insertion;
 struct hpclang_rpl_library_binding;
 struct hpclang_rpl_library_registration;

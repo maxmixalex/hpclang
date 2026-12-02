@@ -347,6 +347,10 @@ its embedded number, even when the new title differs. A registered or HOME-attac
 library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
+On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
+data library when earlier library records can stay in place. Check the port
+capabilities first, including when launching from Port 0.
+
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling
 `hpclang_port_library_remove(2, id)` to remove a stored Flash library. A registered
 or HOME-attached ID returns `EBUSY`. Removing the directory entry preserves the

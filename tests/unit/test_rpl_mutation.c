@@ -2524,6 +2524,12 @@ static void test_port0_create_library(void)
         }
         assert(hpclang_rpl_port0_create_library(&io, packed, 43) == HPCLANG_RPL_MUTATION_EXISTS);
         assert(writes == before);
+        assert(hpclang_rpl_port0_remove_library(&io, 124) == HPCLANG_RPL_MUTATION_NOT_FOUND);
+        assert(writes == before);
+        assert(!hpclang_rpl_port0_remove_library(&io, 123));
+        assert(get_word(0x80716, 5) == port && root == object);
+        assert_char_at(root, 'A');
+        assert(hpclang_rpl_port0_remove_library(&io, 123) == HPCLANG_RPL_MUTATION_NOT_FOUND);
     }
 }
 

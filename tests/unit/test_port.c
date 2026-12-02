@@ -325,6 +325,7 @@ static void test_discovery(void)
     assert(hpclang_port_backup_replace(0, NULL, 0, &library) == -1 && errno == ENOSYS);
     assert(hpclang_port_backup_remove(0, NULL, 0) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_create(0, &library) == -1 && errno == ENOSYS);
+    assert(hpclang_port_library_remove(0, 123) == -1 && errno == ENOSYS);
     device.model = boot.model = HPCLANG_MODEL_HP50G;
     device.family = HPCLANG_FAMILY_HP4950;
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC;
@@ -852,6 +853,9 @@ int main(void)
     assert(copy && copy->nibble_count == library_snapshot->nibble_count);
     assert(!memcmp(copy->data, library_snapshot->data, (copy->nibble_count + 1) / 2));
     boot.model = device.model = HPCLANG_MODEL_HP50G;
+    struct hpclang_rpl_memory_bounds edit_bounds = {
+        .magic = HPCLANG_RPL_BOUNDS_MAGIC, .temp_limit = 0xa0000u, .user_limit = 0xb0000u};
+    boot.platform_cookie = (uintptr_t)&edit_bounds | HPCLANG_PLATFORM_COOKIE_RPL_BOUNDS_TAG;
     unsigned before_remove = flash_writes;
     assert(hpclang_port_library_remove(2, 4096) == -1 && errno == EINVAL);
     assert(hpclang_port_library_remove(1, 123) == -1 && errno == ENOSYS);
@@ -860,11 +864,13 @@ int main(void)
     put_word(home, 0x2a96);
     put_word(home + 5, 1);
     put_word(home + 8, 123);
+    assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(home + 5, 0);
     put_word(catalog, 1);
     put_word(catalog + 3, 123);
+    assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(catalog, 0);
