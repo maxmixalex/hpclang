@@ -39,9 +39,11 @@ def check_notebook_port1_data(directory, append_nibbles):
     # The named backup and string occupy 34 nibbles before the payload.
     start_bytes = (append_nibbles + 34) // 2
     padding = -start_bytes % 4096
-    if not image or len(image) > 20 * 4096:
-        raise AssertionError("invalid Notebook image size")
-    if payload != bytes(padding) + image.ljust(20 * 4096, b"\x00"):
+    if not image or len(image) > 22 * 4096:
+        raise AssertionError("Notebook exceeds its 22-page code budget")
+    if start_bytes + len(payload) + 8 > 128 * 1024:
+        raise AssertionError("Notebook backup and terminator exceed Port 1")
+    if payload != bytes(padding) + image + bytes(-len(image) % 4096):
         raise AssertionError(f"Notebook payload mispacked for Port 1 offset {append_nibbles}")
 
 
@@ -884,6 +886,36 @@ endforeach()
                     env=env,
                 )
                 check_notebook_port1_data(selected, offset)
+                # A page-aligned image ending at the bank boundary leaves no trailer space.
+                image_path = selected / "notebook.hpc"
+                pages = (image_path.stat().st_size - 16 + 4095) // 4096
+                no_trailer = (32 - pages) * 8192 - 34
+                output = selected / "overflow"
+                refused = subprocess.run(
+                    [
+                        sys.executable,
+                        package / "tools/experimental/independent-notebook/build.py",
+                        "--model",
+                        model,
+                        "--toolchain",
+                        toolchain / "bin",
+                        "--notebook",
+                        image_path,
+                        "--port1-offset",
+                        str(no_trailer),
+                        "--output",
+                        output,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                if (
+                    refused.returncode != 2
+                    or "page-aligned image" not in refused.stderr
+                    or output.exists()
+                ):
+                    raise AssertionError(f"{model}: Port 1 trailer overflow was not rejected")
             if args.independent_notebooks and aplet_options:
                 destination = notebooks / model
                 destination.mkdir(parents=True)
