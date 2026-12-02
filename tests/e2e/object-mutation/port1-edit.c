@@ -345,6 +345,21 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     if (!protected || !fingerprint(&reader, owned.end + 6u, &after_root) ||
         after_root != before_root)
         goto done;
+    /* RSTK is part of the suspended CPU and resumes only after this fixture
+     * restores the full word, including its non-address bits. */
+    struct hpclang_rpl_stock_view view;
+    if (hpclang_rpl_stock_view_reader(&view))
+        goto done;
+    volatile uint32_t *return_slot =
+        (volatile uint32_t *)(uintptr_t)(view.sram + view.state_offset + 0x994u);
+    uint32_t saved_return = *return_slot;
+    *return_slot = (saved_return & ~0xfffffu) | (0x40000u + target.value_address);
+    protected = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 && errno == EBUSY &&
+                hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY;
+    *return_slot = saved_return;
+    if (!protected || !fingerprint(&reader, owned.end + 6u, &after_root) ||
+        after_root != before_root)
+        goto done;
     struct owned_tail pointer = {.fixture = SAVED_DIRECTORY,
                                  .test_acptr = 1,
                                  .test_stack_target = 0x40000u + target.value_address};

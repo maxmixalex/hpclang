@@ -11,6 +11,7 @@
 #include <hpclang/target.h>
 #include "saturn-view.h"
 #include "rpl-stock-memory.h"
+#include "rpl-stock-view.h"
 #include "rpl-stack-view.h"
 #include "rpl-reference.h"
 #include "rpl-flash-write.h"
@@ -26,6 +27,31 @@ static uint8_t flash[HPCLANG_RPL_PORT2_BANKS][HPCLANG_RPL_FLASH_BANK_NIBBLES];
 static uint32_t missing_flash_bank = UINT32_MAX;
 static uint32_t *port1_test_root;
 static uint32_t port1_test_root_mask;
+static uint32_t port1_cpu_address;
+
+/* The port test substitutes host storage for the live calculator state.
+ * The field decoder itself is exercised in test_rpl_stock_memory. */
+int hpclang_rpl_stock_view_reader(struct hpclang_rpl_stock_view *view)
+{
+    *view = (struct hpclang_rpl_stock_view){0};
+    return 0;
+}
+
+int hpclang_rpl_stock_view_native(void *context, uint32_t address, uint8_t *value)
+{
+    (void)context;
+    (void)address;
+    (void)value;
+    return 0;
+}
+
+int hpclang_rpl_stock_cpu_address_overlap(const struct hpclang_rpl_reader *state, uint32_t first,
+                                          uint32_t end)
+{
+    assert(state->context && state->read_nibble == hpclang_rpl_stock_view_native);
+    return port1_cpu_address >= first && port1_cpu_address < end;
+}
+
 static uint32_t port1_limit = 0x2000u;
 static unsigned flash_writes;
 static struct hpclang_boot_info boot = {.saturn_state = 1};
@@ -680,6 +706,11 @@ static void test_port1_live_pins(void)
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     assert(tagged_address == 0xabc40005);
     port1_test_root = NULL;
+    port1_cpu_address = 0x40005;
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    port1_cpu_address = 0;
     assert(reject_next_write);
     reject_next_write = 0;
     hpclang_object_release(value);
