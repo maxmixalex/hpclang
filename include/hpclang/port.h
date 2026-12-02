@@ -186,7 +186,7 @@ extern "C"
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
      * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. Known references from TEMP, HOME, the library catalog
+     * backup without writing. Known references from the user stack, TEMP, HOME, the library catalog
      * or Port 0 backups pin the affected range and return EBUSY; other changes requiring unproven
      * reference coverage return ENOTSUP. Missing names return ENOENT. Port 0 operations requiring
      * relocation of a preceding library return ENOTSUP. Port 2 reserves a 44-byte transaction
