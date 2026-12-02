@@ -1086,6 +1086,23 @@ static int composite_range_edge(void *context, const struct hpclang_rpl_referenc
     }
 }
 
+struct composite_range_search
+{
+    uint32_t range[2];
+    int unresolved;
+};
+
+static int search_composite_range(void *context, const struct hpclang_rpl_reference *edge)
+{
+    struct composite_range_search *search = context;
+    int result = composite_range_edge(search->range, edge);
+    if (result == HPCLANG_RPL_SPAN_UNSUPPORTED) {
+        search->unresolved = 1;
+        return 0;
+    }
+    return result;
+}
+
 int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *reader,
                                             uint32_t address, uint32_t prologue, uint32_t first,
                                             uint32_t end)
@@ -1108,9 +1125,12 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
         return HPCLANG_RPL_SPAN_MALFORMED;
     struct hpclang_rpl_reference_node work[32];
     const struct hpclang_rpl_reference_node root = {address, 0x100000u - address, 0};
-    uint32_t range[] = {first, end};
-    return hpclang_rpl_reference_visit_nested(reader, &root, work, 32, 128, composite_range_edge,
-                                              range);
+    struct composite_range_search search = {{first, end}, 0};
+    int result = hpclang_rpl_reference_visit_nested(reader, &root, work, 32, 128,
+                                                    search_composite_range, &search);
+    if (!result && search.unresolved)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return result;
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,
