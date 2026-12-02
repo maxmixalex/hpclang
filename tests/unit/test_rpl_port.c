@@ -448,6 +448,43 @@ static void test_home_cache_overlap(void)
     assert(!hpclang_rpl_port1_home_overlap(&reader, home, 21, 0xab, 0xac));
 }
 
+static int read_stock_tables(void *context, uint32_t address, uint8_t *value)
+{
+    if (address >= 0x26c39 && address < 0x26c39 + 5)
+        return read_nibble(context, 64 + address - 0x26c39, value);
+    if (address >= 0x80711 && address < 0x80711 + 5)
+        return read_nibble(context, 69 + address - 0x80711, value);
+    if (address >= 0x8611d && address < 0x8611d + 19)
+        return read_nibble(context, 74 + address - 0x8611d, value);
+    return read_home(context, address, value);
+}
+
+static void test_stock_directory_overlap(void)
+{
+    struct image image = {.count = 93, .fail_at = UINT32_MAX};
+    const struct hpclang_rpl_reader reader = {read_stock_tables, &image};
+    put_word(&image, 64, 0x23c21, 5);
+    put_word(&image, 69, 0x80000, 5);
+    put_word(&image, 74, 1, 3);
+    put_word(&image, 80, 0x40020, 5);
+    put_word(&image, 85, 0x23c21, 5);
+    put_word(&image, 0, 0x2a96, 5);
+    put_word(&image, 5, 1, 3);
+    put_word(&image, 11, 0x80015, 5);
+    put_word(&image, 21, 0x2baa, 5);
+    put_word(&image, 26, 0x40040, 5);
+    put_word(&image, 31, 0x23c21, 5);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x20, 0x21) == 1);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x40, 0x41) == 1);
+    assert(!hpclang_rpl_port1_stock_directory_overlap(&reader, 0x21, 0x40));
+    image.fail_at = 21;
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x20, 0x21) ==
+           HPCLANG_RPL_SPAN_UNAVAILABLE);
+    put_word(&image, 64, 0x12345, 5);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x20, 0x21) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+}
+
 static void test_catalog_removal(void)
 {
     struct image image = {.count = 56, .fail_at = UINT32_MAX};
@@ -1694,6 +1731,7 @@ int main(void)
     test_geometry_capture();
     test_catalog_rebind();
     test_catalog_insertion();
+    test_stock_directory_overlap();
     test_catalog_removal();
     test_home_attachment();
     test_home_cache_overlap();

@@ -188,6 +188,8 @@ static void indices_and_opaque(void)
     assert(edges.items[0].target == 9 && edges.items[0].extent == 11);
     edges.count = 0;
     assert(hpclang_rpl_reference_visit(&reader, 9, 11, 0, collect, &edges) == 0);
+    assert(hpclang_rpl_reference_composite_overlap(&reader, 9, 0x2e92, 0x40000, 0x40010) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(edges.items[0].kind == HPCLANG_RPL_REFERENCE_ROMP && edges.items[0].target == 161 &&
            edges.items[0].auxiliary == 10);
     put(&image, 0, 0x26ac, 5);
@@ -195,12 +197,16 @@ static void indices_and_opaque(void)
     put(&image, 8, 34, 4);
     edges.count = 0;
     assert(hpclang_rpl_reference_visit(&reader, 0, 12, 0, collect, &edges) == 0);
+    assert(hpclang_rpl_reference_composite_overlap(&reader, 0, 0x26ac, 0x40000, 0x40010) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(edges.items[0].kind == HPCLANG_RPL_REFERENCE_FLASHP && edges.items[0].target == 15 &&
            edges.items[0].auxiliary == 34);
     put(&image, 0, 0x2dcc, 5);
     put(&image, 5, 10, 5);
     edges.count = 0;
     assert(hpclang_rpl_reference_visit(&reader, 0, 15, 0, collect, &edges) == 0);
+    assert(hpclang_rpl_reference_composite_overlap(&reader, 0, 0x2dcc, 0x40000, 0x40010) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(edges.count == 1 && edges.items[0].kind == HPCLANG_RPL_REFERENCE_OPAQUE &&
            edges.items[0].target == 0 && edges.items[0].extent == 15 &&
            edges.items[0].auxiliary == 0x2dcc);
