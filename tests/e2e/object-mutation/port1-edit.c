@@ -339,10 +339,11 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     uint32_t saved = *root;
     uint32_t mask = main_io.native_root_masks ? main_io.native_root_masks[0] : UINT32_MAX;
     *root = (saved & ~mask) | (0x40000u + target.value_address);
-    int protected = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 && errno == EBUSY &&
-                    hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY;
+    int edits_refused = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 &&
+                        errno == EBUSY && hpclang_port_backup_remove(1, first_name, 6) == -1 &&
+                        errno == EBUSY;
     *root = saved;
-    if (!protected || !fingerprint(&reader, owned.end + 6u, &after_root) ||
+    if (!edits_refused || !fingerprint(&reader, owned.end + 6u, &after_root) ||
         after_root != before_root)
         goto done;
     /* RSTK is part of the suspended CPU and resumes only after this fixture
@@ -354,10 +355,10 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
         (volatile uint32_t *)(uintptr_t)(view.sram + view.state_offset + 0x994u);
     uint32_t saved_return = *return_slot;
     *return_slot = (saved_return & ~0xfffffu) | (0x40000u + target.value_address);
-    protected = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 && errno == EBUSY &&
-                hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY;
+    edits_refused = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 && errno == EBUSY &&
+                    hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY;
     *return_slot = saved_return;
-    if (!protected || !fingerprint(&reader, owned.end + 6u, &after_root) ||
+    if (!edits_refused || !fingerprint(&reader, owned.end + 6u, &after_root) ||
         after_root != before_root)
         goto done;
     struct owned_tail pointer = {.fixture = SAVED_DIRECTORY,
