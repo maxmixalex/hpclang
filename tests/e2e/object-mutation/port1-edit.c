@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <hpclang/object-store.h>
 #include <hpclang/port.h>
 #include "object-snapshot.h"
 #include "rpl-backup.h"
@@ -20,7 +21,8 @@ enum stack_fixture
     PROGRAM,
     ARRAY,
     TAGGED_LIST,
-    ROM_POINTER
+    ROM_POINTER,
+    SAVED_DIRECTORY
 };
 
 struct owned_tail
@@ -41,10 +43,21 @@ static int stock_nibble(void *context, uint32_t address, uint8_t *value)
         return 1;
     }
     if (owned && owned->test_acptr && address >= owned->test_acptr &&
-        address - owned->test_acptr < (owned->fixture == TAGGED_LIST ? 44u
-                                       : owned->fixture == ARRAY     ? 35u
-                                                                     : 15u)) {
+        address - owned->test_acptr < (owned->fixture == SAVED_DIRECTORY ? 35u
+                                       : owned->fixture == TAGGED_LIST   ? 44u
+                                       : owned->fixture == ARRAY         ? 35u
+                                                                         : 15u)) {
         uint32_t offset = address - owned->test_acptr;
+        if (owned->fixture == SAVED_DIRECTORY) {
+            /* DORRP, saved-directory header, link to the first item, zero
+             * backlink, anonymous name. Its value is the ACPTR below. */
+            static const uint8_t header[10] = {0x96, 0x2a, 0xf0, 0x7f, 0x0a};
+            if (offset < 20u) {
+                *value = (header[offset / 2] >> (4u * (offset % 2))) & 15;
+                return 1;
+            }
+            offset -= 20u;
+        }
         if (owned->fixture == ROM_POINTER) {
             /* ROMPTR for library 123, command zero. */
             const uint32_t fields[] = {0x2e92u, 123u, 0};
@@ -191,6 +204,53 @@ static int matches(const uint8_t *name, const struct hpclang_object *expected)
     return equal;
 }
 
+static int check_home_and_owned_tail(void *context, uint32_t first, uint32_t end)
+{
+    const struct hpclang_rpl_reader stock = {stock_nibble, NULL};
+    int result = hpclang_rpl_port1_home_value_overlap(&stock, first, end);
+    if (result < 0)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    return result ? HPCLANG_RPL_MUTATION_BUSY : check_owned_tail(context, first, end);
+}
+
+static int home_pins_backup(struct owned_tail *owned, struct hpclang_rpl_mutation_io *io,
+                            uint32_t limit, const struct hpclang_rpl_reader *reader)
+{
+    const uint8_t name[] = "HPCPIN";
+    struct hpclang_rpl_port_cursor cursor = {owned->first, limit, 0};
+    struct hpclang_rpl_port_entry entry;
+    if (hpclang_rpl_port_next(reader, &cursor, &entry) != 1 || !chain_end(reader, &owned->end))
+        return 0;
+    const struct hpclang_rpl_reader stock = {stock_nibble, NULL};
+    int baseline = hpclang_rpl_port1_home_value_overlap(&stock, entry.address, owned->end);
+    if (baseline != 0 && baseline != HPCLANG_RPL_SPAN_UNSUPPORTED)
+        return 0;
+    struct owned_tail pointer = {.fixture = TAGGED_LIST,
+                                 .test_acptr = 1,
+                                 .test_stack_target = 0x40000u + entry.value_address};
+    const struct hpclang_rpl_reader fixture = {stock_nibble, &pointer};
+    struct hpclang_object *tagged = NULL;
+    if (hpclang_object_snapshot_copy_encoded(&fixture, 1, 44, &tagged))
+        return 0;
+    struct hpclang_object_store *home = hpclang_object_store_home();
+    int ok = home && !hpclang_object_store_put(home, name, sizeof name - 1, tagged,
+                                               HPCLANG_OBJECT_STORE_CREATE_ONLY);
+    hpclang_object_release(tagged);
+    if (ok) {
+        uint32_t before, after;
+        const struct hpclang_rpl_port1_guard guard = {check_home_and_owned_tail, owned};
+        ok = fingerprint(reader, owned->end + 6u, &before) &&
+             hpclang_rpl_port1_remove_backup(io, limit, first_name, 6, &guard) ==
+                 HPCLANG_RPL_MUTATION_BUSY &&
+             fingerprint(reader, owned->end + 6u, &after) && before == after;
+        if (hpclang_object_store_remove(home, name, sizeof name - 1) ||
+            hpclang_rpl_port1_home_value_overlap(&stock, entry.address, owned->end) != baseline)
+            ok = 0;
+    }
+    hpclang_object_store_close(home);
+    return ok;
+}
+
 uint32_t hpclang_e2e_port1_owned_edits(void)
 {
     struct hpclang_rpl_mutation_io io;
@@ -232,23 +292,41 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     struct hpclang_rpl_port_entry target;
     if (hpclang_rpl_port_next(&reader, &cursor, &target) != 1 || !chain_end(&reader, &owned.end))
         goto done;
-    struct owned_tail pointer = {.test_acptr = 1,
+    struct owned_tail pointer = {.fixture = SAVED_DIRECTORY,
+                                 .test_acptr = 1,
                                  .test_stack_target = 0x40000u + target.value_address};
     const struct hpclang_rpl_reader fixture = {stock_nibble, &pointer};
-    struct hpclang_object *reference = NULL;
+    struct hpclang_object *directory = NULL;
     const uint8_t reference_name[] = "HPCE0R";
-    if (hpclang_object_snapshot_copy_encoded(&fixture, 1, 15, &reference))
+    if (hpclang_object_snapshot_copy_embedded(&fixture, 1, 35, &directory))
         goto done;
-    int stored = hpclang_port_backup_create(0, reference_name, 6, reference);
-    hpclang_object_release(reference);
+    int stored = hpclang_port_backup_create(0, reference_name, 6, directory);
+    hpclang_object_release(directory);
     if (stored)
         goto done;
     uint32_t saved_hash;
-    int preserved = fingerprint(&reader, owned.end + 6, &saved_hash) &&
-                    hpclang_rpl_port1_remove_backup(&io, limit, first_name, 6, &guard) ==
-                        HPCLANG_RPL_MUTATION_BUSY &&
-                    fingerprint(&reader, owned.end + 6, &hash) && hash == saved_hash;
-    if (hpclang_port_backup_remove(0, reference_name, 6) || !preserved)
+    if (!fingerprint(&reader, owned.end + 6, &saved_hash) ||
+        hpclang_rpl_port1_remove_backup(&io, limit, first_name, 6, &guard) !=
+            HPCLANG_RPL_MUTATION_BUSY ||
+        !fingerprint(&reader, owned.end + 6, &hash) || hash != saved_hash)
+        goto done;
+    /* Copy the same directory between ports using owned SDK values. Once
+     * the original is gone, its Port 1 copy must still pin the target. */
+    directory = hpclang_port_backup_get(0, reference_name, 6);
+    int copied = directory && directory->kind == HPCLANG_OBJECT_DIRECTORY &&
+                 directory->nibble_count == 35 &&
+                 !hpclang_port_backup_create(1, reference_name, 6, directory) &&
+                 matches(reference_name, directory);
+    hpclang_object_release(directory);
+    if (!copied || hpclang_port_backup_remove(0, reference_name, 6) ||
+        !chain_end(&reader, &owned.end) || !fingerprint(&reader, owned.end + 6, &saved_hash) ||
+        hpclang_rpl_port1_remove_backup(&io, limit, first_name, 6, &guard) !=
+            HPCLANG_RPL_MUTATION_BUSY ||
+        !fingerprint(&reader, owned.end + 6, &hash) || hash != saved_hash ||
+        hpclang_rpl_port1_remove_backup(&io, limit, reference_name, 6, &guard))
+        goto done;
+
+    if (!home_pins_backup(&owned, &io, limit, &reader))
         goto done;
 
     /* Same-size replacement, growth and contraction each preserve the tail. */
@@ -312,7 +390,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
         hpclang_rpl_port1_remove_backup(&io, limit, tail_name, 6, &guard))
         goto done;
     step = 7;
-    if (owned.calls != 12 || !chain_end(&reader, &end) || end != owned.first ||
+    if (owned.calls != 14 || !chain_end(&reader, &end) || end != owned.first ||
         !fingerprint(&reader, end, &hash) || hash != original_hash)
         goto done;
     /* Store the unregistered header-only library 123 ahead of a named backup. */

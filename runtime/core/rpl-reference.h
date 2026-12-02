@@ -193,6 +193,12 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
 int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 
+/* Inspect Stock HOME values for references to an ERAM-relative half-open range.
+ * A positive result pins the range. Unresolved values return a negative result.
+ * Other live roots and the active bank mapping still require separate checks. */
+int hpclang_rpl_port1_home_value_overlap(const struct hpclang_rpl_reader *stock, uint32_t first,
+                                         uint32_t end);
+
 /* Observe each successful native nibble read during the same nested traversal,
  * including prologues, lengths and structural metadata. Repeated reads may
  * repeat observations; compact synthetic prologues are not native dependencies.
