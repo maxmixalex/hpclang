@@ -3023,6 +3023,30 @@ static void check_guarded_temp(const struct hpclang_rpl_mutation_io *io)
     assert(!writes);
 }
 
+static void test_port1_temp_references(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(0);
+    uint32_t bottom = 0x83000, payload = bottom + 6;
+    put_word(TEMPTOP - 5, 5, bottom);
+    put_word(bottom, 5, 0);
+    /* One allocation holds an indexed command followed by a bank pointer. */
+    put_word(payload, 5, 0x2e92);
+    put_word(payload + 5, 3, 123);
+    put_word(payload + 8, 3, 0);
+    put_word(payload + 11, 5, 0x2baa);
+    put_word(payload + 16, 5, 0x41234);
+    put_word(payload + 21, 5, 0x23c21);
+    put_word(payload + 26, 5, 32);
+    put_word(TEMPTOP, 5, payload + 31);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1235, 0x1236) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    put_word(payload + 26, 5, 0);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_MALFORMED);
+    put_word(TEMPTOP, 5, bottom + 5);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_OK);
+    assert(!writes);
+}
+
 static void test_temp_allocation_visit(void)
 {
     struct hpclang_rpl_mutation_io io = setup(0);
@@ -4936,6 +4960,7 @@ int main(void)
     test_home_detach();
     test_catalog_switch_growth();
     test_temp_allocation_visit();
+    test_port1_temp_references();
     test_read_only_root_visit();
     test_root_sources();
     test_display_root_relocation();

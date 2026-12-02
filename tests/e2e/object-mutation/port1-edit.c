@@ -213,6 +213,13 @@ static int check_home_and_owned_tail(void *context, uint32_t first, uint32_t end
     return result ? HPCLANG_RPL_MUTATION_BUSY : check_owned_tail(context, first, end);
 }
 
+/* This witness exercises only refusal. A missing TEMP reference cannot authorize an edit. */
+static int temp_refusal(void *context, uint32_t first, uint32_t end)
+{
+    int result = hpclang_rpl_port1_check_temp(context, first, end);
+    return result ? result : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+}
+
 static int home_pins_backup(struct owned_tail *owned, struct hpclang_rpl_mutation_io *io,
                             uint32_t limit, const struct hpclang_rpl_reader *reader)
 {
@@ -232,6 +239,24 @@ static int home_pins_backup(struct owned_tail *owned, struct hpclang_rpl_mutatio
     struct hpclang_object *tagged = NULL;
     if (hpclang_object_snapshot_copy_encoded(&fixture, 1, 44, &tagged))
         return 0;
+    /* The stack holds the TEMP object, while its nested ACPTR pins the ERAM backup. */
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io roots;
+    const struct hpclang_rpl_port1_guard temp_guard = {temp_refusal, &roots};
+    uint32_t before_temp, after_temp;
+    int temp_ok = hpclang_rpl_stock_mutation_io(&roots, &memory) && !hpclang_stack_push(tagged);
+    if (temp_ok) {
+        temp_ok = fingerprint(reader, owned->end + 6u, &before_temp) &&
+                  hpclang_rpl_port1_remove_backup(io, limit, first_name, 6, &temp_guard) ==
+                      HPCLANG_RPL_MUTATION_BUSY &&
+                  fingerprint(reader, owned->end + 6u, &after_temp) && before_temp == after_temp;
+        if (hpclang_stack_drop(1))
+            temp_ok = 0;
+    }
+    if (!temp_ok) {
+        hpclang_object_release(tagged);
+        return 0;
+    }
     struct hpclang_object_store *home = hpclang_object_store_home();
     int ok = home && !hpclang_object_store_put(home, name, sizeof name - 1, tagged,
                                                HPCLANG_OBJECT_STORE_CREATE_ONLY);
