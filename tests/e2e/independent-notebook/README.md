@@ -22,7 +22,8 @@ the SDK and builds its Notebook example. The installed CMake target produces
 `USER.HP`, `COPY.HP` and `DATA.HP` using the measured append offset. Stock creates a named Port 1
 backup containing the staged code after a 4,500-byte padding string in its
 own backup. The loader finds `NBLSE` in the native record chain, verifies its
-image and maps all 20 code pages read-only from that record. After Stock
+image and maps each code page read-only from that record. The packager rounds the
+image size up to whole pages and checks they fit at the measured offset. After Stock
 purges `NBLSE`, the same entry must return its refusal result, preserve the
 HOME note and leave the remaining Port 1 contents intact.
 The normal entry requests nine aligned KOS pages (eight writable pages and one
