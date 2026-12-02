@@ -308,6 +308,13 @@ struct hpclang_rpl_flash_replace_plan
 int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                    uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan);
 
+/* Read-only geometry and checksums for replacing one library by its embedded ID.
+ * Both records may have different titles. The backup journal publisher only
+ * accepts backups; this plan does not authorize Flash writes or library activation. */
+int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           struct hpclang_rpl_flash_replace_plan *plan);
+
 /* Plan and publish the durable intent before touching the replacement value.
  * Writes/reads back the complete body before publishing hidden status 7E.
  * plan is unchanged on preflight failure and receives the attempted transaction

@@ -1500,8 +1500,9 @@ int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io *io, uint3
                                                   : HPCLANG_RPL_FLASH_DIRTY;
 }
 
-int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
+static int plan_replace_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                               uint32_t bytes, uint32_t prologue,
+                               struct hpclang_rpl_flash_replace_plan *plan)
 {
     if (!plan || !valid_record(record, bytes))
         return HPCLANG_RPL_FLASH_INVALID;
@@ -1509,12 +1510,12 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
     const struct hpclang_rpl_reader source = {packed_read, &packed};
     struct hpclang_rpl_port_cursor cursor = {8u, bytes * 2u, 0};
     struct hpclang_rpl_port_entry wanted;
-    if (hpclang_rpl_port_next(&source, &cursor, &wanted) != 1 || wanted.prologue != 0x02b62u)
+    if (hpclang_rpl_port_next(&source, &cursor, &wanted) != 1 || wanted.prologue != prologue)
         return HPCLANG_RPL_FLASH_INVALID;
     struct record_selection selection;
     struct erased_tail tails[6];
-    int result = select_record(io, wanted.name, wanted.name_length, wanted.prologue, 0, bytes,
-                               &selection, tails);
+    int result = scan_records(io, wanted.name, wanted.name_length, prologue, wanted.library_number,
+                              bytes, &selection, tails, NULL);
     if (result)
         return result;
     if (!selection.matches)
@@ -1553,6 +1554,21 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
                                                       : HPCLANG_RPL_FLASH_DIRTY;
     *plan = next;
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
+{
+    if (!io || !io->program16)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return plan_replace_record(io, record, bytes, 0x02b62u, plan);
+}
+
+int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           struct hpclang_rpl_flash_replace_plan *plan)
+{
+    return plan_replace_record(io, record, bytes, 0x02b40u, plan);
 }
 
 int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,

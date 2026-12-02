@@ -572,8 +572,48 @@ static void replacement_returned_errors(const struct hpclang_rpl_flash_io *io)
     free(replacement);
 }
 
+static void library_replacement_plan(void)
+{
+    const uint8_t old[] = {0x53, 0x36, 0,    0x10, 0x40, 0x2b, 0x60, 0x02, 0, 1,
+                           0x58, 1,    0x7b, 0,    0,    0,    0,    0,    0, 0,
+                           0,    0,    0,    0xd0, 0xc5, 0xf2, 0xff, 0xff};
+    const uint8_t renamed[] = {0x53, 0x36, 0, 0x10, 0x40, 0x2b, 0x80, 0x02, 0, 2,
+                               0x58, 0x59, 2, 0x7b, 0,    0,    0,    0,    0, 0,
+                               0,    0,    0, 0,    0x90, 0x59, 0xf2, 0xff};
+    const struct hpclang_rpl_flash_io io = {flash, read16, NULL, base, base + sizeof flash};
+    const uint32_t at = 5 * 0x20000u + 0x105u;
+    struct hpclang_rpl_flash_replace_plan plan = {0};
+    init();
+    assert(hpclang_rpl_flash_plan_library_replace(&io, renamed, sizeof renamed, &plan) ==
+           HPCLANG_RPL_FLASH_NOT_FOUND);
+    memcpy(flash + at, old, sizeof old);
+    memcpy(before, flash, sizeof flash);
+    assert(!hpclang_rpl_flash_plan_library_replace(&io, renamed, sizeof renamed, &plan));
+    assert(plan.intent.old_slot == base + at && plan.intent.old_bytes == sizeof old &&
+           plan.intent.old_crc != plan.intent.new_crc && plan.intent.new_bytes == sizeof renamed);
+    assert(plan.intent_slot == base + 0x105u + sizeof record &&
+           plan.intent.new_slot == plan.intent_slot + HPCLANG_RPL_FLASH_INTENT_BYTES);
+    assert(!memcmp(before, flash, sizeof flash));
+    const struct hpclang_rpl_flash_replace_plan saved = plan;
+    assert(hpclang_rpl_flash_plan_library_replace(&io, record, sizeof record, &plan) ==
+           HPCLANG_RPL_FLASH_INVALID);
+    memcpy(flash + 0x20105u, old, sizeof old);
+    memcpy(before, flash, sizeof flash);
+    assert(hpclang_rpl_flash_plan_library_replace(&io, renamed, sizeof renamed, &plan) ==
+           HPCLANG_RPL_FLASH_DIRTY);
+    assert(!memcmp(before, flash, sizeof flash) && !memcmp(&saved, &plan, sizeof plan));
+    memset(flash + 0x20105u, 0xff, sizeof old);
+    for (unsigned bank = 0; bank < 6; ++bank)
+        leave_tail(bank, bank == 0 ? sizeof record : bank == 5 ? sizeof old : 0, 0);
+    memcpy(before, flash, sizeof flash);
+    assert(hpclang_rpl_flash_plan_library_replace(&io, renamed, sizeof renamed, &plan) ==
+           HPCLANG_RPL_FLASH_NOSPACE);
+    assert(!memcmp(before, flash, sizeof flash) && !memcmp(&saved, &plan, sizeof plan));
+}
+
 int main(void)
 {
+    library_replacement_plan();
     const struct hpclang_rpl_flash_io io = {flash, read16, program16, base, base + sizeof flash};
     struct hpclang_rpl_flash_replace_plan plan;
     init();
