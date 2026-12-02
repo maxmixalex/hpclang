@@ -8,7 +8,7 @@
 | M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Keep the installed SDK and application regressions passing. |
 | M8.6 applications and release | Main `0142b1f4` passed 180 host tests and all six installed-SDK Notebook suites locally in original-ROM emulation. HP39g+/39gs/40gs saved and reopened independent copies after reset. HP48gII passed HOME and Port 0 entry with and without stack preservation. HP49g+/50g passed save, reload, low-memory return and live editing. The reproducible 4,134-file SDK has SHA-256 `7a7c0a19beba76d13c6df7b360a1aea15cd760df0a4b8318f44605922dd9c5d1`. | Repeat release qualification on the final integrated revision. |
 
-The earlier combined Port 0/1/2 candidate (`2168d58c` and `be43916e` on `fcd4a4ad`) passed the classic object-mutation and library lifecycle suites. The [#126 CI SDK](https://github.com/maxmixalex/hpclang/actions/runs/46936305207) also passed six-model Notebook checks and matched a local rebuild of its tested tree `717800ae` byte for byte.
+With the recovery library registered in controlled HP49g+/50g original-ROM fixtures, a restart reclaimed a 40-byte Port 2 suffix and the next restart wrote nothing. The [storage regression](https://github.com/maxmixalex/hpclang/commit/7c8549e2a57dc8fa1c72caabf84a9ce7c1b1fe37) then wrote a 28-byte library at the recovered address and read it back with Stock `RCL` on both models locally. Remote acceptance is pending. Public writes still return `ENOSPC` when the erased tails are full.
 
 **Awaiting integration**
 
