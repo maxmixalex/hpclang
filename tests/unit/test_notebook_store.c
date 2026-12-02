@@ -3,6 +3,7 @@
 #include <hpclang/device.h>
 #include <hpclang/object-store.h>
 #include <hpclang/port.h>
+#include <hpclang/storage.h>
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -15,6 +16,21 @@ static int opens, closes;
 static int newline_error;
 static size_t exported_length;
 static char exported[NOTEBOOK_CAPACITY];
+
+static uint64_t free_bytes = UINT64_MAX;
+static int path_error = ENOENT;
+
+int hpclang_stream_storage_free_bytes(uint64_t *bytes)
+{
+    *bytes = free_bytes;
+    return 0;
+}
+int hpclang_stream_path_query(const char *path, struct hpclang_stream_path_info *info)
+{
+    assert(!strcmp(path, "/HPCNOTE.TXT") && info);
+    errno = path_error;
+    return path_error ? -1 : 0;
+}
 
 int open(const char *path, int flags, ...)
 {
@@ -64,6 +80,14 @@ static void files(void)
     assert(notebook_export_file(NULL, "a") == -1 && errno == EINVAL && opens == 0);
     assert(notebook_export_file("", "a") == -1 && errno == EINVAL && opens == 0);
     assert(notebook_export_file("/HPCNOTE.TXT", "\n") == -1 && errno == EILSEQ && opens == 0);
+    free_bytes = 1;
+    assert(notebook_export_file("/HPCNOTE.TXT", "a") == -1 && errno == ENOSPC && opens == 0);
+    path_error = 0;
+    assert(notebook_export_file("/HPCNOTE.TXT", "a") == -1 && errno == EEXIST && opens == 0);
+    path_error = EIO;
+    assert(notebook_export_file("/HPCNOTE.TXT", "a") == -1 && errno == EIO && opens == 0);
+    path_error = ENOENT;
+    free_bytes = UINT64_MAX;
     open_error = EEXIST;
     assert(notebook_export_file("/HPCNOTE.TXT", "a") == -1 && errno == EEXIST);
     assert(opens == 1 && closes == 0 && exported_length == 0);
@@ -273,11 +297,21 @@ static void ports(void)
         char text[NOTEBOOK_CAPACITY] = "retained";
         assert(notebook_backup_load(selected_port, text) == -1 && errno == ENOENT);
         assert(!strcmp(text, "retained"));
+        write_fault = ENOSPC;
+        assert(notebook_backup_save(selected_port, "backup") == -1 && errno == ENOSPC);
+        assert(!present && !writes && !owners && !handles);
+        write_fault = 0;
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
         assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "backup"));
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
         assert(notebook_backup_save(selected_port, "new") == -1 && errno == ENOSYS && writes == 1);
         port_operations |= HPCLANG_PORT_REPLACE_BACKUP;
+        write_fault = ENOSPC;
+        assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
+        assert(notebook_backup_save(selected_port, "new") == -1 && errno == ENOSPC);
+        assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "backup"));
+        assert(writes == 1 && !owners && !handles);
+        write_fault = 0;
         assert(notebook_backup_save(selected_port, "new") == 0 && writes == 2);
         assert(notebook_backup_save(selected_port, "new") == 0 && writes == 2);
         port_operations = HPCLANG_PORT_READ_BACKUP;

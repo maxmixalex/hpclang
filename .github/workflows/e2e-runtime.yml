@@ -340,7 +340,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Code relocation includes 14 independent native call/catalog launches;
     # a passing HP50g job took nearly 25 minutes including setup.
-    timeout-minutes: ${{ matrix.suite.mode == 'code-relocation' && 35 || 25 }}
+    # Each relocation case transfers and runs a fresh program on the original ROM.
+    timeout-minutes: ${{ matrix.suite.mode == 'code-relocation' && 60 || 25 }}
     strategy:
       fail-fast: false
       matrix:

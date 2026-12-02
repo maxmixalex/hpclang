@@ -206,6 +206,16 @@ int hpclang_rpl_reference_visit_guarded_nested(const struct hpclang_rpl_reader *
                                                hpclang_rpl_reference_dependency_fn dependency,
                                                void *context);
 
+/* Visit adjacent complete objects in one mapping. Sizing and traversal use the
+ * same dependency observer and all roots share the node budget. */
+int hpclang_rpl_reference_visit_guarded_objects(const struct hpclang_rpl_reader *reader,
+                                                uint32_t first, uint32_t length,
+                                                struct hpclang_rpl_reference_node *workspace,
+                                                uint32_t capacity, uint32_t node_budget,
+                                                hpclang_rpl_reference_visit_fn visit,
+                                                hpclang_rpl_reference_dependency_fn dependency,
+                                                void *context);
+
 enum hpclang_rpl_dispatch_schema
 {
     HPCLANG_RPL_DISPATCH_DUPLICATE_THEN_ENTRY,
