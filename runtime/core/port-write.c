@@ -260,7 +260,16 @@ int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *lib
     int number = hpclang_port_library_number(library);
     if (number < 0 || editable_library(port, (uint32_t)number, HPCLANG_PORT_REPLACE_LIBRARY))
         return -1;
-    return write_flash_library(library, 1);
+    if (port == 2)
+        return write_flash_library(library, 1);
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io io;
+    if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return mutation_result(
+        hpclang_rpl_port0_replace_library(&io, library->data, library->nibble_count));
 }
 
 int hpclang_port_library_remove(uint32_t port, uint32_t library_number)

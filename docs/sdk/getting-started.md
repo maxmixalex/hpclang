@@ -348,7 +348,9 @@ library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
-data library when earlier library records can stay in place. Check the port
+data library when earlier library records can stay in place. Use
+`hpclang_port_library_replace(0, snapshot)` to update it by number, including
+changing its title. Check the port
 capabilities first, including when launching from Port 0.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling

@@ -864,12 +864,14 @@ int main(void)
     put_word(home, 0x2a96);
     put_word(home + 5, 1);
     put_word(home + 8, 123);
+    assert(hpclang_port_library_replace(0, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(home + 5, 0);
     put_word(catalog, 1);
     put_word(catalog + 3, 123);
+    assert(hpclang_port_library_replace(0, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);

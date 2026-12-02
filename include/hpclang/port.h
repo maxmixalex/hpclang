@@ -168,10 +168,12 @@ extern "C"
      * This operation preserves other records and does not reclaim Flash. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
-    /* Replace an existing HP49g+/HP50g Stock Port 2 library by its embedded ID.
+    /* Replace an existing library by its embedded ID. Classic Stock Port 0
+     * accepts inactive data libraries. A size change requiring relocation of
+     * an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses Flash.
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
-     * The journal resolves interrupted writes; old payload bytes remain intact.
+     * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
