@@ -1642,6 +1642,20 @@ static void test_port0_backup_overlap(void)
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
     assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41233, 0x41234));
     assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236));
+    /* An indexed library command before the backup cannot hide a known bank pointer. */
+    put_word(0x82000, 5, 0x2e92);
+    put_word(0x82005, 3, 123);
+    put_word(0x82008, 3, 0);
+    uint32_t indexed_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 11, NULL, 0, &packed, &indexed_span));
+    uint32_t indexed = 0x92000 - indexed_span;
+    for (uint32_t n = 0; n < indexed_span; ++n)
+        memory[indexed + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
+    free(packed);
+    put_word(0x80716, 5, indexed);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(0x92000 + span, 5, 0xfffff);
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
     put_word(0x80716, 5, 0x40000);

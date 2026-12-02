@@ -1167,19 +1167,23 @@ int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, ui
     struct hpclang_rpl_port_cursor cursor = {start, 0x100000u, 0};
     struct hpclang_rpl_port_entry entry;
     struct hpclang_rpl_reference_node workspace[32];
-    uint32_t range[] = {first, end};
+    struct composite_range_search search = {{first, end}, 0};
     int hit = 0;
     while ((result = hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
         if (entry.prologue != 0x2b62u)
             continue;
         const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
         int overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
-                                                         composite_range_edge, range);
+                                                         search_composite_range, &search);
         if (overlap < 0)
             return overlap;
         hit |= overlap;
     }
-    return result < 0 ? result : hit;
+    if (result < 0)
+        return result;
+    if (!hit && search.unresolved)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return hit;
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,
