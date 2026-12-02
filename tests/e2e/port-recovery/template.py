@@ -759,7 +759,7 @@ def run_registered_activation(
     import shutil
     from reservation import require_absent
     from store import verify_storage
-    from verify import verify_flash, verify_restart, verify_retired
+    from verify import require_stock_pc, verify_flash, verify_restart, verify_retired
 
     root = root / ("registered-reclamation" if reclaim else "registered-activation")
     root.mkdir()
@@ -873,12 +873,50 @@ def run_registered_activation(
         transfer(
             args, retry, repeated, args.build, "RETRY", package_name=image + ".hp", consume=True
         )
-        verify_probe(repeated, retry / "state", args.build, args.nm, 0, tail, image=image)
-        require(verify_busy_reads(args, retry) == 0, "Available tail triggered another Flash write")
+        # Stock library 123, title X, native CRC and padding. Compare all Flash
+        # bytes, including the neighbors of this odd-address allocation.
+        record = bytes.fromhex("53360010 402b6002000158017b00000000000000000000d0c5f2ffff")
+        expected = bytearray((repeated / "flash").read_bytes())
+        expected[tail : tail + len(record)] = record
+        verify_probe(
+            repeated,
+            retry / "state",
+            args.build,
+            args.nm,
+            0,
+            tail,
+            image=image,
+            expected_flash=expected,
+        )
+        require(verify_busy_reads(args, retry) > 0, "Retry did not program the recovered tail")
+        recall = root / "recall"
+        transfer(
+            args,
+            recall,
+            retry / "state",
+            args.build,
+            "RETRY",
+            installed=True,
+            execute=False,
+            remote_commands=["HOME :2:123 RCL 'HPCUSED' STO"],
+            execution_ms=4000,
+        )
+        state = recall / "state"
+        require_stock_pc(state)
+        require((state / "flash").read_bytes() == expected, "Native recall changed Flash")
+        read = reader(state)
+        address = home_object(read, b"HPCUSED")
+        value = nibbles(record[4:])[:43]
+        require(
+            all(read(address + i, 1) == int(n, 16) for i, n in enumerate(value)),
+            "Stock recalled a different library from the recovered tail",
+        )
         return {
             "request_bytes": request,
             "append_slot": tail,
             "reclaimed_bytes": reclaimed,
+            "stored_library_bytes": len(record),
+            "recalled_library_id": 123,
             "operations": operations,
             "recovery_operations": recovery_operations,
         }
