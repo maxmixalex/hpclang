@@ -232,6 +232,20 @@ static int home_pins_backup(struct owned_tail *owned, struct hpclang_rpl_mutatio
     struct hpclang_object *tagged = NULL;
     if (hpclang_object_snapshot_copy_encoded(&fixture, 1, 44, &tagged))
         return 0;
+    /* Keep the bank pointer only in Port 0 before putting it on the Stock stack. */
+    if (hpclang_port_backup_create(0, name, sizeof name - 1, tagged)) {
+        hpclang_object_release(tagged);
+        return 0;
+    }
+    uint32_t before_pin, after_pin;
+    int pinned = fingerprint(reader, owned->end + 6u, &before_pin) &&
+                 hpclang_port_backup_replace(1, first_name, 6, tagged) == -1 && errno == EBUSY &&
+                 hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY &&
+                 fingerprint(reader, owned->end + 6u, &after_pin) && before_pin == after_pin;
+    if (hpclang_port_backup_remove(0, name, sizeof name - 1) || !pinned) {
+        hpclang_object_release(tagged);
+        return 0;
+    }
     /* The stack holds the TEMP object, while its nested ACPTR pins the ERAM backup. */
     uint32_t before_temp, after_temp;
     int temp_ok = !hpclang_stack_push(tagged);

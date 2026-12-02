@@ -9,6 +9,7 @@
 #include "object-snapshot.h"
 #include "launch-services.h"
 #include "rpl-backup.h"
+#include "rpl-reference.h"
 #include "rpl-port-mutation.h"
 #include "rpl-stock-memory.h"
 #include "rpl-flash-record.h"
@@ -108,13 +109,17 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
     int home = hpclang_rpl_port1_home_value_overlap(&reader, first, end);
     if (home > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
+    int backups = hpclang_rpl_port0_backup_overlap(&reader, 0x40000u + first, 0x40000u + end);
+    if (backups > 0)
+        return HPCLANG_RPL_MUTATION_BUSY;
     if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return temp;
-    if (home == HPCLANG_RPL_SPAN_UNAVAILABLE)
+    if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE)
         return HPCLANG_RPL_MUTATION_IO;
-    if (home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED)
+    if ((home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
+        (backups < 0 && backups != HPCLANG_RPL_SPAN_UNSUPPORTED))
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    /* TEMP and HOME alone cannot authorize overwriting native ERAM references. */
+    /* Other native reference sources still need to be checked before writing ERAM. */
     return HPCLANG_RPL_MUTATION_UNSUPPORTED;
 }
 

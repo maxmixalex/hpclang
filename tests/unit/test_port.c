@@ -790,6 +790,28 @@ int main(void)
     assert(hpclang_port_backup_replace(1, (const uint8_t *)"MISS", 4, object) == -1 &&
            errno == ENOENT);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"MISS", 4) == -1 && errno == ENOENT);
+    /* A Port 0 backup containing an ACPTR to this Port 1 record pins it
+     * even when neither TEMP nor HOME holds the reference. */
+    const struct hpclang_rpl_reader stock = {mapped_read, NULL};
+    const uint32_t pointer = 0xa0000u, backup = 0xa1000u;
+    put_word(pointer, 0x2baau);
+    put_word(pointer + 5, 0x40005u);
+    put_word(pointer + 10, 0x23c21u);
+    uint8_t *packed_pin;
+    uint32_t pin_span;
+    assert(!hpclang_rpl_backup_encode(&stock, pointer, 15, NULL, 0, &packed_pin, &pin_span));
+    for (uint32_t n = 0; n < pin_span; ++n)
+        memory[backup + n] = (packed_pin[n / 2] >> (4u * (n & 1u))) & 15u;
+    free(packed_pin);
+    uint8_t original_start[5];
+    memcpy(original_start, memory + 0x80716, sizeof original_start);
+    put_word(0x80716, backup);
+    assert(!hpclang_object_create_string((const uint8_t *)"changed", 7, &replacement));
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    hpclang_object_release(replacement);
+    memcpy(memory + 0x80716, original_start, sizeof original_start);
     assert(reject_next_write);
     reject_next_write = 0;
     port1_limit = 0;
