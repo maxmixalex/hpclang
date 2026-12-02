@@ -4,6 +4,7 @@
 #include "rpl-object-store.h"
 #include "rpl-port.h"
 #include "rpl-port-mutation.h"
+#include "rpl-reference.h"
 
 enum port0_operation
 {
@@ -108,6 +109,46 @@ int hpclang_rpl_port1_create_library(const struct hpclang_rpl_mutation_io *io, u
     return port1_append(io, limit, packed, span, 0x02b40u);
 }
 
+/* Reference fields use native Saturn addresses. Present each complete backup at
+ * its bank-window address, including replacement bytes still owned by ARM. */
+struct port1_backup_view
+{
+    const struct hpclang_rpl_reader *reader;
+    uint32_t native, source, span;
+};
+
+static int read_port1_backup(void *context, uint32_t address, uint8_t *value)
+{
+    const struct port1_backup_view *view = context;
+    /* Directory cursors validate USEROB and its DORRP prologue. Supply an
+     * empty HOME identity outside ERAM; every directory stored in a backup
+     * is a subdirectory. Neither metadata field aliases the bank window. */
+    if (address < 5u) {
+        *value = (0x2a96u >> (4u * address)) & 15u;
+        return 1;
+    }
+    if (address >= 0x80711u && address < 0x80716u) {
+        *value = 0;
+        return 1;
+    }
+    if (address < view->native || address - view->native >= view->span)
+        return 0;
+    return view->reader->read_nibble(view->reader->context, view->source + (address - view->native),
+                                     value);
+}
+
+static int check_backup_edges(const struct hpclang_rpl_reader *reader, uint32_t source,
+                              uint32_t location, uint32_t span, uint32_t first, uint32_t end)
+{
+    struct port1_backup_view view = {reader, 0x40000u + location, source, span};
+    const struct hpclang_rpl_reader native = {read_port1_backup, &view};
+    int overlap = hpclang_rpl_reference_composite_overlap(&native, view.native, 0x2b62u,
+                                                          0x40000u + first, 0x40000u + end);
+    return overlap < 0 ? parse_error(overlap)
+           : overlap   ? HPCLANG_RPL_MUTATION_BUSY
+                       : HPCLANG_RPL_MUTATION_OK;
+}
+
 static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, const uint8_t *name,
                       uint32_t name_length, const uint32_t *library_id, const uint8_t *packed,
                       uint32_t span, const struct hpclang_rpl_port1_guard *guard)
@@ -181,9 +222,28 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     uint32_t to = target.address + span;
     /* Same-size replacement invalidates references to the old record only;
      * a size change also moves every following record, up to the terminator. */
-    result = guard->check(guard->context, target.address, to == from ? from : old_end);
+    uint32_t invalid_end = to == from ? from : old_end;
+    result = guard->check(guard->context, target.address, invalid_end);
     if (result != HPCLANG_RPL_MUTATION_OK)
         return result;
+    cursor = (struct hpclang_rpl_port_cursor){0, 0x40000u, 0};
+    while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
+        if (entry.prologue == 0x2b62u && entry.address != target.address) {
+            int edges = check_backup_edges(&reader, entry.address, entry.address, entry.span,
+                                           target.address, invalid_end);
+            if (edges)
+                return edges;
+        }
+    }
+    if (result < 0)
+        return parse_error(result);
+    if (packed && !library_id) {
+        struct packed_source source = {packed, span};
+        const struct hpclang_rpl_reader input = {read_packed, &source};
+        result = check_backup_edges(&input, 0, target.address, span, target.address, invalid_end);
+        if (result)
+            return result;
+    }
     uint32_t tail = old_end - from + 6u;
     if (to != from) {
         for (uint32_t n = 0; n < tail; ++n) {

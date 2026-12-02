@@ -41,6 +41,20 @@ int main(void)
 {
     struct image image;
     struct hpclang_rpl_reader reader = {read_nibble, &image};
+    /* A packed directory snapshot has no calculator USEROB address. */
+    load(&image, "69a20ff700000");
+    uint8_t *saved_directory;
+    uint32_t saved_span;
+    assert(!hpclang_rpl_backup_encode(&reader, image.base, image.size, NULL, 0, &saved_directory,
+                                      &saved_span));
+    assert(saved_span == 37);
+    image.size = saved_span;
+    for (uint32_t i = 0; i < saved_span; ++i)
+        image.nibbles[i] = (saved_directory[i / 2] >> (4u * (i & 1))) & 15u;
+    free(saved_directory);
+    struct hpclang_rpl_backup_view directory;
+    assert(!hpclang_rpl_backup_view(&reader, image.base, image.size, &directory));
+    assert(directory.value_span == 13);
     for (uint32_t i = 0; i < 3; ++i) {
         load(&image, backups[i]);
         struct hpclang_rpl_backup_view view = {0};

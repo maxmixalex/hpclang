@@ -2089,6 +2089,65 @@ static void test_port1_edit_owned_suffix(void)
     assert(hpclang_rpl_port1_remove_backup(&io, limit, (const uint8_t *)"TAIL", 4, &guard) == 0);
     assert(get_word(0, 5) == 0 && memory[limit] == 11);
 
+    /* A surviving Port 1 backup points inside DATA. Removal would leave
+     * its ACPTR dangling even though the external root guard permits it. */
+    io = setup(1);
+    put_word(0x82000, 5, 0x2baau);
+    put_word(0x82005, 5, 0x40001u);
+    put_word(0x8200a, 5, 0);
+    uint8_t *alias = NULL;
+    uint32_t alias_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 15, (const uint8_t *)"REF", 3, &alias,
+                                      &alias_span));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, alias, alias_span));
+    before = writes;
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
+    assert(!hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"REF", 3, &guard));
+    free(alias);
+    alias = NULL;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 15, (const uint8_t *)"DATA", 4, &alias,
+                                      &alias_span));
+    before = writes;
+    assert(hpclang_rpl_port1_replace_backup(&io, 256, alias, alias_span, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
+    assert(!hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard));
+    free(alias);
+
+    /* A saved directory has its own chain and no HOME attachment prefix. */
+    for (unsigned live = 0; live < 2; ++live) {
+        io = setup(1);
+        uint32_t dir = 0x82000;
+        put_word(dir, 5, DORRP);
+        put_word(dir + 5, 3, 0x7ff);
+        put_word(dir + 8, 5, 10);
+        put_word(dir + 13, 5, 0);
+        put_word(dir + 18, 2, 0);
+        put_word(dir + 20, 5, 0x2baa);
+        put_word(dir + 25, 5, live ? 0x40001 : 0x90000);
+        put_word(dir + 30, 5, 0);
+        uint8_t *saved = NULL;
+        uint32_t saved_span;
+        assert(!hpclang_rpl_backup_encode(&reader, dir, 35, (const uint8_t *)"DIR", 3, &saved,
+                                          &saved_span));
+        assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+        assert(!hpclang_rpl_port1_create_backup(&io, 256, saved, saved_span));
+        before = writes;
+        int removed = hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard);
+        assert(removed == (live ? HPCLANG_RPL_MUTATION_BUSY : HPCLANG_RPL_MUTATION_OK));
+        if (live)
+            assert(writes == before);
+        else {
+            cursor = (struct hpclang_rpl_port_cursor){0, 256, 0};
+            assert(hpclang_rpl_port_next(&reader, &cursor, &entry) == 1 && entry.address == 0);
+            assert(get_word(entry.value_address + 25, 5) == 0x90000);
+        }
+        free(saved);
+    }
+
     /* Only a header-only library can follow a size-changing edit. Even then
      * the guard must cover the original library and can refuse before writes. */
     io = setup(1);

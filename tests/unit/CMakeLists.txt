@@ -757,6 +757,7 @@ target_compile_options(test_object_store PRIVATE
 hpclang_unit(port
     test_port.c
     test_port_cpp.cpp
+    "${HPCLANG_ROOT}/runtime/core/rpl-reference.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-record.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
     "${HPCLANG_ROOT}/runtime/core/object-construct.c"
