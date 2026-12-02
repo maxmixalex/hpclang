@@ -1057,10 +1057,18 @@ injection occurs between launches. Internal library-record creation preserves
 existing record addresses and rejects duplicate library IDs; it does not yet
 provide public library installation or attachment.
 
-The HP49g+/HP50g Stock Port 1 edit fixture supplies a guard that checks address fields inside
+On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared
+catalog and HOME attachment check before moving records. It reads the ERAM bank
+selector and HOME pointer from the suspended system, and validates both tables
+against the affected ERAM range. An unknown selector or unreadable table stops
+the edit.
+
+The fixture also checks address fields inside
 sequences, tags, backups, directories and ordinary or linked arrays. For arrays
 it decodes compact elements using their declared prologue. A pointer into the
-edited range blocks the write. A parse failure or exceeded traversal budget
+edited range blocks the write. Standalone ROMPTR and FLASHPTR commands and
+native CODE on the stack also prevent editing: their target or instructions
+cannot be resolved by this range check. The same rule applies inside containers. A parse failure or exceeded traversal budget
 also prevents the edit. The guard covers these stack objects; complete external
 reference handling and public Port 1 replacement/removal remain M8.0 work.
 Port 2 reclamation and full library mutation also remain open.

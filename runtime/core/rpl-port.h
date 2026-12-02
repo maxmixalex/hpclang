@@ -198,6 +198,13 @@ int hpclang_rpl_port1_catalog_overlap(const struct hpclang_rpl_reader *reader, u
                                       uint32_t limit, uint32_t eram_switch, uint32_t first,
                                       uint32_t end);
 
+/* HP49g+/HP50g Stock 2.15 catalog and HOME attachment preflight. Range is
+ * ERAM-relative. Return 1 for an overlapping reference, 0 for clear tables,
+ * or a negative span result. The caller retains stable mappings and checks
+ * other live references before a Port 1 edit. */
+int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *reader,
+                                              uint32_t first, uint32_t end);
+
 /* Resolve a library ID in a bounded classic Stock catalog (3-nibble count,
  * 16-nibble records). Preserve the bank-switch identity: address alone is not
  * a dereferenceable object pointer. Mapping the catalog and resolving the bank
