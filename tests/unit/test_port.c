@@ -112,6 +112,13 @@ int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
     struct hpclang_rpl_flash_replacement transaction = {UINT32_MAX, UINT32_MAX, 0};
     return hpclang_rpl_flash_replace_backup(&io, record, bytes, &transaction);
 }
+int hpclang_stock_flash_replace_library(const uint8_t *record, uint32_t bytes)
+{
+    const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
+                                            0x200000u};
+    struct hpclang_rpl_flash_replacement transaction = {0};
+    return hpclang_rpl_flash_replace_library(&io, record, bytes, &transaction);
+}
 const struct hpclang_boot_info *hpclang_boot_info(void)
 {
     return &boot;
@@ -305,7 +312,8 @@ static void test_discovery(void)
                 assert(info.available ==
                        (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
                         HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY |
-                        HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY));
+                        HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY |
+                        HPCLANG_PORT_REPLACE_LIBRARY));
         }
     }
     device.model = boot.model = HPCLANG_MODEL_HP48GII;
@@ -853,10 +861,12 @@ int main(void)
     put_word(home + 5, 1);
     put_word(home + 8, 123);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(home + 5, 0);
     put_word(catalog, 1);
     put_word(catalog + 3, 123);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(catalog, 0);
     assert(flash_writes == before_remove);
     uint8_t *original_flash = malloc(sizeof flash);

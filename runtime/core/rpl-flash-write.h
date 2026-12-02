@@ -515,10 +515,14 @@ int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, cons
                                      uint32_t bytes,
                                      struct hpclang_rpl_flash_replacement *transaction);
 
+int hpclang_rpl_flash_replace_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                      uint32_t bytes,
+                                      struct hpclang_rpl_flash_replacement *transaction);
+
 /* Resolve a caller-owned replacement using durable whole-port recovery.
  * WRITTEN means the new value committed; FAILED means the old value remains.
  * DIRTY means recovery/readback is unresolved and ownership must be retained.
- * The transaction must be from replace_backup and the mapping still owned;
+ * The transaction must be from replace_backup or replace_library and the mapping still owned;
  * replay after restart uses recover_tails without this optional RAM outcome. */
 int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,
                                      struct hpclang_rpl_flash_replacement *transaction);

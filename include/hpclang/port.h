@@ -31,7 +31,8 @@ extern "C"
         HPCLANG_PORT_REMOVE_BACKUP = 1u << 5,
         HPCLANG_PORT_CREATE_LIBRARY = 1u << 6,
         HPCLANG_PORT_RECOVER = 1u << 7,
-        HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8
+        HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8,
+        HPCLANG_PORT_REPLACE_LIBRARY = 1u << 9
     };
 
     struct hpclang_port_info
@@ -162,6 +163,13 @@ extern "C"
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
      * This operation preserves other records and does not reclaim Flash. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
+
+    /* Replace an existing HP49g+/HP50g Stock Port 2 library by its embedded ID.
+     * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
+     * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
+     * The journal resolves interrupted writes; old payload bytes remain intact.
+     * The caller retains the snapshot. */
+    int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
     /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.
      * A clean port returns success without programming Flash. Returns 0 or -1
