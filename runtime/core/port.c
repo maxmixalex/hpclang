@@ -407,7 +407,8 @@ struct hpclang_object *hpclang_port_backup_get(uint32_t port, const uint8_t *nam
             (name_length && memcmp(entry.name, name, name_length)))
             continue;
         struct hpclang_object *object = NULL;
-        if (hpclang_object_snapshot_copy(&reader, entry.value_address, entry.value_span, &object))
+        if (hpclang_object_snapshot_copy_embedded(&reader, entry.value_address, entry.value_span,
+                                                  &object))
             return NULL;
         return object;
     }

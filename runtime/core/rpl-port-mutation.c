@@ -120,6 +120,17 @@ struct port1_backup_view
 static int read_port1_backup(void *context, uint32_t address, uint8_t *value)
 {
     const struct port1_backup_view *view = context;
+    /* Directory cursors validate USEROB and its DORRP prologue. Supply an
+     * empty HOME identity outside ERAM; every directory stored in a backup
+     * is a subdirectory. Neither metadata field aliases the bank window. */
+    if (address < 5u) {
+        *value = (0x2a96u >> (4u * address)) & 15u;
+        return 1;
+    }
+    if (address >= 0x80711u && address < 0x80716u) {
+        *value = 0;
+        return 1;
+    }
     if (address < view->native || address - view->native >= view->span)
         return 0;
     return view->reader->read_nibble(view->reader->context, view->source + (address - view->native),
