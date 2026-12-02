@@ -453,6 +453,42 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
             verify_busy_reads(args, resumed) == total - per_sector[-1],
             "Resume rewrote a completed sector or skipped remaining work",
         )
+        # Cut the second journal close after the first status is already zero.
+        close_cut = root / "batch-close-cut"
+        second = first + 4124
+        transfer(
+            args,
+            close_cut,
+            published,
+            args.build,
+            "RCREPLAY",
+            (total - 1, args.flash_busy_reads // 2, 2 << (8 * (second & 1))),
+            package_name=image + ".hp",
+        )
+        closing = bytearray(flash)
+        closing[second] = 0x7C
+        closing[first + 2 * 4124] = 0x7E
+        require(
+            (close_cut / "state/flash").read_bytes() == closing, "Unexpected torn journal close"
+        )
+        close_restart = root / "batch-close-restart"
+        shutil.copytree(before, close_restart)
+        shutil.copyfile(close_cut / "state/flash", close_restart / "flash")
+        finished = root / "batch-close-finished"
+        transfer(args, finished, close_restart, args.build, "RCREPLAY", package_name=image + ".hp")
+        verify_probe(
+            before,
+            finished / "state",
+            args.build,
+            args.nm,
+            0,
+            first,
+            image=image,
+            expected_flash=flash,
+        )
+        require(
+            verify_busy_reads(args, finished) == 2, "Restart must only finish two journal closes"
+        )
     return operations, total - 3
 
 

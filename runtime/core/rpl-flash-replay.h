@@ -208,6 +208,15 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity);
 
+/* Select the restart phase for the same exclusively owned batch, using the
+ * trusted coordinates retained by its caller. On success, retiring is zero
+ * when all journals are READY. Otherwise retirement has started and every
+ * target already matches its journal. This check only reads Flash and leaves
+ * the output untouched on failure. It does not establish startup ownership. */
+int hpclang_rpl_flash_reclaim_resume_phase(const struct hpclang_rpl_flash_io *flash,
+                                           uint32_t target, const uint32_t *slots, uint32_t count,
+                                           uint8_t *scratch, uint32_t capacity, int *retiring);
+
 /* Read-only completion check for a caller-owned batch with stable READY journals.
  * WRITTEN means every target matches its journal. DIRTY includes unreadable or
  * mismatching bytes. The caller still owns retirement and reference repair. */

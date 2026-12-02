@@ -166,9 +166,13 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                      sizeof scratch);
-    if (!result) {
+    int retiring;
+    result = hpclang_rpl_flash_reclaim_resume_phase(source, target, slots, 3, scratch,
+                                                    sizeof scratch, &retiring);
+    if (!result && !retiring)
+        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
+    if (!result && !retiring) {
         uint32_t operations = storage_result[1];
         result = hpclang_rpl_flash_verify_reclaim_sectors(source, target, slots, 3, scratch,
                                                           sizeof scratch);
@@ -181,13 +185,13 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     if (!result) {
         owned_first = first;
         owned_end = first + 3u * sizeof scratch;
-        uint32_t operations = storage_result[1];
         result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
                                                           sizeof scratch);
+        uint32_t operations = storage_result[1];
         if (!result)
             result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
                                                               sizeof scratch);
-        if (!result && storage_result[1] != operations + 3u)
+        if (!result && storage_result[1] != operations)
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
 #endif
