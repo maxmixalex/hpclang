@@ -611,6 +611,38 @@ static void test_maximum_flash_backup(void)
     hpclang_object_release(value);
 }
 
+static void test_port1_catalog_pins(void)
+{
+    fixture();
+    struct hpclang_object *value, *replacement;
+    device.family = HPCLANG_FAMILY_HP4950;
+    boot.saturn_state = writable = port1_available = 1;
+    assert(!hpclang_object_create_string((const uint8_t *)"old", 3, &value));
+    assert(!hpclang_object_create_string((const uint8_t *)"changed", 7, &replacement));
+    assert(!hpclang_port_backup_create(1, (const uint8_t *)"ERAM", 4, value));
+    reject_next_write = 1;
+    /* Both a catalog payload pointer and its bank-switch code can pin ERAM. */
+    put_word(0x26c39, 0x23c21);
+    put_word(0x80711, 0x90000);
+    put_word(0x90000, 0x2a96);
+    put_word(0x90005, 0);
+    put_word(0x8611d, 0);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    put_word(0x8611d, 1);
+    put_word(0x86120, 123);
+    for (int executable = 0; executable <= 1; ++executable) {
+        put_word(0x86123, executable ? 0x90000 : 0x40005);
+        put_word(0x86128, executable ? 0x40005 : 0x23c21);
+        assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+               errno == EBUSY);
+        assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    }
+    assert(reject_next_write);
+    reject_next_write = 0;
+    hpclang_object_release(value);
+    hpclang_object_release(replacement);
+}
+
 int main(void)
 {
     test_discovery();
@@ -882,5 +914,6 @@ int main(void)
     hpclang_object_release(copy);
     hpclang_object_release(dir);
     test_maximum_flash_backup();
+    test_port1_catalog_pins();
     return 0;
 }

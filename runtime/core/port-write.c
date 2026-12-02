@@ -13,6 +13,7 @@
 #include "rpl-port-mutation.h"
 #include "rpl-stock-memory.h"
 #include "rpl-flash-record.h"
+#include "saturn-view.h"
 #include "stock-flash.h"
 #include "runtime-stop.h"
 
@@ -95,6 +96,13 @@ static int flash_result(int result)
     return -1;
 }
 
+/* The Stock selector is in ROM, outside the writable RAM view. */
+static int stock_directory_nibble(void *context, uint32_t address, uint8_t *value)
+{
+    (void)context;
+    return hpclang_saturn_read_nibble(hpclang_saturn_address_make(address), value);
+}
+
 static int check_port1_references(void *context, uint32_t first, uint32_t end)
 {
     (void)context;
@@ -112,12 +120,18 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
     int backups = hpclang_rpl_port0_backup_overlap(&reader, 0x40000u + first, 0x40000u + end);
     if (backups > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
+    const struct hpclang_rpl_reader stock = {stock_directory_nibble, NULL};
+    int tables = hpclang_rpl_port1_stock_directory_overlap(&stock, first, end);
+    if (tables > 0)
+        return HPCLANG_RPL_MUTATION_BUSY;
     if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return temp;
-    if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE)
+    if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE ||
+        tables == HPCLANG_RPL_SPAN_UNAVAILABLE)
         return HPCLANG_RPL_MUTATION_IO;
     if ((home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
-        (backups < 0 && backups != HPCLANG_RPL_SPAN_UNSUPPORTED))
+        (backups < 0 && backups != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
+        (tables < 0 && tables != HPCLANG_RPL_SPAN_UNSUPPORTED))
         return HPCLANG_RPL_MUTATION_MALFORMED;
     /* Other native reference sources still need to be checked before writing ERAM. */
     return HPCLANG_RPL_MUTATION_UNSUPPORTED;
