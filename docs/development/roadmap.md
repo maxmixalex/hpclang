@@ -13,7 +13,7 @@ The [earlier integration checkpoint](https://github.com/maxmixalex/hpclang/blob/
 **Awaiting integration**
 
 - [#125](https://github.com/maxmixalex/hpclang/pull/125) and [#127](https://github.com/maxmixalex/hpclang/pull/127) remove and replace inactive Port 2 libraries. Both HP49g+/50g Stock object-mutation suites passed locally after correcting the capability checks. [#128](https://github.com/maxmixalex/hpclang/pull/128) (`2168d58c`) removes and replaces inactive Port 0 data libraries by number. All 180 host tests passed, including grow/shrink and unchanged-record checks. The library lifecycle and object-mutation suites passed on HP48gII, HP49g+ and HP50g original ROMs locally. Remote acceptance is pending.
-- [#126](https://github.com/maxmixalex/hpclang/pull/126) (`95e69c12`) targets main and checks the Stock catalog, HOME attachments and the user stack. Public replace and remove calls returned EBUSY before writing for both direct and nested stack references, even after an unresolved stack item. All 180 host tests and both HP49g+/HP50g Stock object-mutation suites passed locally on the updated head. Remote acceptance is pending.
+- [#126](https://github.com/maxmixalex/hpclang/pull/126) protects Port 1 edits against Stock catalog, HOME attachment and user-stack references. Its [direct-root follow-up](https://github.com/maxmixalex/hpclang/commit/be43916e820431ec7e61b6302ac84ede4a756509) also checks direct references held by the suspended launcher and Stock. On both HP49g+ and HP50g original ROMs, public replace and remove returned EBUSY with a launcher-held reference into the backup and preserved the ERAM bytes. All 180 host tests passed locally. Remote acceptance is pending.
 
 ## Scope and retained requirements
 
