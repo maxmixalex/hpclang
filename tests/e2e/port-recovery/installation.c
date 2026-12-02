@@ -95,7 +95,7 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
 #ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
     /* Largest four-byte-aligned allocation an empty user bank can accommodate. */
     struct hpclang_rpl_flash_append_space append;
-    preparation_result[0] = hpclang_rpl_flash_plan_append_space(io, 0x1fef8u, &append);
+    preparation_result[0] = hpclang_rpl_flash_plan_journaled_append_space(io, 0x1fef8u, &append);
     if (preparation_result[0])
         return;
     if (!append.sector_count) {

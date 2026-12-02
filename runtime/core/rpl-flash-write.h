@@ -122,6 +122,12 @@ struct hpclang_rpl_flash_append_space
 int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
                                         struct hpclang_rpl_flash_append_space *space);
 
+/* As above, but require room in other banks for a whole recovery record per
+ * reclaimed sector. The caller must still establish ownership before staging. */
+int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
+                                                  uint32_t bytes,
+                                                  struct hpclang_rpl_flash_append_space *space);
+
 /* Build the desired image from the target bank's native deleted suffix.
  * This reads only that bank. It does not reserve journal space or validate other banks. */
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,

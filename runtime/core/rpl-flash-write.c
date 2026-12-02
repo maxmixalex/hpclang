@@ -1017,8 +1017,7 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
             uint32_t last = cursor.address / 2u - 1u;
             uint32_t sectors =
                 last / HPCLANG_RPL_FLASH_SECTOR_BYTES - start / HPCLANG_RPL_FLASH_SECTOR_BYTES + 1u;
-            if (!reclaim->sector_count || sectors < reclaim->sector_count)
-                *reclaim = (struct hpclang_rpl_flash_append_space){bank + start, sectors};
+            reclaim[index] = (struct hpclang_rpl_flash_append_space){bank + start, sectors};
         }
         if (tails)
             tails[index] = (struct erased_tail){tail, available};
@@ -1026,22 +1025,51 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
-int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
-                                        struct hpclang_rpl_flash_append_space *space)
+static int plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
+                             struct hpclang_rpl_flash_append_space *space, int journaled)
 {
     if (!io || (io->first & 0x1ffffu) || !space || !bytes || (bytes & 1u))
         return HPCLANG_RPL_FLASH_INVALID;
-    struct hpclang_rpl_flash_append_space candidate = {0};
+    struct hpclang_rpl_flash_append_space candidates[6] = {0};
+    struct erased_tail tails[6];
     struct record_selection selection;
-    int result = scan_records(io, NULL, 0, 0, 0, bytes, &selection, NULL, &candidate);
+    int result = scan_records(io, NULL, 0, 0, 0, bytes, &selection, tails, candidates);
     if (result)
         return result;
-    if (selection.free_slot != io->end)
-        candidate = (struct hpclang_rpl_flash_append_space){selection.free_slot, 0};
-    else if (!candidate.sector_count)
+    if (selection.free_slot != io->end) {
+        *space = (struct hpclang_rpl_flash_append_space){selection.free_slot, 0};
+        return HPCLANG_RPL_FLASH_WRITTEN;
+    }
+    uint32_t records = 0;
+    if (journaled)
+        for (unsigned bank = 0; bank < 6; ++bank)
+            records += tails[bank].bytes / HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    struct hpclang_rpl_flash_append_space best = {0};
+    for (unsigned bank = 0; bank < 6; ++bank) {
+        uint32_t sectors = candidates[bank].sector_count;
+        if (journaled &&
+            sectors > records - tails[bank].bytes / HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES)
+            continue;
+        if (sectors && (!best.sector_count || sectors < best.sector_count))
+            best = candidates[bank];
+    }
+    if (!best.sector_count)
         return HPCLANG_RPL_FLASH_NOSPACE;
-    *space = candidate;
+    *space = best;
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
+                                        struct hpclang_rpl_flash_append_space *space)
+{
+    return plan_append_space(io, bytes, space, 0);
+}
+
+int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
+                                                  uint32_t bytes,
+                                                  struct hpclang_rpl_flash_append_space *space)
+{
+    return plan_append_space(io, bytes, space, 1);
 }
 
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
