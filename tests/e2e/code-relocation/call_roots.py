@@ -11,6 +11,9 @@ from fixtures import word
 CASES = {
     "native": b"",
     "native-new-message": b"",
+    "native-port1-user": b"",
+    "native-port1-message": b"",
+    "native-port1-attach": b"\5",
     "native-missing-message": b"\0",
     "native-remove": b"\0",
     "native-detach": b"\1",
@@ -50,33 +53,54 @@ def attachment_records(read):
     ]
 
 
-def verify_bindings(before, read, *, removed=False):
-    """Check complete records and independently locate the fixture in Port 0."""
-    records = catalog_records(read)
-    if [record for record in records if record[0] != 123] != before:
-        raise ValueError("Native call changed an existing catalog binding")
-    at = read(0x80716)
+def library_bindings(read_port, start, end, at, selector, number):
     matches = []
-    while 0x80000 <= at <= 0xFFFFB:
-        prologue = read(at)
+    while start <= at <= end - 5:
+        prologue = read_port(at)
         if not prologue:
             break
-        span = 5 + read(at + 5)
-        if prologue not in (0x2B40, 0x2B62) or span < 24 or at + span > 0x100000:
-            raise ValueError("Invalid native Port 0 object")
+        span = 5 + read_port(at + 5)
+        if prologue not in (0x2B40, 0x2B62) or span < 24 or at + span > end:
+            raise ValueError("Invalid native RAM port object")
         if prologue == 0x2B40:
-            length = read(at + 10, 2)
+            length = read_port(at + 10, 2)
             binding = at + 14 + 2 * length
-            if span < 41 + 2 * length or read(binding - 2, 2) != length:
+            if span < 41 + 2 * length or read_port(binding - 2, 2) != length:
                 raise ValueError("Invalid native library title")
-            if read(binding, 3) == 123:
-                matches.append((123, binding, 0, 0))
+            if read_port(binding, 3) == number:
+                matches.append((number, binding, selector, 0))
         at += span
     else:
-        raise ValueError("Missing native Port 0 terminator")
+        raise ValueError("Missing native RAM port terminator")
+    return matches
+
+
+def port1_word(bank, address, width=5):
+    offset = address - 0x40000
+    if offset < 0 or offset + width > len(bank) * 2:
+        raise ValueError("Port 1 address outside the captured ERAM")
+    return sum(
+        ((bank[i // 2] >> (4 * (i % 2))) & 15) << (4 * n)
+        for n, i in enumerate(range(offset, offset + width))
+    )
+
+
+def verify_bindings(before, read, *, removed=False, bank=None, selector=0, number=123):
+    records = catalog_records(read)
+    if [record for record in records if record[0] != number] != before:
+        raise ValueError("Native call changed an existing catalog binding")
+    matches = library_bindings(read, 0x80000, 0x100000, read(0x80716), 0, number)
+    if bank is not None:
+        if matches:
+            raise ValueError("Port 1 lookup fixture also present in Port 0")
+
+        def read_bank(address, width=5):
+            return port1_word(bank, address, width)
+
+        matches = library_bindings(read_bank, 0x40000, 0x80000, 0x40000, selector, number)
     expected = [] if removed else matches
-    if len(matches) != 1 or [record for record in records if record[0] == 123] != expected:
-        raise ValueError("Catalog binding does not identify the Port 0 fixture")
+    if len(matches) != 1 or [record for record in records if record[0] == number] != expected:
+        raise ValueError("Catalog binding does not identify the RAM port fixture")
 
 
 def package(launcher, name):
@@ -96,7 +120,23 @@ def package(launcher, name):
     )
 
 
-def verify_entry(observation, stage0):
+def toolbox_helper_address(source, before, original_records):
+    toolbox = next(row for row in original_records if row[0] == 275)
+    helper_address = 0x1596FC
+    if toolbox[2] == before(0x26C39):
+        # ARMToolbox's native helper is 0x1852 bytes beyond its library ID.
+        if not 0x40000 <= toolbox[1] < 0x80000 or toolbox[1] & 1:
+            raise ValueError("Unexpected ERAM library header for ARMToolbox")
+        offset = 0x20000 + (toolbox[1] - 0x40000) // 2 + 0x1852
+        ram = (source / "sram").read_bytes()
+        prefix = bytes.fromhex("ff5f2de901a0a0e10c099ae5020510e3")
+        if offset + len(prefix) > 0x40000 or ram[offset : offset + len(prefix)] != prefix:
+            raise ValueError("Missing ARMToolbox helper in Port 1")
+        helper_address = 0x08000000 + offset
+    return helper_address
+
+
+def verify_entry(observation, stage0, helper_address):
     """Validate the original native entry, independently of simulated returns."""
     if len(observation) != 128:
         raise ValueError("Missing native entry observation")
@@ -104,7 +144,7 @@ def verify_entry(observation, stage0):
     if (
         words[0] != 1
         or words[30] != 0x454E5452
-        or words[31] != 0x1596FC
+        or words[31] != helper_address
         or words[8] != 3
         or words[3] >= 8
         or not 0 < words[4] <= 256
@@ -159,6 +199,17 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         raise ValueError("Call-root fixture requires an unregistered library 123")
     results = []
     for name, encoding in CASES.items():
+        user = name == "native-port1-user"
+        number = 1023 if user else 123
+        banked = name.startswith("native-port1-")
+        program = "CALLBANK" if banked else "CALLROOT"
+        if user:
+            program = "CALLUSER"
+            if number in original_ids:
+                raise ValueError("User library already registered")
+        registered_message = banked or name == "native-new-message"
+        if banked and before(0x26C39) != 0x23C21:
+            raise ValueError("Unexpected Stock ERAM selector")
         case = output / name
         package_dir = case / "package"
         package_dir.mkdir(parents=True)
@@ -169,28 +220,47 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             case / "run",
             source,
             package_dir,
-            "CALLROOT",
+            program,
             remote_commands=[
                 "-95 CF HOME CLEAR",
                 "\"0\" 1 7 START DUP + NEXT 'ENTRYOBS' STO",
                 "\"0\" 1 7 START DUP + NEXT 1 124 SUB 'EXECOBS' STO",
-                "'CALLROOT' RCL",
+                f"'{program}' RCL",
             ],
         )
         state = case / "run/state"
         # Check the producing run before restarting it for message/cache probes.
         # A saved ARM exception otherwise appears as a later USB/key failure.
         require_stock_pc(state)
-        if name in ("native-new-message", "native-missing-message"):
+        if user:
+            registered_ram = (state / "sram").read_bytes()
+            registered = native_words(registered_ram, (state / "flash").read_bytes())
+            verify_bindings(
+                original_records,
+                registered,
+                bank=registered_ram[0x20000:0x40000],
+                selector=before(0x26C39),
+                number=number,
+            )
+            if any(row[0] == number for row in attachment_records(registered)):
+                raise ValueError("The SDK registration already attached the user library")
+        if registered_message or name == "native-missing-message":
             transfer(
                 args,
                 case / "message-run",
                 state,
                 package_dir,
-                "CALLROOT",
+                program,
                 installed=True,
                 execute=False,
-                remote_commands=["IFERR #7B01h DOERR THEN ERRM 'NEWMSG' STO END"],
+                remote_commands=[
+                    f"IFERR #{number:X}01h DOERR THEN ERRM 'NEWMSG' STO END",
+                    *(
+                        [f"IFERR {number}. ATTACH THEN DROP ERRM ELSE \"OK\" END 'ATTRESULT' STO"]
+                        if user or name == "native-port1-message"
+                        else []
+                    ),
+                ],
             )
             state = case / "message-run/state"
             require_stock_pc(state)
@@ -200,7 +270,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 case / "lookup-run",
                 state,
                 package_dir,
-                "CALLROOT",
+                program,
                 installed=True,
                 execute=False,
                 remote_commands=[
@@ -216,7 +286,11 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             raise ValueError("Call-root fixture changed Flash")
         read = native_words((state / "sram").read_bytes(), flash)
         observation = home_string(read, b"ENTRYOBS")
-        words = verify_entry(observation, (build / "launchers" / f"{args.model}.bin").read_bytes())
+        words = verify_entry(
+            observation,
+            (build / "launchers" / f"{args.model}.bin").read_bytes(),
+            toolbox_helper_address(source, before, original_records),
+        )
         execution = struct.unpack("<31I", home_string(read, b"EXECOBS"))
         if (
             execution[0:3] != (30, 1, 271)
@@ -301,6 +375,9 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         if name in (
             "native",
             "native-new-message",
+            "native-port1-user",
+            "native-port1-message",
+            "native-port1-attach",
             "native-missing-message",
             "native-remove",
             "native-detach",
@@ -338,10 +415,20 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             "native-cache-lookup",
             "native-cache-message",
         )
-        expected_ids = original_ids if removed else sorted(original_ids + [123])
+        expected_ids = original_ids if removed else sorted(original_ids + [number])
         if ids != expected_ids or len(ids) != len(set(ids)):
             raise ValueError("Native call did not produce the expected catalog")
-        verify_bindings(original_records, read, removed=removed)
+        if banked:
+            bank = (state / "sram").read_bytes()[0x20000:0x40000]
+            verify_bindings(
+                original_records,
+                read,
+                bank=bank,
+                selector=before(0x26C39),
+                number=number,
+            )
+        else:
+            verify_bindings(original_records, read, removed=removed)
         expected_attachments = [
             record
             for record in original_attachments
@@ -397,14 +484,126 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 verify_cache_lookup_program(read)
             else:
                 verify_cache_message(read)
+        if name == "native-port1-attach":
+            wrapper = before(0x806E9) + 16
+            header = next(record[1] for record in catalog_records(read) if record[0] == 123)
+            # Fixture 123 has no hash table. Its message offset is fifteen nibbles.
+            if (read(wrapper), read(wrapper + 5), read(wrapper + 10)) != (
+                0x2BAA,
+                header + 8 + 15,
+                before(0x26C39),
+            ):
+                raise ValueError("HOME message wrapper does not refer to the Port 1 message table")
+            expected_attachments.append((123, 0, wrapper))
+        if (
+            name == "native-port1-message"
+            and home_string(read, b"ATTRESULT") != b"Bad Argument Value"
+        ):
+            raise ValueError("Unexpected Stock ATTACH outcome for library 123")
+        if user:
+            if bank != registered_ram[0x20000:0x40000]:
+                raise ValueError("Stock ATTACH modified the Port 1 library storage")
+            if home_string(read, b"ATTRESULT") != b"OK":
+                raise ValueError("Stock refused the registered Port 1 user library")
+            row = next(row for row in attachment_records(read) if row[0] == number)
+            header = next(record[1] for record in catalog_records(read) if record[0] == number)
+            if (
+                row[1]
+                or not row[2]
+                or (read(row[2]), read(row[2] + 5), read(row[2] + 10))
+                != (0x2BAA, header + 8 + 15, before(0x26C39))
+            ):
+                raise ValueError("Stock did not bind the registered Port 1 message table")
+            expected_attachments.append(row)
+            expected_attachments.sort(key=lambda entry: entry[0])
         if attachment_records(read) != expected_attachments:
             raise ValueError("Native call did not preserve the expected HOME attachments")
-        if name in ("native-new-message", "native-missing-message"):
+        if registered_message or name == "native-missing-message":
             message = home_string(read, b"NEWMSG")
-            if name == "native-new-message" and message != b"hpclang library message":
+            if registered_message and message != b"hpclang library message":
                 raise ValueError("Newly registered library message was not resolved")
             if name == "native-missing-message" and message == b"hpclang library message":
                 raise ValueError("Unregistered library message unexpectedly resolved")
+        if user:
+            detached = case / "stock-detach"
+            transfer(
+                args,
+                detached,
+                state,
+                package_dir,
+                program,
+                installed=True,
+                execute=False,
+                remote_commands=[
+                    f"IFERR {number}. DETACH THEN DROP ERRM ELSE \"OK\" END 'DETRESULT' STO"
+                ],
+            )
+            snapshot = detached / "state"
+            require_stock_pc(snapshot)
+            ram = (snapshot / "sram").read_bytes()
+            flash = (snapshot / "flash").read_bytes()
+            after = native_words(ram, flash)
+            if (
+                flash != original_flash
+                or ram[0x20000:0x40000] != bank
+                or home_string(after, b"DETRESULT") != b"OK"
+                or catalog_records(after) != catalog_records(registered)
+                or attachment_records(after) != attachment_records(registered)
+            ):
+                raise ValueError("Stock DETACH did not restore the registration-only state")
+        if name == "native-detach":
+            binding = next(row for row in original_records if row[0] == 275)
+            if binding[2] == before(0x26C39):
+                # The launcher can use free ERAM. Compare the occupied library record.
+                bank = (source / "sram").read_bytes()[0x20000:0x40000]
+                current_bank = (state / "sram").read_bytes()[0x20000:0x40000]
+                header = binding[1]
+                first = header - 14 - 2 * port1_word(bank, header - 2, 2)
+                end = first + 5 + port1_word(bank, first + 5)
+                if (
+                    port1_word(bank, first) != 0x2B40
+                    or port1_word(bank, header, 3) != 275
+                    or not (header < end <= 0x80000)
+                ):
+                    raise ValueError("Unexpected Port 1 library extent for SDK detachment")
+                for at in range(first, end):
+                    if port1_word(bank, at, 1) != port1_word(current_bank, at, 1):
+                        raise ValueError("SDK detachment changed the Port 1 library")
+            # The producing run already proved HOME no longer contains library 275.
+            restored = case / "stock-reattach"
+            transfer(
+                args,
+                restored,
+                state,
+                package_dir,
+                program,
+                installed=True,
+                execute=False,
+                remote_commands=[
+                    "275. ATTACH",
+                    r"\{171} PrRUN \{187} 'CACHELOOK' STO",
+                ],
+            )
+            snapshot = restored / "state"
+            require_stock_pc(snapshot)
+            ram = (snapshot / "sram").read_bytes()
+            if (snapshot / "flash").read_bytes() != original_flash:
+                raise ValueError("Stock ATTACH changed Flash")
+            if ram[0x20000:0x40000] != (state / "sram").read_bytes()[0x20000:0x40000]:
+                raise ValueError("Stock ATTACH changed Port 1")
+            after = native_words(ram, original_flash)
+            original = next(row for row in original_attachments if row[0] == 275)
+            if (
+                catalog_records(after) != original_records
+                or attachment_records(after) != original_attachments
+            ):
+                raise ValueError("Stock ATTACH did not restore the original library binding")
+            for wrapper in original[1:]:
+                if before(wrapper) != 0x2BAA or any(
+                    after(wrapper + offset) != before(wrapper + offset) for offset in (0, 5, 10)
+                ):
+                    raise ValueError("Stock ATTACH changed a library wrapper")
+            verify_cache_lookup_program(after)
         results.append(
             dict(
                 case=name,
@@ -414,6 +613,9 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 not in (
                     "native",
                     "native-new-message",
+                    "native-port1-user",
+                    "native-port1-message",
+                    "native-port1-attach",
                     "native-missing-message",
                     "native-remove",
                     "native-detach",
@@ -423,9 +625,11 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     "native-cache-message",
                 ),
                 catalog_removed=removed,
-                new_library_message=name == "native-new-message",
+                new_library_message=registered_message,
                 missing_library_message=name == "native-missing-message",
                 home_detached=name == "native-detach",
+                stock_attached_user_library=user,
+                stock_reattached=name == "native-detach",
                 cache_roundtrip=name == "native-cache",
                 cache_lookup=name == "native-cache-lookup",
                 cache_message=name == "native-cache-message",

@@ -99,6 +99,11 @@ def main() -> None:
         prefix = root / "build" / f"{target}-lifecycle-{index}"
         result = Path(f"{prefix}.json")
         result.unlink(missing_ok=True)
+        # The emulator creates each checkpoint once per launch. A previous
+        # run in the same build directory used these same relaunch prefixes.
+        for kind in ("memory", "pool", "allocation"):
+            for checkpoint in prefix.parent.glob(f"{prefix.name}-frame-{kind}-*.json"):
+                checkpoint.unlink()
         env = dict(os.environ)
         for key in ("HPCLANG_X50NG_USB0", "HPCLANG_X50NG_UART0", "HPCLANG_E2E_HOST_GATE_FILE"):
             env.pop(key, None)

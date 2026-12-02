@@ -8,6 +8,7 @@
 #include "rpl-bank-plan.h"
 #include "rpl-bank-target.h"
 #include "irq.h"
+#include "launch-services.h"
 
 volatile uint32_t hpclang_rom_bank_evidence[4];
 volatile uint32_t hpclang_rom_profile_evidence[4];
@@ -128,8 +129,38 @@ static int word(const struct hpclang_rpl_reader *reader, uint32_t at, unsigned w
     return 1;
 }
 
+/* Stock 2.15 exposes Port 1 through a different switch from the Flash banks.
+ * Match the HOME field to the catalog and the exact table inside its library. */
+static int eram_table_probe(const struct hpclang_rpl_reader *saturn, uint32_t number,
+                            unsigned table, const struct hpclang_rpl_reference *edge)
+{
+    struct hpclang_rpl_library_binding binding;
+    uint32_t selector;
+    if (!word(saturn, 0x26c39, 5, &selector) || selector != edge->auxiliary ||
+        hpclang_rpl_library_lookup(saturn, 0x8611d, 0x100000 - 0x8611d, number, &binding) != 1 ||
+        binding.bank_switch != selector || binding.address < 0x40000 || edge->target < 0x40000)
+        return 0;
+    struct hpclang_rpl_reader eram;
+    const uint32_t header = binding.address - 0x40000, offset = edge->target - 0x40000;
+    uint32_t limit = hpclang_launch_port1_limit(hpclang_boot_info());
+    struct hpclang_rpl_port_entry entry;
+    if (!hpclang_rpl_stock_port1_reader(&eram) ||
+        hpclang_rpl_port_find(&eram, 0, limit, header, &entry) != 1 || entry.prologue != 0x2b40 ||
+        entry.library_number != number || header != entry.address + 14 + 2 * entry.name_length)
+        return 0;
+    struct hpclang_rpl_library_attachment_targets targets;
+    uint32_t end = entry.address + entry.span - 4; /* Exclude the trailing CRC. */
+    uint32_t span;
+    return hpclang_rpl_library_attachment_resolve(&eram, entry.address, end, header, number,
+                                                  &targets) == 1 &&
+           (targets.present & (1u << table)) &&
+           offset == (table ? targets.messages : targets.hash) &&
+           !hpclang_rpl_object_span(&eram, offset, end - offset, &span);
+}
+
 static int target_probe(struct hpclang_rpl_stock_view *view,
-                        const struct hpclang_rpl_bank_sources *sources, unsigned *observations)
+                        const struct hpclang_rpl_bank_sources *sources, uint32_t eram_switch,
+                        unsigned *observations)
 {
     uint32_t home, prologue, count;
     const struct hpclang_rpl_reader *reader = sources->saturn;
@@ -137,6 +168,7 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
         prologue != 0x2a96 || !word(reader, home + 5, 3, &count) || count > 128 ||
         count > (0x100000u - home - 8u) / 13u)
         return 0x7020;
+    unsigned eram_tables = 0;
     for (uint32_t i = 0; i < count; ++i) {
         for (unsigned table = 0; table < 2; ++table) {
             uint32_t wrapper;
@@ -157,6 +189,15 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
             int result =
                 hpclang_rpl_bank_target_prepare(view, sources, &edge, 4, &workspace.target,
                                                 &planned.target, plan_observe, observations);
+            if (edge.auxiliary == eram_switch) {
+                uint32_t number;
+                if (result != HPCLANG_RPL_SPAN_UNSUPPORTED ||
+                    !word(reader, home + 8 + i * 13, 3, &number) ||
+                    !eram_table_probe(reader, number, table, &edge))
+                    return 0x7029;
+                ++eram_tables;
+                continue;
+            }
             if (result)
                 return 0x7024;
             struct hpclang_rpl_bank_target_view target_view = {view, &planned.target};
@@ -182,7 +223,7 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
             ++hpclang_bank_target_evidence[3];
         }
     }
-    return hpclang_bank_target_evidence[0] && hpclang_bank_target_evidence[1] &&
+    return hpclang_bank_target_evidence[0] && (hpclang_bank_target_evidence[1] || eram_tables) &&
                    hpclang_bank_target_evidence[0] == hpclang_bank_target_evidence[3]
                ? 0
                : 0x7028;
@@ -244,7 +285,7 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
             ++hpclang_bank_read_evidence[3];
         }
     }
-    int result = target_probe(&view, &sources, &observations);
+    int result = target_probe(&view, &sources, profile->eram_switch, &observations);
     if (result)
         return result;
     for (unsigned i = 0; i < sizeof native_before; ++i)
@@ -262,7 +303,7 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
 }
 
 /* Identify the reviewed immutable image before using its layout locations. */
-static int rom_banks_probe(void)
+static int rom_banks_probe(uint32_t *eram_switch)
 {
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     if (!boot || (boot->model != HPCLANG_MODEL_HP49GPLUS && boot->model != HPCLANG_MODEL_HP50G))
@@ -344,13 +385,16 @@ static int rom_banks_probe(void)
     hpclang_rom_bank_evidence[1] = samples;
     hpclang_rom_bank_evidence[2] = l1[0];
     hpclang_rom_bank_evidence[3] = l1[1];
-    return tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
+    int result = tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
+    if (!result)
+        *eram_switch = profile->eram_switch;
+    return result;
 }
 
-int hpclang_rom_banks_probe(void)
+int hpclang_rom_banks_probe(uint32_t *eram_switch)
 {
     uint32_t irq = hpclang_irq_save_disable();
-    int result = rom_banks_probe();
+    int result = rom_banks_probe(eram_switch);
     hpclang_irq_restore(irq);
     return result;
 }
