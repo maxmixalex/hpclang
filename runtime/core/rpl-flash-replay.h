@@ -208,6 +208,23 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity);
 
+/* Read-only completion check for a caller-owned batch with stable READY journals.
+ * WRITTEN means every target matches its journal. DIRTY includes unreadable or
+ * mismatching bytes. The caller still owns retirement and reference repair. */
+int hpclang_rpl_flash_verify_reclaim_sectors(const struct hpclang_rpl_flash_io *flash,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
+/* After reference repair, retire the journals of an exclusively owned staged
+ * batch. Check every target and immutable journal before clearing any status.
+ * Retry under the same ownership after DIRTY, including partially cleared
+ * statuses. A closed journal is accepted only for this same batch. The caller
+ * retains the original slots, target and count; never adopt discovered records
+ * or resume a stale transaction after Stock return. No sector erase occurs. */
+int hpclang_rpl_flash_retire_reclaim_sectors(const struct hpclang_rpl_flash_io *flash,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
 /* Replay only the exact ready journal previously inspected/authorized by the
  * caller. Reload and compare all durable bytes before any target mutation.
  * expected is a stable SECTOR_RECORD_BYTES RAM snapshot, disjoint from scratch
