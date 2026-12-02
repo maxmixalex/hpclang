@@ -195,7 +195,7 @@ const volatile unsigned char hpclang_recovery_identity[48] = "HPCROOT1";
 volatile unsigned transaction_pair[3];
 #endif
 #ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
-int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot);
+int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot);
 #endif
 #ifdef HPCLANG_INSTALLATION_RECLAIM
 int hpclang_installation_stage_reclaim(const struct hpclang_rpl_flash_io *source,
@@ -316,7 +316,7 @@ int hpclang_recovery_predicate(const uint32_t *map)
         transaction_pair[2] = installed.target;
     }
 #elif defined(HPCLANG_INSTALLATION_RECLAIM_BATCH)
-    int result = hpclang_installation_stage_batch(&io, &slot);
+    int result = hpclang_installation_reclaim_batch(&io, &slot);
 #elif defined(HPCLANG_INSTALLATION_TRANSACTION)
     const struct hpclang_rpl_flash_recovery_layout layout = {
         expected_library, expected_bytes, EXPECTED_RECOVERY_BINDING, EXPECTED_ADMISSION_BINDING};

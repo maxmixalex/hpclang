@@ -118,6 +118,7 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
 }
 
 #ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
+#include "expected-library.h"
 #ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
 #include "rpl-flash-replay.h"
 static int erase_owned(void *context, uint32_t address)
@@ -133,34 +134,40 @@ static int erase_owned(void *context, uint32_t address)
     return status == HPCLANG_SST_OK;
 }
 #endif
-int hpclang_installation_stage_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
+int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
 {
     static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
-    uint32_t slots[3], first;
+    uint32_t slots[3];
     uint64_t now;
     if (hpclang_time_read_us(&now))
         return HPCLANG_RPL_FLASH_FAILED;
     const uint32_t target = 0x1c0000u;
-    int result =
-        hpclang_rpl_flash_prepare_reclaim_sector(source, target, scratch, sizeof scratch, &first);
+    const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    int result;
+#ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
+    uint32_t planned;
+    result =
+        hpclang_rpl_flash_prepare_reclaim_sector(source, target, scratch, sizeof scratch, &planned);
     if (result)
         return result;
-    /* The original-ROM fixture owns three consecutive donor slots in one bank. */
-    if (3u * sizeof scratch >= 0x20000u - (first & 0x1ffffu))
+    /* The test owns these three adjacent journal slots in the donor bank. */
+    if (planned != first || 3u * sizeof scratch >= 0x20000u - (first & 0x1ffffu))
         return HPCLANG_RPL_FLASH_NOSPACE;
     owned_first = first;
     owned_end = first + 3u * sizeof scratch;
-    struct hpclang_rpl_flash_io io = *source;
-    io.program16 = program_owned;
     result =
         hpclang_rpl_flash_stage_reclaim_sectors(&io, target, 3, scratch, sizeof scratch, slots);
-#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+#else
+    /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
+    for (unsigned i = 0; i < 3; ++i)
+        slots[i] = first + i * sizeof scratch;
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    if (!result)
-        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                          sizeof scratch);
+    result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                      sizeof scratch);
     if (!result) {
         uint32_t operations = storage_result[1];
         result = hpclang_rpl_flash_verify_reclaim_sectors(source, target, slots, 3, scratch,
