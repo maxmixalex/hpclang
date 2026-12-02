@@ -87,6 +87,7 @@ int hpclang_rpl_stack_reference_overlap(const struct hpclang_rpl_reader *reader,
     int result = stack_bounds(reader, &top, &depth);
     if (result)
         return result;
+    int unresolved = 0;
     for (uint32_t i = 0; i < depth; ++i) {
         uint32_t target;
         result = read_word5(reader, top + i * 5u, &target);
@@ -100,7 +101,9 @@ int hpclang_rpl_stack_reference_overlap(const struct hpclang_rpl_reader *reader,
             return result;
         if (inspect) {
             result = inspect(reader, target, prologue, first, end);
-            if (result)
+            if (result == HPCLANG_RPL_SPAN_UNSUPPORTED)
+                unresolved = result;
+            else if (result)
                 return result;
         }
         if (prologue == 0x02baau) {
@@ -115,7 +118,7 @@ int hpclang_rpl_stack_reference_overlap(const struct hpclang_rpl_reader *reader,
             }
         }
     }
-    return 0;
+    return unresolved;
 }
 
 int hpclang_rpl_stack_object_address(const struct hpclang_rpl_reader *reader, uint32_t level,

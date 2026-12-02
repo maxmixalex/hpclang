@@ -1060,8 +1060,8 @@ provide public library installation or attachment.
 On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
 with the same encoded record. This preserves the record address and performs
 no writes. For both replacement and removal, an absent name returns `ENOENT`.
-A known TEMP or HOME reference into the affected range returns `EBUSY` on a
-requested change. Where those checks cannot establish exclusive ownership,
+A known reference from the user stack, TEMP, HOME, a Port 0 backup or the Stock library catalog
+into the affected range returns `EBUSY` on a requested change. Where those checks cannot establish exclusive ownership,
 the runtime leaves the record in place.
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared

@@ -11,6 +11,8 @@
 #include <hpclang/target.h>
 #include "saturn-view.h"
 #include "rpl-stock-memory.h"
+#include "rpl-stack-view.h"
+#include "rpl-reference.h"
 #include "rpl-flash-write.h"
 #include "object-snapshot.h"
 #include "runtime-stop.h"
@@ -611,6 +613,64 @@ static void test_maximum_flash_backup(void)
     hpclang_object_release(value);
 }
 
+static void test_port1_live_pins(void)
+{
+    fixture();
+    struct hpclang_object *value, *replacement;
+    device.family = HPCLANG_FAMILY_HP4950;
+    boot.saturn_state = writable = port1_available = 1;
+    assert(!hpclang_object_create_string((const uint8_t *)"old", 3, &value));
+    assert(!hpclang_object_create_string((const uint8_t *)"changed", 7, &replacement));
+    assert(!hpclang_port_backup_create(1, (const uint8_t *)"ERAM", 4, value));
+    reject_next_write = 1;
+    /* Both a catalog payload pointer and its bank-switch code can pin ERAM. */
+    put_word(0x26c39, 0x23c21);
+    put_word(0x80711, 0x90000);
+    put_word(0x90000, 0x2a96);
+    put_word(0x90005, 0);
+    put_word(0x8611d, 0);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    put_word(0x8611d, 1);
+    put_word(0x86120, 123);
+    for (int executable = 0; executable <= 1; ++executable) {
+        put_word(0x86123, executable ? 0x90000 : 0x40005);
+        put_word(0x86128, executable ? 0x40005 : 0x23c21);
+        assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+               errno == EBUSY);
+        assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    }
+    put_word(0x8611d, 0);
+    put_word(0x806f8, 0x94000);
+    put_word(0x806fd, 0x9400f);
+    /* A stack ROMPTR has unresolved command semantics. A later slot still
+     * pins the ERAM record directly, or via an ACPTR inside a list. */
+    put_word(0x94000, 0x95000);
+    put_word(0x95000, 0x2e92);
+    put_word(0x95005, 123);
+    put_word(0x96000, 0x2a74);
+    put_word(0x96005, 0x2baa);
+    put_word(0x9600a, 0x40005);
+    put_word(0x9600f, 0x23c21);
+    put_word(0x96014, 0x312b);
+    const uint32_t stack_targets[] = {0x40005, 0x96000};
+    for (unsigned i = 0; i < sizeof stack_targets / sizeof stack_targets[0]; ++i) {
+        put_word(0x94005, stack_targets[i]);
+        assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+               errno == EBUSY);
+        assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    }
+    put_word(0x9600a, 0x60000);
+    const struct hpclang_rpl_reader reader = {mapped_read, NULL};
+    assert(hpclang_rpl_stack_reference_overlap(&reader, 0x40000, 0x40010,
+                                               hpclang_rpl_reference_composite_overlap) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    assert(reject_next_write);
+    reject_next_write = 0;
+    hpclang_object_release(value);
+    hpclang_object_release(replacement);
+}
+
 int main(void)
 {
     test_discovery();
@@ -882,5 +942,6 @@ int main(void)
     hpclang_object_release(copy);
     hpclang_object_release(dir);
     test_maximum_flash_backup();
+    test_port1_live_pins();
     return 0;
 }
