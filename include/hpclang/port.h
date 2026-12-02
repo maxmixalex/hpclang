@@ -186,8 +186,8 @@ extern "C"
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
      * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. A changed backup pinned by a known TEMP or HOME
-     * reference returns EBUSY; other changes requiring unproven reference
+     * backup without writing. A changed backup pinned by a known TEMP, HOME or Port 0
+     * backup reference returns EBUSY; other changes requiring unproven reference
      * coverage return ENOTSUP. Missing names return ENOENT.
      * Port 0 operations requiring relocation of a
      * preceding library return ENOTSUP. Port 2 reserves a 44-byte transaction
@@ -202,7 +202,7 @@ extern "C"
                                     const struct hpclang_object *value);
     /* Remove an existing backup; missing names return ENOENT. Supports Port 0
      * and HP49g+/HP50g Stock Port 2. Stock Port 1 checks for a missing name
-     * and known TEMP or HOME references as above; deletion still requires
+     * and the same known references as replacement; deletion still requires
      * full reference coverage. Port 0 preserves live references as above.
      * After recovery, Port 2 validates the entire port and clears the selected
      * status: payload and native references stay put; no space is reclaimed.
