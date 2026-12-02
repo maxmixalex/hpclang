@@ -27,7 +27,8 @@ uint32_t hpclang_e2e_port_discovery(void)
             expected = reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
             if (port == 2)
                 expected |=
-                    HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_RECOVER;
+                    HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_RECOVER |
+                    HPCLANG_PORT_REMOVE_LIBRARY | HPCLANG_PORT_REPLACE_LIBRARY;
             medium = port == 1 ? HPCLANG_PORT_EXTENDED_RAM : HPCLANG_PORT_FLASH;
         }
         if (info.port != port || info.medium != medium)
