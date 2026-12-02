@@ -25,6 +25,10 @@ struct hpclang_object
 int hpclang_object_snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t address,
                                  uint32_t limit, struct hpclang_object **object);
 
+/* Capture an inline value from a validated enclosing record. */
+int hpclang_object_snapshot_copy_embedded(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                          uint32_t limit, struct hpclang_object **object);
+
 /* Internal executable schemas retain native references for immediate resolution.
  * This copies
  * their encoding only; it must not escape as an owned data value. */

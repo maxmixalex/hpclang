@@ -141,11 +141,16 @@ static int mapped_write(void *context, uint32_t address, uint8_t value)
     return 1;
 }
 
+static int port1_read(void *context, uint32_t address, uint8_t *value)
+{
+    return address < HPCLANG_RPL_PORT1_NIBBLES && mapped_read(context, address, value);
+}
+
 int hpclang_rpl_stock_port1_reader(struct hpclang_rpl_reader *reader)
 {
     if (!port1_available)
         return 0;
-    *reader = (struct hpclang_rpl_reader){mapped_read, NULL};
+    *reader = (struct hpclang_rpl_reader){port1_read, NULL};
     return 1;
 }
 
@@ -169,8 +174,7 @@ int hpclang_rpl_stock_port1_mutation_io(struct hpclang_rpl_mutation_io *io, uint
 {
     if (!port1_available || !writable)
         return 0;
-    *io =
-        (struct hpclang_rpl_mutation_io){.read_nibble = mapped_read, .write_nibble = mapped_write};
+    *io = (struct hpclang_rpl_mutation_io){.read_nibble = port1_read, .write_nibble = mapped_write};
     *limit = port1_limit;
     return 1;
 }
@@ -836,6 +840,20 @@ int main(void)
     assert(hpclang_object_kind(copy) == HPCLANG_OBJECT_LIBRARY);
     hpclang_object_release(copy);
     hpclang_object_release(object);
+    /* Store and retrieve a saved directory using only the ERAM bank reader. */
+    const uint8_t empty_directory[] = {0x96, 0x2a, 0xf0, 0x7f, 0, 0, 0};
+    struct hpclang_object *dir = malloc(sizeof(*dir) + sizeof(empty_directory));
+    assert(dir);
+    dir->kind = HPCLANG_OBJECT_DIRECTORY;
+    dir->native_prologue = 0x2a96;
+    dir->nibble_count = 13;
+    memcpy(dir->data, empty_directory, sizeof(empty_directory));
+    assert(!hpclang_port_backup_create(1, (const uint8_t *)"DIR", 3, dir));
+    copy = hpclang_port_backup_get(1, (const uint8_t *)"DIR", 3);
+    assert(copy && copy->kind == HPCLANG_OBJECT_DIRECTORY && copy->nibble_count == 13);
+    assert(!memcmp(copy->data, dir->data, sizeof(empty_directory)));
+    hpclang_object_release(copy);
+    hpclang_object_release(dir);
     test_maximum_flash_backup();
     return 0;
 }

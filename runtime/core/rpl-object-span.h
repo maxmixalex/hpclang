@@ -42,6 +42,11 @@ extern "C"
     int hpclang_rpl_object_span(const struct hpclang_rpl_reader *reader, uint32_t address,
                                 uint32_t limit, uint32_t *span);
 
+    /* Value nested in an enclosing record. An embedded directory uses the
+     * subdirectory layout even when the reader has no native HOME binding. */
+    int hpclang_rpl_embedded_object_span(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                         uint32_t limit, uint32_t *span);
+
     /* DOARRY bodies omit the shared prologue. Visit each bounded body with its
      * declared type; no synthetic prefix is written into native memory. A
      * nonzero read-only callback result aborts and is returned unchanged.

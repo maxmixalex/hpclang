@@ -41,7 +41,7 @@ static int encode_backup(const struct hpclang_rpl_reader *reader, uint32_t addre
         value_span > 0xfffffu - overhead)
         return HPCLANG_RPL_SPAN_BOUNDS;
     uint32_t actual;
-    int result = hpclang_rpl_object_span(reader, address, value_span, &actual);
+    int result = hpclang_rpl_embedded_object_span(reader, address, value_span, &actual);
     if (result)
         return result;
     if (actual != value_span)
@@ -142,7 +142,8 @@ int hpclang_rpl_backup_view(const struct hpclang_rpl_reader *reader, uint32_t ad
         return HPCLANG_RPL_SPAN_MALFORMED;
     next.value_address = next.name_address + 2u * next.name_length + 2u;
     uint32_t value_limit = next.span - (next.value_address - address) - 10u;
-    result = hpclang_rpl_object_span(reader, next.value_address, value_limit, &next.value_span);
+    result =
+        hpclang_rpl_embedded_object_span(reader, next.value_address, value_limit, &next.value_span);
     if (result != HPCLANG_RPL_SPAN_OK)
         return result;
     if (next.value_span != value_limit)

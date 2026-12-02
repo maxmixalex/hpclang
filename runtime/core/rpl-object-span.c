@@ -164,7 +164,7 @@ static int name_span(const struct hpclang_rpl_reader *reader, uint32_t address, 
 }
 
 static int parse_object(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
-                        uint32_t depth, uint32_t *span);
+                        uint32_t depth, int native_root, uint32_t *span);
 
 static int long_number_span(const struct hpclang_rpl_reader *reader, uint32_t address,
                             uint32_t limit, uint32_t component_count, uint32_t *span)
@@ -227,7 +227,7 @@ static int tagged_span(const struct hpclang_rpl_reader *reader, uint32_t address
         return HPCLANG_RPL_SPAN_BOUNDS;
 
     uint32_t nested = 0u;
-    result = parse_object(reader, object_address, object_limit, depth + 1u, &nested);
+    result = parse_object(reader, object_address, object_limit, depth + 1u, 0, &nested);
     if (result != HPCLANG_RPL_SPAN_OK)
         return result;
 
@@ -247,7 +247,7 @@ static int tagged_span(const struct hpclang_rpl_reader *reader, uint32_t address
  * walker: [len=0][object], with no duplicate trailing length field.
  */
 static int directory_span(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
-                          uint32_t depth, uint32_t *span)
+                          uint32_t depth, int native_root, uint32_t *span)
 {
     if (depth >= RPL_MAX_RECURSION)
         return HPCLANG_RPL_SPAN_DEPTH;
@@ -255,12 +255,15 @@ static int directory_span(const struct hpclang_rpl_reader *reader, uint32_t addr
         return HPCLANG_RPL_SPAN_BOUNDS;
 
     uint32_t home = 0u;
-    int result = read_nibbles(reader, RPL_USEROB, 5u, 5u, &home);
-    if (result != HPCLANG_RPL_SPAN_OK)
-        return result;
+    int result;
+    if (native_root) {
+        result = read_nibbles(reader, RPL_USEROB, 5u, 5u, &home);
+        if (result != HPCLANG_RPL_SPAN_OK)
+            return result;
+    }
 
     uint32_t chain_offset = 5u;
-    if (address == home) {
+    if (native_root && address == home) {
         uint32_t count_address = 0u;
         uint32_t count_limit = 0u;
         if (!address_at_offset(address, chain_offset, limit, &count_address, &count_limit) ||
@@ -348,7 +351,7 @@ static int directory_span(const struct hpclang_rpl_reader *reader, uint32_t addr
         return HPCLANG_RPL_SPAN_BOUNDS;
 
     uint32_t nested = 0u;
-    result = parse_object(reader, object_address, object_limit, depth + 1u, &nested);
+    result = parse_object(reader, object_address, object_limit, depth + 1u, 0, &nested);
     if (result != HPCLANG_RPL_SPAN_OK)
         return result;
     if (nested == 0u || nested > object_limit)
@@ -442,7 +445,7 @@ static int composite_span(const struct hpclang_rpl_reader *reader, uint32_t addr
         }
 
         uint32_t nested = 0u;
-        result = parse_object(reader, current, remaining, depth + 1u, &nested);
+        result = parse_object(reader, current, remaining, depth + 1u, 0, &nested);
         if (result != HPCLANG_RPL_SPAN_OK)
             return result;
         if (nested == 0u || nested > remaining)
@@ -453,7 +456,7 @@ static int composite_span(const struct hpclang_rpl_reader *reader, uint32_t addr
 }
 
 static int parse_object(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
-                        uint32_t depth, uint32_t *span)
+                        uint32_t depth, int native_root, uint32_t *span)
 {
     if (span == NULL)
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
@@ -519,7 +522,7 @@ static int parse_object(const struct hpclang_rpl_reader *reader, uint32_t addres
         return tagged_span(reader, address, limit, depth, span);
 
     case RPL_DORRP:
-        return directory_span(reader, address, limit, depth, span);
+        return directory_span(reader, address, limit, depth, native_root, span);
 
     /*
      * Recognized prologues whose internal boundary is not yet frozen are
@@ -541,7 +544,16 @@ int hpclang_rpl_object_span(const struct hpclang_rpl_reader *reader, uint32_t ad
     if (span == NULL)
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
     *span = 0u;
-    return parse_object(reader, address, limit, 0u, span);
+    return parse_object(reader, address, limit, 0u, 1, span);
+}
+
+int hpclang_rpl_embedded_object_span(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                     uint32_t limit, uint32_t *span)
+{
+    if (!span)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    *span = 0;
+    return parse_object(reader, address, limit, 0u, 0, span);
 }
 
 int hpclang_rpl_tagged_visit(const struct hpclang_rpl_reader *reader, uint32_t address,
@@ -558,7 +570,7 @@ int hpclang_rpl_tagged_visit(const struct hpclang_rpl_reader *reader, uint32_t a
     if (type != RPL_DOTAG)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     uint32_t span;
-    result = parse_object(reader, address, limit, 0, &span);
+    result = parse_object(reader, address, limit, 0, 0, &span);
     if (result)
         return result;
     uint32_t characters;
@@ -596,7 +608,7 @@ int hpclang_rpl_sequence_visit(const struct hpclang_rpl_reader *reader, uint32_t
     if (!hpclang_rpl_sequence_prologue(type))
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     uint32_t span;
-    result = parse_object(reader, address, limit, 0, &span);
+    result = parse_object(reader, address, limit, 0, 0, &span);
     if (result)
         return result;
     uint32_t offset = 5;
@@ -607,7 +619,7 @@ int hpclang_rpl_sequence_visit(const struct hpclang_rpl_reader *reader, uint32_t
             return result;
         uint32_t child = 0;
         if (hpclang_rpl_object_prologue_known(value)) {
-            result = parse_object(reader, field, span - offset, 1, &child);
+            result = parse_object(reader, field, span - offset, 1, 0, &child);
             if (result)
                 return result;
         }
@@ -699,7 +711,7 @@ int hpclang_rpl_array_visit(const struct hpclang_rpl_reader *reader, uint32_t ad
         struct array_body_reader body = {reader, address + current - 5, element};
         struct hpclang_rpl_reader synthetic = {array_body_read, &body};
         uint32_t length;
-        result = parse_object(&synthetic, body.prefix, span - current + 5, 0, &length);
+        result = parse_object(&synthetic, body.prefix, span - current + 5, 0, 0, &length);
         if (result)
             return result;
         if (length <= 5)

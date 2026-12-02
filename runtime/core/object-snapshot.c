@@ -122,7 +122,7 @@ static int span_errno(int result)
 }
 
 static int snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
-                         uint32_t depth, struct hpclang_object **object);
+                         uint32_t depth, int embedded, struct hpclang_object **object);
 
 static int append_snapshot(struct hpclang_object **output, uint32_t *capacity,
                            const struct hpclang_object *source, uint32_t start, uint32_t size)
@@ -187,8 +187,9 @@ static int capture_sequence(const struct hpclang_rpl_reader *reader, uint32_t ad
         }
         uint32_t source = address + offset, span = 5u;
         uint32_t available = raw->nibble_count - offset;
-        if (hpclang_rpl_object_prologue_known(word)) {
-            int parsed = hpclang_rpl_object_span(reader, source, available, &span);
+        int embedded = hpclang_rpl_object_prologue_known(word);
+        if (embedded) {
+            int parsed = hpclang_rpl_embedded_object_span(reader, source, available, &span);
             if (parsed != HPCLANG_RPL_SPAN_OK) {
                 errno = span_errno(parsed);
                 goto failure;
@@ -202,7 +203,7 @@ static int capture_sequence(const struct hpclang_rpl_reader *reader, uint32_t ad
             available = 0x100000u - source;
         }
         struct hpclang_object *child = NULL;
-        if (snapshot_copy(reader, source, available, depth + 1u, &child) != 0)
+        if (snapshot_copy(reader, source, available, depth + 1u, embedded, &child) != 0)
             goto failure;
         int copied = append_snapshot(&result, &capacity, child, 0u, child->nibble_count);
         free(child);
@@ -220,8 +221,8 @@ failure:
     return -1;
 }
 
-int hpclang_object_snapshot_copy_encoded(const struct hpclang_rpl_reader *reader, uint32_t address,
-                                         uint32_t limit, struct hpclang_object **object)
+static int copy_encoded(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
+                        int embedded, struct hpclang_object **object)
 {
     if (object == NULL) {
         errno = EFAULT;
@@ -235,7 +236,8 @@ int hpclang_object_snapshot_copy_encoded(const struct hpclang_rpl_reader *reader
     }
 
     uint32_t span = 0u;
-    int result = hpclang_rpl_object_span(reader, address, limit, &span);
+    int result = embedded ? hpclang_rpl_embedded_object_span(reader, address, limit, &span)
+                          : hpclang_rpl_object_span(reader, address, limit, &span);
     if (result != HPCLANG_RPL_SPAN_OK || span == 0u) {
         errno = span_errno(result);
         return -1;
@@ -296,7 +298,7 @@ int hpclang_object_snapshot_copy_encoded(const struct hpclang_rpl_reader *reader
 }
 
 static int snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t limit,
-                         uint32_t depth, struct hpclang_object **object)
+                         uint32_t depth, int embedded, struct hpclang_object **object)
 {
     if (object == NULL) {
         errno = EFAULT;
@@ -308,7 +310,7 @@ static int snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t addre
         return -1;
     }
     struct hpclang_object *raw = NULL;
-    if (hpclang_object_snapshot_copy_encoded(reader, address, limit, &raw) != 0)
+    if (copy_encoded(reader, address, limit, embedded, &raw) != 0)
         return -1;
     if (raw->native_prologue == RPL_DOLIST || raw->native_prologue == RPL_DOMATRIX) {
         int captured = capture_sequence(reader, address, depth, raw, object);
@@ -321,7 +323,7 @@ static int snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t addre
         hpclang_object_snapshot_read_nibble(raw, 6u, &high);
         uint32_t prefix = 7u + 2u * ((uint32_t)low | (uint32_t)high << 4);
         struct hpclang_object *child = NULL;
-        if (snapshot_copy(reader, address + prefix, raw->nibble_count - prefix, depth + 1u,
+        if (snapshot_copy(reader, address + prefix, raw->nibble_count - prefix, depth + 1u, 1,
                           &child) != 0) {
             free(raw);
             return -1;
@@ -339,10 +341,22 @@ static int snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t addre
     return 0;
 }
 
+int hpclang_object_snapshot_copy_encoded(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                         uint32_t limit, struct hpclang_object **object)
+{
+    return copy_encoded(reader, address, limit, 0, object);
+}
+
+int hpclang_object_snapshot_copy_embedded(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                          uint32_t limit, struct hpclang_object **object)
+{
+    return snapshot_copy(reader, address, limit, 0u, 1, object);
+}
+
 int hpclang_object_snapshot_copy(const struct hpclang_rpl_reader *reader, uint32_t address,
                                  uint32_t limit, struct hpclang_object **object)
 {
-    return snapshot_copy(reader, address, limit, 0u, object);
+    return snapshot_copy(reader, address, limit, 0u, 0, object);
 }
 
 enum hpclang_object_kind hpclang_object_kind(const struct hpclang_object *object)
