@@ -2089,7 +2089,9 @@ static void test_port1_edit_owned_suffix(void)
     assert(fixture.start == 0 && fixture.end == small_span && fixture.calls == 3);
     assert(writes == before);
     fixture.result = HPCLANG_RPL_MUTATION_BUSY;
-    assert(hpclang_rpl_port1_replace_backup(&io, limit, tail, tail_span, &guard) ==
+    assert(!hpclang_rpl_port1_replace_backup(&io, limit, tail, tail_span, &guard));
+    assert(fixture.calls == 3 && writes == before);
+    assert(hpclang_rpl_port1_remove_backup(&io, limit, (const uint8_t *)"TAIL", 4, &guard) ==
            HPCLANG_RPL_MUTATION_BUSY);
     assert(fixture.start == small_span && fixture.end == small_span + tail_span);
     assert(writes == before);
