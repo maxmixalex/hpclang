@@ -147,14 +147,14 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     io.program16 = program_owned;
     int result;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
-    uint32_t planned;
     result =
-        hpclang_rpl_flash_prepare_reclaim_sector(source, target, scratch, sizeof scratch, &planned);
+        hpclang_rpl_flash_plan_reclaim_slots(source, target, 3, scratch, sizeof scratch, slots);
     if (result)
         return result;
-    /* The test owns these three adjacent journal slots in the donor bank. */
-    if (planned != first || 3u * sizeof scratch >= 0x20000u - (first & 0x1ffffu))
-        return HPCLANG_RPL_FLASH_NOSPACE;
+    /* The installed fixture owns only these three journal slots. */
+    for (unsigned i = 0; i < 3; ++i)
+        if (slots[i] != first + i * sizeof scratch)
+            return HPCLANG_RPL_FLASH_NOSPACE;
     owned_first = first;
     owned_end = first + 3u * sizeof scratch;
     result =

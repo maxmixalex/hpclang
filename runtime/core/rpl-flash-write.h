@@ -142,6 +142,14 @@ int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io 
                                               uint32_t target, uint32_t count, uint8_t *records,
                                               uint32_t capacity, uint32_t *slots);
 
+/* Find every donor slot before acquiring write ownership. Reuse one sector
+ * record of scratch to validate all images. On success slots receives count
+ * addresses in publication order. Failure leaves slots unchanged. The plan
+ * is valid only while the port remains stable and does not reserve space. */
+int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                         uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                         uint32_t *slots);
+
 /* Under the same exclusive mapping, stage the complete range in other banks
  * with one sector record of scratch. Preflight failures leave slots and Flash
  * unchanged. Before publication, slots receives all intended locations.
