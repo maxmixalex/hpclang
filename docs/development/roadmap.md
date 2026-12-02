@@ -4,11 +4,13 @@
 
 | Stage | Verified delivery | Remaining gate |
 | --- | --- | --- |
-| M8.0 native ports | Main supports guarded Port 1 edits, Port 2 staging, single-sector recovery on reset, explicit three-sector replay, large backups and native library import ([#98](https://github.com/maxmixalex/hpclang/pull/98), [#103](https://github.com/maxmixalex/hpclang/pull/103)). RAM library registration, unregister, Port 1 reference checks and snapshot ID lookup passed locally and entered CI ([#90](https://github.com/maxmixalex/hpclang/pull/90), [#99](https://github.com/maxmixalex/hpclang/pull/99), [#104](https://github.com/maxmixalex/hpclang/pull/104), [#106](https://github.com/maxmixalex/hpclang/pull/106)). | Finish public library management, execution-reference handling and native Port 1 edits. Read-only batch verification passed host interruption tests and three-sector replay on HP49g+ and HP50g original ROMs locally. Both full Flash images matched the expected result, and both models passed the full installation regression locally ([#108](https://github.com/maxmixalex/hpclang/pull/108), submitted for CI). Port 2 still needs trusted recovery installation, automatic reclamation and multi-sector startup recovery. |
+| M8.0 native ports | Main supports guarded Port 1 edits, Port 2 staging, single-sector recovery on reset, explicit three-sector replay, large backups and native library import ([#98](https://github.com/maxmixalex/hpclang/pull/98), [#103](https://github.com/maxmixalex/hpclang/pull/103)). RAM library registration, unregister, Port 1 reference checks and snapshot ID lookup passed locally and entered CI ([#90](https://github.com/maxmixalex/hpclang/pull/90), [#99](https://github.com/maxmixalex/hpclang/pull/99), [#104](https://github.com/maxmixalex/hpclang/pull/104), [#106](https://github.com/maxmixalex/hpclang/pull/106)). | Port 1 now checks references held by other backups and by the replacement before writing ([#109](https://github.com/maxmixalex/hpclang/pull/109), submitted for CI). The integrated change passed 180 host tests and the HP49g+/HP50g original-ROM object mutation suites locally. Finish public library management, execution-reference handling and native Port 1 edits. Read-only batch verification passed host interruption tests and three-sector replay on HP49g+ and HP50g original ROMs locally. Both full Flash images matched the expected result, and both models passed the full installation regression locally ([#108](https://github.com/maxmixalex/hpclang/pull/108), submitted for CI). Port 2 still needs trusted recovery installation, automatic reclamation and multi-sector startup recovery. |
 | M8.1–M8.5 SDK, UI, components, HPGCC and C++ | All five stages are accepted on main. Applications build against the installed SDK ([#82](https://github.com/maxmixalex/hpclang/pull/82)). | Keep regressions passing. LF/CRLF SDK reproducibility passed all six workflows and merged to main at `3c5b8b0b` ([#94](https://github.com/maxmixalex/hpclang/pull/94)). |
 | M8.6 applications and release | Main passed [SDK production and all six original-ROM Notebook jobs](https://github.com/maxmixalex/hpclang/actions/runs/46636513995). The integrated candidate passed the six-model regressions locally. SDK archive verification merged at `5e3f53d0` ([#105](https://github.com/maxmixalex/hpclang/pull/105)) after both workflows passed, including six Notebook jobs in the [SDK handoff CI run](https://github.com/maxmixalex/hpclang/actions/runs/46646464082). | Merge the accepted deliveries and verify the final release on main. Notebook export retry and full-storage behavior are in [PR #100](https://github.com/maxmixalex/hpclang/pull/100). |
 
-**Local release candidate** — `df4ccb87` passed 180 host tests. LF and CRLF checkouts produced the same 4,134-file SDK ZIP (SHA-256 `024a5f52966073d176558ca635c43f5baad31348b083147542656859b3c0fa2b`) and 613 identical external build outputs. The same SDK passed Notebook save, reset and copy isolation on HP39/40, HOME and Port 0 launches with a preserved user stack on HP48gII, and ten cases per model on HP49g+/HP50g including moving GC, low memory, SD export and return. All device runs used original-ROM emulators.
+The [public roadmap checkpoint](https://github.com/maxmixalex/hpclang/pull/107) passed documentation CI and merged at `1c544572`. The Notebook branch reconciles that checkpoint with the current release results.
+
+**Local release candidate** — The integrated runtime passed 180 host tests. At `c68b35e2`, LF and CRLF checkouts produced the same 4,134-file SDK ZIP (SHA-256 `87e7cb530f4abb4860e7ea27d69dfcd70bde834073e26da826bdaf1d4babb3bc`) and 613 identical external outputs. Its Notebook passed save/reset/copy isolation on HP39g+/HP39gs/HP40gs, four HOME/Port 0 launches on HP48gII, and ten cases each on HP49g+/HP50g including moving GC, low memory and raw SD export. The HP39/40 and HP49/50 runs used the [CI emulator bundle](https://github.com/maxmixalex/hpclang/actions/runs/46666673515). The earlier local emulator rejected a heap observation on both HP49/50 models. HP48gII passed on the local emulator and both user-stack launchers matched the installed SDK.
 
 ## Scope and retained requirements
 
@@ -128,7 +130,7 @@ new hardware or universal-memory-bound claim. #43 follow-ups are accepted on mai
 
 ## Current work: balanced M8 delivery
 
-Advance native ports and release qualification in parallel. Keep the installed
+Advance native ports and release qualification in parallel. The SDK library ID accessor ([#106](https://github.com/maxmixalex/hpclang/pull/106)) passed the host port test and both Stock launches on HP48gII, HP49g+ and HP50g locally. Remote CI was submitted at `afb288b2`. Port 1 edit checks cover catalog bindings, HOME attachments and unresolved indexed commands on the user stack. The local regression verifies refusal before writes on HP49g+ and HP50g. Public Port 1 edits still require the remaining live-reference checks. Keep the installed
 SDK, declarative UI, HPGCC and C++ regression suites running. Port 2 automatic
 recovery and space reclamation stay within M8. At the current checkpoint the
 unexplained HP39gs/HP40gs USB stalls and HP49g+ PWM IRQ failure remain historical
@@ -142,9 +144,9 @@ and [M8 validation history](m8-validation-history.md).
 
 ## Delivery and evidence policy
 
-M8.6 SDK handoff: the producer's ZIP digest matched the main CI download.
+The [PR #105 producer](https://github.com/maxmixalex/hpclang/actions/runs/46646464082/job/142638921919) passed. Its downloaded ZIP matched the logged SHA-256. A relocated installation built both external declarative UI examples (C and C++) with launchers for all six models.
 The HP48gII and HP49g+/HP50g workflow checks rejected altered archives locally;
-acceptance of the job-to-job handoff awaits remote CI.
+all six [downstream Notebook jobs](https://github.com/maxmixalex/hpclang/actions/runs/46646464082) passed remotely at `bb9c80e8`. The remaining workflow jobs are separate PR gates.
 
 Before each push, inspect the preceding push's exact-head CI and investigate
 failures. Do not poll newly pushed CI in the same turn or merge incomplete gates.

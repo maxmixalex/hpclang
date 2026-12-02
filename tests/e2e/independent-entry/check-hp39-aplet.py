@@ -16,6 +16,29 @@ def nibbles(data):
     return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
 
+def check_library_return(directory, header):
+    library = (directory / "screen-downloaded.pgm").read_bytes()
+    if (
+        not library.startswith(header)
+        or len(library) != len(header) + 131 * 64
+        or len(set(library[len(header) :])) < 2
+    ):
+        raise ValueError("missing original library display after transfer")
+    exited = (directory / "screen-exited.pgm").read_bytes()
+    final = (directory / "screen-final.pgm").read_bytes()
+    if len(exited) != len(library) or final != exited:
+        raise ValueError("Stock library display differed between the two returns")
+    # Stock can update both the selected Aplet size and the free-memory
+    # digits in the title bar after Save. Keep the K suffix, digit gaps,
+    # selection, names, remaining rows and menus in the comparison.
+    for i, (before, after) in enumerate(zip(library, exited)):
+        y, x = divmod(i - len(header), 131)
+        aplet_size = 9 <= y <= 15 and 85 <= x <= 108
+        free_memory = 1 <= y <= 5 and 111 <= x <= 121 and (x - 111) % 4 != 3
+        if before != after and not (aplet_size or free_memory):
+            raise ValueError("Stock library display differed after Save")
+
+
 def check(
     aplet,
     sram,
@@ -244,23 +267,7 @@ def main():
                     (args.save_run / "screen-typed.pgm", text, True, None),
                 ]
             )
-            library = (args.save_run / "screen-downloaded.pgm").read_bytes()
-            if (
-                not library.startswith(header)
-                or len(library) != len(header) + 131 * 64
-                or len(set(library[len(header) :])) < 2
-            ):
-                raise ValueError("missing original library display after transfer")
-            exited = (args.save_run / "screen-exited.pgm").read_bytes()
-            final = (args.save_run / "screen-final.pgm").read_bytes()
-            if len(exited) != len(library) or final != exited:
-                raise ValueError("Stock library display differed between the two returns")
-            # Stock redraws the selected Aplet's size when Save crosses a display
-            # rounding boundary. Its name, selection, other rows and menus must match.
-            for i, (before, after) in enumerate(zip(library, exited)):
-                y, x = divmod(i - len(header), 131)
-                if before != after and not (9 <= y <= 15 and 85 <= x <= 108):
-                    raise ValueError("Stock library display differed after Save")
+            check_library_return(args.save_run, header)
         for path, expected, focused, status in frames:
             frame = path.read_bytes()
             if not frame.startswith(header) or len(frame) != len(header) + 131 * 64:
