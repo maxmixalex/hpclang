@@ -1069,6 +1069,24 @@ static int nested_reference(void *context, const struct hpclang_rpl_reference *e
     return 0;
 }
 
+int hpclang_rpl_port1_home_value_overlap(const struct hpclang_rpl_reader *stock, uint32_t first,
+                                         uint32_t end)
+{
+    if (!stock || !stock->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first >= end || end > 0x40000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    uint32_t home;
+    int result = hpclang_rpl_store_home_object(stock, &home);
+    if (result)
+        return result == HPCLANG_RPL_STORE_UNAVAILABLE ? HPCLANG_RPL_SPAN_UNAVAILABLE
+                                                       : HPCLANG_RPL_SPAN_MALFORMED;
+    if (home < 0x80000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    return hpclang_rpl_reference_composite_overlap(stock, home, 0x2a96u, 0x40000u + first,
+                                                   0x40000u + end);
+}
+
 static int composite_range_edge(void *context, const struct hpclang_rpl_reference *edge)
 {
     const uint32_t *range = context;
