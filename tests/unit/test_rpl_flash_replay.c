@@ -820,10 +820,27 @@ static void reclaim_suffix_test(void)
     struct hpclang_rpl_flash_io readonly = batch.flash;
     readonly.program16 = NULL;
     reset_counters();
+    int retiring = -1;
+    assert(!hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                   sizeof scratch, &retiring) &&
+           !retiring);
+    /* The first close cannot be skipped. A later closed journal alongside
+     * a READY first record is not a replayable transaction. */
+    flash[slots[1] - FIRST] = 0;
+    retiring = -1;
+    assert(hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                  sizeof scratch,
+                                                  &retiring) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(retiring == -1 && !programs && !erases);
+    flash[slots[1] - FIRST] = 0x7eu;
     flash[slots[0] - FIRST + 24] ^= 1;
     assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
-    assert(!programs && !erases);
+    retiring = -1;
+    assert(hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                  sizeof scratch,
+                                                  &retiring) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(retiring == -1 && !programs && !erases);
     flash[slots[0] - FIRST + 24] ^= 1;
     /* Interrupt the first sector after the continuation was erased. */
     fail_program = 1;
@@ -861,12 +878,27 @@ static void reclaim_suffix_test(void)
     assert(hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     assert(!flash[slots[0] - FIRST] && flash[slots[1] - FIRST] == 0x7cu);
+    flash[2 * SECTOR - 1] ^= 1;
+    assert(hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                  sizeof scratch,
+                                                  &retiring) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(retiring == -1);
+    flash[2 * SECTOR - 1] ^= 1;
+    assert(!hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                   sizeof scratch, &retiring) &&
+           retiring);
+
     reset_counters();
     assert(!hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(!hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(programs == 1 && !erases && !flash[slots[1] - FIRST]);
+    retiring = -1;
+    assert(!hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
+                                                   sizeof scratch, &retiring) &&
+           retiring);
+
     publishing = 0;
     publication_slot = SLOT;
     sector_address = FIRST;
