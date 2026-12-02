@@ -8,7 +8,7 @@
 | M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Keep the installed SDK and application regressions passing. |
 | M8.6 applications and release | Main `fcd4a4ad` reproduced the 4,134-file SDK from `8241a82f` byte for byte (SHA-256 `814cb9a3b8ec5a1061ea058b5a45595cea02d662c03980edf35acec94f073364`). All 180 host tests passed. All six installed-SDK Notebook suites passed locally in original-ROM emulation: HP39g+/39gs/40gs copy and reset, HP48gII HOME/Port 0 entry with and without preserving the stack, and HP49g+/50g save, reload, low-memory return and live editing. | Repeat release qualification on the final integrated revision. |
 
-The [earlier integration checkpoint](https://github.com/maxmixalex/hpclang/blob/fcd4a4addb4c009626bad9d79d7cc490b43fbd76/docs/development/roadmap.md) records six-model results for the pending Port 1/2 changes at `59efa466`.
+A local integration of main `fcd4a4ad` with the Port 0/2 changes at `2168d58c` and Port 1 at `be43916e` passed all 180 host tests and the Stock object-mutation and library lifecycle suites on HP48gII, HP49g+ and HP50g. Its installed SDK built byte-identical Notebook release outputs twice for all six models (SDK SHA-256 `41806318655d74b5bb1cbea54276de2ddd50928ad49bbf6248d7bac804fe9822`). The six-model Notebook ROM results above are for main.
 
 **Awaiting integration**
 
