@@ -30,7 +30,6 @@ def read_image(hpc):
         magic != b"HPC1"
         or size != len(image)
         or not 0 <= offset < size
-        or (size + 4095) // 4096 != 20
         or rw + 8192 + 4096 > 20480
     ):
         raise ValueError("Notebook no longer fits the qualified fixture layout")
@@ -103,10 +102,10 @@ def main():
     # headers precede the payload. Its trailer and the next terminator follow.
     payload_start = at + 34
     page = ((payload_start + 8191) // 8192) * 8192
-    image_capacity = 20 * 4096
-    if at < 0 or at % 2 or page + 2 * image_capacity + 10 + 6 > 0x40000:
-        parser.error("Port 1 needs an even append offset in nibbles and space for 20 aligned pages")
     image, checksum, entry = read_image(args.notebook.read_bytes())
+    image_capacity = ((len(image) + 4095) // 4096) * 4096
+    if at < 0 or at % 2 or page + 2 * image_capacity + 10 + 6 > 0x40000:
+        parser.error("Port 1 needs an even append offset in nibbles and room for the aligned image")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
