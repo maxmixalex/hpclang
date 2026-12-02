@@ -371,10 +371,11 @@ int hpclang_rpl_catalog_plan_remove(const struct hpclang_rpl_reader *reader, uin
     struct catalog_removal_search search = {.number = number};
     int result = hpclang_rpl_catalog_visit(reader, address, limit, catalog_removal_visit, &search);
     if (result)
-        return result;
-    if (search.found)
-        *plan = search.plan;
-    return search.found;
+        return result < 0 ? result : HPCLANG_RPL_SPAN_MALFORMED;
+    if (!search.found)
+        return 0;
+    *plan = search.plan;
+    return 1;
 }
 
 int hpclang_rpl_library_lookup(const struct hpclang_rpl_reader *reader, uint32_t address,
@@ -1263,6 +1264,28 @@ int hpclang_rpl_port_find(const struct hpclang_rpl_reader *reader, uint32_t firs
     return found;
 }
 
+static int ram_library_source(const struct hpclang_rpl_reader *port_reader, uint32_t first,
+                              uint32_t end, uint32_t number, struct hpclang_rpl_port_entry *source)
+{
+    struct hpclang_rpl_port_cursor cursor = {first, end, 0};
+    struct hpclang_rpl_port_entry entry;
+    int result, found = 0;
+    while ((result = hpclang_rpl_port_next(port_reader, &cursor, &entry)) > 0) {
+        if (entry.prologue != 0x02b40u || entry.library_number != number)
+            continue;
+        if (found)
+            return HPCLANG_RPL_SPAN_MALFORMED;
+        *source = entry;
+        found = 1;
+    }
+    return result ? result : found;
+}
+
+static uint32_t ram_library_header(const struct hpclang_rpl_port_entry *entry)
+{
+    return entry->address + 14u + 2u * entry->name_length;
+}
+
 int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_reader,
                                           uint32_t first, uint32_t end,
                                           const struct hpclang_rpl_reader *catalog_reader,
@@ -1272,29 +1295,45 @@ int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_
     if (!plan || number > 0xfffu)
         return HPCLANG_RPL_SPAN_MALFORMED;
     struct hpclang_rpl_library_registration next = {0};
-    struct hpclang_rpl_port_cursor cursor = {first, end, 0};
-    struct hpclang_rpl_port_entry entry;
-    int result, found = 0;
-    while ((result = hpclang_rpl_port_next(port_reader, &cursor, &entry)) > 0) {
-        if (entry.prologue != 0x02b40u || entry.library_number != number)
-            continue;
-        if (found)
-            return HPCLANG_RPL_SPAN_MALFORMED;
-        next.source = entry;
-        next.header = entry.address + 14u + 2u * entry.name_length;
-        found = 1;
-    }
-    if (result)
-        return result;
-    result = hpclang_rpl_catalog_plan_insert(catalog_reader, catalog, catalog_limit, number,
-                                             &next.insertion);
+    int found = ram_library_source(port_reader, first, end, number, &next.source);
+    if (found < 0)
+        return found;
+    int result = hpclang_rpl_catalog_plan_insert(catalog_reader, catalog, catalog_limit, number,
+                                                 &next.insertion);
     if (result < 0)
         return result;
     if (!found)
         return 0;
     if (!result)
         return 2;
+    next.header = ram_library_header(&next.source);
     *plan = next;
+    return 1;
+}
+
+int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_reader,
+                                         uint32_t first, uint32_t end, uint32_t bank_switch,
+                                         const struct hpclang_rpl_reader *catalog_reader,
+                                         uint32_t catalog, uint32_t catalog_limit, uint32_t number,
+                                         struct hpclang_rpl_catalog_removal *plan)
+{
+    if (!plan || number > 0xfffu || bank_switch > 0xfffffu)
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    if (bank_switch ? (first != 0 || end > 0x40000u) : first < 0x80000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    struct hpclang_rpl_port_entry source;
+    int result = ram_library_source(port_reader, first, end, number, &source);
+    if (result != 1)
+        return result;
+    struct hpclang_rpl_catalog_removal removal;
+    result =
+        hpclang_rpl_catalog_plan_remove(catalog_reader, catalog, catalog_limit, number, &removal);
+    if (result != 1)
+        return result;
+    uint32_t header = ram_library_header(&source) + (bank_switch ? 0x40000u : 0u);
+    if (removal.binding.bank_switch != bank_switch || removal.binding.address != header)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    *plan = removal;
     return 1;
 }
 

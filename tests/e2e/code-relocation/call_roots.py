@@ -16,6 +16,7 @@ CASES = {
     "native-port1-attach": b"\5",
     "native-missing-message": b"\0",
     "native-remove": b"\0",
+    "native-port1-remove": b"\0",
     "native-detach": b"\1",
     "native-reattach": b"\2",
     "native-cache": b"\3",
@@ -207,7 +208,9 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             program = "CALLUSER"
             if number in original_ids:
                 raise ValueError("User library already registered")
-        registered_message = banked or name == "native-new-message"
+        registered_message = (
+            banked and name != "native-port1-remove"
+        ) or name == "native-new-message"
         if banked and before(0x26C39) != 0x23C21:
             raise ValueError("Unexpected Stock ERAM selector")
         case = output / name
@@ -380,6 +383,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             "native-port1-attach",
             "native-missing-message",
             "native-remove",
+            "native-port1-remove",
             "native-detach",
             "native-reattach",
             "native-cache",
@@ -408,6 +412,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         ids = [read(0x86120 + 16 * i, 3) for i in range(read(0x8611D, 3))]
         removed = name in (
             "native-remove",
+            "native-port1-remove",
             "native-missing-message",
             "native-detach",
             "native-reattach",
@@ -424,6 +429,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 original_records,
                 read,
                 bank=bank,
+                removed=removed,
                 selector=before(0x26C39),
                 number=number,
             )
@@ -618,6 +624,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     "native-port1-attach",
                     "native-missing-message",
                     "native-remove",
+                    "native-port1-remove",
                     "native-detach",
                     "native-reattach",
                     "native-cache",
