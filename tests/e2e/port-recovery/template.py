@@ -889,11 +889,15 @@ def run_registered_activation(
             expected_flash=expected,
         )
         require(verify_busy_reads(args, retry) > 0, "Retry did not program the recovered tail")
+        reopened = boot(retry / "state", "reopened")
+        require_stock_pc(reopened)
+        require((reopened / "flash").read_bytes() == expected, "Restart changed the reused slot")
+        require(verify_busy_reads(args, root / "reopened") == 0, "Closed journal wrote on restart")
         recall = root / "recall"
         transfer(
             args,
             recall,
-            retry / "state",
+            reopened,
             args.build,
             "RETRY",
             installed=True,

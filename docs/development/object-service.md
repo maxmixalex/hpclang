@@ -1007,8 +1007,9 @@ On HP49g+ and HP50g original ROMs, the registered recovery fixture stages a
 one-sector journal, checks its RAM reservation and activates the authority using
 the native Flash driver. On the next boot the installed guard restores the free
 tail and retires the transaction. A second boot performs no Flash writes.
-The fixture then stores library 123 in the reclaimed slot, compares the complete
-2 MiB Flash image and uses Stock `RCL` to read the library back into HOME.
+The fixture then stores library 123 in the reclaimed slot and restarts Stock.
+It checks that this boot leaves the complete 2 MiB Flash image intact and
+performs no Flash writes, then uses Stock `RCL` to read the library into HOME.
 Public Port 2 writes still return `ENOSPC` when the erased tails are full.
 Automatic reclamation needs a trusted installation with exclusive ownership and
 recovery that runs before other Stock code can use the affected sector.
