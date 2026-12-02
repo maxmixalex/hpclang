@@ -2499,6 +2499,19 @@ static void test_list_overlap(void)
     put(&image, 26, 0x312b, 5);
     assert(hpclang_rpl_reference_composite_overlap(&reader, 0, words[0], 0x41008, 0x41009) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
+
+    /* The nested visitor sees the indexed command before the bank pointer. */
+    image.size = 36;
+    put(&image, 5, 0x2baa, 5);
+    put(&image, 10, 0x41008, 5);
+    put(&image, 15, 0x23c21, 5);
+    put(&image, 20, 0x2e92, 5);
+    put(&image, 25, 1, 3);
+    put(&image, 28, 2, 3);
+    put(&image, 31, 0x312b, 5);
+    assert(hpclang_rpl_reference_composite_overlap(&reader, 0, words[0], 0x41008, 0x41009) == 1);
+    assert(hpclang_rpl_reference_composite_overlap(&reader, 0, words[0], 0x41009, 0x4100a) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
 }
 
 static void test_sequence_stack_overlap(void)
