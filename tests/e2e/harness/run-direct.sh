@@ -80,7 +80,7 @@ case "$HPCLANG_E2E_FAMILY" in
         fi
         ;;
     hp48)
-        curl -fL --retry 3 \
+        curl -fL --retry 3 --retry-all-errors \
             https://blog.lyc8503.net/en/post/hp39gs-modify/48gii.bin \
             -o "$ROOT/build/hp48gii-nor.bin"
         printf '%s  %s\n' \
