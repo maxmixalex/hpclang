@@ -30,7 +30,8 @@ extern "C"
         HPCLANG_PORT_REPLACE_BACKUP = 1u << 4,
         HPCLANG_PORT_REMOVE_BACKUP = 1u << 5,
         HPCLANG_PORT_CREATE_LIBRARY = 1u << 6,
-        HPCLANG_PORT_RECOVER = 1u << 7
+        HPCLANG_PORT_RECOVER = 1u << 7,
+        HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8
     };
 
     struct hpclang_port_info
@@ -153,6 +154,14 @@ extern "C"
      * runtime with ownership retained; it does not return a recoverable error.
      */
     int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library);
+
+    /* Logically remove a library stored in HP49g+/HP50g Stock Port 2. The
+     * native catalog and HOME attachment table must both be clear for this
+     * ID (EBUSY even if the ID is registered in another port). The library
+     * payload stays at its original address. An inactive ID absent from Port 2
+     * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
+     * This operation preserves other records and does not reclaim Flash. */
+    int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
     /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.
      * A clean port returns success without programming Flash. Returns 0 or -1

@@ -99,6 +99,12 @@ int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
                                             0x200000u};
     return hpclang_rpl_flash_remove_backup(&io, name, name_length, NULL);
 }
+int hpclang_stock_flash_remove_library(uint32_t number)
+{
+    const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
+                                            0x200000u};
+    return hpclang_rpl_flash_remove_library(&io, number, NULL);
+}
 int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
 {
     if (!port2_available)
@@ -298,9 +304,10 @@ static void test_discovery(void)
             assert(hpclang_port_query(port, &info) == 0);
             assert(info.available == info.implemented);
             if (present && port == 2)
-                assert(info.available == (reads | HPCLANG_PORT_CREATE_BACKUP |
-                                          HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
-                                          HPCLANG_PORT_CREATE_LIBRARY | HPCLANG_PORT_RECOVER));
+                assert(info.available ==
+                       (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
+                        HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY |
+                        HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY));
         }
     }
     device.model = boot.model = HPCLANG_MODEL_HP48GII;
@@ -923,6 +930,38 @@ int main(void)
     copy = hpclang_port_library_get(2, 123);
     assert(copy && copy->nibble_count == library_snapshot->nibble_count);
     assert(!memcmp(copy->data, library_snapshot->data, (copy->nibble_count + 1) / 2));
+    boot.model = device.model = HPCLANG_MODEL_HP50G;
+    unsigned before_remove = flash_writes;
+    assert(hpclang_port_library_remove(2, 4096) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_remove(1, 123) == -1 && errno == ENOSYS);
+    const uint32_t catalog = 0x8611du, home = 0x92000u;
+    put_word(0x80711, home);
+    put_word(home, 0x2a96);
+    put_word(home + 5, 1);
+    put_word(home + 8, 123);
+    assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    put_word(home + 5, 0);
+    put_word(catalog, 1);
+    put_word(catalog + 3, 123);
+    assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    put_word(catalog, 0);
+    assert(flash_writes == before_remove);
+    uint8_t *original_flash = malloc(sizeof flash);
+    assert(original_flash);
+    memcpy(original_flash, flash, sizeof flash);
+    /* An ambiguous ID across banks must leave both copies untouched. */
+    memcpy(flash[1] + 0x20a, flash[0] + 0x20a, 64);
+    assert(hpclang_port_library_remove(2, 123) == -1 && errno == EILSEQ);
+    assert(flash_writes == before_remove);
+    memcpy(flash, original_flash, sizeof flash);
+    assert(!hpclang_port_library_remove(2, 123));
+    /* Status is two nibbles; all of the payload and the other banks stay put. */
+    assert(original_flash[0x20a] == 3 && original_flash[0x20b] == 5);
+    original_flash[0x20a] = original_flash[0x20b] = 0;
+    assert(!memcmp(original_flash, flash, sizeof flash));
+    free(original_flash);
+    assert(!hpclang_port_library_get(2, 123) && errno == ENOENT);
+    assert(hpclang_port_library_remove(2, 123) == -1 && errno == ENOENT);
     hpclang_object_release(library_snapshot);
     assert(hpclang_object_kind(copy) == HPCLANG_OBJECT_LIBRARY);
     hpclang_object_release(copy);

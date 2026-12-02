@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <hpclang/abi.h>
 #include <hpclang/target.h>
 #include <hpclang/time.h>
@@ -287,7 +288,7 @@ int hpclang_stock_flash_create_library(const uint8_t *record, uint32_t bytes)
     return create_record(record, bytes, 1);
 }
 
-int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
+static int remove_record(const uint8_t *name, uint32_t name_length, const uint32_t *library)
 {
     struct flash_owner owner;
     int result = open_prepared_flash(&owner);
@@ -296,7 +297,8 @@ int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
     const struct hpclang_rpl_flash_io io = {0, append_read, append_program, user_flash.first,
                                             user_flash.end};
     uint32_t attempted = UINT32_MAX;
-    result = hpclang_rpl_flash_remove_backup(&io, name, name_length, &attempted);
+    result = library ? hpclang_rpl_flash_remove_library(&io, *library, &attempted)
+                     : hpclang_rpl_flash_remove_backup(&io, name, name_length, &attempted);
     if (result == HPCLANG_RPL_FLASH_DIRTY && attempted != UINT32_MAX) {
         /* Preserve payload and mapping ownership until the native tombstone
          * is verified. Never resume Stock with a partial status byte. */
@@ -306,6 +308,16 @@ int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
     }
     close_flash(&owner);
     return result;
+}
+
+int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
+{
+    return remove_record(name, name_length, NULL);
+}
+
+int hpclang_stock_flash_remove_library(uint32_t number)
+{
+    return remove_record(NULL, 0, &number);
 }
 
 int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)

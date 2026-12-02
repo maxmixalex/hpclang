@@ -70,6 +70,8 @@ int main(void)
         copy = hpclang_port_library_get(port, (uint32_t)number);
         if (!port)
             phase = copy != NULL;
+        if (phase && port == 2 && !copy && errno == ENOENT)
+            phase = 2;
         if (!phase) {
             if (copy || errno != ENOENT || hpclang_port_library_create(port, source))
                 goto done;
@@ -89,11 +91,25 @@ int main(void)
                 goto done;
         }
         failure = 4 + 16 * port;
+        if (phase == 2 && port == 2) {
+            if (hpclang_port_library_remove(2, 123) != -1 || errno != ENOENT)
+                goto done;
+            hpclang_object_release(witness);
+            witness = NULL;
+            continue;
+        }
         if (!equal(copy, source))
             goto done;
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
+        if (phase == 1 && port == 2) {
+            failure = 0x46;
+            if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
+                hpclang_port_library_remove(2, 275) != -1 || errno != EBUSY ||
+                hpclang_port_library_remove(2, 123))
+                goto done;
+        }
         hpclang_object_release(copy);
         copy = NULL;
         hpclang_object_release(witness);

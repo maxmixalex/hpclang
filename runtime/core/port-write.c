@@ -277,6 +277,33 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
             : hpclang_rpl_port0_create_library(&io, library->data, library->nibble_count));
 }
 
+int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
+{
+    if (library_number > 0xfffu || port > 2) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (port != 2) {
+        errno = ENOSYS;
+        return -1;
+    }
+    struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
+    if (hpclang_port_query(port, &info))
+        return -1;
+    if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    int state = hpclang_library_query(library_number);
+    if (state < 0)
+        return -1;
+    if (state) {
+        errno = EBUSY;
+        return -1;
+    }
+    return flash_result(hpclang_stock_flash_remove_library(library_number));
+}
+
 int hpclang_port_backup_replace(uint32_t port, const uint8_t *name, uint32_t name_length,
                                 const struct hpclang_object *value)
 {

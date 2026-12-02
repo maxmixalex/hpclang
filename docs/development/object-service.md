@@ -692,9 +692,10 @@ checks library-ID uniqueness across all six user banks, and appends under the
 same exclusive mapping and failed-write cleanup as backups. Existing libraries
 and backups remain at their original addresses. The operation neither registers
 nor attaches the library. Full media returns `ENOSPC` without reclamation.
-The independent `port-library` client passes both Stock launches on HP49g+
-and HP50g, checking original RPL witnesses for all three ports and duplicate-ID
-refusal. Host coverage includes IDs with different titles, CRC/type rejection,
+`hpclang_port_library_remove(2, id)` clears the native status byte of one library.
+A registered or HOME-attached ID returns `EBUSY`. A successful removal keeps
+the payload and adjacent records in place. The independent `port-library` client
+checks native recalls, duplicate IDs and whether deletion persists across relaunch. Host coverage includes IDs with different titles, CRC/type rejection,
 all-bank preflight, full media and cleanup at each programming failure point.
 
 Library registration requires a separate relocation operation. Paired HP49g+
