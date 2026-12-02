@@ -477,6 +477,18 @@ static void test_stock_directory_overlap(void)
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x20, 0x21) == 1);
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x40, 0x41) == 1);
     assert(!hpclang_rpl_port1_stock_directory_overlap(&reader, 0x21, 0x40));
+    /* The catalog and HOME cache each hold an executable switch address as
+     * well as a payload address. Either switch can point into the edited range. */
+    put_word(&image, 85, 0x40055, 5);
+    put_word(&image, 31, 0x40065, 5);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x55, 0x56) == 1);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x65, 0x66) == 1);
+    assert(!hpclang_rpl_port1_stock_directory_overlap(&reader, 0x56, 0x65));
+    image.fail_at = 21;
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x55, 0x56) ==
+           HPCLANG_RPL_SPAN_UNAVAILABLE);
+    put_word(&image, 85, 0x23c21, 5);
+    put_word(&image, 31, 0x23c21, 5);
     image.fail_at = 21;
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x20, 0x21) ==
            HPCLANG_RPL_SPAN_UNAVAILABLE);

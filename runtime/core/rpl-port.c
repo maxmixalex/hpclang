@@ -59,18 +59,24 @@ struct port1_catalog_range
     int hit;
 };
 
+static int in_eram_window_range(uint32_t address, uint32_t first, uint32_t end)
+{
+    return address >= 0x40000u + first && address < 0x40000u + end;
+}
+
 static int port1_catalog_binding(void *context, uint32_t record, uint32_t number,
                                  const struct hpclang_rpl_library_binding *binding)
 {
     (void)record;
     (void)number;
     struct port1_catalog_range *range = context;
+    if (in_eram_window_range(binding->bank_switch, range->first, range->end))
+        range->hit = 1;
     if (binding->bank_switch != range->bank_switch)
         return 0;
     if (binding->address < 0x40000u || binding->address >= 0x80000u)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
-    uint32_t offset = binding->address - 0x40000u;
-    if (range->first <= offset && offset < range->end)
+    if (in_eram_window_range(binding->address, range->first, range->end))
         range->hit = 1;
     return 0;
 }
@@ -259,8 +265,8 @@ static int check_home_cache(void *context, uint32_t record, uint32_t number, uin
         if (prologue != 0x02baau || !bank_switch || pointer < 0x40000u || pointer >= 0x80000u)
             return HPCLANG_RPL_SPAN_UNSUPPORTED;
         /* ERAM can overlay a Flash window, including noncanonical Stock switches. */
-        uint32_t offset = pointer - 0x40000u;
-        if (range->first <= offset && offset < range->end)
+        if (in_eram_window_range(pointer, range->first, range->end) ||
+            in_eram_window_range(bank_switch, range->first, range->end))
             range->hit = 1;
     }
     return 0;
