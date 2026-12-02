@@ -327,6 +327,29 @@ static void plan_append_space(const struct hpclang_rpl_flash_io *io)
     assert(hpclang_rpl_flash_plan_append_space(io, sizeof record, &plan) ==
            HPCLANG_RPL_FLASH_DIRTY);
     assert(plan.slot == 12 && plan.sector_count == 34 && !writes);
+
+    init();
+    const uint32_t request = 0x1fef8u;
+    assert(!hpclang_rpl_flash_plan_journaled_append_space(io, request, &plan));
+    assert(plan.slot == base + 0x105u && !plan.sector_count);
+    for (unsigned index = 0; index < 6; ++index)
+        fill_bank(index);
+    /* Only bank zero can hold journals. Its own short deleted suffix is
+     * cheaper, but only the second bank can be recovered with those records. */
+    flash[0x106] = 30;
+    flash[0x107] = 0;
+    flash[0x108] = 0xf0;
+    plan = (struct hpclang_rpl_flash_append_space){12, 34};
+    assert(hpclang_rpl_flash_plan_journaled_append_space(io, request, &plan) ==
+           HPCLANG_RPL_FLASH_NOSPACE);
+    assert(plan.slot == 12 && plan.sector_count == 34 && !writes);
+    /* End the deleted record at the start of the last sector of bank one. */
+    extent = (0x1f000u - 0x105u - 1u) * 2u;
+    flash[0x20106] = (uint8_t)extent;
+    flash[0x20107] = (uint8_t)(extent >> 8);
+    flash[0x20108] = (uint8_t)(0xf0u | (extent >> 16));
+    assert(!hpclang_rpl_flash_plan_journaled_append_space(io, request, &plan));
+    assert(plan.slot == base + 0x20105u && plan.sector_count == 31u && !writes);
 }
 
 static int string_nibble(void *context, uint32_t address, uint8_t *value)
