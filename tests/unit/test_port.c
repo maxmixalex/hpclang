@@ -785,8 +785,13 @@ int main(void)
     assert(memory[port1_limit] == 11);
     assert(hpclang_port_backup_create(1, (const uint8_t *)"ERAM", 4, object) == -1 &&
            errno == EEXIST);
-    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, object) == -1 &&
-           errno == ENOSYS);
+    reject_next_write = 1;
+    assert(!hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, object));
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"MISS", 4, object) == -1 &&
+           errno == ENOENT);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"MISS", 4) == -1 && errno == ENOENT);
+    assert(reject_next_write);
+    reject_next_write = 0;
     port1_limit = 0;
     assert(hpclang_port_backup_create(1, (const uint8_t *)"OTHER", 5, object) == -1 &&
            errno == ENOSPC);

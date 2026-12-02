@@ -24,7 +24,7 @@ static int snapshot_read(void *context, uint32_t offset, uint8_t *value)
 static int mutation_result(int result);
 static int flash_result(int result);
 
-static int writable_port(uint32_t port, int allow_extended)
+static int writable_port(uint32_t port)
 {
     if (port > 2) {
         errno = EINVAL;
@@ -33,7 +33,7 @@ static int writable_port(uint32_t port, int allow_extended)
     const struct hpclang_device_info *device = hpclang_device_info();
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     if (!device || !boot || !boot->saturn_state ||
-        (port > 0 && (!allow_extended || device->family != HPCLANG_FAMILY_HP4950)) ||
+        (port > 0 && device->family != HPCLANG_FAMILY_HP4950) ||
         (device->family != HPCLANG_FAMILY_HP48 && device->family != HPCLANG_FAMILY_HP4950)) {
         errno = ENOSYS;
         return -1;
@@ -94,6 +94,32 @@ static int flash_result(int result)
     return -1;
 }
 
+static int check_port1_references(void *context, uint32_t first, uint32_t end)
+{
+    (void)context;
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io roots;
+    if (!hpclang_rpl_stock_mutation_io(&roots, &memory))
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    int temp = hpclang_rpl_port1_check_temp(&roots, first, end);
+    if (temp == HPCLANG_RPL_MUTATION_BUSY)
+        return temp;
+    const struct hpclang_rpl_reader reader = {roots.read_nibble, roots.context};
+    int home = hpclang_rpl_port1_home_value_overlap(&reader, first, end);
+    if (home > 0)
+        return HPCLANG_RPL_MUTATION_BUSY;
+    if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
+        return temp;
+    if (home == HPCLANG_RPL_SPAN_UNAVAILABLE)
+        return HPCLANG_RPL_MUTATION_IO;
+    if (home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    /* TEMP and HOME alone cannot authorize overwriting native ERAM references. */
+    return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+}
+
+static const struct hpclang_rpl_port1_guard port1_guard = {check_port1_references, NULL};
+
 static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length,
                         const struct hpclang_object *value, int replace)
 {
@@ -101,7 +127,7 @@ static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length
         errno = EINVAL;
         return -1;
     }
-    if (writable_port(port, !replace || port == 2))
+    if (writable_port(port))
         return -1;
     const struct hpclang_rpl_reader source = {snapshot_read, &value};
     if (port == 2)
@@ -124,9 +150,12 @@ static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length
         errno = ENOSYS;
         return -1;
     }
-    result = port == 1 ? hpclang_rpl_port1_create_backup(&io, limit, packed, span)
-             : replace ? hpclang_rpl_port0_replace_backup(&io, packed, span)
-                       : hpclang_rpl_port0_create_backup(&io, packed, span);
+    if (port == 1)
+        result = replace ? hpclang_rpl_port1_replace_backup(&io, limit, packed, span, &port1_guard)
+                         : hpclang_rpl_port1_create_backup(&io, limit, packed, span);
+    else
+        result = replace ? hpclang_rpl_port0_replace_backup(&io, packed, span)
+                         : hpclang_rpl_port0_create_backup(&io, packed, span);
     free(packed);
     return mutation_result(result);
 }
@@ -190,7 +219,7 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
         errno = EINVAL;
         return -1;
     }
-    if (writable_port(port, 1))
+    if (writable_port(port))
         return -1;
     if (port == 2) {
         const struct hpclang_rpl_reader reader = {snapshot_read, &library};
@@ -235,12 +264,21 @@ int hpclang_port_backup_remove(uint32_t port, const uint8_t *name, uint32_t name
         errno = EINVAL;
         return -1;
     }
-    if (writable_port(port, port == 2))
+    if (writable_port(port))
         return -1;
     if (port == 2)
         return flash_result(hpclang_stock_flash_remove_backup(name, name_length));
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
+    if (port == 1) {
+        uint32_t limit;
+        if (!hpclang_rpl_stock_port1_mutation_io(&io, &limit)) {
+            errno = ENOSYS;
+            return -1;
+        }
+        return mutation_result(
+            hpclang_rpl_port1_remove_backup(&io, limit, name, name_length, &port1_guard));
+    }
     if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
         errno = ENOSYS;
         return -1;

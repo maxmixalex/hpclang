@@ -574,7 +574,7 @@ On 2026-10-04 the maintainer accepted these individual M7.3j limitations:
 | Namespace | Native model | Current limitation and retained work |
 | --- | --- | --- |
 | Port 0 | Main RAM, containing library/backup objects | Enumeration, owned reads and backup create/replace/remove have local Stock coverage, including three-launch persistence. Complete library mutation and relocation remain in M8.0. |
-| Port 1 | Extended/banked RAM, containing library/backup objects | HP49g+/HP50g owned reads and backup/library creation pass local Stock, including relaunch and native RPL recall. Replacement/removal still require bank/reference handling. |
+| Port 1 | Extended/banked RAM, containing library/backup objects | HP49g+/HP50g owned reads and backup/library creation pass local Stock, including relaunch and native RPL recall. Repeating a byte-identical backup save succeeds without writes. Changing or deleting a backup still requires bank/reference handling. |
 | Port 2 | Flash, containing library/backup objects | Owned backup/library reads and enumeration pass HP49g+/HP50g Stock across three launches. Backup creation uses validated erased tails with synchronous error cleanup; removal preserves the payload and clears its status only. Replacement appends before deleting the old status; reclamation and power-loss behavior remain open. |
 
 HPGCC3 `libs_workspace/headers/sat3.h` documents these object types and memory
@@ -1056,6 +1056,13 @@ remove the string after another relaunch. No reinstallation, reset or fixture
 injection occurs between launches. Internal library-record creation preserves
 existing record addresses and rejects duplicate library IDs; it does not yet
 provide public library installation or attachment.
+
+On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
+with the same encoded record. This preserves the record address and performs
+no writes. For both replacement and removal, an absent name returns `ENOENT`.
+A known TEMP or HOME reference into the affected range returns `EBUSY` on a
+requested change. Where those checks cannot establish exclusive ownership,
+the runtime leaves the record in place.
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared
 catalog and HOME attachment check before moving records. It reads the ERAM bank
