@@ -159,17 +159,29 @@ struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32
     memcpy(object->data, packed, bytes);
     if (nibble_count & 1u)
         object->data[bytes - 1] &= 0x0fu;
-    const struct hpclang_object *source = object;
-    const struct hpclang_rpl_reader reader = {snapshot_read, &source};
-    struct hpclang_rpl_port_cursor cursor = {.end = nibble_count};
-    struct hpclang_rpl_port_entry entry;
-    if (hpclang_rpl_port_next(&reader, &cursor, &entry) != 1 ||
-        entry.prologue != object->native_prologue || entry.span != nibble_count) {
+    if (hpclang_port_library_number(object) < 0) {
         free(object);
         errno = EILSEQ;
         return NULL;
     }
     return object;
+}
+
+int hpclang_port_library_number(const struct hpclang_object *library)
+{
+    if (!library || library->kind != HPCLANG_OBJECT_LIBRARY) {
+        errno = EINVAL;
+        return -1;
+    }
+    const struct hpclang_rpl_reader reader = {snapshot_read, &library};
+    struct hpclang_rpl_port_cursor cursor = {.end = library->nibble_count};
+    struct hpclang_rpl_port_entry entry;
+    if (hpclang_rpl_port_next(&reader, &cursor, &entry) != 1 || entry.prologue != 0x02b40u ||
+        entry.span != library->nibble_count) {
+        errno = EILSEQ;
+        return -1;
+    }
+    return (int)entry.library_number;
 }
 
 int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library)

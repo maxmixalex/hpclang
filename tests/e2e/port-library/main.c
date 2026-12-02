@@ -54,7 +54,8 @@ int main(void)
         goto done;
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);
-    if (!source)
+    int number = hpclang_port_library_number(source);
+    if (number != 123)
         goto done;
     for (uint32_t port = 0; port < 3; ++port) {
         failure = 1 + 16 * port;
@@ -66,7 +67,7 @@ int main(void)
         if (!(info.available & HPCLANG_PORT_CREATE_LIBRARY))
             goto done;
         failure = 2 + 16 * port;
-        copy = hpclang_port_library_get(port, 123);
+        copy = hpclang_port_library_get(port, (uint32_t)number);
         if (!port)
             phase = copy != NULL;
         if (!phase) {

@@ -129,6 +129,11 @@ extern "C"
     struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
                                                        uint32_t nibble_count);
 
+    /* Read the embedded 12-bit ID of an owned library snapshot without opening
+     * a port. Returns -1 with EINVAL for a null or non-library object, or
+     * EILSEQ for an invalid record, length or CRC. */
+    int hpclang_port_library_number(const struct hpclang_object *library);
+
     /* Copy a complete library encoding by its 12-bit native library number.
      * This does not attach, install or execute the library. */
     struct hpclang_object *hpclang_port_library_get(uint32_t port, uint32_t library_number);
