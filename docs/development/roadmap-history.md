@@ -5820,15 +5820,14 @@ do not replace physical-device validation or close the remaining release goals.
 - [x] Validate release installation, reproducible assets, resource limits,
   error handling and Stock restoration; finish public documentation separately
   from internal design/history.
-- [ ] Evaluate the retained independent-launcher option against concrete
-  packaging/portability benefits. Any scope decision remains explicit; M8
-  does not silently turn this evaluation into an implemented launcher claim.
-  This is retained follow-up work, not the current Port 2 priority or a
-  prerequisite for continuing native port services.
+- [x] Evaluate the independent-launcher option against concrete packaging and
+  portability benefits. The SDK keeps its existing launchers as the supported
+  default. Independent Notebook packages remain experimental.
+  [Packaging measurements and migration decision](architecture.md#source-level-family-assessment)
   - [x] Prototype Stock-to-ARM entry and normal return without invoking
     ARMToolbox / library 275, then connect the existing HPC1 loader. A minimal
     entry probe alone does not establish an independent application launcher.
-  - [ ] Evaluate owned page allocation, MMU setup, relocation roots, native
+  - [x] Evaluate owned page allocation, MMU setup, relocation roots, native
     service coexistence and exit recovery across all three platform families,
     including the HP39 Aplet boundary and smallest-model memory budget.
   - [x] Present a migration decision and acceptance plan before retiring the
