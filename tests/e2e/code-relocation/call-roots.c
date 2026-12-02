@@ -559,13 +559,15 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         uint32_t current_home;
         if (probe_read_word(&io, 0x80711, 5, &current_home) ||
             probe_collect(p, &reader, current_home) ||
-            hpclang_rpl_catalog_plan_remove(&reader, io.library_table, 0x100000 - io.library_table,
-                                            number, &removal) != 1)
+            hpclang_rpl_ram_library_removal_plan(
+                &source, port, limit, port1 ? eram_switch : 0, &reader, io.library_table,
+                0x100000 - io.library_table, number, &removal) != 1)
             goto failed_roundtrip;
         const struct hpclang_rpl_catalog_repairs undo = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
             NULL, 0};
-        if (hpclang_rpl_catalog_remove_repaired(&io, number, &removal, &undo))
+        if (hpclang_rpl_ram_library_unregister_repaired(
+                &io, &source, port, limit, port1 ? eram_switch : 0, number, &removal, &undo))
             goto failed_roundtrip;
         for (uint32_t i = 0; i < snapshot_size; ++i) {
             uint8_t value;
