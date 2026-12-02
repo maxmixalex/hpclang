@@ -1642,6 +1642,20 @@ static void test_port0_backup_overlap(void)
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
     assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41233, 0x41234));
     assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236));
+    /* An indexed library command before the backup cannot hide a known bank pointer. */
+    put_word(0x82000, 5, 0x2e92);
+    put_word(0x82005, 3, 123);
+    put_word(0x82008, 3, 0);
+    uint32_t indexed_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 11, NULL, 0, &packed, &indexed_span));
+    uint32_t indexed = 0x92000 - indexed_span;
+    for (uint32_t n = 0; n < indexed_span; ++n)
+        memory[indexed + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
+    free(packed);
+    put_word(0x80716, 5, indexed);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(0x92000 + span, 5, 0xfffff);
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
     put_word(0x80716, 5, 0x40000);
@@ -3006,6 +3020,30 @@ static void check_guarded_temp(const struct hpclang_rpl_mutation_io *io)
            HPCLANG_RPL_MUTATION_UNAVAILABLE);
     assert(hpclang_rpl_mutation_visit_guarded_temp(&tracked, NULL, visit_temp_dependency, &state) ==
            HPCLANG_RPL_MUTATION_UNAVAILABLE);
+    assert(!writes);
+}
+
+static void test_port1_temp_references(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(0);
+    uint32_t bottom = 0x83000, payload = bottom + 6;
+    put_word(TEMPTOP - 5, 5, bottom);
+    put_word(bottom, 5, 0);
+    /* One allocation holds an indexed command followed by a bank pointer. */
+    put_word(payload, 5, 0x2e92);
+    put_word(payload + 5, 3, 123);
+    put_word(payload + 8, 3, 0);
+    put_word(payload + 11, 5, 0x2baa);
+    put_word(payload + 16, 5, 0x41234);
+    put_word(payload + 21, 5, 0x23c21);
+    put_word(payload + 26, 5, 32);
+    put_word(TEMPTOP, 5, payload + 31);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1235, 0x1236) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    put_word(payload + 26, 5, 0);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_MALFORMED);
+    put_word(TEMPTOP, 5, bottom + 5);
+    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_OK);
     assert(!writes);
 }
 
@@ -4922,6 +4960,7 @@ int main(void)
     test_home_detach();
     test_catalog_switch_growth();
     test_temp_allocation_visit();
+    test_port1_temp_references();
     test_read_only_root_visit();
     test_root_sources();
     test_display_root_relocation();

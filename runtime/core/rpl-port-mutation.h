@@ -27,6 +27,13 @@ struct hpclang_rpl_port1_guard
     void *context;
 };
 
+/* Read-only part of Port 1 edit preflight. Validate the Stock main-RAM TEMP
+ * allocation chain and inspect its typed payloads for references to the given
+ * ERAM-relative range. A hit returns BUSY, including pointers in a secondary
+ * object in the same allocation. OK covers only these TEMP payloads. */
+int hpclang_rpl_port1_check_temp(const struct hpclang_rpl_mutation_io *main_io, uint32_t first,
+                                 uint32_t end);
+
 /* Internal ERAM edits require the reference guard; absence is UNAVAILABLE.
  * Surviving backups and the proposed replacement are checked for references into
  * the invalidated range before writing. These routines do not relocate banked references. Libraries

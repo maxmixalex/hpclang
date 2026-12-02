@@ -187,9 +187,17 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
                                             uint32_t address, uint32_t prologue, uint32_t first,
                                             uint32_t end);
 
+/* Scan consecutive typed objects within one allocation. A known native reference
+ * into [first,end) returns 1. Unresolved edges or unparseable trailing storage
+ * cannot establish absence. External targets are not followed. */
+int hpclang_rpl_reference_payload_overlap(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                          uint32_t length, uint32_t first, uint32_t end);
+
 /* Check each backup in the Stock Port 0 chain for references into the half-open
  * native address range. Validate the full chain, including records after a hit.
- * Libraries are validated as records but their contents need separate checks. */
+ * A known reference pins the range even when another edge is unresolved.
+ * Without a hit, an unresolved edge returns UNSUPPORTED. Libraries are
+ * validated as records but their contents need separate checks. */
 int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 

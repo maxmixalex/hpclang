@@ -1167,19 +1167,23 @@ int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, ui
     struct hpclang_rpl_port_cursor cursor = {start, 0x100000u, 0};
     struct hpclang_rpl_port_entry entry;
     struct hpclang_rpl_reference_node workspace[32];
-    uint32_t range[] = {first, end};
+    struct composite_range_search search = {{first, end}, 0};
     int hit = 0;
     while ((result = hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
         if (entry.prologue != 0x2b62u)
             continue;
         const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
         int overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
-                                                         composite_range_edge, range);
+                                                         search_composite_range, &search);
         if (overlap < 0)
             return overlap;
         hit |= overlap;
     }
-    return result < 0 ? result : hit;
+    if (result < 0)
+        return result;
+    if (!hit && search.unresolved)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return hit;
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,
@@ -1253,6 +1257,42 @@ int hpclang_rpl_reference_visit_guarded_nested(const struct hpclang_rpl_reader *
     return scan.error ? scan.error : result;
 }
 
+static int visit_object_sequence(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                 uint32_t length, struct nested_traversal *walk)
+{
+    while (length) {
+        if (!walk->remaining)
+            return HPCLANG_RPL_SPAN_BOUNDS;
+        uint32_t span;
+        int result = hpclang_rpl_object_span(reader, first, length, &span);
+        if (!result) {
+            if (!span || span > length)
+                return HPCLANG_RPL_SPAN_BOUNDS;
+            const struct hpclang_rpl_reference_node root = {first, span, 0};
+            result = visit_nested_root(reader, &root, walk);
+        }
+        if (result)
+            return result;
+        first += span;
+        length -= span;
+    }
+    return 0;
+}
+
+int hpclang_rpl_reference_payload_overlap(const struct hpclang_rpl_reader *reader, uint32_t address,
+                                          uint32_t length, uint32_t first, uint32_t end)
+{
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (address >= 0x100000u || length > 0x100000u - address || first >= end || end > 0x100000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    struct hpclang_rpl_reference_node workspace[32];
+    struct composite_range_search search = {{first, end}, 0};
+    struct nested_traversal walk = {workspace, 32, 0, 128, search_composite_range, &search};
+    int result = visit_object_sequence(reader, address, length, &walk);
+    return !result && search.unresolved ? HPCLANG_RPL_SPAN_UNSUPPORTED : result;
+}
+
 int hpclang_rpl_reference_visit_guarded_objects(const struct hpclang_rpl_reader *reader,
                                                 uint32_t first, uint32_t length,
                                                 struct hpclang_rpl_reference_node *workspace,
@@ -1268,23 +1308,8 @@ int hpclang_rpl_reference_visit_guarded_objects(const struct hpclang_rpl_reader 
     struct guarded_reference_scan scan = {reader, dependency, context, 0};
     const struct hpclang_rpl_reader observed = {guarded_reference_read, &scan};
     struct nested_traversal walk = {workspace, capacity, 0, node_budget, visit, context};
-    while (length) {
-        if (!walk.remaining)
-            return HPCLANG_RPL_SPAN_BOUNDS;
-        uint32_t span;
-        int result = hpclang_rpl_object_span(&observed, first, length, &span);
-        if (!result) {
-            if (!span || span > length)
-                return HPCLANG_RPL_SPAN_BOUNDS;
-            const struct hpclang_rpl_reference_node root = {first, span, 0};
-            result = visit_nested_root(&observed, &root, &walk);
-        }
-        if (scan.error || result)
-            return scan.error ? scan.error : result;
-        first += span;
-        length -= span;
-    }
-    return 0;
+    int result = visit_object_sequence(&observed, first, length, &walk);
+    return scan.error ? scan.error : result;
 }
 
 int hpclang_rpl_dispatch_reference_visit_guarded(
