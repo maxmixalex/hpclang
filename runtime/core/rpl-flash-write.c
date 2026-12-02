@@ -937,6 +937,7 @@ int hpclang_rpl_flash_prepare_write(const struct hpclang_rpl_flash_io *io)
 struct record_selection
 {
     uint32_t free_slot, match_slot, matches, match_bytes;
+    int match_starts_on_byte;
 };
 
 struct erased_tail
@@ -969,7 +970,7 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
     if (!io || !io->read16 || ((io->first | io->end) & 1u) || io->first > io->end ||
         io->end - io->first != 6u * 0x20000u || (!name && name_length) || name_length > 255u)
         return HPCLANG_RPL_FLASH_INVALID;
-    *selection = (struct record_selection){io->end, io->end, 0, 0};
+    *selection = (struct record_selection){.free_slot = io->end, .match_slot = io->end};
     for (uint32_t index = 0; index < 6u; ++index) {
         uint32_t bank = io->first + index * 0x20000u;
         uint16_t identity;
@@ -990,6 +991,7 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
                      ? entry.library_number == library_number
                      : entry.name_length == name_length &&
                            (!name_length || !memcmp(entry.name, name, name_length)))) {
+                selection->match_starts_on_byte = !(entry.address & 1u);
                 selection->match_slot = bank + entry.address / 2u - 4u;
                 if (tails && ((entry.address | cursor.address) & 1u))
                     return HPCLANG_RPL_FLASH_UNSUPPORTED;
@@ -1325,12 +1327,6 @@ int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io *io,
     return result;
 }
 
-static int select_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
-                         uint32_t name_length, uint32_t bytes, struct record_selection *selection)
-{
-    return select_record(io, name, name_length, 0x02b62u, 0, bytes, selection, NULL);
-}
-
 static int plan_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
                        uint32_t prologue, uint32_t *slot, struct erased_tail *tails)
 {
@@ -1625,20 +1621,37 @@ int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,
     return HPCLANG_RPL_FLASH_DIRTY;
 }
 
-int hpclang_rpl_flash_remove_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
-                                    uint32_t name_length, uint32_t *attempted_slot)
+static int remove_record(const struct hpclang_rpl_flash_io *io, uint32_t prologue,
+                         const uint8_t *name, uint32_t name_length, uint32_t number,
+                         uint32_t *attempted_slot)
 {
     struct record_selection selection;
-    int result = select_backup(io, name, name_length, 0, &selection);
+    int result = select_record(io, name, name_length, prologue, number, 0, &selection, NULL);
     if (result)
         return result;
     if (!selection.matches)
         return HPCLANG_RPL_FLASH_NOT_FOUND;
     if (selection.matches != 1u)
         return HPCLANG_RPL_FLASH_DIRTY;
+    if (!selection.match_starts_on_byte)
+        return HPCLANG_RPL_FLASH_UNSUPPORTED;
     if (attempted_slot)
         *attempted_slot = selection.match_slot;
     return hpclang_rpl_flash_finish_remove(io, selection.match_slot);
+}
+
+int hpclang_rpl_flash_remove_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
+                                    uint32_t name_length, uint32_t *attempted_slot)
+{
+    return remove_record(io, 0x02b62u, name, name_length, 0, attempted_slot);
+}
+
+int hpclang_rpl_flash_remove_library(const struct hpclang_rpl_flash_io *io, uint32_t number,
+                                     uint32_t *attempted_slot)
+{
+    if (number > 0xfffu)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return remove_record(io, 0x02b40u, NULL, 0, number, attempted_slot);
 }
 
 int hpclang_rpl_flash_discard_record(const struct hpclang_rpl_flash_io *io, uint32_t address,

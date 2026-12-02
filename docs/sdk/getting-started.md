@@ -341,6 +341,10 @@ The same call works on a snapshot retrieved from a port.
 Pass it to `hpclang_port_library_create(port, snapshot)` to store the library,
 then release the snapshot with `hpclang_object_release`. Catalog registration
 and HOME attachment are separate operations.
+On HP49g+ and HP50g, check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling
+`hpclang_port_library_remove(2, id)` to remove a stored Flash library. A registered
+or HOME-attached ID returns `EBUSY`. Removing the directory entry preserves the
+stored bytes, so the operation does not increase free Flash space.
 
 For example, this function counts the libraries attached to HOME. The list
 contains each number once, in ascending order, with both flags available.

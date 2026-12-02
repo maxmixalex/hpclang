@@ -276,6 +276,11 @@ int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io *io,
 int hpclang_rpl_flash_remove_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
                                     uint32_t name_length, uint32_t *attempted_slot);
 
+/* Same logical deletion for a unique library ID. The caller checks the
+ * registration and attachment state before acquiring the Flash transaction. */
+int hpclang_rpl_flash_remove_library(const struct hpclang_rpl_flash_io *io, uint32_t number,
+                                     uint32_t *attempted_slot);
+
 /* Complete a caller-owned, previously validated deletion. Accept status 53,
  * a partially cleared subset, or already deleted 00. No other byte changes.
  * DIRTY requires retaining ownership and retrying before native return. */
