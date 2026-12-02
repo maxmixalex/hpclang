@@ -870,7 +870,7 @@ static int load_reclaim_record(const struct hpclang_rpl_flash_io *flash, uint32_
 
 static int check_reclaim_sectors(const struct hpclang_rpl_flash_io *flash, uint32_t target,
                                  const uint32_t *slots, uint32_t count, uint8_t *scratch,
-                                 uint32_t capacity, enum reclaim_check check)
+                                 uint32_t capacity, enum reclaim_check check, int *retiring)
 {
     const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
@@ -885,6 +885,15 @@ static int check_reclaim_sectors(const struct hpclang_rpl_flash_io *flash, uint3
         if (slot < flash->first || slot >= flash->end || bytes >= flash->end - slot ||
             (slot >> 17) == (target >> 17) || (i && slot < slots[i - 1] + bytes))
             return HPCLANG_RPL_FLASH_INVALID;
+        if (retiring && !i) {
+            /* Retirement clears statuses in slot order. While the first is READY
+             * every journal must still be READY. Once closing starts, verify
+             * every target against its immutable image before allowing retirement. */
+            uint8_t status;
+            if (!load_bytes(flash, slot, &status, 1))
+                return HPCLANG_RPL_FLASH_DIRTY;
+            check = status == 0x7eu ? CHECK_RECORDS : CHECK_RETIREMENT;
+        }
         const uint8_t *image;
         int result = load_reclaim_record(flash, slot, destination, scratch, check, &image);
         if (result)
@@ -898,14 +907,27 @@ static int check_reclaim_sectors(const struct hpclang_rpl_flash_io *flash, uint3
             }
         }
     }
+    if (retiring)
+        *retiring = check == CHECK_RETIREMENT;
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_reclaim_resume_phase(const struct hpclang_rpl_flash_io *flash,
+                                           uint32_t target, const uint32_t *slots, uint32_t count,
+                                           uint8_t *scratch, uint32_t capacity, int *retiring)
+{
+    if (!retiring)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return check_reclaim_sectors(flash, target, slots, count, scratch, capacity, CHECK_RECORDS,
+                                 retiring);
 }
 
 int hpclang_rpl_flash_verify_reclaim_sectors(const struct hpclang_rpl_flash_io *flash,
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity)
 {
-    return check_reclaim_sectors(flash, target, slots, count, scratch, capacity, CHECK_TARGETS);
+    return check_reclaim_sectors(flash, target, slots, count, scratch, capacity, CHECK_TARGETS,
+                                 NULL);
 }
 
 int hpclang_rpl_flash_retire_reclaim_sectors(const struct hpclang_rpl_flash_io *flash,
@@ -914,8 +936,8 @@ int hpclang_rpl_flash_retire_reclaim_sectors(const struct hpclang_rpl_flash_io *
 {
     if (!flash || !flash->program16)
         return HPCLANG_RPL_FLASH_INVALID;
-    int result =
-        check_reclaim_sectors(flash, target, slots, count, scratch, capacity, CHECK_RETIREMENT);
+    int result = check_reclaim_sectors(flash, target, slots, count, scratch, capacity,
+                                       CHECK_RETIREMENT, NULL);
     if (result)
         return result;
     for (uint32_t i = 0; i < count; ++i) {
@@ -937,8 +959,8 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
 {
     if (!io || !io->flash.program16 || !io->erase_sector)
         return HPCLANG_RPL_FLASH_INVALID;
-    int checked =
-        check_reclaim_sectors(&io->flash, target, slots, count, scratch, capacity, CHECK_RECORDS);
+    int checked = check_reclaim_sectors(&io->flash, target, slots, count, scratch, capacity,
+                                        CHECK_RECORDS, NULL);
     if (checked)
         return checked;
     /* Finish continuation sectors before publishing the reclaimed suffix start. */

@@ -220,6 +220,12 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
 
     uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
     uint32_t staged[count];
+    struct hpclang_rpl_flash_io readonly = *io;
+    readonly.program16 = NULL;
+    assert(!hpclang_rpl_flash_plan_reclaim_slots(&readonly, base, count, scratch, sizeof scratch,
+                                                 staged));
+    assert(!memcmp(slots, staged, sizeof slots));
+    assert(!writes && original == fingerprint(sizeof flash));
     uint8_t *before = malloc(sizeof flash);
     assert(before);
     memcpy(before, flash, sizeof flash);
@@ -260,6 +266,10 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     assert(hpclang_rpl_flash_prepare_reclaim_sectors(io, base + HPCLANG_RPL_FLASH_SECTOR_BYTES,
                                                      count, journals, sizeof journals,
                                                      slots) == HPCLANG_RPL_FLASH_INVALID);
+    assert(hpclang_rpl_flash_plan_reclaim_slots(&readonly, base, count, scratch, sizeof scratch,
+                                                slots) == HPCLANG_RPL_FLASH_NOSPACE);
+    for (unsigned i = 0; i < count; ++i)
+        assert(slots[i] == UINT32_MAX);
     assert(hpclang_rpl_flash_stage_reclaim_sectors(io, base, count, scratch, sizeof scratch,
                                                    slots) == HPCLANG_RPL_FLASH_NOSPACE);
     for (unsigned i = 0; i < count; ++i)

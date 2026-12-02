@@ -1143,6 +1143,22 @@ int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io 
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                         uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                         uint32_t *slots)
+{
+    const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    uint32_t planned[0x20000u / HPCLANG_RPL_FLASH_SECTOR_BYTES];
+    if (!scratch || capacity < bytes || !slots)
+        return HPCLANG_RPL_FLASH_INVALID;
+    /* A zero stride reuses scratch for each candidate sector. */
+    int result = prepare_reclaim_records(io, target, count, scratch, 0, planned);
+    if (result)
+        return result;
+    memcpy(slots, planned, count * sizeof *slots);
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
 int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
                                             uint32_t *slots)
