@@ -1113,6 +1113,37 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
                                               range);
 }
 
+int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end)
+{
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first >= end || end > 0x100000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    uint32_t start;
+    int result = word(reader, 0x80716u, 5, &start);
+    if (result)
+        return result;
+    if (start < 0x80000u || start > 0xffffbu)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    struct hpclang_rpl_port_cursor cursor = {start, 0x100000u, 0};
+    struct hpclang_rpl_port_entry entry;
+    struct hpclang_rpl_reference_node workspace[32];
+    uint32_t range[] = {first, end};
+    int hit = 0;
+    while ((result = hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
+        if (entry.prologue != 0x2b62u)
+            continue;
+        const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
+        int overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
+                                                         composite_range_edge, range);
+        if (overlap < 0)
+            return overlap;
+        hit |= overlap;
+    }
+    return result < 0 ? result : hit;
+}
+
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,
                              const struct hpclang_rpl_reference_node *root,
                              struct nested_traversal *walk)

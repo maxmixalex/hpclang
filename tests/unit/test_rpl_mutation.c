@@ -1619,6 +1619,36 @@ static void test_backup_overwrite_preserves_old_value_and_crc(void)
     free(packed);
 }
 
+static void test_port0_backup_overlap(void)
+{
+    setup(1);
+    const struct hpclang_rpl_reader reader = {read_nibble, NULL};
+    put_word(0x80716, 5, 0x92000);
+    put_word(0x92000, 5, 0);
+    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235));
+    put_word(0x82000, 5, 0x2a74);
+    put_word(0x82005, 5, 0x2baa);
+    put_word(0x8200a, 5, 0x41234);
+    put_word(0x8200f, 5, 0x23c21);
+    put_word(0x82014, 5, 0x312b);
+    uint8_t *packed;
+    uint32_t span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 25, NULL, 0, &packed, &span));
+    /* Install directly in the fixture so its final terminator can be damaged. */
+    for (uint32_t n = 0; n < span; ++n)
+        memory[0x92000 + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
+    free(packed);
+    uint32_t before = writes;
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41233, 0x41234));
+    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236));
+    put_word(0x92000 + span, 5, 0xfffff);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
+    put_word(0x80716, 5, 0x40000);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == HPCLANG_RPL_SPAN_BOUNDS);
+    assert(writes == before);
+}
+
 static void test_port_remove_preserves_backup_references(void)
 {
     for (int variant = 0; variant < 6; ++variant) {
@@ -4904,6 +4934,7 @@ int main(void)
     test_port0_commit_failures();
     test_port0_create_library();
     test_library_table_reference_preservation();
+    test_port0_backup_overlap();
     test_port_remove_preserves_backup_references();
     test_backup_overwrite_preserves_old_value_and_crc();
     test_overwrite_port_value_preserves_references();
