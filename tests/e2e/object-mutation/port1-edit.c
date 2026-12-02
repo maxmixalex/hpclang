@@ -100,7 +100,7 @@ static int cpu_nibble(void *context, uint32_t address, uint8_t *value)
 }
 
 /* Test-only ownership proof: these records are appended during this invocation,
- * never exported as native references and never exposed to resumed Stock.
+ * referenced only by controlled fixtures and never exposed to resumed Stock.
  * This is not the production live-reference collector needed by public edits. */
 static int check_owned_tail(void *context, uint32_t first, uint32_t end)
 {
@@ -113,12 +113,16 @@ static int check_owned_tail(void *context, uint32_t first, uint32_t end)
     if (tables < 0)
         return tables == HPCLANG_RPL_SPAN_UNSUPPORTED ? HPCLANG_RPL_MUTATION_UNSUPPORTED
                                                       : HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    int backups = hpclang_rpl_port0_backup_overlap(&stock, 0x40000u + first, 0x40000u + end);
+    if (backups < 0)
+        return backups == HPCLANG_RPL_SPAN_UNSUPPORTED ? HPCLANG_RPL_MUTATION_UNSUPPORTED
+                                                       : HPCLANG_RPL_MUTATION_UNAVAILABLE;
     /* A stack reference into the bank window may designate ERAM. */
     int stack = hpclang_rpl_stack_reference_overlap(&stock, 0x40000u + first, 0x40000u + end,
                                                     hpclang_rpl_reference_composite_overlap);
     if (stack < 0)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if (tables || stack)
+    if (tables || backups || stack)
         return HPCLANG_RPL_MUTATION_BUSY;
     struct cpu_source cpu = {.test_last_rstk = owned->test_last_rstk};
     if (hpclang_rpl_stock_view_reader(&cpu.view))
@@ -223,6 +227,30 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     free(packed);
     packed = NULL;
 
+    /* Store a real reference in Port 0, then try to remove its Port 1 target. */
+    struct hpclang_rpl_port_cursor cursor = {owned.first, limit, 0};
+    struct hpclang_rpl_port_entry target;
+    if (hpclang_rpl_port_next(&reader, &cursor, &target) != 1 || !chain_end(&reader, &owned.end))
+        goto done;
+    struct owned_tail pointer = {.test_acptr = 1,
+                                 .test_stack_target = 0x40000u + target.value_address};
+    const struct hpclang_rpl_reader fixture = {stock_nibble, &pointer};
+    struct hpclang_object *reference = NULL;
+    const uint8_t reference_name[] = "HPCE0R";
+    if (hpclang_object_snapshot_copy_encoded(&fixture, 1, 15, &reference))
+        goto done;
+    int stored = hpclang_port_backup_create(0, reference_name, 6, reference);
+    hpclang_object_release(reference);
+    if (stored)
+        goto done;
+    uint32_t saved_hash;
+    int preserved = fingerprint(&reader, owned.end + 6, &saved_hash) &&
+                    hpclang_rpl_port1_remove_backup(&io, limit, first_name, 6, &guard) ==
+                        HPCLANG_RPL_MUTATION_BUSY &&
+                    fingerprint(&reader, owned.end + 6, &hash) && hash == saved_hash;
+    if (hpclang_port_backup_remove(0, reference_name, 6) || !preserved)
+        goto done;
+
     /* Same-size replacement, growth and contraction each preserve the tail. */
     for (unsigned variant = 0; variant < 3; ++variant) {
         static const uint8_t large[] = "A longer replacement moves the following owned backup";
@@ -284,7 +312,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
         hpclang_rpl_port1_remove_backup(&io, limit, tail_name, 6, &guard))
         goto done;
     step = 7;
-    if (owned.calls != 11 || !chain_end(&reader, &end) || end != owned.first ||
+    if (owned.calls != 12 || !chain_end(&reader, &end) || end != owned.first ||
         !fingerprint(&reader, end, &hash) || hash != original_hash)
         goto done;
     /* Store the unregistered header-only library 123 ahead of a named backup. */
