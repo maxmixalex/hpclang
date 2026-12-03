@@ -10,6 +10,8 @@
 
 The local integration of [#132](https://github.com/maxmixalex/hpclang/pull/132), [#131](https://github.com/maxmixalex/hpclang/pull/131) and [#133](https://github.com/maxmixalex/hpclang/pull/133) on `0142b1f4` passed 180 host tests, six-model installed-SDK reproducibility and the four-launch library suite on all three classic models. On HP49g+/50g original ROMs the registered recovery fixture reclaimed 40 bytes, stored a 28-byte library there and restarted again. This boot performed zero Flash writes, preserved the entire 2 MiB image and allowed Stock `RCL` to retrieve the library. Public writes still return `ENOSPC` when erased tails are full.
 
+The [batch recovery entry](https://github.com/maxmixalex/hpclang/commit/ce011af4) also finishes three-sector transactions under retained ownership. Local HP49g+/50g original-ROM runs interrupted both target erase and journal closure. Fresh invocations produced the same complete Flash image as uninterrupted recovery. Remote acceptance is pending.
+
 The previous [#127](https://github.com/maxmixalex/hpclang/pull/127) and [#128](https://github.com/maxmixalex/hpclang/pull/128) CI runs exposed an obsolete 20-page limit in the independent Notebook packager. The stacked branches now use the mainline layout and boundary tests. The repaired SDK passed six-model reproducibility locally. On the combined SDK both HP49g+ and HP50g ran the 22-page live editor, resumed the draft `2` after moving GC, saved `20` and returned to Stock. Remote acceptance is pending.
 
 **Awaiting integration**
