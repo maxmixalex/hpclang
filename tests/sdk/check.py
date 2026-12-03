@@ -37,13 +37,15 @@ def check_notebook_port1_data(directory, append_nibbles):
     ):
         raise AssertionError("invalid Notebook Port 1 transfer string")
     # The named backup and string occupy 34 nibbles before the payload.
-    start_bytes = (append_nibbles + 34) // 2
-    padding = -start_bytes % 4096
+    start = append_nibbles + 34
+    padding = -start % 8192
     if not image or len(image) > 22 * 4096:
         raise AssertionError("Notebook exceeds its 22-page code budget")
-    if start_bytes + len(payload) + 8 > 128 * 1024:
+    if start + 2 * len(payload) + 16 > 0x40000:
         raise AssertionError("Notebook backup and terminator exceed Port 1")
-    if payload != bytes(padding) + image + bytes(-len(image) % 4096):
+    expected_size = (padding + 1) // 2 + len(image) + (-len(image) % 4096)
+    expected_bits = int.from_bytes(image, "little") << (4 * padding)
+    if len(payload) != expected_size or int.from_bytes(payload, "little") != expected_bits:
         raise AssertionError(f"Notebook payload mispacked for Port 1 offset {append_nibbles}")
 
 
@@ -867,7 +869,7 @@ endforeach()
             if model in ("hp49gplus", "hp50g"):
                 check_notebook_port1_data(selected, 0)
                 # Reconfigure in place for an occupied Port and check the actual transfer.
-                offset = 0x2080
+                offset = 0x2081 if model == "hp50g" else 0x2080
                 run(
                     "cmake",
                     "-S",

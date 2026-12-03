@@ -99,10 +99,11 @@ def main():
     page = ((payload_start + 8191) // 8192) * 8192
     image, checksum, entry = read_image(args.notebook.read_bytes())
     image_capacity = (len(image) + 4095) & ~4095
-    if at < 0 or at % 2 or page + 2 * image_capacity + 10 + 6 > 0x40000:
-        parser.error(
-            "Port 1 needs an even append offset in nibbles and room for the page-aligned image"
-        )
+    # A Stock string contains whole bytes. On an odd start the leading
+    # alignment pad and one trailing nibble together make a whole byte.
+    trailing_pad = payload_start % 2
+    if at < 0 or page + 2 * image_capacity + trailing_pad + 10 + 6 > 0x40000:
+        parser.error("Port 1 needs room for the page-aligned image and record trailer")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -120,10 +121,12 @@ def main():
         )
     (out / "USER.HP").write_bytes(pack(word(0x2D9D) + code + word(0x312B)))
     (out / "COPY.HP").write_bytes(pack(word(0x2D9D) + word(0x6657) + word(0x312B)))
-    payload = bytes((page - payload_start) // 2) + image + bytes(image_capacity - len(image))
-    (out / "DATA.HP").write_bytes(
-        pack(word(0x2A2C) + word(5 + 2 * len(payload)) + "".join(word(b, 2) for b in payload))
+    payload = (
+        "0" * (page - payload_start)
+        + "".join(word(b, 2) for b in image)
+        + "0" * (2 * (image_capacity - len(image)) + trailing_pad)
     )
+    (out / "DATA.HP").write_bytes(pack(word(0x2A2C) + word(5 + len(payload)) + payload))
 
 
 if __name__ == "__main__":

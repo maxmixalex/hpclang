@@ -464,7 +464,11 @@ def main():
 
     # Put another backup across the first page boundary before installing code.
     padding = "ab" * 4500
-    (dest / "PAD.HP").write_bytes(pack(word(0x2A2C) + word(5 + len(padding)) + padding))
+    pad_object = word(0x2A2C) + word(5 + len(padding)) + padding
+    if args.model == "hp50g":
+        # A list containing the string and one character has an odd nibble count.
+        pad_object = word(0x2A74) + pad_object + word(0x29BF) + word(65, 2) + word(0x312B)
+    (dest / "PAD.HP").write_bytes(pack(pad_object))
     transfer(
         spec,
         dest / "padding",
@@ -486,8 +490,8 @@ def main():
         assert 20 < size <= 0x40000 - at
         at += size
     offset = at + 34
-    assert offset % 2 == 0
-    page = (offset // 2 + 4095) & ~4095
+    assert offset % 2 == int(args.model == "hp50g")
+    page = ((offset + 8191) // 8192) * 4096
     assert page >= 8192
     image = build(dest, args.toolchain.resolve(), profile, args.sdk, at)
     transfer(
@@ -695,9 +699,12 @@ def main():
         remote_commands=["HOME :1:NBLSE PURGE"],
         execution_ms=4000,
     )
-    after = (purge / "state/sram").read_bytes()[0x20000:0x40000]
+    purged_ram = (purge / "state/sram").read_bytes()
+    after = purged_ram[0x20000:0x40000]
     assert after[: at // 2] == staged[0x20000 : 0x20000 + at // 2]
-    assert int.from_bytes(after[at // 2 : at // 2 + 3], "little") & 0xFFFFF == 0
+    if at % 2:
+        assert port1_field(purged_ram, at - 1, 1) == port1_field(staged, at - 1, 1)
+    assert port1_field(purged_ram, at, 5) == 0
     removed = dest / "removed"
     transfer(
         spec,
