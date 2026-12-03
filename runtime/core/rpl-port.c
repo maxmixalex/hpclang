@@ -1069,21 +1069,44 @@ static int library(const struct hpclang_rpl_reader *reader, uint32_t limit,
     return 0;
 }
 
+static int read_words5(const struct hpclang_rpl_reader *reader, uint32_t address, uint32_t *out,
+                       unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        int result = word(reader, address + 5 * i, 5, &out[i]);
+        if (result)
+            return result;
+    }
+    return 0;
+}
+
 /* The port iterator has already checked the library extent, title and CRC. */
 int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
                                      const struct hpclang_rpl_port_entry *entry)
 {
     uint32_t fields = entry->address + 17 + 2 * entry->name_length;
     uint32_t body = fields + 20, end = entry->address + entry->span - 4;
-    for (unsigned i = 0; i < 4; ++i) {
-        uint32_t offset;
-        int result = word(reader, fields + 5 * i, 5, &offset);
+    uint32_t offsets[4];
+    int result = read_words5(reader, fields, offsets, 4);
+    if (result)
+        return result;
+    if (offsets[0] || offsets[2])
+        return 0;
+    /* A trailing empty DOCOL consists solely of its prologue and SEMI.
+     * Its table entry is relative and neither word depends on placement. */
+    if (offsets[3]) {
+        if (end - body < 10 || offsets[3] != end - 10 - (fields + 15))
+            return 0;
+        uint32_t program[2];
+        result = read_words5(reader, end - 10, program, 2);
         if (result)
             return result;
-        /* Only the message field may refer to the immediately following body. */
-        if (offset != (i == 1 && body < end ? 15u : 0u))
+        if (program[0] != 0x2d9d || program[1] != 0x312b)
             return 0;
+        end -= 10;
     }
+    if (offsets[1] != (body < end ? 15u : 0u))
+        return 0;
     if (body == end)
         return 1;
     /* A one-dimensional direct array of strings has no absolute addresses.
@@ -1091,11 +1114,9 @@ int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
     if (end - body < 25)
         return 0;
     uint32_t header[5];
-    for (unsigned i = 0; i < 5; ++i) {
-        int result = word(reader, body + 5 * i, 5, &header[i]);
-        if (result)
-            return result;
-    }
+    result = read_words5(reader, body, header, 5);
+    if (result)
+        return result;
     if (header[0] != 0x29e8 || header[1] != end - body - 5 || header[2] != 0x2a2c || header[3] != 1)
         return 0;
     uint32_t at = body + 25;
@@ -1103,7 +1124,7 @@ int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
         if (end - at < 5)
             return 0;
         uint32_t span;
-        int result = word(reader, at, 5, &span);
+        result = word(reader, at, 5, &span);
         if (result)
             return result;
         if (span < 5 || span > end - at || (span - 5) % 2)

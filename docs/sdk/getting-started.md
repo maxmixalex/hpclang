@@ -357,7 +357,7 @@ its embedded number, even when the new title differs. A registered or HOME-attac
 library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
-On HP49g+/HP50g Stock Port 1, replacing an inactive data library with its
+On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
 identical snapshot succeeds without writing ERAM. Both replace and remove report
 `ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
 Changes that require full reference coverage can return `ENOTSUP`. The general
@@ -366,7 +366,8 @@ library replacement and removal capability bits remain clear for this port.
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
-changing its title. Check the port
+changing its title. An empty library or a string-message library may end with an
+empty native configuration program (DOCOL followed by SEMI). Check the port
 capabilities first, including when launching from Port 0.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling

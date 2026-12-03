@@ -1722,6 +1722,31 @@ static void test_movable_message_library(void)
     struct hpclang_rpl_port_entry expanded;
     assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
     assert(hpclang_rpl_library_data_movable(&reader, &expanded) == 1);
+    /* A message table and an empty configuration can coexist. The config
+     * offset must lead to exactly the two program words before the CRC. */
+    const unsigned config = image.count - 4;
+    image.count += 10;
+    put_word(&image, 5, image.count - 5, 5);
+    put_word(&image, 34, config - 34, 5);
+    put_word(&image, config, 0x2d9d, 5);
+    put_word(&image, config + 5, 0x312b, 5);
+    seal_library(&image);
+    cursor = (struct hpclang_rpl_port_cursor){.end = image.count};
+    assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
+    assert(hpclang_rpl_library_data_movable(&reader, &expanded) == 1);
+    for (unsigned n = config; n < config + 10; ++n) {
+        image.fail_at = n;
+        assert(hpclang_rpl_library_data_movable(&reader, &expanded) ==
+               HPCLANG_RPL_SPAN_UNAVAILABLE);
+        image.fail_at = UINT32_MAX;
+        image.data[n] ^= 1;
+        seal_library(&image);
+        assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+        image.data[n] ^= 1;
+    }
+    put_word(&image, 34, config - 33, 5);
+    seal_library(&image);
+    assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
     /* Hash, message offset, links, config, array prologue/extent, element
      * type, dimension, element count, and embedded string length. */
     const unsigned fields[] = {19, 24, 29, 34, 39, 44, 49, 54, 59, 64};
