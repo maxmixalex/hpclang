@@ -540,7 +540,8 @@ int hpclang_rpl_flash_find_sector(const struct hpclang_rpl_flash_io *io, uint32_
  * Missing/ambiguous names and insufficient erased space do not change Flash.
  * transaction is required and unchanged on preflight rejection. On DIRTY after
  * mutation, finish_replace must resolve the outcome; committed is only set
- * after recovery verifies a published new value and deleted old value. Do not
+ * after recovery verifies a published new value and deleted old value. An
+ * exact byte match commits without writing and reports the same old/new slot. Do not
  * use legacy discard_record cleanup. Initialize new_slot to UINT32_MAX to
  * distinguish preflight DIRTY. No reclamation or automatic startup hook. */
 int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,

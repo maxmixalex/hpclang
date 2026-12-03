@@ -254,6 +254,7 @@ int main(void)
         if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
             int replaced = (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
+                           (port != 2 || !hpclang_port_library_replace(port, source)) &&
                            !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;

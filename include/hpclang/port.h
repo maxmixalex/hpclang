@@ -201,8 +201,8 @@ extern "C"
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
      * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
-     * Stock Port 0 and HP49g+/HP50g Port 1 accept an identical inactive library without
-     * writing. Changed records use the Port 1 reference guard (EBUSY/ENOTSUP).
+     * Stock Port 0 and HP49g+/HP50g Port 1/2 accept an identical inactive library
+     * without allocating a replacement. Port 1 guards changed records (EBUSY/ENOTSUP).
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
@@ -237,8 +237,8 @@ extern "C"
 
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
-     * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. Known references from launcher roots, saved Saturn
+     * HP49g+/HP50g Stock Port 2. Stock Port 1/2 accept an identical encoded
+     * backup without allocating a replacement. Known references from launcher roots, saved Saturn
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or surviving Port 0/1 backups return EBUSY when they point into the affected
      * range. Other changes requiring unproven

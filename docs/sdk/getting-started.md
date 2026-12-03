@@ -357,8 +357,9 @@ and HOME attachment are separate operations.
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
-library returns `EBUSY`. Allow erased space for the new library and its 44-byte
-transaction record.
+library returns `EBUSY`. Replacing a Port 2 library or named backup with its
+exact encoded bytes reuses the existing record, even when the port is full.
+A changed record needs erased space for the replacement and its 44-byte journal.
 
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
