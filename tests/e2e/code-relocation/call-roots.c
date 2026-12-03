@@ -563,7 +563,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     if (attach && (hpclang_port_library_is_registered(port1 ? 1 : 0, number) != 1 ||
                    hpclang_port_library_is_registered(port1 ? 0 : 1, number) != 0))
         goto failed_roundtrip;
-    if (attach && !port1 && hpclang_rpl_port0_attach_library(&io, number))
+    if (attach && !port1 && hpclang_port_library_attach(0, number))
         goto failed_roundtrip;
     if (attach && port1) {
         uint32_t wrapper, bottom_after;
