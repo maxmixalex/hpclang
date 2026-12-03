@@ -12,6 +12,8 @@
 
 **Submitted for CI.** [#137](https://github.com/maxmixalex/hpclang/pull/137) integrates Port 0 stack reduction (#128), Stock library recall (#132) and public library export. [#139](https://github.com/maxmixalex/hpclang/pull/139) includes every commit from the closed #138 and adds Port 0/1 exact reinstalls of inactive libraries, Port 0 edits of data libraries with empty configuration programs, and Port 2 batch recovery. Port 0 edits passed four Stock launches apiece on HP48gII, HP49g+ and HP50g. At `6a12c409`, one recovery entry finished an owned three-sector transaction after interruption during journal publication, erasure or retirement. Both HP49g+ and HP50g matched the uninterrupted 2 MiB Flash image for all three cuts. All 180 host tests passed and 613 release outputs reproduced across six models. Changes to Port 1 records still require full reference coverage. Port 2 still needs a trusted installation that identifies its reservations at boot.
 
+**Local Port 2 acceptance.** At `b20168c2`, HP49g+ and HP50g each rejected a 60,000-byte native library for insufficient space, reclaimed a 40-byte deleted allocation through the installed recovery guard, then stored the same request. After restart, Stock recalled the entire original library. This covers a single-sector reclaim with an installed guard.
+
 ## Scope and retained requirements
 
 Reach practical HPGCC application capability parity, then exceed it with one
