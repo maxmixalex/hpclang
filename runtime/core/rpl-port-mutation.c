@@ -10,12 +10,19 @@ enum port0_operation
 {
     PORT0_CREATE_BACKUP,
     PORT0_CREATE_LIBRARY,
-    PORT0_REPLACE,
+    PORT0_REPLACE_BACKUP,
+    PORT0_REPLACE_LIBRARY,
     PORT0_REMOVE
 };
+struct port0_remove_key
+{
+    const uint8_t *name;
+    uint32_t name_length;
+    const uint32_t *library_number;
+};
+
 static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_operation operation,
-                       const uint8_t *packed, uint32_t span, const uint8_t *name,
-                       uint32_t name_length);
+                       const uint8_t *packed, uint32_t span, const struct port0_remove_key *key);
 
 struct packed_source
 {
@@ -388,12 +395,30 @@ int hpclang_rpl_port0_shift_backups(const struct hpclang_rpl_mutation_io *io, ui
     return hpclang_rpl_mutation_port0_shift_before(io, position, delta);
 }
 
-static int port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *name,
-                               uint32_t name_length)
+static int port0_data_library(const struct hpclang_rpl_reader *reader,
+                              const struct hpclang_rpl_port_entry *entry)
+{
+    int movable = hpclang_rpl_library_data_movable(reader, entry);
+    return movable == 1  ? HPCLANG_RPL_MUTATION_OK
+           : movable < 0 ? parse_error(movable)
+                         : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+}
+
+/* Release the directory entries (including their 256-byte names) before the
+ * mutation walks and relocates native references on the application stack. */
+struct port0_extent
+{
+    uint32_t address, span;
+};
+
+static __attribute__((noinline)) int find_port0_removal(const struct hpclang_rpl_mutation_io *io,
+                                                        const struct port0_remove_key *key,
+                                                        struct port0_extent *extent)
 {
     if (!io || !io->read_nibble || !io->write_nibble)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if ((!name && name_length) || name_length > 255)
+    if ((!key->name && key->name_length) || key->name_length > 255 ||
+        (key->library_number && *key->library_number > 0xfffu))
         return HPCLANG_RPL_MUTATION_MALFORMED;
     uint32_t start;
     int result = port_start(io, &start);
@@ -406,8 +431,12 @@ static int port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const u
     while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
         if (entry.prologue == 0x02b40u && first_library == 0x100000u)
             first_library = entry.address;
-        if (entry.prologue == 0x02b62u && entry.name_length == name_length &&
-            (!name_length || !memcmp(entry.name, name, name_length))) {
+        int match =
+            key->library_number
+                ? entry.prologue == 0x02b40u && entry.library_number == *key->library_number
+                : entry.prologue == 0x02b62u && entry.name_length == key->name_length &&
+                      (!key->name_length || !memcmp(entry.name, key->name, key->name_length));
+        if (match) {
             if (target.span)
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             target = entry;
@@ -419,7 +448,13 @@ static int port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const u
         return HPCLANG_RPL_MUTATION_NOT_FOUND;
     if (first_library < target.address)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
-    return hpclang_rpl_mutation_port0_remove_record(io, target.address, target.span);
+    if (key->library_number) {
+        result = port0_data_library(&reader, &target);
+        if (result)
+            return result;
+    }
+    *extent = (struct port0_extent){target.address, target.span};
+    return HPCLANG_RPL_MUTATION_OK;
 }
 
 static int prepend_record(const struct hpclang_rpl_mutation_io *io, const uint8_t *packed,
@@ -485,17 +520,18 @@ static int prepend_record(const struct hpclang_rpl_mutation_io *io, const uint8_
 int hpclang_rpl_port0_create_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *packed,
                                     uint32_t span)
 {
-    return port0_apply(io, PORT0_CREATE_BACKUP, packed, span, NULL, 0);
+    return port0_apply(io, PORT0_CREATE_BACKUP, packed, span, NULL);
 }
 
 int hpclang_rpl_port0_create_library(const struct hpclang_rpl_mutation_io *io,
                                      const uint8_t *packed, uint32_t span)
 {
-    return port0_apply(io, PORT0_CREATE_LIBRARY, packed, span, NULL, 0);
+    return port0_apply(io, PORT0_CREATE_LIBRARY, packed, span, NULL);
 }
 
-static int port0_replace_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *packed,
-                                uint32_t span)
+static __attribute__((noinline)) int
+find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *packed,
+                       uint32_t span, uint32_t prologue, struct port0_extent *extent)
 {
     if (!io || !io->read_nibble || !io->write_nibble)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
@@ -506,8 +542,13 @@ static int port0_replace_backup(const struct hpclang_rpl_mutation_io *io, const 
     struct hpclang_rpl_port_cursor input_cursor = {.end = span};
     struct hpclang_rpl_port_entry replacement;
     int result = hpclang_rpl_port_next(&input, &input_cursor, &replacement);
-    if (result != 1 || replacement.prologue != 0x02b62u || replacement.span != span)
+    if (result != 1 || replacement.prologue != prologue || replacement.span != span)
         return HPCLANG_RPL_MUTATION_MALFORMED;
+    if (prologue == 0x02b40u) {
+        result = port0_data_library(&input, &replacement);
+        if (result)
+            return result;
+    }
     uint32_t start;
     result = port_start(io, &start);
     if (result)
@@ -519,9 +560,7 @@ static int port0_replace_backup(const struct hpclang_rpl_mutation_io *io, const 
     while ((result = hpclang_rpl_port_next(&reader, &cursor, &existing)) > 0) {
         if (existing.prologue == 0x02b40u && first_library == 0x100000u)
             first_library = existing.address;
-        if (existing.prologue == replacement.prologue &&
-            existing.name_length == replacement.name_length &&
-            !memcmp(existing.name, replacement.name, replacement.name_length)) {
+        if (same_record(&existing, &replacement)) {
             if (target.span)
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             target = existing;
@@ -533,7 +572,13 @@ static int port0_replace_backup(const struct hpclang_rpl_mutation_io *io, const 
         return HPCLANG_RPL_MUTATION_NOT_FOUND;
     if (target.span != span && first_library < target.address)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
-    return hpclang_rpl_mutation_port0_replace_record(io, target.address, target.span, packed, span);
+    if (prologue == 0x02b40u) {
+        result = port0_data_library(&reader, &target);
+        if (result)
+            return result;
+    }
+    *extent = (struct port0_extent){target.address, target.span};
+    return HPCLANG_RPL_MUTATION_OK;
 }
 
 static int remove_catalog_entry(const struct hpclang_rpl_mutation_io *io, uint32_t number,
@@ -728,8 +773,7 @@ static int port0_observed_write(void *context, uint32_t at, uint8_t value)
 }
 
 static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_operation operation,
-                       const uint8_t *packed, uint32_t span, const uint8_t *name,
-                       uint32_t name_length)
+                       const uint8_t *packed, uint32_t span, const struct port0_remove_key *key)
 {
     if (!io || !io->read_nibble || !io->write_nibble ||
         (io->native_root_count && !io->native_roots))
@@ -752,11 +796,20 @@ static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_oper
     observed.write_nibble = port0_observed_write;
     observed.context = &observer;
     int result;
-    if (operation == PORT0_REMOVE)
-        result = port0_remove_backup(&observed, name, name_length);
-    else if (operation == PORT0_REPLACE)
-        result = port0_replace_backup(&observed, packed, span);
-    else
+    struct port0_extent extent;
+    if (operation == PORT0_REMOVE) {
+        result = find_port0_removal(&observed, key, &extent);
+        if (!result)
+            result =
+                hpclang_rpl_mutation_port0_remove_record(&observed, extent.address, extent.span);
+    } else if (operation == PORT0_REPLACE_BACKUP || operation == PORT0_REPLACE_LIBRARY) {
+        result = find_port0_replacement(&observed, packed, span,
+                                        operation == PORT0_REPLACE_LIBRARY ? 0x02b40u : 0x02b62u,
+                                        &extent);
+        if (!result)
+            result = hpclang_rpl_mutation_port0_replace_record(&observed, extent.address,
+                                                               extent.span, packed, span);
+    } else
         result = prepend_record(&observed, packed, span,
                                 operation == PORT0_CREATE_LIBRARY ? 0x02b40u : 0x02b62u);
     /* Native roots can change before the first Saturn write. Both are commit
@@ -771,11 +824,24 @@ static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_oper
 int hpclang_rpl_port0_replace_backup(const struct hpclang_rpl_mutation_io *io,
                                      const uint8_t *packed, uint32_t span)
 {
-    return port0_apply(io, PORT0_REPLACE, packed, span, NULL, 0);
+    return port0_apply(io, PORT0_REPLACE_BACKUP, packed, span, NULL);
+}
+
+int hpclang_rpl_port0_replace_library(const struct hpclang_rpl_mutation_io *io,
+                                      const uint8_t *packed, uint32_t span)
+{
+    return port0_apply(io, PORT0_REPLACE_LIBRARY, packed, span, NULL);
 }
 
 int hpclang_rpl_port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *name,
                                     uint32_t name_length)
 {
-    return port0_apply(io, PORT0_REMOVE, NULL, 0, name, name_length);
+    const struct port0_remove_key key = {.name = name, .name_length = name_length};
+    return port0_apply(io, PORT0_REMOVE, NULL, 0, &key);
+}
+
+int hpclang_rpl_port0_remove_library(const struct hpclang_rpl_mutation_io *io, uint32_t number)
+{
+    const struct port0_remove_key key = {.library_number = &number};
+    return port0_apply(io, PORT0_REMOVE, NULL, 0, &key);
 }

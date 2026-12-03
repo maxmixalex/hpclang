@@ -86,6 +86,9 @@ int hpclang_rpl_port0_create_backup(const struct hpclang_rpl_mutation_io *io, co
 int hpclang_rpl_port0_replace_backup(const struct hpclang_rpl_mutation_io *io,
                                      const uint8_t *packed, uint32_t span);
 
+int hpclang_rpl_port0_replace_library(const struct hpclang_rpl_mutation_io *io,
+                                      const uint8_t *packed, uint32_t span);
+
 /* Internal backup-chain geometry. Validate the complete chain and whole-record
  * boundaries before moving a prefix. Libraries must remain at their original
  * addresses; a caller needing to move one requires the library-aware path.
@@ -97,6 +100,8 @@ int hpclang_rpl_port0_shift_backups(const struct hpclang_rpl_mutation_io *io, ui
  * Preceding libraries still require the separate library relocation path. */
 int hpclang_rpl_port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *name,
                                     uint32_t name_length);
+
+int hpclang_rpl_port0_remove_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
 
 struct hpclang_rpl_catalog_insertion;
 struct hpclang_rpl_library_binding;

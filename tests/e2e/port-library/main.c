@@ -107,18 +107,21 @@ int main(void)
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
-        if (phase == 1 && port == 2) {
+        if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
             struct hpclang_object *renamed = hpclang_port_library_import(renamed_encoding, 45);
             int replaced = renamed && (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
-                           !hpclang_port_library_replace(2, renamed);
+                           !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
-            copy = replaced ? hpclang_port_library_get(2, 123) : NULL;
+            copy = replaced ? hpclang_port_library_get(port, 123) : NULL;
             replaced = replaced && equal(copy, renamed);
             hpclang_object_release(renamed);
             if (!replaced || !(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
-                hpclang_port_library_remove(2, 275) != -1 || errno != EBUSY ||
-                hpclang_port_library_remove(2, 123))
+                hpclang_port_library_remove(port, 275) != -1 || errno != EBUSY ||
+                hpclang_port_library_remove(port, 123))
+                goto done;
+            if (port == 0 && (hpclang_port_library_remove(0, 123) != -1 || errno != ENOENT ||
+                              hpclang_port_library_create(0, source)))
                 goto done;
         }
         hpclang_object_release(copy);

@@ -156,18 +156,24 @@ extern "C"
      */
     int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library);
 
-    /* Logically remove a library stored in HP49g+/HP50g Stock Port 2. The
+    /* Remove an inactive data library by ID from classic Stock Port 0, or
+     * logically remove a library from HP49g+/HP50g Stock Port 2. Port 0
+     * returns ENOTSUP if another library would move or the target contains
+     * tables that prevent safe relocation. Port 0 resident launchers cannot
+     * edit their own storage. For either port the
      * native catalog and HOME attachment table must both be clear for this
-     * ID (EBUSY even if the ID is registered in another port). The library
-     * payload stays at its original address. An inactive ID absent from Port 2
+     * ID (EBUSY even if the ID is registered in another port). In Flash the
+     * payload stays at its original address. An absent inactive ID
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
      * This operation preserves other records and does not reclaim Flash. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
-    /* Replace an existing HP49g+/HP50g Stock Port 2 library by its embedded ID.
+    /* Replace an existing library by its embedded ID. Classic Stock Port 0
+     * accepts inactive data libraries. A size change requiring relocation of
+     * an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses Flash.
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
-     * The journal resolves interrupted writes; old payload bytes remain intact.
+     * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 

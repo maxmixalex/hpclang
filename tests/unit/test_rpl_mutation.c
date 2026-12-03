@@ -2044,6 +2044,10 @@ static int check_port1_fixture(void *context, uint32_t start, uint32_t end)
     return fixture->result;
 }
 
+static const uint8_t renamed_library[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x58, 0x59,
+                                          0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                          0x00, 0x00, 0x00, 0x00, 0x90, 0x59, 0x02};
+
 static void test_port1_edit_owned_suffix(void)
 {
     struct port1_guard_fixture fixture = {0};
@@ -2222,13 +2226,10 @@ static void test_port1_edit_owned_suffix(void)
            HPCLANG_RPL_MUTATION_NOT_FOUND);
     assert(hpclang_rpl_port1_remove_library(&io, 256, 4096, &guard) ==
            HPCLANG_RPL_MUTATION_MALFORMED);
-    const uint8_t renamed[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x58, 0x59,
-                               0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                               0x00, 0x00, 0x00, 0x00, 0x90, 0x59, 0x02};
-    assert(hpclang_rpl_port1_replace_library(&io, 256, 124, renamed, 45, &guard) ==
+    assert(hpclang_rpl_port1_replace_library(&io, 256, 124, renamed_library, 45, &guard) ==
            HPCLANG_RPL_MUTATION_MALFORMED);
-    uint8_t invalid[sizeof(renamed)];
-    memcpy(invalid, renamed, sizeof(invalid));
+    uint8_t invalid[sizeof(renamed_library)];
+    memcpy(invalid, renamed_library, sizeof(invalid));
     invalid[20] ^= 0x10; /* CRC */
     assert(hpclang_rpl_port1_replace_library(&io, 256, 123, invalid, 45, &guard) ==
            HPCLANG_RPL_MUTATION_MALFORMED);
@@ -2237,7 +2238,7 @@ static void test_port1_edit_owned_suffix(void)
     assert(writes == before);
     fixture.result = HPCLANG_RPL_MUTATION_OK;
     assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
-    assert(!hpclang_rpl_port1_replace_library(&io, 256, 123, renamed, 45, &guard));
+    assert(!hpclang_rpl_port1_replace_library(&io, 256, 123, renamed_library, 45, &guard));
     assert(fixture.start == 0 && fixture.end == sizeof(header) + small_span);
     cursor = (struct hpclang_rpl_port_cursor){0, 256, 0};
     assert(hpclang_rpl_port_next(&reader, &cursor, &entry) == 1 && entry.library_number == 123);
@@ -2526,6 +2527,28 @@ static void test_port0_create_library(void)
         }
         assert(hpclang_rpl_port0_create_library(&io, packed, 43) == HPCLANG_RPL_MUTATION_EXISTS);
         assert(writes == before);
+        assert(!hpclang_rpl_port0_replace_library(&io, packed, 43));
+        cursor = (struct hpclang_rpl_port_cursor){port - 43, NIBBLES, 0};
+        assert(hpclang_rpl_port_next(&reader, &cursor, &entry) == 1);
+        assert(entry.library_number == 123 && entry.name[0] == 'Y');
+        before = writes;
+        assert(!hpclang_rpl_port0_replace_library(&io, packed, 43));
+        assert(writes == before);
+        assert(hpclang_rpl_port0_remove_library(&io, 124) == HPCLANG_RPL_MUTATION_NOT_FOUND);
+        assert(writes == before);
+        assert(!hpclang_rpl_port0_replace_library(&io, renamed_library, 45));
+        assert(get_word(0x80716, 5) == port - 45 && root == object - 45);
+        assert_char_at(root, 'A');
+        assert(!hpclang_rpl_port0_replace_library(&io, packed, 43));
+        assert(get_word(0x80716, 5) == port - 43 && root == object - 43);
+        assert(!hpclang_rpl_port0_remove_library(&io, 123));
+        assert(get_word(0x80716, 5) == port && root == object);
+        assert_char_at(root, 'A');
+        before = writes;
+        assert(hpclang_rpl_port0_replace_library(&io, packed, 43) ==
+               HPCLANG_RPL_MUTATION_NOT_FOUND);
+        assert(writes == before);
+        assert(hpclang_rpl_port0_remove_library(&io, 123) == HPCLANG_RPL_MUTATION_NOT_FOUND);
     }
 }
 

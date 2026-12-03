@@ -312,13 +312,13 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
             : hpclang_rpl_port0_create_library(&io, library->data, library->nibble_count));
 }
 
-static int editable_flash_library(uint32_t port, uint32_t library_number, uint32_t operation)
+static int editable_library(uint32_t port, uint32_t library_number, uint32_t operation)
 {
     if (library_number > 0xfffu || port > 2) {
         errno = EINVAL;
         return -1;
     }
-    if (port != 2) {
+    if (port == 1) {
         errno = ENOSYS;
         return -1;
     }
@@ -342,16 +342,33 @@ static int editable_flash_library(uint32_t port, uint32_t library_number, uint32
 int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library)
 {
     int number = hpclang_port_library_number(library);
-    if (number < 0 || editable_flash_library(port, (uint32_t)number, HPCLANG_PORT_REPLACE_LIBRARY))
+    if (number < 0 || editable_library(port, (uint32_t)number, HPCLANG_PORT_REPLACE_LIBRARY))
         return -1;
-    return write_flash_library(library, 1);
+    if (port == 2)
+        return write_flash_library(library, 1);
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io io;
+    if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return mutation_result(
+        hpclang_rpl_port0_replace_library(&io, library->data, library->nibble_count));
 }
 
 int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
 {
-    if (editable_flash_library(port, library_number, HPCLANG_PORT_REMOVE_LIBRARY))
+    if (editable_library(port, library_number, HPCLANG_PORT_REMOVE_LIBRARY))
         return -1;
-    return flash_result(hpclang_stock_flash_remove_library(library_number));
+    if (port == 2)
+        return flash_result(hpclang_stock_flash_remove_library(library_number));
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io io;
+    if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return mutation_result(hpclang_rpl_port0_remove_library(&io, library_number));
 }
 
 int hpclang_port_backup_replace(uint32_t port, const uint8_t *name, uint32_t name_length,
