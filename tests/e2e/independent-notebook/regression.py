@@ -40,6 +40,8 @@ REFUSED_RESULT = 124277
 
 builder = runpy.run_path(str(HERE / "build.py"))
 pack = builder["pack"]
+EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
+LOW_MEMORY_RW_BYTES = 20480
 
 
 def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
@@ -90,7 +92,9 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
     ]:
         subprocess.run(cmd, env=env, check=True)
     hpc = (dest / "app/notebook.hpc").read_bytes()
-    image, checksum, offset = builder["read_image"](hpc)
+    # The normal regression also builds LOWMEM.HP using a smaller mapping.
+    rw_bytes = EDITOR_RW_BYTES if live_editor else LOW_MEMORY_RW_BYTES
+    image, checksum, offset = builder["read_image"](hpc, rw_bytes)
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         shutil.copyfile(dest / "app/notebook-independent" / name, dest / name)
     if live_editor:
@@ -102,17 +106,17 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
             len(image),
             checksum,
             offset,
-            32768,
+            EDITOR_RW_BYTES,
             0,
             enter_after_gc=False,
             live_editor=True,
         )
         return image
     for package, rw_bytes, expected_status in (
-        ("RUN.HP", 32768, 0),
-        ("AFTERGC.HP", 32768, 0),
-        ("LOWMEM.HP", 20480, 1),
-        ("REFUSE.HP", 32768, None),
+        ("RUN.HP", EDITOR_RW_BYTES, 0),
+        ("AFTERGC.HP", EDITOR_RW_BYTES, 0),
+        ("LOWMEM.HP", LOW_MEMORY_RW_BYTES, 1),
+        ("REFUSE.HP", EDITOR_RW_BYTES, None),
     ):
         out = dest / package.removesuffix(".HP").lower()
         out.mkdir()
@@ -639,7 +643,7 @@ def main():
     media["verify"](files, card)
     hashes["reload"]["export"] = files["expected_files"]
     hashes["refused"].update(requested_pages=35, rpl_result=REFUSED_RESULT)
-    hashes["low-memory"].update(exit_status=1, rw_bytes=20480)
+    hashes["low-memory"].update(exit_status=1, rw_bytes=LOW_MEMORY_RW_BYTES)
     recall = dest / "port0-recall"
     transfer(
         spec,

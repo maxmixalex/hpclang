@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
 word = runpy.run_path(str(E2E / "independent-entry/build.py"))["word"]
 MODELS = {"hp49gplus": 5, "hp50g": 6}
+EDITOR_RW_BYTES = 32768
 
 
 def pack(nibbles):
@@ -21,13 +22,15 @@ def pack(nibbles):
     )
 
 
-def read_image(hpc):
+def read_image(hpc, rw_bytes):
     if len(hpc) < 16:
         raise ValueError("Notebook HPC1 header is truncated")
     image = hpc[16:]
     magic, size, offset, rw = struct.unpack("<4sIII", hpc[:16])
-    if magic != b"HPC1" or size != len(image) or not 0 <= offset < size or rw + 8192 + 4096 > 20480:
-        raise ValueError("Notebook no longer fits the qualified fixture layout")
+    if magic != b"HPC1" or size != len(image) or not 0 <= offset < size:
+        raise ValueError("Invalid Notebook HPC1 image")
+    if rw + 8192 + 4096 > rw_bytes:
+        raise ValueError(f"Notebook static data and reserved space exceed {rw_bytes} bytes")
     checksum = 2166136261
     for b in image:
         checksum = ((checksum ^ b) * 16777619) & 0xFFFFFFFF
@@ -97,7 +100,7 @@ def main():
     # headers precede the payload. Its trailer and the next terminator follow.
     payload_start = at + 34
     page = ((payload_start + 8191) // 8192) * 8192
-    image, checksum, entry = read_image(args.notebook.read_bytes())
+    image, checksum, entry = read_image(args.notebook.read_bytes(), EDITOR_RW_BYTES)
     image_capacity = (len(image) + 4095) & ~4095
     # A Stock string contains whole bytes. On an odd start the leading
     # alignment pad and one trailing nibble together make a whole byte.
@@ -114,7 +117,7 @@ def main():
             len(image),
             checksum,
             entry,
-            32768,
+            EDITOR_RW_BYTES,
             0,
             "acquire",
             user_return=True,

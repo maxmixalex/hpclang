@@ -182,6 +182,11 @@ fresh-ROM emulator tests, Save and reopen each used 40,980 bytes of KOS heap
 and released the entire block on exit. The installed `NBLSE` record occupies
 additional Port 1 space, with padding determined by its installation offset.
 
+For a customized editor, the packager checks the HPC1 static-data size against
+the 32 KiB writable mapping and reserves 12 KiB, leaving a 20 KiB static-data
+ceiling. Increasing static data reduces the space available at runtime for
+the UI and note operations. The low-memory regression uses a 20 KiB mapping.
+
 ### Application sizing
 
 The application selects picolibc's integer-only formatter because it displays

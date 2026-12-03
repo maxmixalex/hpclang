@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import runpy
+import struct
 import tempfile
 import unittest
 
@@ -11,6 +12,17 @@ VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify.py"))["verif
 
 
 class NotebookResourcesTests(unittest.TestCase):
+    def test_independent_image_fits_selected_rw_mapping(self):
+        builder = runpy.run_path(str(ROOT / "tests/e2e/independent-notebook/build.py"))
+        for budget in (20480, builder["EDITOR_RW_BYTES"]):
+            with self.subTest(budget=budget):
+                static = budget - 8192 - 4096
+                header = struct.pack("<4sIII", b"HPC1", 4, 0, static)
+                self.assertEqual(builder["read_image"](header + b"code", budget)[0], b"code")
+                header = struct.pack("<4sIII", b"HPC1", 4, 0, static + 1)
+                with self.assertRaisesRegex(ValueError, str(budget)):
+                    builder["read_image"](header + b"code", budget)
+
     def test_resource_bounds_and_required_observation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
