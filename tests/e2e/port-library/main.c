@@ -57,7 +57,9 @@ static int check_port0_program_reinstall(void)
     static const uint8_t config[] = {0x40, 0x2b, 0x70, 0x03, 0x00, 0x01, 0x58, 0x01, 0xed, 0x06,
                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
                                      0xd9, 0x02, 0xbf, 0x29, 0x10, 0xb4, 0x12, 0x03, 0x1d, 0x5a};
-    struct hpclang_object *library = hpclang_port_library_import(config, 60);
+    uint8_t file[8 + sizeof config] = "HPHP49-C";
+    memcpy(file + 8, config, sizeof config);
+    struct hpclang_object *library = hpclang_port_library_import_file(file, sizeof file);
     int valid = library && !hpclang_port_library_create(0, library) &&
                 !hpclang_port_library_replace(0, library);
     hpclang_object_release(library);

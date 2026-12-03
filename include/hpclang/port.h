@@ -138,6 +138,12 @@ extern "C"
     struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
                                                        uint32_t nibble_count);
 
+    /* Import a complete HPHP49-C transfer file containing one library from
+     * memory. Length is in bytes, including the eight-byte header. An odd
+     * payload has one zero padding nibble. Returns an owned snapshot with
+     * the same validation and failure conventions as the packed importer. */
+    struct hpclang_object *hpclang_port_library_import_file(const uint8_t *data, size_t bytes);
+
     /* Export a library snapshot in the packed format accepted by import. Returns the
      * nibble count, including for a size query (NULL, 0). Capacity is in bytes.
      * The unused high nibble of the last byte is zero. On failure the buffer

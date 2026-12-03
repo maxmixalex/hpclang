@@ -251,6 +251,27 @@ struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32
     return object;
 }
 
+struct hpclang_object *hpclang_port_library_import_file(const uint8_t *data, size_t bytes)
+{
+    if (!data) {
+        errno = EINVAL;
+        return NULL;
+    }
+    if (bytes < 8 + 5 || memcmp(data, "HPHP49-C", 8)) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    const uint8_t *packed = data + 8;
+    /* The DOLIB size word starts at nibble five and excludes the prologue. */
+    uint32_t span =
+        5u + ((packed[2] >> 4) | ((uint32_t)packed[3] << 4) | ((uint32_t)packed[4] << 12));
+    if (bytes - 8 != (span + 1u) / 2u || ((span & 1u) && (data[bytes - 1u] & 0xf0u))) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    return hpclang_port_library_import(packed, span);
+}
+
 static int library_entry(const struct hpclang_object *library, struct hpclang_rpl_port_entry *entry)
 {
     if (!library || library->kind != HPCLANG_OBJECT_LIBRARY) {

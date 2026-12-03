@@ -847,6 +847,22 @@ int main(void)
                                         0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x0b};
     struct hpclang_object *named = hpclang_port_library_import(raw_title, 45);
+    uint8_t file[8 + sizeof raw_title + 1] = "HPHP49-C";
+    memcpy(file + 8, raw_title, sizeof raw_title);
+    size_t file_bytes = sizeof file - 1;
+    struct hpclang_object *from_file = hpclang_port_library_import_file(file, file_bytes);
+    assert(from_file && hpclang_port_library_number(from_file) == 123);
+    hpclang_object_release(from_file);
+    assert(!hpclang_port_library_import_file(NULL, file_bytes) && errno == EINVAL);
+    for (size_t i = 0; i < file_bytes; ++i)
+        assert(!hpclang_port_library_import_file(file, i) && errno == EILSEQ);
+    assert(!hpclang_port_library_import_file(file, sizeof file) && errno == EILSEQ);
+    const size_t bad_bytes[] = {0, 8, file_bytes - 2, file_bytes - 1};
+    for (size_t i = 0; i < sizeof bad_bytes / sizeof bad_bytes[0]; ++i) {
+        file[bad_bytes[i]] ^= 0x80;
+        assert(!hpclang_port_library_import_file(file, file_bytes) && errno == EILSEQ);
+        file[bad_bytes[i]] ^= 0x80;
+    }
     assert(named && hpclang_port_library_title(named, NULL, 0) == 2);
     assert(hpclang_port_library_title(named, NULL, 1) == -1 && errno == EINVAL);
     assert(hpclang_port_library_title(named, title, 1) == -1 && errno == ENOBUFS);
