@@ -1019,7 +1019,12 @@ For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
 checks the whole range and donor space, then writes each journal using one
 4,124-byte record buffer. It reports the planned donor addresses before the
 first write. A later failure returns `DIRTY` with those addresses available
-to the owner. The target bank stays intact throughout staging.
+to the owner. The target bank stays intact throughout staging. While the owner
+still holds those slots and knows replay has never started,
+`hpclang_rpl_flash_finish_staging_sectors` rebuilds the expected records from
+that bank and checks every reservation before completing the unfinished
+journals in place. A conflicting record stops the operation before any write.
+Repeating a completed staging operation performs no writes.
 Under continuing exclusive ownership, `hpclang_rpl_flash_replay_reclaim_sectors`
 checks every READY journal against the ordered donor slots and consecutive
 targets, then restores the suffix from last sector to first with one record

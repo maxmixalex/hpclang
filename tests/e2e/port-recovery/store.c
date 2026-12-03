@@ -161,7 +161,14 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
     int result;
-#ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
+#if defined(HPCLANG_INSTALLATION_RESTAGE_BATCH)
+    for (unsigned i = 0; i < 3; ++i)
+        slots[i] = first + i * sizeof scratch;
+    owned_first = first;
+    owned_end = first + 3u * sizeof scratch;
+    result =
+        hpclang_rpl_flash_finish_staging_sectors(&io, target, slots, 3, scratch, sizeof scratch);
+#elif !defined(HPCLANG_INSTALLATION_REPLAY_BATCH)
     result =
         hpclang_rpl_flash_plan_reclaim_slots(source, target, 3, scratch, sizeof scratch, slots);
     if (result)

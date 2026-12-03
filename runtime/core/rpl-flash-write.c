@@ -68,8 +68,7 @@ static int write_bytes(const struct hpclang_rpl_flash_io *io, uint32_t address, 
     return 1;
 }
 
-static int publish_erased(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                          const uint8_t *record, uint32_t bytes)
+static int check_erased_record(const struct hpclang_rpl_flash_io *io, uint32_t slot, uint32_t bytes)
 {
     uint16_t word = 0;
     for (uint32_t i = 0; i <= bytes; ++i) {
@@ -79,6 +78,15 @@ static int publish_erased(const struct hpclang_rpl_flash_io *io, uint32_t slot,
         if (((word >> (8u * (at & 1u))) & 255u) != 255u)
             return HPCLANG_RPL_FLASH_OCCUPIED;
     }
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+static int publish_erased(const struct hpclang_rpl_flash_io *io, uint32_t slot,
+                          const uint8_t *record, uint32_t bytes)
+{
+    int result = check_erased_record(io, slot, bytes);
+    if (result)
+        return result;
     if (!write_bytes(io, slot + 1u, record + 1u, bytes - 1u) || !write_bytes(io, slot, record, 1u))
         return HPCLANG_RPL_FLASH_DIRTY;
     return HPCLANG_RPL_FLASH_WRITTEN;
@@ -237,8 +245,9 @@ int hpclang_rpl_flash_stage_authority(const struct hpclang_rpl_flash_io *io, uin
     return publish_authority_status(io, slot, journal_slot, journal, journal_bytes, 0x7fu);
 }
 
-static int finish_hidden_record(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                const uint8_t *record, uint32_t bytes)
+static int inspect_hidden_record(const struct hpclang_rpl_flash_io *io, uint32_t slot,
+                                 const uint8_t *record, uint32_t bytes, int adjacent,
+                                 uint8_t *phase)
 {
     uint16_t word = 0;
     uint8_t status = 0;
@@ -253,12 +262,23 @@ static int finish_hidden_record(const struct hpclang_rpl_flash_io *io, uint32_t 
                 (record[0] != 0x7eu || (status != 0xfeu && status != 0x7eu)))
                 return HPCLANG_RPL_FLASH_DIRTY;
         } else if (i == bytes) {
-            if (value != 0xffu)
+            if (value != 0xffu && !(adjacent && status == record[0]))
                 return HPCLANG_RPL_FLASH_DIRTY;
         } else if (status == 0xffu ? (value & record[i]) != record[i] : value != record[i]) {
             return HPCLANG_RPL_FLASH_DIRTY;
         }
     }
+    *phase = status;
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+static int finish_hidden_record(const struct hpclang_rpl_flash_io *io, uint32_t slot,
+                                const uint8_t *record, uint32_t bytes)
+{
+    uint8_t status;
+    int result = inspect_hidden_record(io, slot, record, bytes, 0, &status);
+    if (result)
+        return result;
     if (status == record[0])
         return HPCLANG_RPL_FLASH_WRITTEN;
     return write_bytes(io, slot + 1u, record + 1u, bytes - 1u) && write_bytes(io, slot, record, 1u)
@@ -1183,6 +1203,17 @@ int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, 
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+static int encode_reclaim_journal(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                  uint32_t slot, uint8_t *scratch)
+{
+    const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    int result = hpclang_rpl_flash_read_reclaim_image(io, target, scratch, bytes);
+    if (!result &&
+        hpclang_rpl_flash_sector_encode(io->first, io->end, slot, target, scratch, scratch, bytes))
+        return HPCLANG_RPL_FLASH_INVALID;
+    return result;
+}
+
 int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
                                             uint32_t *slots)
@@ -1200,14 +1231,52 @@ int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *i
     memcpy(slots, planned, count * sizeof *slots);
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t address = target + i * sector;
-        result = hpclang_rpl_flash_read_reclaim_image(io, address, scratch, bytes);
-        if (!result && hpclang_rpl_flash_sector_encode(io->first, io->end, planned[i], address,
-                                                       scratch, scratch, bytes))
-            result = HPCLANG_RPL_FLASH_INVALID;
+        result = encode_reclaim_journal(io, address, planned[i], scratch);
         if (!result)
             result = hpclang_rpl_flash_publish_sector(io, planned[i], scratch, bytes);
         if (result)
             return i ? HPCLANG_RPL_FLASH_DIRTY : result;
+    }
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                             const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity)
+{
+    const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    if (!io || !io->read16 || !io->program16 || !scratch || capacity < bytes || !slots || !count ||
+        count > (0x20000u - (target & 0x1ffffu)) / sector)
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint32_t ready = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t slot = slots[i];
+        if ((slot >> 17) == (target >> 17) || (i && slot < slots[i - 1] + bytes))
+            return HPCLANG_RPL_FLASH_INVALID;
+        int result = encode_reclaim_journal(io, target + i * sector, slot, scratch);
+        if (result)
+            return result;
+        if (i > ready) {
+            /* Publication is sequential. Beyond the first unfinished record
+             * the reserved tail, including its terminator, must still be erased. */
+            result = check_erased_record(io, slot, bytes);
+            if (result == HPCLANG_RPL_FLASH_OCCUPIED)
+                return HPCLANG_RPL_FLASH_DIRTY;
+        } else {
+            uint8_t phase;
+            int adjacent = i + 1u < count && slots[i + 1u] == slot + bytes;
+            result = inspect_hidden_record(io, slot, scratch, bytes, adjacent, &phase);
+            if (!result && phase == scratch[0])
+                ++ready;
+        }
+        if (result)
+            return result;
+    }
+    for (uint32_t i = ready; i < count; ++i) {
+        int result = encode_reclaim_journal(io, target + i * sector, slots[i], scratch);
+        if (result || finish_hidden_record(io, slots[i], scratch, bytes))
+            return HPCLANG_RPL_FLASH_DIRTY;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
 }

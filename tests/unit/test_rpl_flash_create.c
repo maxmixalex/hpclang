@@ -241,6 +241,25 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     assert(!memcmp(flash, before, 0x20000u));
     assert(!memcmp(flash + (slots[0] - base), journals, bytes));
 
+    /* The first journal is READY and publication of the second was cut.
+     * Keep the original donor addresses even when they span multiple banks. */
+    fail_write_at = UINT32_MAX;
+    unsigned stopped = writes;
+    flash[slots[count - 1u] - base + 7u] = 0;
+    assert(hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(writes == stopped);
+    flash[slots[count - 1u] - base + 7u] = 0xff;
+    assert(
+        !hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch, sizeof scratch));
+    stopped = writes;
+    assert(
+        !hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch, sizeof scratch));
+    assert(writes == stopped);
+    for (unsigned i = 0; i < count; ++i)
+        assert(!memcmp(flash + (slots[i] - base), journals + i * bytes, bytes));
+    assert(!memcmp(flash, before, 0x20000u));
+
     memcpy(flash, before, sizeof flash);
     writes = 0;
     fail_write_at = UINT32_MAX;

@@ -392,6 +392,47 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     require(operations > 0, "Empty batch publication")
     if args.flash_busy_reads:
         require(verify_busy_reads(args, dest) == operations, "Batch staging busy count")
+    if args.flash_busy_reads >= 2:
+        # The body is programmed by aligned halfwords, followed by the status.
+        first_writes = 1 + len(
+            {(first + i) & ~1 for i in range(1, 4124) if flash[first + i] != 0xFF}
+        )
+        cut = root / "batch-stage-cut"
+        transfer(
+            args,
+            cut,
+            source,
+            args.build,
+            "RCBATCH",
+            (first_writes + 2, args.flash_busy_reads // 2, 0x5555),
+            package_name=image + ".hp",
+        )
+        torn = (cut / "state/flash").read_bytes()
+        initial = (source / "flash").read_bytes()
+        second = first + 4124
+        require(torn[:second] == flash[:second], "First journal did not finish before cutoff")
+        require(
+            torn[second] == 0xFF
+            and torn[second : second + 4124] != initial[second : second + 4124],
+            "Second journal was not interrupted during body publication",
+        )
+        require(torn[second + 4124 :] == initial[second + 4124 :], "Cut modified unstarted storage")
+        restart = root / "batch-stage-restart"
+        shutil.copytree(before, restart)
+        shutil.copyfile(cut / "state/flash", restart / "flash")
+        resumed = root / "batch-restaged"
+        restage = image + "-restage"
+        transfer(args, resumed, restart, args.build, "RCFINISH", package_name=restage + ".hp")
+        verify_probe(
+            source,
+            resumed / "state",
+            args.build,
+            args.nm,
+            0,
+            first,
+            image=restage,
+            expected_flash=flash,
+        )
     replay = root / "batch-replayed"
     image += "-replay"
     published = root / "batch-published"

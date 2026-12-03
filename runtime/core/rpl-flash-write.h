@@ -159,6 +159,16 @@ int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *i
                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
                                             uint32_t *slots);
 
+/* Finish interrupted staging using the ordered reservations from the original
+ * plan. Caller retains exclusive ownership of those exact slots and the
+ * unchanged target bank, and knows that replay has never begun. Regenerate the
+ * expected journals, check the whole batch before writing and complete only
+ * the unfinished suffix. No target erase or write. Already staged is a no-op.
+ * This does not discover reservations or provide durable startup authority. */
+int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                             const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
 /* Under a stable exclusive mapping, prepare a RAM journal for one sector intersecting
  * the trailing deleted allocations. Validate all six banks and choose an erased tail
  * in another bank so journal discovery can survive loss of the target bank header.
