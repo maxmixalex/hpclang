@@ -84,6 +84,8 @@ Key events append a second `2`, export the edit to the FAT16 card, activate
 the Port 0 backup button and exit. A fresh Stock session recalls `:0:HPCNOTE`.
 The backup must contain `202` and HOME must still contain `20`. The card
 verifier reads `HPCNOTE.TXT` and a pre-existing file and checks their bytes.
+A fresh editor launched from the recall state displays `20`. The test selects
+Port 0 restore and Save, exits, and verifies that HOME now contains `202`.
 
 The Stock verifier checks the versioned HOME string, GC witness, RPL return
 and two settled Stock frames after each application exit. It also checks the

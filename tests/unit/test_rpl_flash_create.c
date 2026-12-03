@@ -1265,6 +1265,20 @@ int main(void)
     prepare_reclaim_bank(&io);
     plan_append_space(&io);
     init();
+    struct hpclang_rpl_flash_append_space backup_plan;
+    assert(!hpclang_rpl_flash_plan_backup_append(&io, record, sizeof record, &backup_plan));
+    assert(backup_plan.slot == base + 0x105u && !backup_plan.sector_count && !writes);
+    assert(hpclang_rpl_flash_create_backup_at(&io, record, sizeof record, backup_plan.slot + 4) ==
+           HPCLANG_RPL_FLASH_OCCUPIED);
+    assert(!writes);
+    /* A same-name backup appeared in another bank after planning. */
+    memcpy(flash + 5u * 0x20000u + 0x105u, record, sizeof record);
+    assert(hpclang_rpl_flash_create_backup_at(&io, record, sizeof record, backup_plan.slot) ==
+           HPCLANG_RPL_FLASH_EXISTS);
+    assert(hpclang_rpl_flash_plan_backup_append(&io, record, sizeof record, &backup_plan) ==
+           HPCLANG_RPL_FLASH_EXISTS);
+    assert(!writes);
+    init();
     uint32_t attempted = UINT32_MAX;
     flash[5u * 0x20000u + 0x110u] = 0;
     assert(hpclang_rpl_flash_create_backup(&io, record, sizeof record, &attempted) ==

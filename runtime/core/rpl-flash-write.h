@@ -134,6 +134,13 @@ int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash
 int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
                                           const uint8_t *record, uint32_t bytes,
                                           struct hpclang_rpl_flash_append_space *space);
+/* Same placement policy for a backup, matching its entire native name. */
+int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io *io,
+                                         const uint8_t *record, uint32_t bytes,
+                                         struct hpclang_rpl_flash_append_space *space);
+/* Revalidate the backup, its unique name and the owned erased tail at commit. */
+int hpclang_rpl_flash_create_backup_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                       uint32_t bytes, uint32_t slot);
 
 /* Build the desired image from the target bank's native deleted suffix.
  * This reads only that bank. It does not reserve journal space or validate other banks. */

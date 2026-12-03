@@ -343,6 +343,9 @@ An application carrying a packed native library can import it with
 payload starting at its prologue, with the low nibble first in each byte.
 The importer checks the record length and CRC and returns an owned snapshot.
 Use `hpclang_port_library_number(snapshot)` to read its ID before storing it.
+Use `hpclang_port_library_title(snapshot, NULL, 0)` to query the title length
+in calculator bytes. Pass a buffer of that size to copy the title, which may
+contain zero bytes.
 To keep a copy outside the calculator port, query the length with
 `hpclang_port_library_export(snapshot, NULL, 0)`. On success, allocate
 `(nibbles + 1) / 2` bytes and call export again with that buffer and its

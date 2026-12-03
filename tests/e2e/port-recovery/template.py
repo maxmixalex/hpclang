@@ -740,10 +740,22 @@ def run_activation_ram_loss(
 RETRY_BYTES = 60000
 
 
-def retry_library(number, size):
-    def word(value, digits=5):
-        return f"{value:0{digits}x}"[::-1]
+def word(value, digits=5):
+    return f"{value:0{digits}x}"[::-1]
 
+
+def retry_record(prologue, content, size):
+    crc = 0
+    for digit in content:
+        crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
+    data = (word(prologue) + content + word(crc, 4)).ljust(2 * (size - 4), "f")
+    record = b"\x53" + (0x100000 + 2 * size - 2).to_bytes(3, "little")
+    record += bytes(int(data[i : i + 2][::-1], 16) for i in range(0, len(data), 2))
+    require(len(record) == size, "Invalid request fixture")
+    return record
+
+
+def retry_library(number, size):
     # One native message array with a single string. FF payload bytes keep
     # the Flash operation count small while exercising the full allocation.
     extra = 2 * (size - 4) - 3 - 73 if size > 28 else 0
@@ -752,23 +764,25 @@ def retry_library(number, size):
         body = "".join(map(word, (0x29E8, 25 + extra, 0x2A2C, 1, 1, 5 + extra))) + "f" * extra
     fields = word(0) + word(15 if body else 0) + word(0) * 2
     content = word(38 + len(body)) + "108510" + word(number, 3) + fields + body
-    crc = 0
-    for digit in content:
-        crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
-    data = (word(0x2B40) + content + word(crc, 4)).ljust(2 * (size - 4), "f")
-    record = b"\x53" + (0x100000 + 2 * size - 2).to_bytes(3, "little")
-    record += bytes(int(data[i : i + 2][::-1], 16) for i in range(0, len(data), 2))
-    require(len(record) == size, "Invalid request fixture")
-    return record
+    return retry_record(0x2B40, content, size)
 
 
-def prepare_retry_banks(before, dest, bank):
+def retry_backup(size):
+    # DOBAK named NB around one native string. Its name fields and trailer
+    # take 28 nibbles; the Flash envelope takes four bytes.
+    count = size - 4 - (28 + 10) // 2
+    value = word(0x2A2C) + word(5 + 2 * count) + "f" * (2 * count)
+    name = "20" + word(ord("N"), 2) + word(ord("B"), 2) + "20"
+    content = word(2 * (size - 4) - 5) + name + value + word(0x2911) + "0"
+    return retry_record(0x2B62, content, size)
+
+
+def prepare_retry_banks(before, dest, bank, request):
     import shutil
     from prepare import free_tail
 
     shutil.copytree(before, dest)
     flash = bytearray((dest / "flash").read_bytes())
-    request = retry_library(123, RETRY_BYTES)
     marker = retry_library(0x6EB, 28)
     for base in range(0x140000, 0x200000, 0x20000):
         start = free_tail(flash, base)
@@ -924,9 +938,10 @@ def run_registered_activation(
         transfer(
             args, retry, repeated, args.build, "RETRY", package_name=image + ".hp", consume=True
         )
-        # Stock library 123, title X, native CRC and padding. Compare all Flash
-        # bytes, including the neighbors of this odd-address allocation.
-        record = retry_library(123, request)
+        # Compare all Flash bytes, including both neighbors of the odd-address
+        # allocation. The independent encoder supplies the native CRC and padding.
+        backup = args.suite == "backup-reclamation"
+        record = retry_backup(request) if backup else retry_library(123, request)
         expected = bytearray((repeated / "flash").read_bytes())
         expected[tail : tail + len(record)] = record
         verify_probe(
@@ -953,7 +968,7 @@ def run_registered_activation(
             "RETRY",
             installed=True,
             execute=False,
-            remote_commands=["HOME :2:123 RCL 'HPCUSED' STO"],
+            remote_commands=[f"HOME :2:{'NB' if backup else '123'} RCL 'HPCUSED' STO"],
             execution_ms=4000,
         )
         state = recall / "state"
@@ -962,17 +977,23 @@ def run_registered_activation(
         read = reader(state)
         address = home_object(read, b"HPCUSED")
         value = nibbles(record[4:])
+        if backup:
+            # RCL returns the contained string, past the DOBAK name prefix.
+            value = value[18:]
         value = value[: 5 + int(value[5:10][::-1], 16)]
         require(
             all(read(address + i, 1) == int(n, 16) for i, n in enumerate(value)),
-            "Stock recalled a different library from the recovered tail",
+            "Stock recalled a different object from the recovered tail",
         )
         return {
             "request_bytes": request,
             "append_slot": tail,
             "reclaimed_bytes": reclaimed,
-            "stored_library_bytes": len(record),
-            "recalled_library_id": 123,
+            **(
+                {"stored_backup_bytes": len(record), "recalled_backup_name": "NB"}
+                if backup
+                else {"stored_library_bytes": len(record), "recalled_library_id": 123}
+            ),
             "operations": operations,
             "recovery_operations": recovery_operations,
         }
@@ -1099,7 +1120,12 @@ def run_registration(
     if reclaim:
         bank = 0x1C0000 if args.model == "hp50g" else 0x1A0000
         pressured = root / "pressured"
-        prepare_retry_banks(claim_before, pressured, bank)
+        request = (
+            retry_backup(RETRY_BYTES)
+            if args.suite == "backup-reclamation"
+            else retry_library(123, RETRY_BYTES)
+        )
+        prepare_retry_banks(claim_before, pressured, bank, request)
         claim_before = pressured
     registration = run_creation_registration(
         args,

@@ -548,7 +548,14 @@ def run(args):
         )
         return
 
-    if args.suite in ("template", "creation", "registration", "retirement", "reclamation"):
+    if args.suite in (
+        "template",
+        "creation",
+        "registration",
+        "retirement",
+        "reclamation",
+        "backup-reclamation",
+    ):
         from functools import partial
         from template import run_creation, run_registration, run_template
 
@@ -557,6 +564,7 @@ def run(args):
             "template": run_template,
             "registration": run_registration,
             "reclamation": partial(run_registration, reclaim=True),
+            "backup-reclamation": partial(run_registration, reclaim=True),
             "retirement": partial(run_registration, retire_claim=True),
         }
         result = suites[args.suite](
@@ -822,6 +830,7 @@ def main():
             "publication",
             "registration",
             "reclamation",
+            "backup-reclamation",
             "retirement",
         ),
         default="recovery",

@@ -832,7 +832,27 @@ int main(void)
     assert(hpclang_object_kind(object) == HPCLANG_OBJECT_LIBRARY);
     assert(hpclang_object_kind(port1_library) == HPCLANG_OBJECT_LIBRARY);
     assert(hpclang_port_library_number(port1_library) == 123);
+    uint8_t title[] = {0xff, 0xff, 0xff};
+    assert(hpclang_port_library_title(port1_library, title, 1) == 1 && title[0] == 'X');
     hpclang_object_release(port1_library);
+    /* Imported library 123 with a two-byte calculator title, then an empty title. */
+    static const uint8_t raw_title[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x00, 0xe9,
+                                        0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                        0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x0b};
+    struct hpclang_object *named = hpclang_port_library_import(raw_title, 45);
+    assert(named && hpclang_port_library_title(named, NULL, 0) == 2);
+    assert(hpclang_port_library_title(named, NULL, 1) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_title(named, title, 1) == -1 && errno == ENOBUFS);
+    assert(title[0] == 'X' && title[1] == 0xff);
+    assert(hpclang_port_library_title(named, title, 2) == 2);
+    assert(title[0] == 0 && title[1] == 0xe9 && title[2] == 0xff);
+    hpclang_object_release(named);
+    static const uint8_t empty_title[] = {0x40, 0x2b, 0x40, 0x02, 0x00, 0x00, 0x00,
+                                          0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                          0x00, 0x00, 0x00, 0x00, 0xd0, 0x32, 0x05};
+    named = hpclang_port_library_import(empty_title, 41);
+    assert(named && hpclang_port_library_title(named, &title[2], 0) == 0 && title[2] == 0xff);
+    hpclang_object_release(named);
     uint8_t exported[23];
     memset(exported, 0xff, sizeof exported);
     assert(hpclang_port_library_export(object, NULL, 0) == 43);
@@ -856,6 +876,8 @@ int main(void)
     assert(hpclang_port_library_export(object, exported, sizeof exported) == -1 && errno == EILSEQ);
     assert(!memcmp(exported, library_snapshot->data, 22));
     assert(hpclang_port_library_number(object) == -1 && errno == EILSEQ);
+    assert(hpclang_port_library_title(object, title, sizeof title) == -1 && errno == EILSEQ);
+    assert(title[0] == 0 && title[1] == 0xe9 && title[2] == 0xff);
     assert(!hpclang_port_library_import(object->data, object->nibble_count) && errno == EILSEQ);
     hpclang_object_release(object);
     fixture();
@@ -863,6 +885,7 @@ int main(void)
     assert(object);
     assert(hpclang_port_library_export(object, NULL, 0) == -1 && errno == EINVAL);
     assert(hpclang_port_library_number(object) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_title(object, NULL, 0) == -1 && errno == EINVAL);
     memset(memory, 0, sizeof(memory));
     put_word(0x806ee, 0x84000);
     put_word(0x806f3, 0x85000);

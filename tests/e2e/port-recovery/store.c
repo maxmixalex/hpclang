@@ -240,7 +240,13 @@ int hpclang_installation_store(const struct hpclang_rpl_flash_io *source, const 
     owned_end = slot + bytes;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
-    int result = hpclang_rpl_flash_create_library_at(&io, record, bytes, slot);
+    int result;
+#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+    if (record[4] == 0x62)
+        result = hpclang_rpl_flash_create_backup_at(&io, record, bytes, slot);
+    else
+#endif
+        result = hpclang_rpl_flash_create_library_at(&io, record, bytes, slot);
     storage_result[0] = (uint32_t)result;
     if (result == HPCLANG_RPL_FLASH_DIRTY)
         for (;;)
