@@ -3755,6 +3755,10 @@ static void test_port1_registration_commit(void)
     assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
                                                       io.library_table, 51, 123, &tables) == 1);
     assert(!tables.present && !tables.hash && !tables.messages);
+    assert(hpclang_rpl_port1_cache_library_table(
+               &io, &eram, 48, 0x23c21, 123, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE,
+               get_word(0x806e9, 5), NULL) == HPCLANG_RPL_MUTATION_NOT_FOUND);
+    assert(writes == published);
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);
@@ -3768,6 +3772,34 @@ static void test_port1_registration_commit(void)
     assert(!memcmp(source, bank, sizeof source));
     assert(!hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                  51, 123, &removal));
+}
+
+static void test_port1_cache_registered_tables(void)
+{
+    struct hpclang_rpl_mutation_io io = setup_catalog_growth();
+    const struct hpclang_rpl_reader eram = {io.read_nibble, io.context};
+    /* Zero-based ERAM fixture with two distinct table targets. */
+    put_word(0, 5, 0x2b40);
+    put_word(5, 5, 56);
+    put_word(14, 3, 20);
+    put_word(17, 5, 37 - 17);
+    put_word(22, 5, 47 - 22);
+    put_word(37, 5, 0x2911);
+    put_word(47, 5, 0x2911);
+    uint32_t crc = 0;
+    for (unsigned i = 5; i < 57; ++i)
+        crc = (crc >> 4) ^ (((crc ^ memory[i]) & 15u) * 0x1081u);
+    put_word(57, 4, crc);
+    put_word(0x82016, 5, 0x4000e);
+    put_word(0x8201b, 5, 0x23c21);
+    assert(!hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                  HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
+    assert(!hpclang_rpl_port1_cache_library_table(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, 0x8300f, NULL));
+    assert(get_word(0x83000, 5) == 0x2baa && get_word(0x83005, 5) == 0x40000 + 37 &&
+           get_word(0x8300a, 5) == 0x23c21);
+    assert(get_word(0x8300f, 5) == 0x2baa && get_word(0x83014, 5) == 0x40000 + 47 &&
+           get_word(0x83019, 5) == 0x23c21);
 }
 
 static void test_catalog_alias_repairs(void)
@@ -5081,6 +5113,7 @@ int main(void)
     test_catalog_alias_repairs();
     test_port0_registration_commit();
     test_port1_registration_commit();
+    test_port1_cache_registered_tables();
     test_catalog_insert_commit();
     test_catalog_remove_commit();
     test_catalog_attached_rejection();

@@ -537,15 +537,23 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     if (attach && !port1 && hpclang_rpl_port0_attach_library(&io, number))
         goto failed_roundtrip;
     if (attach && port1) {
-        struct hpclang_rpl_library_attachment_targets tables;
         uint32_t wrapper;
-        probe_destroy(p);
-        p = NULL;
-        if (hpclang_rpl_ram_library_attachment_targets(
-                &source, port, limit, eram_switch, &reader, io.library_table,
-                0x100000u - io.library_table, number, &tables) != 1 ||
-            tables.present != 2 || probe_read_word(&io, 0x806e9, 5, &wrapper) ||
-            probe_cache_move(&io, wrapper, 0x40000u + tables.messages, eram_switch, 0) ||
+        if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
+            probe_read_word(&io, 0x806f3, 5, &p->end) || probe_read_word(&io, 0x80711, 5, &home))
+            goto failed_roundtrip;
+        p->first = wrapper;
+        p->delta = 15;
+        if (probe_collect(p, &reader, home))
+            goto failed_roundtrip;
+        const struct hpclang_rpl_catalog_repairs cache_repairs = {
+            1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
+            NULL, 0};
+        if (hpclang_rpl_port1_cache_library_table(
+                &io, &source, limit, eram_switch, number, HPCLANG_RPL_LIBRARY_HASH_TABLE, wrapper,
+                &cache_repairs) != HPCLANG_RPL_MUTATION_NOT_FOUND ||
+            hpclang_rpl_port1_cache_library_table(&io, &source, limit, eram_switch, number,
+                                                  HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper,
+                                                  &cache_repairs) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
                                              wrapper + 1) != HPCLANG_RPL_MUTATION_MALFORMED ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0, wrapper))
