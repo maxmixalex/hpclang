@@ -96,6 +96,9 @@ int main(void)
         }
         int expect_renamed = phase >= 2 && port != 1;
         if (!phase) {
+            if (port == 1 && (hpclang_port_library_replace(1, source) != -1 || errno != ENOENT ||
+                              hpclang_port_library_remove(1, 123) != -1 || errno != ENOENT))
+                goto done;
             if (copy || hpclang_port_library_create(port, source))
                 goto done;
             failure = 0x41 + port;
@@ -126,6 +129,17 @@ int main(void)
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
+        if (phase == 1 && port == 1) {
+            if (hpclang_port_library_replace(1, source) ||
+                hpclang_port_library_remove(1, 275) != -1 || errno != EBUSY ||
+                hpclang_port_library_replace(1, renamed) != -1 ||
+                (errno != EBUSY && errno != ENOTSUP))
+                goto done;
+            hpclang_object_release(copy);
+            copy = hpclang_port_library_get(1, 123);
+            if (!matches_encoding(copy, 0))
+                goto done;
+        }
         if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
             int replaced = (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&

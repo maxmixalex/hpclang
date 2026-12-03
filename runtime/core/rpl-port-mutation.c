@@ -251,7 +251,7 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     uint32_t new_end = old_end - target.span + span;
     if (old_end > limit || limit - old_end < 6u || new_end > limit || limit - new_end < 6u)
         return HPCLANG_RPL_MUTATION_NOSPACE;
-    int identical_backup = packed && !library_id && span == target.span;
+    int identical_record = packed && span == target.span;
     uint32_t affected_end = (old_end > new_end ? old_end : new_end) + 6u;
     for (uint32_t address = target.address; address < affected_end; ++address) {
         uint8_t nibble;
@@ -260,11 +260,11 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         if (nibble > 15u)
             return HPCLANG_RPL_MUTATION_MALFORMED;
         uint32_t offset = address - target.address;
-        if (identical_backup && offset < span &&
+        if (identical_record && offset < span &&
             nibble != ((packed[offset / 2u] >> (4u * (offset & 1u))) & 15u))
-            identical_backup = 0;
+            identical_record = 0;
     }
-    if (identical_backup)
+    if (identical_record)
         return HPCLANG_RPL_MUTATION_OK;
     uint32_t from = target.address + target.span;
     uint32_t to = target.address + span;

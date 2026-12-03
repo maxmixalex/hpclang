@@ -1002,7 +1002,7 @@ int main(void)
     boot.platform_cookie = (uintptr_t)&edit_bounds | HPCLANG_PLATFORM_COOKIE_RPL_BOUNDS_TAG;
     unsigned before_remove = flash_writes;
     assert(hpclang_port_library_remove(2, 4096) == -1 && errno == EINVAL);
-    assert(hpclang_port_library_remove(1, 123) == -1 && errno == ENOSYS);
+
     const uint32_t catalog = 0x8611du, home = 0x92000u;
     put_word(0x80711, home);
     put_word(home, 0x2a96);
@@ -1010,6 +1010,8 @@ int main(void)
     put_word(home + 8, 123);
     assert(hpclang_port_library_replace(0, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_remove(1, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(1, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(home + 5, 0);
@@ -1017,9 +1019,16 @@ int main(void)
     put_word(catalog + 3, 123);
     assert(hpclang_port_library_replace(0, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(0, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_remove(1, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(1, library_snapshot) == -1 && errno == EBUSY);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
     assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(catalog, 0);
+    reject_next_write = 1;
+    assert(!hpclang_port_library_replace(1, library_snapshot));
+    assert(hpclang_port_library_remove(1, 124) == -1 && errno == ENOENT);
+    assert(reject_next_write);
+    reject_next_write = 0;
     assert(flash_writes == before_remove);
     uint8_t *original_flash = malloc(sizeof flash);
     assert(original_flash);

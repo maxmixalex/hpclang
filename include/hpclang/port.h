@@ -173,7 +173,10 @@ extern "C"
      * ID (EBUSY even if the ID is registered in another port). In Flash the
      * payload stays at its original address. An absent inactive ID
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
-     * This operation preserves other records and does not reclaim Flash. */
+     * This operation preserves other records and does not reclaim Flash.
+     * On HP49g+/HP50g Port 1 the same active-ID and missing-ID checks apply.
+     * Removal of an existing record requires complete reference coverage and
+     * returns ENOTSUP when that coverage is unavailable. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
@@ -182,6 +185,8 @@ extern "C"
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
      * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
+     * HP49g+/HP50g Port 1 accepts an identical inactive data library without
+     * writing. Changed records use the Port 1 reference guard (EBUSY/ENOTSUP).
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
