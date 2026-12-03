@@ -10,7 +10,9 @@
 
 **Local integration.** [#137](https://github.com/maxmixalex/hpclang/pull/137) combines #128, #132 and #135 with public library export. At `c302b16b` all 180 host tests and the six installed-SDK Notebook suites passed locally in original-ROM emulation. HP39g+/39gs/40gs reopened independent copies and preserved the original, including a full 191-byte HP40gs note. HP48gII passed HOME and Port 0 entry with and without stack preservation. HP49g+/50g passed low-memory return, backup/export, and live editing across moving GC. The 4,134-file SDK archive reproduced with SHA-256 `fc47b84273f8d091342e8abef82fbbb3245b7c19601ae15022af3b0c02c8d114`.
 
-**Awaiting mainline acceptance.** #128 reduces Port 0 edit stack usage. #132 verifies Stock library recall. #135 resumes interrupted multi-sector recovery while ownership is retained. The combined #137 targets main for CI acceptance. Final M8.6 release qualification depends on the remaining native-port work.
+**Awaiting mainline acceptance.** #128 reduces Port 0 edit stack usage. #132 verifies Stock library recall. #135 resumes interrupted multi-sector recovery while ownership is retained. The combined #137 targets main for CI acceptance. In [#138](https://github.com/maxmixalex/hpclang/pull/138) at `abfcf8df` the public Port 1 library calls recognize missing and active IDs and accept an identical inactive data library without writing. Both HP49g+ and HP50g passed four original-ROM launches locally. Changed and removed records still require full reference coverage. Remote acceptance is pending. Final M8.6 release qualification depends on the remaining native-port work.
+
+**Port 2 staging.** At `b92b2189`, all 180 host tests passed. In HP49g+ and HP50g original-ROM emulation, a fresh invocation completed an interrupted second journal in the original reservations. Both complete Flash images matched uninterrupted staging. Automatic discovery of the reservations at boot remains open.
 
 ## Scope and retained requirements
 
