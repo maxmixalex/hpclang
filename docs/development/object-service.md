@@ -1019,8 +1019,14 @@ to the owner. The target bank stays intact throughout staging.
 Under continuing exclusive ownership, `hpclang_rpl_flash_replay_reclaim_sectors`
 checks every READY journal against the ordered donor slots and consecutive
 targets, then restores the suffix from last sector to first with one record
-buffer. Retrying skips sectors that already match. Recovery across a calculator
-reset still requires a trusted installation that can recover ownership of the batch.
+buffer. A caller that retains exclusive ownership and the ordered slots can use
+`hpclang_rpl_flash_resume_reclaim_sectors` to finish the transaction. It reads
+the durable phase, replays outstanding sectors and verifies all targets before
+closing the journals. After a cut during retirement, it verifies the targets
+and finishes closing the journals without erasing again. Repeating the call
+before releasing ownership performs no writes once all journals are closed.
+Automatic recovery at boot still requires a trusted installation to recover
+ownership of the batch and supply its coordinates.
 The separate `port-flash-replace` client passes three HP49g+/HP50g Stock launches.
 Native RPL independently recalls the grown and shrunken integer values before
 relaunch; owned snapshots retain the prior value. Normal return, `exit()` and

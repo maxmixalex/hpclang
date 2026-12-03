@@ -844,7 +844,7 @@ static void reclaim_suffix_test(void)
     flash[slots[0] - FIRST + 24] ^= 1;
     /* Interrupt the first sector after the continuation was erased. */
     fail_program = 1;
-    assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+    assert(hpclang_rpl_flash_resume_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     assert(erases == 2);
     reset_counters();
@@ -878,7 +878,12 @@ static void reclaim_suffix_test(void)
     assert(hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     assert(!flash[slots[0] - FIRST] && flash[slots[1] - FIRST] == 0x7cu);
+    const struct hpclang_rpl_flash_replay_io resume = {retirement, batch_erase};
     flash[2 * SECTOR - 1] ^= 1;
+    reset_counters();
+    assert(hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!erases && !programs && flash[slots[1] - FIRST] == 0x7cu);
     assert(hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
                                                   sizeof scratch,
                                                   &retiring) == HPCLANG_RPL_FLASH_DIRTY);
@@ -889,9 +894,9 @@ static void reclaim_suffix_test(void)
            retiring);
 
     reset_counters();
-    assert(!hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
+    assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
-    assert(!hpclang_rpl_flash_retire_reclaim_sectors(&retirement, FIRST, slots, 2, scratch,
+    assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(programs == 1 && !erases && !flash[slots[1] - FIRST]);
     retiring = -1;

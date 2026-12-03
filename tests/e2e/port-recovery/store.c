@@ -104,10 +104,8 @@ static uint32_t flash_time(void *context)
     return (uint32_t)hpclang_time_monotonic_us_masked();
 }
 
-static int program_owned(void *context, uint32_t address, uint16_t value)
+static int program_word(void *context, uint32_t address, uint16_t value)
 {
-    if (address < (owned_first & ~1u) || address >= owned_end)
-        return 0;
     const struct hpclang_sst_bus bus = {context, bus_read, bus_write, flash_time};
     const struct hpclang_sst_region region = {0x140000, 0x200000, 4096};
     int status = hpclang_sst_program_word(&bus, &region, address, value, 1000);
@@ -117,10 +115,27 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
     return status == HPCLANG_SST_OK && hpclang_flash_read16(context, address) == value;
 }
 
+static int program_owned(void *context, uint32_t address, uint16_t value)
+{
+    if (address < (owned_first & ~1u) || address >= owned_end)
+        return 0;
+    return program_word(context, address, value);
+}
+
 #ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
 #include "expected-library.h"
 #ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
 #include "rpl-flash-replay.h"
+static int program_batch(void *context, uint32_t address, uint16_t value)
+{
+    for (unsigned i = 0; i < 3; ++i) {
+        uint32_t slot = EXPECTED_BATCH_JOURNAL_SLOT + i * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+        if (address == (slot & ~1u))
+            return program_word(context, address, value);
+    }
+    return program_owned(context, address, value);
+}
+
 static int erase_owned(void *context, uint32_t address)
 {
     if (address < owned_first || address >= owned_end || (address & 4095u))
@@ -163,34 +178,16 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
     for (unsigned i = 0; i < 3; ++i)
         slots[i] = first + i * sizeof scratch;
+    io.program16 = program_batch;
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    int retiring;
-    result = hpclang_rpl_flash_reclaim_resume_phase(source, target, slots, 3, scratch,
-                                                    sizeof scratch, &retiring);
-    if (!result && !retiring)
-        result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                          sizeof scratch);
-    if (!result && !retiring) {
-        uint32_t operations = storage_result[1];
-        result = hpclang_rpl_flash_verify_reclaim_sectors(source, target, slots, 3, scratch,
-                                                          sizeof scratch);
-        if (!result)
-            result = hpclang_rpl_flash_replay_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                              sizeof scratch);
-        if (!result && operations != storage_result[1])
-            result = HPCLANG_RPL_FLASH_DIRTY;
-    }
+    result = hpclang_rpl_flash_resume_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                      sizeof scratch);
     if (!result) {
-        owned_first = first;
-        owned_end = first + 3u * sizeof scratch;
-        result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
-                                                          sizeof scratch);
         uint32_t operations = storage_result[1];
-        if (!result)
-            result = hpclang_rpl_flash_retire_reclaim_sectors(&io, target, slots, 3, scratch,
-                                                              sizeof scratch);
+        result = hpclang_rpl_flash_resume_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                          sizeof scratch);
         if (!result && storage_result[1] != operations)
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
