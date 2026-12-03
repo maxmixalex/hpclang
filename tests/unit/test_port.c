@@ -94,8 +94,11 @@ static int flash_word_program(void *context, uint32_t address, uint16_t value)
     return 1;
 }
 
+static unsigned recovery_checks;
+
 int hpclang_stock_flash_recover_tails(void)
 {
+    ++recovery_checks;
     if (!port2_available)
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
     const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
@@ -506,8 +509,9 @@ static void test_flash(void)
     assert(hpclang_port2_recover() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     boot.saturn_state = 1;
+    unsigned before_open = recovery_checks;
     struct hpclang_port_iterator *iterator = hpclang_port_iterator_open(2);
-    assert(iterator);
+    assert(iterator && recovery_checks == before_open + 1);
     struct hpclang_object *value = hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8);
     struct hpclang_object *library = hpclang_port_library_get(2, 123);
     assert(value && library && hpclang_object_kind(library) == HPCLANG_OBJECT_LIBRARY);
