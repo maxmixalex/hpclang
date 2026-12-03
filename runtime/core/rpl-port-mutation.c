@@ -271,15 +271,17 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     /* Same-size replacement invalidates references to the old record only;
      * a size change also moves every following record, up to the terminator. */
     uint32_t invalid_end = to == from ? from : old_end;
-    result = guard->check(guard->context, target.address, invalid_end);
-    if (result != HPCLANG_RPL_MUTATION_OK)
-        return result;
+    int coverage = guard->check(guard->context, target.address, invalid_end);
+    if (coverage && coverage != HPCLANG_RPL_MUTATION_UNSUPPORTED)
+        return coverage;
     cursor = (struct hpclang_rpl_port_cursor){0, 0x40000u, 0};
     while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
         if (entry.prologue == 0x2b62u && entry.address != target.address) {
             int edges = check_backup_edges(&reader, entry.address, entry.address, entry.span,
                                            target.address, invalid_end);
-            if (edges)
+            if (edges == HPCLANG_RPL_MUTATION_UNSUPPORTED)
+                coverage = edges;
+            else if (edges)
                 return edges;
         }
     }
@@ -290,6 +292,10 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         if (result)
             return result;
     }
+    /* An unclassified source still blocks the edit, but a proven alias
+     * in another backup can now report the more specific busy result. */
+    if (coverage)
+        return coverage;
     uint32_t tail = old_end - from + 6u;
     if (to != from) {
         for (uint32_t n = 0; n < tail; ++n) {

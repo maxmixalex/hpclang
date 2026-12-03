@@ -2152,6 +2152,15 @@ static void test_port1_edit_owned_suffix(void)
     assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
     assert(!hpclang_rpl_port1_create_backup(&io, 256, alias, alias_span));
     before = writes;
+    fixture.result = HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    assert(hpclang_rpl_port1_replace_backup(&io, 256, same, same_span, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"REF", 3, &guard) ==
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(writes == before);
+    fixture.result = HPCLANG_RPL_MUTATION_OK;
     assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
            HPCLANG_RPL_MUTATION_BUSY);
     assert(writes == before);
