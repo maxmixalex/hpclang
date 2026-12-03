@@ -247,7 +247,11 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     if (old_end > limit || limit - old_end < 6u || new_end > limit || limit - new_end < 6u)
         return HPCLANG_RPL_MUTATION_NOSPACE;
     int identical_record = packed && span == target.span;
-    uint32_t affected_end = (old_end > new_end ? old_end : new_end) + 6u;
+    /* An in-place replacement touches only the target. Directory parsing
+     * above has already validated the records that stay at their addresses. */
+    uint32_t affected_end = target.address + span;
+    if (span != target.span)
+        affected_end = (old_end > new_end ? old_end : new_end) + 6u;
     for (uint32_t address = target.address; address < affected_end; ++address) {
         uint8_t nibble;
         if (!io->read_nibble(io->context, address, &nibble))
