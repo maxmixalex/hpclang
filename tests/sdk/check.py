@@ -409,6 +409,7 @@ def main():
         shutil.copytree(package / "examples/hpgcc-console", application / "console")
         shutil.copytree(package / "examples/notebook", application / "notebook")
         shutil.copyfile(root / "tests/sdk/numeric-input.cpp", application / "numeric-input.cpp")
+        shutil.copyfile(root / "tests/sdk/library-file.cpp", application / "library-file.cpp")
         for suffix in ("c", "cpp"):
             shutil.copyfile(
                 root / "tests/sdk/formatted-input.c",
@@ -422,6 +423,7 @@ def main():
                 "\nadd_subdirectory(counter)\nadd_subdirectory(objects)\nadd_subdirectory(timer)\n"
                 "add_subdirectory(timer-cpp)\n"
                 "add_subdirectory(notebook)\nadd_subdirectory(console)\nadd_subdirectory(devices)\n"
+                "hpclang_add_application(library_file library-file.cpp)\n"
                 "hpclang_add_application(numeric_input numeric-input.cpp)\n"
                 "target_compile_features(numeric_input PRIVATE cxx_std_17)\n"
                 "hpclang_target_launchers(numeric_input)\n"
