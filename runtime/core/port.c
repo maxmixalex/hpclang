@@ -225,7 +225,7 @@ int hpclang_library_list(struct hpclang_library_info *entries, uint32_t capacity
     return count;
 }
 
-static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
+static int init_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
                        struct hpclang_rpl_port_cursor *cursor)
 {
     if (port > 2) {
@@ -242,13 +242,6 @@ static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
     if (port == 2) {
         if (device->family != HPCLANG_FAMILY_HP4950 || !hpclang_rpl_stock_port2_reader(0, reader)) {
             errno = ENOSYS;
-            return -1;
-        }
-        int recovered = hpclang_stock_flash_recover_tails();
-        if (recovered) {
-            errno = recovered == HPCLANG_RPL_FLASH_UNSUPPORTED ? ENOSYS
-                    : recovered == HPCLANG_RPL_FLASH_FAILED    ? EIO
-                                                               : EILSEQ;
             return -1;
         }
         *cursor = (struct hpclang_rpl_port_cursor){0x20au, HPCLANG_RPL_FLASH_BANK_NIBBLES, 0};
@@ -271,6 +264,37 @@ static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
         return port_error(HPCLANG_RPL_SPAN_BOUNDS);
     *cursor = (struct hpclang_rpl_port_cursor){start, 0x100000, 0};
     return 0;
+}
+
+static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
+                       struct hpclang_rpl_port_cursor *cursor)
+{
+    if (init_cursor(port, reader, cursor))
+        return -1;
+    if (port == 2) {
+        int recovered = hpclang_stock_flash_recover_tails();
+        if (recovered) {
+            errno = recovered == HPCLANG_RPL_FLASH_UNSUPPORTED ? ENOSYS
+                    : recovered == HPCLANG_RPL_FLASH_FAILED    ? EIO
+                                                               : EILSEQ;
+            return -1;
+        }
+    }
+    return 0;
+}
+
+int hpclang_port1_append_offset(void)
+{
+    struct hpclang_rpl_reader reader;
+    struct hpclang_rpl_port_cursor cursor;
+    if (open_cursor(1, &reader, &cursor))
+        return -1;
+    struct hpclang_rpl_port_entry entry;
+    int result;
+    do {
+        result = hpclang_rpl_port_next(&reader, &cursor, &entry);
+    } while (result > 0);
+    return result < 0 ? port_error(result) : (int)cursor.address;
 }
 
 int hpclang_port2_recover(void)
@@ -341,7 +365,7 @@ struct hpclang_port_iterator *hpclang_port_iterator_open(uint32_t port)
     iterator->count = (uint32_t)count;
     iterator->index = 0;
     bank = 0;
-    if (open_cursor(port, &reader, &cursor)) {
+    if (init_cursor(port, &reader, &cursor)) {
         free(iterator);
         return NULL;
     }

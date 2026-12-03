@@ -40,6 +40,8 @@ REFUSED_RESULT = 124277
 
 builder = runpy.run_path(str(HERE / "build.py"))
 pack = builder["pack"]
+EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
+LOW_MEMORY_RW_BYTES = 20480
 
 
 def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
@@ -90,7 +92,9 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
     ]:
         subprocess.run(cmd, env=env, check=True)
     hpc = (dest / "app/notebook.hpc").read_bytes()
-    image, checksum, offset = builder["read_image"](hpc)
+    # The normal regression also builds LOWMEM.HP using a smaller mapping.
+    rw_bytes = EDITOR_RW_BYTES if live_editor else LOW_MEMORY_RW_BYTES
+    image, checksum, offset = builder["read_image"](hpc, rw_bytes)
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         shutil.copyfile(dest / "app/notebook-independent" / name, dest / name)
     if live_editor:
@@ -102,17 +106,17 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
             len(image),
             checksum,
             offset,
-            32768,
+            builder["editor_rw_bytes"](struct.unpack_from("<I", hpc, 12)[0]),
             0,
             enter_after_gc=False,
             live_editor=True,
         )
         return image
     for package, rw_bytes, expected_status in (
-        ("RUN.HP", 32768, 0),
-        ("AFTERGC.HP", 32768, 0),
-        ("LOWMEM.HP", 20480, 1),
-        ("REFUSE.HP", 32768, None),
+        ("RUN.HP", EDITOR_RW_BYTES, 0),
+        ("AFTERGC.HP", EDITOR_RW_BYTES, 0),
+        ("LOWMEM.HP", LOW_MEMORY_RW_BYTES, 1),
+        ("REFUSE.HP", EDITOR_RW_BYTES, None),
     ):
         out = dest / package.removesuffix(".HP").lower()
         out.mkdir()
@@ -464,7 +468,11 @@ def main():
 
     # Put another backup across the first page boundary before installing code.
     padding = "ab" * 4500
-    (dest / "PAD.HP").write_bytes(pack(word(0x2A2C) + word(5 + len(padding)) + padding))
+    pad_object = word(0x2A2C) + word(5 + len(padding)) + padding
+    if args.model == "hp50g":
+        # A list containing the string and one character has an odd nibble count.
+        pad_object = word(0x2A74) + pad_object + word(0x29BF) + word(65, 2) + word(0x312B)
+    (dest / "PAD.HP").write_bytes(pack(pad_object))
     transfer(
         spec,
         dest / "padding",
@@ -486,8 +494,8 @@ def main():
         assert 20 < size <= 0x40000 - at
         at += size
     offset = at + 34
-    assert offset % 2 == 0
-    page = (offset // 2 + 4095) & ~4095
+    assert offset % 2 == int(args.model == "hp50g")
+    page = ((offset + 8191) // 8192) * 4096
     assert page >= 8192
     image = build(dest, args.toolchain.resolve(), profile, args.sdk, at)
     transfer(
@@ -635,7 +643,7 @@ def main():
     media["verify"](files, card)
     hashes["reload"]["export"] = files["expected_files"]
     hashes["refused"].update(requested_pages=35, rpl_result=REFUSED_RESULT)
-    hashes["low-memory"].update(exit_status=1, rw_bytes=20480)
+    hashes["low-memory"].update(exit_status=1, rw_bytes=LOW_MEMORY_RW_BYTES)
     recall = dest / "port0-recall"
     transfer(
         spec,
@@ -695,9 +703,12 @@ def main():
         remote_commands=["HOME :1:NBLSE PURGE"],
         execution_ms=4000,
     )
-    after = (purge / "state/sram").read_bytes()[0x20000:0x40000]
+    purged_ram = (purge / "state/sram").read_bytes()
+    after = purged_ram[0x20000:0x40000]
     assert after[: at // 2] == staged[0x20000 : 0x20000 + at // 2]
-    assert int.from_bytes(after[at // 2 : at // 2 + 3], "little") & 0xFFFFF == 0
+    if at % 2:
+        assert port1_field(purged_ram, at - 1, 1) == port1_field(staged, at - 1, 1)
+    assert port1_field(purged_ram, at, 5) == 0
     removed = dest / "removed"
     transfer(
         spec,

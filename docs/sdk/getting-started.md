@@ -338,6 +338,12 @@ contains the number. A library stored in a port can have this state; use the
 port iterator to find its stored record. HP39 and launches without a classic
 Stock context report `ENOSYS`.
 
+For a complete binary `.hp` library file in memory, call
+`hpclang_port_library_import_file(data, bytes)` with the file's full byte length.
+The SDK checks the `HPHP49-C` header and extracts the library's native length.
+To save a library as a transfer file, get its byte count with
+`hpclang_port_library_export_file(snapshot, NULL, 0)`, allocate that many bytes,
+then call the same function with the buffer and its capacity.
 An application carrying a packed native library can import it with
 `hpclang_port_library_import(payload, nibble_count)`. Supply the DOLIB
 payload starting at its prologue, with the low nibble first in each byte.
@@ -357,8 +363,9 @@ and HOME attachment are separate operations.
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
-library returns `EBUSY`. Allow erased space for the new library and its 44-byte
-transaction record.
+library returns `EBUSY`. Replacing a Port 2 library or named backup with its
+exact encoded bytes reuses the existing record, even when the port is full.
+A changed record needs erased space for the replacement and its 44-byte journal.
 
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
@@ -575,7 +582,7 @@ where you want to save the note.
 | HP39g+, HP39gs, HP40gs | `notebook_independent_aplet` | Set `HPCLANG_NOTEBOOK_APLET_ASSETS` to the prepared HPGCC39 data directory. Transfer the four files in `independent-aplet/` together. Open **EntryProbe** in the Aplet library. Each copy saves its own note. |
 | HP48gII | `notebook_independent_port0_program` | Transfer `notebook-independent-port0.hp` to HOME, store it in Port 0, then recall it onto the RPN stack and press EVAL. This version saves and reopens the HOME note. |
 | HP48gII | `notebook_independent_program` | Transfer `notebook-independent.hp` to HOME and run it with EVAL. The editor can read the existing HOME note. Saving requires the Port 0 target above or the production launcher. |
-| HP49g+, HP50g | `notebook_independent_program` | Use the three files in `notebook-independent/`. The code resides in Port 1 and notes are saved in HOME. For an occupied Port 1, configure `HPCLANG_NOTEBOOK_PORT1_OFFSET` with the chain terminator's offset in nibbles before building. |
+| HP49g+, HP50g | `notebook_independent_program` | Use the three files in `notebook-independent/`. The code resides in Port 1 and notes are saved in HOME. For an occupied Port 1, configure `HPCLANG_NOTEBOOK_PORT1_OFFSET` with the exact offset in nibbles returned by `hpclang_port1_append_offset()` on the calculator before building. |
 
 For example, with `SDK` set to the installation prefix and the ATfE tools on
 `PATH`, build the writable HP48gII version from a clean directory:

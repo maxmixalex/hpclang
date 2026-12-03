@@ -12,6 +12,12 @@ HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
 word = runpy.run_path(str(E2E / "independent-entry/build.py"))["word"]
 MODELS = {"hp49gplus": 5, "hp50g": 6}
+EDITOR_RW_BYTES = 32768
+
+
+def editor_rw_bytes(static_bytes):
+    # Leave room for the editor's heap as well as its stack and boot page.
+    return max(EDITOR_RW_BYTES, (static_bytes + 24576 + 4095) & ~4095)
 
 
 def pack(nibbles):
@@ -21,13 +27,15 @@ def pack(nibbles):
     )
 
 
-def read_image(hpc):
+def read_image(hpc, rw_bytes):
     if len(hpc) < 16:
         raise ValueError("Notebook HPC1 header is truncated")
     image = hpc[16:]
     magic, size, offset, rw = struct.unpack("<4sIII", hpc[:16])
-    if magic != b"HPC1" or size != len(image) or not 0 <= offset < size or rw + 8192 + 4096 > 20480:
-        raise ValueError("Notebook no longer fits the qualified fixture layout")
+    if magic != b"HPC1" or size != len(image) or not 0 <= offset < size:
+        raise ValueError("Invalid Notebook HPC1 image")
+    if rw + 8192 + 4096 > rw_bytes:
+        raise ValueError(f"Notebook static data and reserved space exceed {rw_bytes} bytes")
     checksum = 2166136261
     for b in image:
         checksum = ((checksum ^ b) * 16777619) & 0xFFFFFFFF
@@ -97,12 +105,15 @@ def main():
     # headers precede the payload. Its trailer and the next terminator follow.
     payload_start = at + 34
     page = ((payload_start + 8191) // 8192) * 8192
-    image, checksum, entry = read_image(args.notebook.read_bytes())
+    hpc = args.notebook.read_bytes()
+    image, checksum, entry = read_image(hpc, EDITOR_RW_BYTES)
+    rw_bytes = editor_rw_bytes(struct.unpack_from("<I", hpc, 12)[0])
     image_capacity = (len(image) + 4095) & ~4095
-    if at < 0 or at % 2 or page + 2 * image_capacity + 10 + 6 > 0x40000:
-        parser.error(
-            "Port 1 needs an even append offset in nibbles and room for the page-aligned image"
-        )
+    # A Stock string contains whole bytes. On an odd start the leading
+    # alignment pad and one trailing nibble together make a whole byte.
+    trailing_pad = payload_start % 2
+    if at < 0 or page + 2 * image_capacity + trailing_pad + 10 + 6 > 0x40000:
+        parser.error("Port 1 needs room for the page-aligned image and record trailer")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -113,17 +124,19 @@ def main():
             len(image),
             checksum,
             entry,
-            32768,
+            rw_bytes,
             0,
             "acquire",
             user_return=True,
         )
     (out / "USER.HP").write_bytes(pack(word(0x2D9D) + code + word(0x312B)))
     (out / "COPY.HP").write_bytes(pack(word(0x2D9D) + word(0x6657) + word(0x312B)))
-    payload = bytes((page - payload_start) // 2) + image + bytes(image_capacity - len(image))
-    (out / "DATA.HP").write_bytes(
-        pack(word(0x2A2C) + word(5 + 2 * len(payload)) + "".join(word(b, 2) for b in payload))
+    payload = (
+        "0" * (page - payload_start)
+        + "".join(word(b, 2) for b in image)
+        + "0" * (2 * (image_capacity - len(image)) + trailing_pad)
     )
+    (out / "DATA.HP").write_bytes(pack(word(0x2A2C) + word(5 + len(payload)) + payload))
 
 
 if __name__ == "__main__":

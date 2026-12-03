@@ -92,6 +92,13 @@ extern "C"
                                    struct hpclang_port_entry *entry);
     void hpclang_port_iterator_close(struct hpclang_port_iterator *iterator);
 
+    /* Return the current Port 1 directory terminator offset in nibbles (zero for
+     * an empty port). For packaging tools that need the native append position
+     * on HP49g+/HP50g. This read-only snapshot does not reserve space. Returns
+     * -1 with ENOSYS for unsupported contexts, EIO on read failure, ENOTSUP
+     * for unsupported record encodings or EILSEQ for an invalid directory. */
+    int hpclang_port1_append_offset(void);
+
     /* Copy the value enclosed in a named backup into an owned object. The caller
      * releases it with hpclang_object_release(). Missing names return ENOENT;
      * malformed encodings return EILSEQ, unreadable mappings EIO. */
@@ -131,6 +138,12 @@ extern "C"
     struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
                                                        uint32_t nibble_count);
 
+    /* Import a complete HPHP49-C transfer file containing one library from
+     * memory. Length is in bytes, including the eight-byte header. An odd
+     * payload has one zero padding nibble. Returns an owned snapshot with
+     * the same validation and failure conventions as the packed importer. */
+    struct hpclang_object *hpclang_port_library_import_file(const uint8_t *data, size_t bytes);
+
     /* Export a library snapshot in the packed format accepted by import. Returns the
      * nibble count, including for a size query (NULL, 0). Capacity is in bytes.
      * The unused high nibble of the last byte is zero. On failure the buffer
@@ -138,6 +151,12 @@ extern "C"
      * and ENOBUFS for insufficient capacity. No calculator context is required. */
     int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
                                     size_t capacity);
+
+    /* Write a complete HPHP49-C transfer file to memory. Returns the byte
+     * count including the header, also for a size query (NULL, 0). Capacity
+     * is in bytes. Errors and buffer preservation match the packed exporter. */
+    int hpclang_port_library_export_file(const struct hpclang_object *library, uint8_t *data,
+                                         size_t capacity);
 
     /* Read the embedded 12-bit ID of an owned library snapshot without opening
      * a port. Returns -1 with EINVAL for a null or non-library object, or
@@ -194,8 +213,8 @@ extern "C"
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
      * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
-     * Stock Port 0 and HP49g+/HP50g Port 1 accept an identical inactive library without
-     * writing. Changed records use the Port 1 reference guard (EBUSY/ENOTSUP).
+     * Stock Port 0 and HP49g+/HP50g Port 1/2 accept an identical inactive library
+     * without allocating a replacement. Port 1 guards changed records (EBUSY/ENOTSUP).
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
@@ -230,8 +249,8 @@ extern "C"
 
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
-     * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. Known references from launcher roots, saved Saturn
+     * HP49g+/HP50g Stock Port 2. Stock Port 1/2 accept an identical encoded
+     * backup without allocating a replacement. Known references from launcher roots, saved Saturn
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or surviving Port 0/1 backups return EBUSY when they point into the affected
      * range. Other changes requiring unproven

@@ -244,14 +244,15 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     uint32_t old_end = cursor.address;
     uint32_t new_end = old_end - target.span + span;
-    if (old_end > limit || limit - old_end < 6u || new_end > limit || limit - new_end < 6u)
-        return HPCLANG_RPL_MUTATION_NOSPACE;
     int identical_record = packed && span == target.span;
     /* An in-place replacement touches only the target. Directory parsing
      * above has already validated the records that stay at their addresses. */
     uint32_t affected_end = target.address + span;
-    if (span != target.span)
+    if (span != target.span) {
         affected_end = (old_end > new_end ? old_end : new_end) + 6u;
+        if (affected_end > limit)
+            return HPCLANG_RPL_MUTATION_NOSPACE;
+    }
     for (uint32_t address = target.address; address < affected_end; ++address) {
         uint8_t nibble;
         if (!io->read_nibble(io->context, address, &nibble))
@@ -265,6 +266,8 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     }
     if (identical_record)
         return HPCLANG_RPL_MUTATION_OK;
+    if (affected_end > limit)
+        return HPCLANG_RPL_MUTATION_NOSPACE;
     if (packed && library_id) {
         int movable = hpclang_rpl_library_data_movable(&input, &replacement);
         if (movable != 1)

@@ -777,22 +777,27 @@ static void replace_backups(const struct hpclang_rpl_flash_io *io)
     assert(!writes && transaction.new_slot == UINT32_MAX);
     memcpy(flash + 0x105u, record, sizeof record);
     assert(!hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction));
+    assert(!writes && transaction.committed && transaction.old_slot == transaction.new_slot);
+    assert(!hpclang_rpl_flash_finish_replace(io, &transaction) && !writes);
+    uint32_t changed_bytes;
+    uint8_t *changed = string_record(3, &changed_bytes);
+    assert(!hpclang_rpl_flash_replace_backup(io, changed, changed_bytes, &transaction));
     unsigned complete_writes = writes;
     assert(transaction.committed && transaction.old_slot == base + 0x105u &&
            transaction.new_slot == base + 0x105u + sizeof record + HPCLANG_RPL_FLASH_INTENT_BYTES);
     assert(flash[0x105u] == 0 && !memcmp(flash + 0x106u, record + 1u, sizeof record - 1u));
-    assert(!memcmp(flash + transaction.new_slot - base, record, sizeof record));
+    assert(!memcmp(flash + transaction.new_slot - base, changed, changed_bytes));
     for (unsigned cut = 0; cut < complete_writes; ++cut) {
         init();
         memcpy(flash + 0x105u, record, sizeof record);
         fail_write_at = cut;
-        int result = hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction);
+        int result = hpclang_rpl_flash_replace_backup(io, changed, changed_bytes, &transaction);
         if (result == HPCLANG_RPL_FLASH_DIRTY)
             result = hpclang_rpl_flash_finish_replace(io, &transaction);
         if (result == HPCLANG_RPL_FLASH_WRITTEN) {
             assert(transaction.committed);
             assert(flash[0x105u] == 0);
-            assert(!memcmp(flash + transaction.new_slot - base, record, sizeof record));
+            assert(!memcmp(flash + transaction.new_slot - base, changed, changed_bytes));
         } else {
             assert(result == HPCLANG_RPL_FLASH_FAILED);
             assert(!memcmp(flash + 0x105u, record, sizeof record));
@@ -804,7 +809,7 @@ static void replace_backups(const struct hpclang_rpl_flash_io *io)
     init();
     memcpy(flash + 0x105u, record, sizeof record);
     write_failures = 100;
-    assert(hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction) ==
+    assert(hpclang_rpl_flash_replace_backup(io, changed, changed_bytes, &transaction) ==
            HPCLANG_RPL_FLASH_DIRTY);
     assert(!transaction.committed && !memcmp(flash + 0x105u, record, sizeof record));
     write_failures = 0;
@@ -812,11 +817,11 @@ static void replace_backups(const struct hpclang_rpl_flash_io *io)
     /* Old and new records may reside in different native banks. */
     init();
     memcpy(flash + 5u * 0x20000u + 0x105u, record, sizeof record);
-    assert(!hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction));
+    assert(!hpclang_rpl_flash_replace_backup(io, changed, changed_bytes, &transaction));
     assert(transaction.new_slot == base + 0x105u + HPCLANG_RPL_FLASH_INTENT_BYTES);
     assert(transaction.old_slot == base + 5u * 0x20000u + 0x105u);
     assert(flash[5u * 0x20000u + 0x105u] == 0);
-    assert(!memcmp(flash + transaction.new_slot - base, record, sizeof record));
+    assert(!memcmp(flash + transaction.new_slot - base, changed, changed_bytes));
     init();
     memcpy(flash + 0x105u, record, sizeof record);
     memcpy(flash + 5u * 0x20000u + 0x105u, record, sizeof record);
@@ -873,9 +878,13 @@ static void replace_backups(const struct hpclang_rpl_flash_io *io)
     }
     transaction.new_slot = UINT32_MAX;
     before = fingerprint(sizeof flash);
-    assert(hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction) ==
+    assert(!hpclang_rpl_flash_replace_backup(io, record, sizeof record, &transaction));
+    assert(!writes && transaction.committed && transaction.old_slot == transaction.new_slot);
+    transaction.new_slot = UINT32_MAX;
+    assert(hpclang_rpl_flash_replace_backup(io, changed, changed_bytes, &transaction) ==
            HPCLANG_RPL_FLASH_NOSPACE);
     assert(!writes && transaction.new_slot == UINT32_MAX && fingerprint(sizeof flash) == before);
+    free(changed);
 }
 
 static void accept_legacy_padding(const struct hpclang_rpl_flash_io *io)

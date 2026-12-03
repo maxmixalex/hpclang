@@ -2097,8 +2097,13 @@ static void test_port1_edit_owned_suffix(void)
     rejected_read = small_span + tail_span + 5u;
     assert(!hpclang_rpl_port1_replace_backup(&io, limit, small, small_span, &guard));
     assert(!hpclang_rpl_port1_replace_backup(&io, limit, tail, tail_span, &guard));
+    /* Reading an exact match needs no writable prefix. A changed record must
+     * fit in that prefix even when the rest of the directory is read-only. */
+    assert(!hpclang_rpl_port1_replace_backup(&io, 0, tail, tail_span, &guard));
+    assert(hpclang_rpl_port1_replace_backup(&io, small_span - 1, same, same_span, &guard) ==
+           HPCLANG_RPL_MUTATION_NOSPACE);
     assert(fixture.calls == 3 && writes == before);
-    assert(hpclang_rpl_port1_replace_backup(&io, limit, same, same_span, &guard) ==
+    assert(hpclang_rpl_port1_replace_backup(&io, small_span, same, same_span, &guard) ==
            HPCLANG_RPL_MUTATION_BUSY);
     assert(writes == before);
     rejected_read = UINT32_MAX;
@@ -2107,6 +2112,13 @@ static void test_port1_edit_owned_suffix(void)
     assert(fixture.start == small_span && fixture.end == small_span + tail_span);
     assert(writes == before);
     fixture.result = HPCLANG_RPL_MUTATION_OK;
+    uint8_t suffix[256];
+    assert(limit - small_span <= sizeof suffix);
+    memcpy(suffix, memory + small_span, limit - small_span);
+    assert(!hpclang_rpl_port1_replace_backup(&io, small_span, same, same_span, &guard));
+    assert(writes == before + same_span &&
+           !memcmp(suffix, memory + small_span, limit - small_span));
+    before = writes;
     assert(hpclang_rpl_port1_replace_backup(&io, limit - 1, large, large_span, &guard) ==
            HPCLANG_RPL_MUTATION_NOSPACE);
     assert(writes == before);
@@ -3701,7 +3713,15 @@ static void test_port1_registration_commit(void)
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(removal.slot == 7);
+    struct hpclang_rpl_library_attachment_targets tables = {.present = 7};
+    assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
+                                                      io.library_table, 51, 123,
+                                                      &tables) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(tables.present == 7);
     put_word(plan.insertion.slot + 3, 5, binding.address);
+    assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
+                                                      io.library_table, 51, 123, &tables) == 1);
+    assert(!tables.present && !tables.hash && !tables.messages);
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);

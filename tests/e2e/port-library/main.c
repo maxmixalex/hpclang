@@ -57,14 +57,17 @@ static int check_port0_program_reinstall(void)
     static const uint8_t config[] = {0x40, 0x2b, 0x70, 0x03, 0x00, 0x01, 0x58, 0x01, 0xed, 0x06,
                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
                                      0xd9, 0x02, 0xbf, 0x29, 0x10, 0xb4, 0x12, 0x03, 0x1d, 0x5a};
-    struct hpclang_object *library = hpclang_port_library_import(config, 60);
+    uint8_t file[8 + sizeof config] = "HPHP49-C";
+    memcpy(file + 8, config, sizeof config);
+    struct hpclang_object *library = hpclang_port_library_import_file(file, sizeof file);
     int valid = library && !hpclang_port_library_create(0, library) &&
                 !hpclang_port_library_replace(0, library);
     hpclang_object_release(library);
     library = hpclang_port_library_get(0, 0x6ed);
-    uint8_t bytes[sizeof config];
-    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 60 &&
-            !memcmp(bytes, config, sizeof config);
+    uint8_t bytes[sizeof file];
+    valid = valid &&
+            hpclang_port_library_export_file(library, bytes, sizeof bytes) == sizeof file &&
+            !memcmp(bytes, file, sizeof file);
     hpclang_object_release(library);
     return valid;
 }
@@ -200,7 +203,11 @@ int main(void)
             if (port == 1 && (hpclang_port_library_replace(1, source) != -1 || errno != ENOENT ||
                               hpclang_port_library_remove(1, 123) != -1 || errno != ENOENT))
                 goto done;
-            if (copy || hpclang_port_library_create(port, source))
+            int before = port == 1 ? hpclang_port1_append_offset() : 0;
+            if (before < 0 || copy || hpclang_port_library_create(port, source))
+                goto done;
+            if (port == 1 && hpclang_port1_append_offset() !=
+                                 before + hpclang_port_library_export(source, NULL, 0))
                 goto done;
             failure = 0x41 + port;
             if (hpclang_library_query(123) != 0)
@@ -250,6 +257,7 @@ int main(void)
         if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
             int replaced = (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
+                           (port != 2 || !hpclang_port_library_replace(port, source)) &&
                            !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;

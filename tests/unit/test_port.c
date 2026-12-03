@@ -94,8 +94,11 @@ static int flash_word_program(void *context, uint32_t address, uint16_t value)
     return 1;
 }
 
+static unsigned recovery_checks;
+
 int hpclang_stock_flash_recover_tails(void)
 {
+    ++recovery_checks;
     if (!port2_available)
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
     const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
@@ -506,8 +509,9 @@ static void test_flash(void)
     assert(hpclang_port2_recover() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     boot.saturn_state = 1;
+    unsigned before_open = recovery_checks;
     struct hpclang_port_iterator *iterator = hpclang_port_iterator_open(2);
-    assert(iterator);
+    assert(iterator && recovery_checks == before_open + 1);
     struct hpclang_object *value = hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8);
     struct hpclang_object *library = hpclang_port_library_get(2, 123);
     assert(value && library && hpclang_object_kind(library) == HPCLANG_OBJECT_LIBRARY);
@@ -765,7 +769,12 @@ int main(void)
     unavailable = 0;
     fixture();
     port1_available = 1;
+    assert(hpclang_port1_append_offset() == 0);
     memcpy(memory, memory + 0xfffc0, 54);
+    assert(hpclang_port1_append_offset() == 54);
+    unavailable = 1;
+    assert(hpclang_port1_append_offset() == -1 && errno == EIO);
+    unavailable = 0;
     iterator = hpclang_port_iterator_open(1);
     assert(iterator && hpclang_port_iterator_read(iterator, &entry) == 1);
     assert(entry.kind == HPCLANG_PORT_BACKUP && entry.name_length == 8);
@@ -774,6 +783,7 @@ int main(void)
     object = hpclang_port_backup_get(1, (const uint8_t *)"PORTZERO", 8);
     assert(object && hpclang_object_integer_i64(object, &value) == 0 && value == 123);
     memory[53] ^= 1;
+    assert(hpclang_port1_append_offset() == -1 && errno == EILSEQ);
     assert(!hpclang_port_iterator_open(1) && errno == EILSEQ);
     /* A Port 1 snapshot is independent of both native mapping and bank state. */
     port1_available = 0;
@@ -784,6 +794,7 @@ int main(void)
     assert(!hpclang_port_backup_get(0, NULL, 1) && errno == EINVAL);
     assert(!hpclang_port_iterator_open(3) && errno == EINVAL);
     assert(!hpclang_port_iterator_open(1) && errno == ENOSYS);
+    assert(hpclang_port1_append_offset() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     boot.saturn_state = 0;
     assert(!hpclang_port_iterator_open(0) && errno == ENOSYS);
@@ -840,6 +851,31 @@ int main(void)
                                         0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x0b};
     struct hpclang_object *named = hpclang_port_library_import(raw_title, 45);
+    uint8_t file[8 + sizeof raw_title + 1] = "HPHP49-C";
+    memcpy(file + 8, raw_title, sizeof raw_title);
+    size_t file_bytes = sizeof file - 1;
+    struct hpclang_object *from_file = hpclang_port_library_import_file(file, file_bytes);
+    assert(from_file && hpclang_port_library_number(from_file) == 123);
+    uint8_t output[sizeof file];
+    memset(output, 0xcc, sizeof output);
+    assert(hpclang_port_library_export_file(from_file, NULL, 0) == (int)file_bytes);
+    assert(hpclang_port_library_export_file(from_file, output, file_bytes - 1) == -1 &&
+           errno == ENOBUFS);
+    for (size_t i = 0; i < sizeof output; ++i)
+        assert(output[i] == 0xcc);
+    assert(hpclang_port_library_export_file(from_file, output, file_bytes) == (int)file_bytes);
+    assert(!memcmp(output, file, file_bytes) && output[file_bytes] == 0xcc);
+    hpclang_object_release(from_file);
+    assert(!hpclang_port_library_import_file(NULL, file_bytes) && errno == EINVAL);
+    for (size_t i = 0; i < file_bytes; ++i)
+        assert(!hpclang_port_library_import_file(file, i) && errno == EILSEQ);
+    assert(!hpclang_port_library_import_file(file, sizeof file) && errno == EILSEQ);
+    const size_t bad_bytes[] = {0, 8, file_bytes - 2, file_bytes - 1};
+    for (size_t i = 0; i < sizeof bad_bytes / sizeof bad_bytes[0]; ++i) {
+        file[bad_bytes[i]] ^= 0x80;
+        assert(!hpclang_port_library_import_file(file, file_bytes) && errno == EILSEQ);
+        file[bad_bytes[i]] ^= 0x80;
+    }
     assert(named && hpclang_port_library_title(named, NULL, 0) == 2);
     assert(hpclang_port_library_title(named, NULL, 1) == -1 && errno == EINVAL);
     assert(hpclang_port_library_title(named, title, 1) == -1 && errno == ENOBUFS);
@@ -971,6 +1007,7 @@ int main(void)
     assert(reject_next_write);
     reject_next_write = 0;
     port1_limit = 0;
+    assert(!hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, object));
     assert(hpclang_port_backup_create(1, (const uint8_t *)"OTHER", 5, object) == -1 &&
            errno == ENOSPC);
     writable = 0;

@@ -44,6 +44,23 @@ void exercise(u32 *out, volatile u32 *control, const u32 *map, u32 *frame)
             count++;
         }
     }
+#ifdef NOTEBOOK_USER_RETURN
+    /* Any block can supply the first mapped pages. Keep the lease in one
+     * with enough leading slack, even when the first split block lacks it. */
+    if (count && total == REQUEST_PAGES && ((0u - out[8]) & 4095u) < 168) {
+        for (unsigned i = 1; i < count; i++) {
+            u32 *block = out + 8 + 2 * i;
+            if (((0u - block[0]) & 4095u) >= 168) {
+                u32 ptr = out[8], pages = out[9];
+                out[8] = block[0];
+                out[9] = block[1];
+                block[0] = ptr;
+                block[1] = pages;
+                break;
+            }
+        }
+    }
+#endif
     if (total != REQUEST_PAGES || (((out[8] + 4095) & ~4095u) - out[8]) < 168) {
         for (unsigned i = count; i; i--)
             if (stock_call(101, out[8 + 2 * (i - 1)], 0))

@@ -251,6 +251,27 @@ struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32
     return object;
 }
 
+struct hpclang_object *hpclang_port_library_import_file(const uint8_t *data, size_t bytes)
+{
+    if (!data) {
+        errno = EINVAL;
+        return NULL;
+    }
+    if (bytes < 8 + 5 || memcmp(data, "HPHP49-C", 8)) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    const uint8_t *packed = data + 8;
+    /* The DOLIB size word starts at nibble five and excludes the prologue. */
+    uint32_t span =
+        5u + ((packed[2] >> 4) | ((uint32_t)packed[3] << 4) | ((uint32_t)packed[4] << 12));
+    if (bytes - 8 != (span + 1u) / 2u || ((span & 1u) && (data[bytes - 1u] & 0xf0u))) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    return hpclang_port_library_import(packed, span);
+}
+
 static int library_entry(const struct hpclang_object *library, struct hpclang_rpl_port_entry *entry)
 {
     if (!library || library->kind != HPCLANG_OBJECT_LIBRARY) {
@@ -293,8 +314,8 @@ int hpclang_port_library_title(const struct hpclang_object *library, uint8_t *ti
     return (int)entry.name_length;
 }
 
-int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
-                                size_t capacity)
+static int export_library(const struct hpclang_object *library, uint8_t *packed, size_t capacity,
+                          int transfer_file)
 {
     if (!packed && capacity) {
         errno = EINVAL;
@@ -303,17 +324,34 @@ int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *p
     if (hpclang_port_library_number(library) < 0)
         return -1;
     uint32_t nibbles = library->nibble_count;
+    size_t bytes = (nibbles + 1u) / 2u;
+    size_t total = bytes + (transfer_file ? 8u : 0u);
     if (packed) {
-        size_t bytes = (nibbles + 1u) / 2u;
-        if (capacity < bytes) {
+        if (capacity < total) {
             errno = ENOBUFS;
             return -1;
+        }
+        if (transfer_file) {
+            memcpy(packed, "HPHP49-C", 8);
+            packed += 8;
         }
         memcpy(packed, library->data, bytes);
         if (nibbles & 1u)
             packed[bytes - 1] &= 0x0fu;
     }
-    return (int)nibbles;
+    return transfer_file ? (int)total : (int)nibbles;
+}
+
+int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
+                                size_t capacity)
+{
+    return export_library(library, packed, capacity, 0);
+}
+
+int hpclang_port_library_export_file(const struct hpclang_object *library, uint8_t *data,
+                                     size_t capacity)
+{
+    return export_library(library, data, capacity, 1);
 }
 
 static int write_flash_library(const struct hpclang_object *library, int replace)

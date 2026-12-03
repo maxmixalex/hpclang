@@ -612,6 +612,14 @@ static void library_replacement_plan(void)
     assert(hpclang_rpl_flash_plan_library_replace(&io, renamed_library, sizeof renamed_library,
                                                   &plan) == HPCLANG_RPL_FLASH_NOSPACE);
     assert(!memcmp(before, flash, sizeof flash) && !memcmp(&saved, &plan, sizeof plan));
+    const struct hpclang_rpl_flash_io writable = {flash, read16, program16, base,
+                                                  base + sizeof flash};
+    struct hpclang_rpl_flash_replacement transaction = {0};
+    assert(!hpclang_rpl_flash_replace_library(&writable, old_library, sizeof old_library,
+                                              &transaction));
+    assert(transaction.committed && transaction.old_slot == base + at &&
+           transaction.new_slot == transaction.old_slot);
+    assert(!write_calls && !memcmp(before, flash, sizeof flash));
 }
 
 static void cut_library_replace(const struct hpclang_rpl_flash_io *io)
