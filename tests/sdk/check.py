@@ -40,7 +40,7 @@ def check_notebook_port1_data(directory, append_nibbles):
     start = append_nibbles + 34
     padding = -start % 8192
     if not image or len(image) > 22 * 4096:
-        raise AssertionError("Notebook exceeds its 22-page code budget")
+        raise AssertionError(f"Notebook image is {len(image)} bytes, expected 1 to {22 * 4096}")
     if start + 2 * len(payload) + 16 > 0x40000:
         raise AssertionError("Notebook backup and terminator exceed Port 1")
     expected_size = (padding + 1) // 2 + len(image) + (-len(image) % 4096)

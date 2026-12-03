@@ -4,6 +4,10 @@ find_package(hpclang CONFIG REQUIRED)
 hpclang_add_application(notebook main.c app.c store.c export.c)
 # This application prints dates, port indices and integer error codes only.
 target_link_options(notebook PRIVATE "LINKER:--defsym=vfprintf=__i_vfprintf")
+if(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
+    # Fold identical functions with interchangeable addresses to fit the Port 1 image.
+    target_link_options(notebook PRIVATE "LINKER:--icf=safe")
+endif()
 hpclang_target_launchers(notebook)
 set(notebook_ascii)
 foreach(codepoint RANGE 32 126)
