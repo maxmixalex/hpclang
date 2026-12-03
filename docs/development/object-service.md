@@ -612,7 +612,10 @@ On Stock HP48gII, HP49g+ and HP50g, `hpclang_library_query(id)` looks up a
 12-bit library number in the system catalog and the HOME attachment list.
 Check for a negative return before testing `HPCLANG_LIBRARY_REGISTERED` and
 `HPCLANG_LIBRARY_HOME_ATTACHED`. Zero means the ID is absent from both lists.
-A library stored in a port can still return zero.
+A library stored in a port can still return zero. When two RAM ports hold the
+same library number, use `hpclang_port_library_is_registered(port, id)` to
+identify the copy selected by Stock. A return of 1 confirms its record address
+and bank selector match the catalog. Check for -1 before using the result.
 
 Applications can enumerate both lists with `hpclang_library_list(NULL, 0)` to
 obtain the count, then call it again with an array of `struct hpclang_library_info`.

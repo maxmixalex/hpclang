@@ -283,6 +283,32 @@ static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
     return 0;
 }
 
+int hpclang_port_library_is_registered(uint32_t port, uint32_t library_number)
+{
+    if (port > 1 || library_number > 0xfffu) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (library_context())
+        return -1;
+    struct hpclang_rpl_reader reader;
+    struct hpclang_rpl_port_cursor cursor;
+    if (init_cursor(port, &reader, &cursor))
+        return -1;
+    const struct hpclang_rpl_reader stock = {read_nibble, NULL};
+    uint32_t bank = 0;
+    if (port == 1) {
+        int result = hpclang_rpl_stock_eram_selector(&stock, &bank);
+        if (result)
+            return port_error(result);
+    }
+    const uint32_t catalog = 0x8611du;
+    int result =
+        hpclang_rpl_ram_library_registered(&reader, cursor.address, cursor.end, bank, &stock,
+                                           catalog, 0x100000u - catalog, library_number);
+    return result < 0 ? port_error(result) : result;
+}
+
 int hpclang_port1_append_offset(void)
 {
     struct hpclang_rpl_reader reader;

@@ -359,7 +359,10 @@ byte capacity. Keep the nibble count alongside the bytes for a later import.
 The same call works on a snapshot retrieved from a port.
 Pass it to `hpclang_port_library_create(port, snapshot)` to store the library,
 then release the snapshot with `hpclang_object_release`. Catalog registration
-and HOME attachment are separate operations.
+and HOME attachment are separate operations. To check which RAM copy Stock
+uses, call `hpclang_port_library_is_registered(port, id)`. It returns 1 for
+the registered copy, 0 for a missing or different copy, and -1 on error.
+Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
