@@ -208,6 +208,16 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity);
 
+/* Finish an already-owned staged batch after interruption or restart. The caller
+ * supplies the trusted target and ordered donor slots under the same exclusive
+ * ownership as replay_reclaim_sectors. Replay READY journals, verify every
+ * target before retiring any journal, and resume partial retirement without
+ * erasing again. A completed batch with unchanged targets performs no writes.
+ * Keep ownership on error. This entry does not discover or authorize a batch. */
+int hpclang_rpl_flash_resume_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
 /* Select the restart phase for the same exclusively owned batch, using the
  * trusted coordinates retained by its caller. On success, retiring is zero
  * when all journals are READY. Otherwise retirement has started and every

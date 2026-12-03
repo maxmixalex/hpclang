@@ -10,7 +10,7 @@
 
 **Local integration.** The eight-PR combination at `ebc440b1` passed 180 host tests and six-model SDK reproducibility. The HP48gII original-ROM runs passed HOME and Port 0 entry with and without stack preservation. The HP49g+ and HP50g live-editor test images measured 90,008 and 90,024 bytes in a 90,112-byte allocation. The interrupted emulator run has no final six-model result.
 
-**Awaiting integration.** #128 adds Port 0 library edits and #132 checks Stock recall. Their HP49g+/50g Notebook CI failed the stack check during the first of three launches. #135 adds resumable three-sector Port 2 recovery under retained ownership. Its HP39gs runtime test passed execution and timed out uploading evidence; the failed job was resubmitted.
+**Awaiting integration.** #128 adds Port 0 library edits and #132 checks Stock recall. At `02535ed9` the directory scan returns before relocation begins. The HP49g+ and HP50g model-specific Notebook tests passed three original-ROM launches locally, touching 7,600, 6,104 and 3,680 bytes of the 8,192-byte stack. All 180 host tests passed. The #132 recall suite at `dbda64ca` passed four Stock launches on each of HP48gII, HP49g+ and HP50g. #135 adds resumable three-sector Port 2 recovery under retained ownership. All five CI workflows passed at `453f2a56` after retrying the artifact upload. CI acceptance of the updated branches is pending.
 
 ## Scope and retained requirements
 

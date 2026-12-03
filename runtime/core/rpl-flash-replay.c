@@ -972,6 +972,24 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+int hpclang_rpl_flash_resume_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                             uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity)
+{
+    if (!io || !io->flash.program16 || !io->erase_sector)
+        return HPCLANG_RPL_FLASH_INVALID;
+    int retiring;
+    int result = hpclang_rpl_flash_reclaim_resume_phase(&io->flash, target, slots, count, scratch,
+                                                        capacity, &retiring);
+    if (!result && !retiring)
+        result =
+            hpclang_rpl_flash_replay_reclaim_sectors(io, target, slots, count, scratch, capacity);
+    if (result)
+        return result;
+    return hpclang_rpl_flash_retire_reclaim_sectors(&io->flash, target, slots, count, scratch,
+                                                    capacity);
+}
+
 int hpclang_rpl_flash_sector_replay_expected(const struct hpclang_rpl_flash_replay_io *io,
                                              uint32_t slot, const uint8_t *expected,
                                              uint32_t expected_bytes, uint8_t *scratch,
