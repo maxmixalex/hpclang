@@ -99,6 +99,20 @@ static uint32_t unused_sector(void)
     return 0;
 }
 
+static int port2_entry_count(void)
+{
+    struct hpclang_port_iterator *iterator = hpclang_port_iterator_open(2);
+    if (!iterator)
+        return -1;
+    struct hpclang_port_entry entry = {.size = sizeof entry, .version = HPCLANG_PORT_ENTRY_VERSION};
+    int count = 0;
+    int result;
+    while ((result = hpclang_port_iterator_read(iterator, &entry)) > 0)
+        ++count;
+    hpclang_port_iterator_close(iterator);
+    return result < 0 ? -1 : count;
+}
+
 int main(void)
 {
     const volatile uint32_t *l1 = (const void *)(uintptr_t)0x07f00000u;
@@ -200,10 +214,13 @@ int main(void)
     /* Model interruption before the extent/status were published. Recovery
      * must discard the dirty body before a later append can use this bank. */
     failure = 20;
-    if (hpclang_stock_flash_program_word(bank + 0x11au, 0) != HPCLANG_SST_OK ||
+    int original_count = port2_entry_count();
+    if (original_count < 0 ||
+        hpclang_stock_flash_program_word(bank + 0x11au, 0) != HPCLANG_SST_OK ||
         hpclang_rpl_flash_tail(&reader, 0x20au, 0x40000u, &space) != HPCLANG_RPL_SPAN_MALFORMED ||
-        hpclang_port2_recover() || hpclang_rpl_flash_tail(&reader, 0x20au, 0x40000u, &space) ||
-        space.address <= 0x234u || l1[0] != original[0] || l1[1] != original[1])
+        port2_entry_count() != original_count ||
+        hpclang_rpl_flash_tail(&reader, 0x20au, 0x40000u, &space) || space.address <= 0x234u ||
+        l1[0] != original[0] || l1[1] != original[1])
         goto done;
     uint32_t slot = bank + space.address / 2u;
     failure = 21;
@@ -219,6 +236,8 @@ int main(void)
         HPCLANG_RPL_FLASH_WRITTEN)
         goto done;
     failure = 17;
+    if (port2_entry_count() != original_count + 1)
+        goto done;
     object = hpclang_port_backup_get(2, (const uint8_t *)"FLASHONE", 8);
     if (!object)
         goto done;
