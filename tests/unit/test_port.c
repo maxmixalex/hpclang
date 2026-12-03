@@ -852,6 +852,15 @@ int main(void)
     size_t file_bytes = sizeof file - 1;
     struct hpclang_object *from_file = hpclang_port_library_import_file(file, file_bytes);
     assert(from_file && hpclang_port_library_number(from_file) == 123);
+    uint8_t output[sizeof file];
+    memset(output, 0xcc, sizeof output);
+    assert(hpclang_port_library_export_file(from_file, NULL, 0) == (int)file_bytes);
+    assert(hpclang_port_library_export_file(from_file, output, file_bytes - 1) == -1 &&
+           errno == ENOBUFS);
+    for (size_t i = 0; i < sizeof output; ++i)
+        assert(output[i] == 0xcc);
+    assert(hpclang_port_library_export_file(from_file, output, file_bytes) == (int)file_bytes);
+    assert(!memcmp(output, file, file_bytes) && output[file_bytes] == 0xcc);
     hpclang_object_release(from_file);
     assert(!hpclang_port_library_import_file(NULL, file_bytes) && errno == EINVAL);
     for (size_t i = 0; i < file_bytes; ++i)

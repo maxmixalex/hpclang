@@ -341,6 +341,9 @@ Stock context report `ENOSYS`.
 For a complete binary `.hp` library file in memory, call
 `hpclang_port_library_import_file(data, bytes)` with the file's full byte length.
 The SDK checks the `HPHP49-C` header and extracts the library's native length.
+To save a library as a transfer file, get its byte count with
+`hpclang_port_library_export_file(snapshot, NULL, 0)`, allocate that many bytes,
+then call the same function with the buffer and its capacity.
 An application carrying a packed native library can import it with
 `hpclang_port_library_import(payload, nibble_count)`. Supply the DOLIB
 payload starting at its prologue, with the low nibble first in each byte.

@@ -152,6 +152,12 @@ extern "C"
     int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
                                     size_t capacity);
 
+    /* Write a complete HPHP49-C transfer file to memory. Returns the byte
+     * count including the header, also for a size query (NULL, 0). Capacity
+     * is in bytes. Errors and buffer preservation match the packed exporter. */
+    int hpclang_port_library_export_file(const struct hpclang_object *library, uint8_t *data,
+                                         size_t capacity);
+
     /* Read the embedded 12-bit ID of an owned library snapshot without opening
      * a port. Returns -1 with EINVAL for a null or non-library object, or
      * EILSEQ for an invalid record, length or CRC. */

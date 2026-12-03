@@ -64,9 +64,10 @@ static int check_port0_program_reinstall(void)
                 !hpclang_port_library_replace(0, library);
     hpclang_object_release(library);
     library = hpclang_port_library_get(0, 0x6ed);
-    uint8_t bytes[sizeof config];
-    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 60 &&
-            !memcmp(bytes, config, sizeof config);
+    uint8_t bytes[sizeof file];
+    valid = valid &&
+            hpclang_port_library_export_file(library, bytes, sizeof bytes) == sizeof file &&
+            !memcmp(bytes, file, sizeof file);
     hpclang_object_release(library);
     return valid;
 }
