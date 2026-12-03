@@ -13,6 +13,7 @@
 #include "rpl-stack-view.h"
 #include "rpl-port-mutation.h"
 #include "rpl-stock-memory.h"
+#include "rpl-stock-view.h"
 #include "rpl-flash-record.h"
 #include "saturn-view.h"
 #include "stock-flash.h"
@@ -104,6 +105,19 @@ static int stock_reference_nibble(void *context, uint32_t address, uint8_t *valu
     return hpclang_saturn_read_nibble(hpclang_saturn_address_make(address), value);
 }
 
+struct port1_address_range
+{
+    uint32_t first, end;
+};
+
+static int check_direct_root(void *context, uint32_t slot, uint32_t value)
+{
+    (void)slot;
+    const struct port1_address_range *range = context;
+    return value >= range->first && value < range->end ? HPCLANG_RPL_MUTATION_BUSY
+                                                       : HPCLANG_RPL_MUTATION_OK;
+}
+
 static int check_port1_references(void *context, uint32_t first, uint32_t end)
 {
     (void)context;
@@ -129,16 +143,32 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
                                                     hpclang_rpl_reference_composite_overlap);
     if (stack > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
+    struct port1_address_range range = {0x40000u + first, 0x40000u + end};
+    int direct = hpclang_rpl_mutation_visit_roots(&roots, check_direct_root, &range);
+    if (direct == HPCLANG_RPL_MUTATION_BUSY)
+        return direct;
+    struct hpclang_rpl_stock_view view;
+    int cpu = hpclang_rpl_stock_view_reader(&view);
+    if (!cpu) {
+        const struct hpclang_rpl_reader state = {hpclang_rpl_stock_view_native, &view};
+        cpu = hpclang_rpl_stock_cpu_address_overlap(&state, range.first, range.end);
+        if (cpu > 0)
+            return HPCLANG_RPL_MUTATION_BUSY;
+    }
     if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return temp;
     if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE ||
-        tables == HPCLANG_RPL_SPAN_UNAVAILABLE || stack == HPCLANG_RPL_STACK_UNAVAILABLE)
+        tables == HPCLANG_RPL_SPAN_UNAVAILABLE || stack == HPCLANG_RPL_STACK_UNAVAILABLE ||
+        cpu == HPCLANG_RPL_SPAN_UNAVAILABLE)
         return HPCLANG_RPL_MUTATION_IO;
     if ((home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
         (backups < 0 && backups != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
         (tables < 0 && tables != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
-        (stack < 0 && stack != HPCLANG_RPL_SPAN_UNSUPPORTED))
+        (stack < 0 && stack != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
+        (cpu < 0 && cpu != HPCLANG_RPL_SPAN_UNSUPPORTED))
         return HPCLANG_RPL_MUTATION_MALFORMED;
+    if (direct)
+        return direct;
     /* Other native reference sources still need to be checked before writing ERAM. */
     return HPCLANG_RPL_MUTATION_UNSUPPORTED;
 }
@@ -238,6 +268,25 @@ int hpclang_port_library_number(const struct hpclang_object *library)
     return (int)entry.library_number;
 }
 
+static int write_flash_library(const struct hpclang_object *library, int replace)
+{
+    const struct hpclang_rpl_reader reader = {snapshot_read, &library};
+    uint8_t *record = NULL;
+    uint32_t bytes;
+    int result =
+        hpclang_rpl_flash_library_record(&reader, 0, library->nibble_count, &record, &bytes);
+    if (result) {
+        errno = result == HPCLANG_RPL_BACKUP_NOMEM  ? ENOMEM
+                : result == HPCLANG_RPL_SPAN_BOUNDS ? ENOSPC
+                                                    : EILSEQ;
+        return -1;
+    }
+    result = replace ? hpclang_stock_flash_replace_library(record, bytes)
+                     : hpclang_stock_flash_create_library(record, bytes);
+    free(record);
+    return flash_result(result);
+}
+
 int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library)
 {
     if (!library || library->kind != HPCLANG_OBJECT_LIBRARY) {
@@ -246,22 +295,8 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
     }
     if (writable_port(port))
         return -1;
-    if (port == 2) {
-        const struct hpclang_rpl_reader reader = {snapshot_read, &library};
-        uint8_t *record = NULL;
-        uint32_t bytes;
-        int result =
-            hpclang_rpl_flash_library_record(&reader, 0, library->nibble_count, &record, &bytes);
-        if (result) {
-            errno = result == HPCLANG_RPL_BACKUP_NOMEM  ? ENOMEM
-                    : result == HPCLANG_RPL_SPAN_BOUNDS ? ENOSPC
-                                                        : EILSEQ;
-            return -1;
-        }
-        result = hpclang_stock_flash_create_library(record, bytes);
-        free(record);
-        return flash_result(result);
-    }
+    if (port == 2)
+        return write_flash_library(library, 0);
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
     uint32_t limit;
@@ -277,7 +312,7 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
             : hpclang_rpl_port0_create_library(&io, library->data, library->nibble_count));
 }
 
-int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
+static int editable_flash_library(uint32_t port, uint32_t library_number, uint32_t operation)
 {
     if (library_number > 0xfffu || port > 2) {
         errno = EINVAL;
@@ -290,7 +325,7 @@ int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
     struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
     if (hpclang_port_query(port, &info))
         return -1;
-    if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY)) {
+    if (!(info.available & operation)) {
         errno = ENOSYS;
         return -1;
     }
@@ -301,6 +336,21 @@ int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
         errno = EBUSY;
         return -1;
     }
+    return 0;
+}
+
+int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library)
+{
+    int number = hpclang_port_library_number(library);
+    if (number < 0 || editable_flash_library(port, (uint32_t)number, HPCLANG_PORT_REPLACE_LIBRARY))
+        return -1;
+    return write_flash_library(library, 1);
+}
+
+int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
+{
+    if (editable_flash_library(port, library_number, HPCLANG_PORT_REMOVE_LIBRARY))
+        return -1;
     return flash_result(hpclang_stock_flash_remove_library(library_number));
 }
 

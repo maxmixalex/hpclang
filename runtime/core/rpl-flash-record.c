@@ -160,11 +160,11 @@ int hpclang_rpl_flash_intent_encode(uint32_t first, uint32_t end, uint32_t slot,
                                     const struct hpclang_rpl_flash_intent *intent, uint8_t *data,
                                     uint32_t capacity)
 {
-    if (!data || capacity < HPCLANG_RPL_FLASH_INTENT_BYTES ||
+    if (!data || !intent || intent->library > 1u || capacity < HPCLANG_RPL_FLASH_INTENT_BYTES ||
         !intent_bounds(first, end, slot, intent))
         return HPCLANG_RPL_SPAN_MALFORMED;
     uint8_t encoded[HPCLANG_RPL_FLASH_INTENT_BYTES] = {0x7e, 0x56, 0, 0x20};
-    memcpy(encoded + 4u, "HPCREPL1", 8u);
+    memcpy(encoded + 4u, intent->library ? "HPCLIBR1" : "HPCREPL1", 8u);
     write_le32(encoded + 12u, slot);
     write_le32(encoded + 16u, intent->old_slot);
     write_le32(encoded + 20u, intent->new_slot);
@@ -183,8 +183,11 @@ int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
                                     enum hpclang_rpl_flash_intent_phase *phase)
 {
     if (!data || !intent || !phase || bytes != HPCLANG_RPL_FLASH_INTENT_BYTES || data[1] != 0x56u ||
-        data[2] || data[3] != 0x20u || memcmp(data + 4u, "HPCREPL1", 8u) ||
-        read_le32(data + 12u) != slot || read_le32(data + 40u) != intent_crc(data))
+        data[2] || data[3] != 0x20u || read_le32(data + 12u) != slot ||
+        read_le32(data + 40u) != intent_crc(data))
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    int library = !memcmp(data + 4u, "HPCLIBR1", 8u);
+    if (!library && memcmp(data + 4u, "HPCREPL1", 8u))
         return HPCLANG_RPL_SPAN_MALFORMED;
     enum hpclang_rpl_flash_intent_phase decoded_phase;
     if (data[0] == 0xffu || data[0] == 0x7fu || data[0] == 0xfeu)
@@ -197,9 +200,13 @@ int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
         decoded_phase = HPCLANG_RPL_FLASH_INTENT_RETIRING;
     else
         return HPCLANG_RPL_SPAN_MALFORMED;
-    struct hpclang_rpl_flash_intent decoded = {read_le32(data + 16u), read_le32(data + 20u),
-                                               read_le32(data + 24u), read_le32(data + 28u),
-                                               read_le32(data + 32u), read_le32(data + 36u)};
+    struct hpclang_rpl_flash_intent decoded = {read_le32(data + 16u),
+                                               read_le32(data + 20u),
+                                               read_le32(data + 24u),
+                                               read_le32(data + 28u),
+                                               read_le32(data + 32u),
+                                               read_le32(data + 36u),
+                                               library};
     if (!intent_bounds(first, end, slot, &decoded))
         return HPCLANG_RPL_SPAN_MALFORMED;
     *intent = decoded;

@@ -155,16 +155,20 @@ int notebook_update(struct notebook *note, const struct hpclang_ui_event *event)
         clock_read(note);
         break;
     case BACKUP:
-        if (notebook_backup_save(event->action.arg, note->text))
-            storage_error(note, "Backup", errno);
-        else
+        if (!notebook_backup_save(event->action.arg, note->text))
             strcpy(note->status, "Backup saved");
+        else if (errno == EEXIST)
+            strcpy(note->status, "Backup already exists");
+        else
+            storage_error(note, "Backup", errno);
         break;
     case RESTORE:
-        if (notebook_backup_load(event->action.arg, note->text))
-            storage_error(note, "Restore", errno);
-        else
+        if (!notebook_backup_load(event->action.arg, note->text))
             strcpy(note->status, "Restored; Save to keep here");
+        else if (errno == ENOENT)
+            strcpy(note->status, "No backup on this port");
+        else
+            storage_error(note, "Restore", errno);
         break;
     case EXPORT:
         if (hpclang_device_capability(HPCLANG_CAPABILITY_STREAM_STORAGE) !=

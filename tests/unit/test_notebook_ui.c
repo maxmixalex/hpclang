@@ -168,6 +168,13 @@ static void run(unsigned height, unsigned ports, int files, unsigned expected_no
     }
     save_error = 12345;
     assert(!activate(&note, ui, SAVE) && !strcmp(note.status, "Save error 12345"));
+    if (ports) {
+        save_error = EEXIST;
+        assert(!activate(&note, ui, BACKUP) && !strcmp(note.status, "Backup already exists"));
+        load_error = ENOENT;
+        assert(!activate(&note, ui, RESTORE) && !strcmp(note.status, "No backup on this port"));
+        assert(!strcmp(note.text, "restored!") && !strcmp(saved, "restored"));
+    }
     save_error = load_error = 0;
     assert(!activate(&note, ui, SAVE) && !strcmp(saved, "restored!"));
     assert(!strcmp(note.status, "Saved; exit normally"));

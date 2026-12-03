@@ -1004,12 +1004,16 @@ chain before returning the image. Both slots must be outside the target bank.
 A host NOR regression stages and activates that binding, replays one sector,
 retires the journal and closes the authority. It appends a CRC-valid backup at
 the previously occupied address and compares the entire six-bank image.
-On HP49g+ and HP50g original ROMs, the witness programs the planner's READY journal and its
-UNPUBLISHED authority, then reads back and validates the installed pair. The target
-sector stays unchanged. The replay fixture still supplies the activation byte offline. Explicit recovery
-restores the free tail, retires both records and returns to Stock. The complete
-2 MiB Flash image matches the expected sector and record updates.
-The caller still needs exclusive ownership and startup recovery before erasing Flash.
+On HP49g+ and HP50g original ROMs, the registered recovery fixture stages a
+one-sector journal, checks its RAM reservation and activates the authority using
+the native Flash driver. On the next boot the installed guard restores the free
+tail and retires the transaction. A second boot performs no Flash writes.
+The fixture then stores library 123 in the reclaimed slot and restarts Stock.
+It checks that this boot leaves the complete 2 MiB Flash image intact and
+performs no Flash writes, then uses Stock `RCL` to read the library into HOME.
+Public Port 2 writes still return `ENOSPC` when the erased tails are full.
+Automatic reclamation needs a trusted installation with exclusive ownership and
+recovery that runs before other Stock code can use the affected sector.
 
 For a suffix spanning several sectors, `hpclang_rpl_flash_stage_reclaim_sectors`
 checks the whole range and donor space, then writes each journal using one
@@ -1067,8 +1071,10 @@ provide public library installation or attachment.
 On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
 with the same encoded record. This preserves the record address and performs
 no writes. For both replacement and removal, an absent name returns `ENOENT`.
-A known reference from the user stack, TEMP, HOME, a Port 0 backup or the Stock library catalog
-into the affected range returns `EBUSY` on a requested change. Where those checks cannot establish exclusive ownership,
+A requested change returns `EBUSY` if a suspended launcher root, user stack,
+TEMP, HOME, Port 0 backup or Stock library catalog points into the affected
+range. The same check covers the saved Saturn address registers D0 and D1 and
+all eight hardware return-stack slots. When exclusive ownership is unresolved,
 the runtime leaves the record in place.
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared

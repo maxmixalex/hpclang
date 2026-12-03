@@ -206,7 +206,8 @@ static int save_note(int port, const char *text)
             (destination.available & (HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP)))
             return 0;
         if (port >= 0 && !(destination.available & operation)) {
-            errno = ENOSYS;
+            errno =
+                exists && (destination.available & HPCLANG_PORT_CREATE_BACKUP) ? EEXIST : ENOSYS;
             return -1;
         }
         memcpy(bytes, signature, sizeof(signature) - 1);

@@ -1,23 +1,16 @@
 # hpclang roadmap
 
-**3 December 2026 · M8.1–M8.5 accepted. M8.0 and M8.6 remain open.**
+**M8.1–M8.5 accepted. M8.0 and M8.6 remain open.**
 
-| Stage | Verified on main | Next acceptance gate |
+| Stage | On main | Remaining acceptance |
 | --- | --- | --- |
-| M8.0 native ports | Main supports RAM library registration/removal, Port 1 directory backups and explicit multi-sector Port 2 recovery. [#126](https://github.com/maxmixalex/hpclang/pull/126) merged at `0142b1f4` after all five CI workflows passed. Public Port 1 backup edits now detect catalog, HOME attachment and user-stack references. [Earlier Port 1 protections and Port 2 journal checks](https://github.com/maxmixalex/hpclang/blob/fcd4a4addb4c009626bad9d79d7cc490b43fbd76/docs/development/roadmap.md). | Finish public library management and Port 1 edits. Port 2 still needs trusted installation, automatic reclamation and multi-sector startup recovery. |
-| M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Keep the installed SDK and application regressions passing. |
-| M8.6 applications and release | Main `0142b1f4` passed 180 host tests and all six installed-SDK Notebook suites locally in original-ROM emulation. HP39g+/39gs/40gs saved and reopened independent copies after reset. HP48gII passed HOME and Port 0 entry with and without stack preservation. HP49g+/50g passed save, reload, low-memory return and live editing. The reproducible 4,134-file SDK has SHA-256 `7a7c0a19beba76d13c6df7b360a1aea15cd760df0a4b8318f44605922dd9c5d1`. | Repeat release qualification on the final integrated revision. |
+| M8.0 native ports | Inactive Port 2 library removal and replacement (#125, #127), Port 1 live-reference checks (#126, #131), and reuse of explicitly reclaimed Port 2 space (#133) have merged. | Finish public library management and Port 1 edits, trusted Port 2 installation, automatic reclamation and multi-sector startup recovery. |
+| M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Maintain installed-SDK and application regressions. |
+| M8.6 applications and release | Notebook preserves the draft when a Port 1 backup operation fails (#136). Main at `6237c3de` previously passed all six installed-SDK original-ROM application suites locally. | Repeat six-model qualification on the final integrated revision. |
 
-The local integration of [#132](https://github.com/maxmixalex/hpclang/pull/132), [#131](https://github.com/maxmixalex/hpclang/pull/131) and [#133](https://github.com/maxmixalex/hpclang/pull/133) on `0142b1f4` passed 180 host tests, six-model installed-SDK reproducibility and the four-launch library suite on all three classic models. On HP49g+/50g original ROMs the registered recovery fixture reclaimed 40 bytes, stored a 28-byte library there and restarted again. This boot performed zero Flash writes, preserved the entire 2 MiB image and allowed Stock `RCL` to retrieve the library. Public writes still return `ENOSPC` when erased tails are full.
+**Local integration.** The eight-PR combination at `ebc440b1` passed 180 host tests and six-model SDK reproducibility. The HP48gII original-ROM runs passed HOME and Port 0 entry with and without stack preservation. The HP49g+ and HP50g live-editor test images measured 90,008 and 90,024 bytes in a 90,112-byte allocation. The interrupted emulator run has no final six-model result.
 
-The [batch recovery entry](https://github.com/maxmixalex/hpclang/commit/ce011af4) also finishes three-sector transactions under retained ownership. Local HP49g+/50g original-ROM runs interrupted both target erase and journal closure. Fresh invocations produced the same complete Flash image as uninterrupted recovery. Remote acceptance is pending.
-
-The previous [#127](https://github.com/maxmixalex/hpclang/pull/127) and [#128](https://github.com/maxmixalex/hpclang/pull/128) CI runs exposed an obsolete 20-page limit in the independent Notebook packager. The stacked branches now use the mainline layout and boundary tests. The repaired SDK passed six-model reproducibility locally. On the combined SDK both HP49g+ and HP50g ran the 22-page live editor, resumed the draft `2` after moving GC, saved `20` and returned to Stock. Remote acceptance is pending.
-
-**Awaiting integration**
-
-- [#125](https://github.com/maxmixalex/hpclang/pull/125) and [#127](https://github.com/maxmixalex/hpclang/pull/127) remove and replace inactive Port 2 libraries. [#128](https://github.com/maxmixalex/hpclang/pull/128) supports inactive Port 0 data libraries. All 180 host tests passed at `2168d58c`. The [Stock recall regression](https://github.com/maxmixalex/hpclang/commit/3979e7486ff084a950adb16eed43d3eab77b9250) passed four consecutive launches on HP48gII, HP49g+ and HP50g locally. Stock `RCL` retrieved the larger replacement from Port 0 and, on HP49g+/50g, Port 2. After deletion and relaunch the SDK confirmed absence, the HOME copies retained the replacement, and the Port 1 control was unchanged. Remote acceptance is pending.
-- [#131](https://github.com/maxmixalex/hpclang/pull/131) now targets main. It adds launcher roots, saved Saturn address registers and hardware return-stack slots to Port 1 reference checks. On HP49g+ and HP50g original ROMs, replace and remove returned `EBUSY` for launcher and return-stack references and preserved ERAM. All 180 host tests passed locally at `ec98be0a`. Remote acceptance is pending.
+**Awaiting integration.** #128 adds Port 0 library edits and #132 checks Stock recall. At `02535ed9` the directory scan returns before relocation begins. The HP49g+ and HP50g model-specific Notebook tests passed three original-ROM launches locally, touching 7,600, 6,104 and 3,680 bytes of the 8,192-byte stack. All 180 host tests passed. The #132 recall suite at `dbda64ca` passed four Stock launches on each of HP48gII, HP49g+ and HP50g. #135 adds resumable three-sector Port 2 recovery under retained ownership. All five CI workflows passed at `453f2a56` after retrying the artifact upload. CI acceptance of the updated branches is pending.
 
 ## Scope and retained requirements
 

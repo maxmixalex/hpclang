@@ -57,5 +57,6 @@ int hpclang_stock_flash_remove_library(uint32_t number);
 /* Journaled replacement. Resolve returned failures through durable recovery
  * and report the resulting old/new outcome before releasing mapping ownership. */
 int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes);
+int hpclang_stock_flash_replace_library(const uint8_t *record, uint32_t bytes);
 
 #endif
