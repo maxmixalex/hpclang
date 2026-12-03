@@ -273,6 +273,20 @@ static int open_cursor(uint32_t port, struct hpclang_rpl_reader *reader,
     return 0;
 }
 
+int hpclang_port1_append_offset(void)
+{
+    struct hpclang_rpl_reader reader;
+    struct hpclang_rpl_port_cursor cursor;
+    if (open_cursor(1, &reader, &cursor))
+        return -1;
+    struct hpclang_rpl_port_entry entry;
+    int result;
+    do {
+        result = hpclang_rpl_port_next(&reader, &cursor, &entry);
+    } while (result > 0);
+    return result < 0 ? port_error(result) : (int)cursor.address;
+}
+
 int hpclang_port2_recover(void)
 {
     struct hpclang_rpl_reader reader;

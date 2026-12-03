@@ -200,7 +200,11 @@ int main(void)
             if (port == 1 && (hpclang_port_library_replace(1, source) != -1 || errno != ENOENT ||
                               hpclang_port_library_remove(1, 123) != -1 || errno != ENOENT))
                 goto done;
-            if (copy || hpclang_port_library_create(port, source))
+            int before = port == 1 ? hpclang_port1_append_offset() : 0;
+            if (before < 0 || copy || hpclang_port_library_create(port, source))
+                goto done;
+            if (port == 1 && hpclang_port1_append_offset() !=
+                                 before + hpclang_port_library_export(source, NULL, 0))
                 goto done;
             failure = 0x41 + port;
             if (hpclang_library_query(123) != 0)

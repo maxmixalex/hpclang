@@ -765,7 +765,12 @@ int main(void)
     unavailable = 0;
     fixture();
     port1_available = 1;
+    assert(hpclang_port1_append_offset() == 0);
     memcpy(memory, memory + 0xfffc0, 54);
+    assert(hpclang_port1_append_offset() == 54);
+    unavailable = 1;
+    assert(hpclang_port1_append_offset() == -1 && errno == EIO);
+    unavailable = 0;
     iterator = hpclang_port_iterator_open(1);
     assert(iterator && hpclang_port_iterator_read(iterator, &entry) == 1);
     assert(entry.kind == HPCLANG_PORT_BACKUP && entry.name_length == 8);
@@ -774,6 +779,7 @@ int main(void)
     object = hpclang_port_backup_get(1, (const uint8_t *)"PORTZERO", 8);
     assert(object && hpclang_object_integer_i64(object, &value) == 0 && value == 123);
     memory[53] ^= 1;
+    assert(hpclang_port1_append_offset() == -1 && errno == EILSEQ);
     assert(!hpclang_port_iterator_open(1) && errno == EILSEQ);
     /* A Port 1 snapshot is independent of both native mapping and bank state. */
     port1_available = 0;
@@ -784,6 +790,7 @@ int main(void)
     assert(!hpclang_port_backup_get(0, NULL, 1) && errno == EINVAL);
     assert(!hpclang_port_iterator_open(3) && errno == EINVAL);
     assert(!hpclang_port_iterator_open(1) && errno == ENOSYS);
+    assert(hpclang_port1_append_offset() == -1 && errno == ENOSYS);
     assert(!hpclang_port_iterator_open(2) && errno == ENOSYS);
     boot.saturn_state = 0;
     assert(!hpclang_port_iterator_open(0) && errno == ENOSYS);

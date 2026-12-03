@@ -92,6 +92,13 @@ extern "C"
                                    struct hpclang_port_entry *entry);
     void hpclang_port_iterator_close(struct hpclang_port_iterator *iterator);
 
+    /* Return the current Port 1 directory terminator offset in nibbles (zero for
+     * an empty port). For packaging tools that need the native append position
+     * on HP49g+/HP50g. This read-only snapshot does not reserve space. Returns
+     * -1 with ENOSYS for unsupported contexts, EIO on read failure, ENOTSUP
+     * for unsupported record encodings or EILSEQ for an invalid directory. */
+    int hpclang_port1_append_offset(void);
+
     /* Copy the value enclosed in a named backup into an owned object. The caller
      * releases it with hpclang_object_release(). Missing names return ENOENT;
      * malformed encodings return EILSEQ, unreadable mappings EIO. */

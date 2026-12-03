@@ -162,8 +162,11 @@ Configure the installed example for `hp49gplus` or `hp50g` and build
 three binary objects in `notebook-independent/` for the selected model on
 Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
 `-DHPCLANG_NOTEBOOK_PORT1_OFFSET=<nibbles>` to the known offset of the chain
-terminator from the start of Port 1. The offset must be even. Keep that
-layout until installation and use a Port without an existing `NBLSE`.
+terminator from the start of Port 1. An SDK application can read this value
+with `hpclang_port1_append_offset()` from `<hpclang/port.h>`. The bundle
+requires an even offset. An odd result means the current layout cannot be used
+for this bundle. Keep the measured layout until installation and use a Port
+without an existing `NBLSE`.
 
 1. Transfer `DATA.HP` in binary mode to HOME as `LEASRC`. In RPN mode run
    `HOME LEASRC :1:NBLSE STO`. After a successful store, run `'LEASRC' PURGE`
