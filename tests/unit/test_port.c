@@ -978,6 +978,7 @@ int main(void)
     assert(reject_next_write);
     reject_next_write = 0;
     port1_limit = 0;
+    assert(!hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, object));
     assert(hpclang_port_backup_create(1, (const uint8_t *)"OTHER", 5, object) == -1 &&
            errno == ENOSPC);
     writable = 0;

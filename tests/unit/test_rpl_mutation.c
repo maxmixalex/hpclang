@@ -2097,8 +2097,13 @@ static void test_port1_edit_owned_suffix(void)
     rejected_read = small_span + tail_span + 5u;
     assert(!hpclang_rpl_port1_replace_backup(&io, limit, small, small_span, &guard));
     assert(!hpclang_rpl_port1_replace_backup(&io, limit, tail, tail_span, &guard));
+    /* Reading an exact match needs no writable prefix. A changed record must
+     * fit in that prefix even when the rest of the directory is read-only. */
+    assert(!hpclang_rpl_port1_replace_backup(&io, 0, tail, tail_span, &guard));
+    assert(hpclang_rpl_port1_replace_backup(&io, small_span - 1, same, same_span, &guard) ==
+           HPCLANG_RPL_MUTATION_NOSPACE);
     assert(fixture.calls == 3 && writes == before);
-    assert(hpclang_rpl_port1_replace_backup(&io, limit, same, same_span, &guard) ==
+    assert(hpclang_rpl_port1_replace_backup(&io, small_span, same, same_span, &guard) ==
            HPCLANG_RPL_MUTATION_BUSY);
     assert(writes == before);
     rejected_read = UINT32_MAX;
@@ -2107,6 +2112,13 @@ static void test_port1_edit_owned_suffix(void)
     assert(fixture.start == small_span && fixture.end == small_span + tail_span);
     assert(writes == before);
     fixture.result = HPCLANG_RPL_MUTATION_OK;
+    uint8_t suffix[256];
+    assert(limit - small_span <= sizeof suffix);
+    memcpy(suffix, memory + small_span, limit - small_span);
+    assert(!hpclang_rpl_port1_replace_backup(&io, small_span, same, same_span, &guard));
+    assert(writes == before + same_span &&
+           !memcmp(suffix, memory + small_span, limit - small_span));
+    before = writes;
     assert(hpclang_rpl_port1_replace_backup(&io, limit - 1, large, large_span, &guard) ==
            HPCLANG_RPL_MUTATION_NOSPACE);
     assert(writes == before);
