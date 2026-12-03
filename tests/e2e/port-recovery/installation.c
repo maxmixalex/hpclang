@@ -93,20 +93,27 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
         prepared_library[i] = 0xa5;
 #endif
 #ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
-    /* Largest four-byte-aligned allocation an empty user bank can accommodate. */
+    /* The fixture keeps the request in a deleted allocation in one of the
+     * two model-specific banks. Its source is outside the reclaimed sector. */
+    const uint32_t bytes = 60000u;
+    const uint8_t *library = (const uint8_t *)0x1a0110u;
+    if (library[0] != 0x53u || library[1] != ((2u * bytes - 2u) & 255u))
+        library = (const uint8_t *)0x1c0110u;
+    uint32_t direct;
+    int initial = hpclang_rpl_flash_plan_library(io, library, bytes, &direct);
     struct hpclang_rpl_flash_append_space append;
-    preparation_result[0] = hpclang_rpl_flash_plan_journaled_append_space(io, 0x1fef8u, &append);
+    preparation_result[0] = hpclang_rpl_flash_plan_journaled_append_space(io, bytes, &append);
     if (preparation_result[0])
         return;
+    if ((append.sector_count && initial != HPCLANG_RPL_FLASH_NOSPACE) ||
+        (!append.sector_count && (initial || direct != append.slot))) {
+        preparation_result[0] = HPCLANG_RPL_FLASH_INVALID;
+        return;
+    }
     if (!append.sector_count) {
-        /* The retry runs on the recovered private image. Store a small native
-         * data library at the exact tail selected for the original request. */
-        static const uint8_t library[] = {
-            0x53, 0x36, 0x00, 0x10, 0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01, 0x7b, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd0, 0xc5, 0xf2, 0xff, 0xff};
         preparation_result[1] = append.slot;
         stored_result = hpclang_installation_execution_ready()
-                            ? hpclang_installation_store(io, library, sizeof library, append.slot)
+                            ? hpclang_installation_store(io, library, bytes, append.slot)
                             : HPCLANG_RPL_FLASH_UNSUPPORTED;
         return;
     }
