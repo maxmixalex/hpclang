@@ -11,15 +11,16 @@ static const uint8_t encoding[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x0
                                    0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                    0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
 
-/* The same ID with title XY and its native CRC. */
+/* The same ID, title XY and an empty native configuration program. */
 static const uint8_t renamed_encoding[] = {
-    0x40, 0x2b, 0x80, 0x02, 0, 2, 0x58, 0x59, 2, 0x7b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x59, 2};
+    0x40, 0x2b, 0x20, 0x03, 0x00, 0x02, 0x58, 0x59, 0x02, 0x7b, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0, 0xd9, 0x02, 0x2b, 0x31, 0xe0, 0x12, 0x04};
 
 static int matches_encoding(const struct hpclang_object *library, int renamed)
 {
     uint8_t bytes[sizeof renamed_encoding];
     int length = hpclang_port_library_export(library, bytes, sizeof bytes);
-    return length == (renamed ? 45 : 43) &&
+    return length == (renamed ? 55 : 43) &&
            !memcmp(bytes, renamed ? renamed_encoding : encoding,
                    renamed ? sizeof renamed_encoding : sizeof encoding);
 }
@@ -79,7 +80,7 @@ int main(void)
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);
     int number = hpclang_port_library_number(source);
-    renamed = hpclang_port_library_import(renamed_encoding, 45);
+    renamed = hpclang_port_library_import(renamed_encoding, 55);
     if (number != 123 || !renamed)
         goto done;
     for (uint32_t port = 0; port < 3; ++port) {
