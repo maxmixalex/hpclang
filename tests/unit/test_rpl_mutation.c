@@ -3633,6 +3633,8 @@ static void test_port0_registration_commit(void)
             memory[0x93000 + i] = library[i] <= '9' ? library[i] - '0' : library[i] - 'a' + 10;
         put_word(0x9302b, 5, 0);
         const struct hpclang_rpl_reader reader = {io.read_nibble, io.context};
+        assert(hpclang_rpl_port0_attach_library(&io, 123) == HPCLANG_RPL_MUTATION_NOT_FOUND);
+        assert(!writes);
         struct hpclang_rpl_library_registration plan;
         assert(hpclang_rpl_library_registration_plan(&reader, 0x93000, 0x100000, &reader,
                                                      io.library_table, 0x100000 - io.library_table,
@@ -3683,6 +3685,10 @@ static void test_port0_registration_commit(void)
             assert(removal.binding.address == plan.header);
             assert(!memcmp(before + plan.source.address, memory + plan.source.address, 48));
             assert(write_trace[writes - 1] == io.library_table + 2);
+            unsigned registered_writes = writes;
+            put_word(removal.slot + 8, 5, 0x23c21);
+            assert(hpclang_rpl_port0_attach_library(&io, 123) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+            assert(writes == registered_writes);
         }
     }
     free(before);

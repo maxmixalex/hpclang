@@ -756,6 +756,26 @@ static int register_ram_library(const struct hpclang_rpl_mutation_io *io,
     return hpclang_rpl_catalog_insert_repaired(io, number, &binding, &plan.insertion, repairs);
 }
 
+int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number)
+{
+    if (!io || !io->read_nibble || !io->write_nibble)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < 0x80000u || io->library_table > 0xffffdu || number > 0xfffu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t port;
+    int result = port_start(io, &port);
+    if (result)
+        return result;
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    struct hpclang_rpl_library_attachment_targets tables;
+    result = hpclang_rpl_ram_library_attachment_targets(
+        &reader, port, 0x100000u, 0, &reader, io->library_table, 0x100000u - io->library_table,
+        number, &tables);
+    if (result != 1)
+        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    return hpclang_rpl_mutation_home_attach(io, number, tables.hash, tables.messages);
+}
+
 int hpclang_rpl_port0_register_library_repaired(
     const struct hpclang_rpl_mutation_io *io, uint32_t number,
     const struct hpclang_rpl_library_registration *expected,

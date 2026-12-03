@@ -463,7 +463,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         return 1;
     uint32_t *roots[10];
     int remove = 0, attach = 0;
-    if (prepare_call(&io, roots, &remove, &attach) || (attach && (!port1 || remove)))
+    if (prepare_call(&io, roots, &remove, &attach) || (attach && remove))
         return 61;
     if (probe_attached_rejection(&io)) {
         hpclang_e2e_result = 0x46410ffc;
@@ -534,7 +534,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         for (;;)
             __asm__ volatile("nop");
     }
-    if (attach) {
+    if (attach && !port1 && hpclang_rpl_port0_attach_library(&io, number))
+        goto failed_roundtrip;
+    if (attach && port1) {
         struct hpclang_rpl_library_attachment_targets tables;
         uint32_t wrapper;
         probe_destroy(p);
