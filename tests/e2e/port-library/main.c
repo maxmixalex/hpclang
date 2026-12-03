@@ -3,7 +3,6 @@
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
-#include "object-snapshot.h"
 
 volatile uint32_t hpclang_e2e_result;
 
@@ -16,10 +15,13 @@ static const uint8_t encoding[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x0
 static const uint8_t renamed_encoding[] = {
     0x40, 0x2b, 0x80, 0x02, 0, 2, 0x58, 0x59, 2, 0x7b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x59, 2};
 
-static int equal(const struct hpclang_object *a, const struct hpclang_object *b)
+static int matches_encoding(const struct hpclang_object *library, int renamed)
 {
-    return a && b && a->kind == HPCLANG_OBJECT_LIBRARY && a->nibble_count == b->nibble_count &&
-           !memcmp(a->data, b->data, (a->nibble_count + 1) / 2);
+    uint8_t bytes[sizeof renamed_encoding];
+    int length = hpclang_port_library_export(library, bytes, sizeof bytes);
+    return length == (renamed ? 45 : 43) &&
+           !memcmp(bytes, renamed ? renamed_encoding : encoding,
+                   renamed ? sizeof renamed_encoding : sizeof encoding);
 }
 
 static void hold(void)
@@ -77,13 +79,13 @@ int main(void)
             goto done;
         if (!port) {
             if (copy)
-                phase = equal(copy, renamed) ? 2 : 1;
+                phase = matches_encoding(copy, 1) ? 2 : 1;
             else {
                 home = hpclang_object_store_home();
                 if (!home)
                     goto done;
                 if (!hpclang_object_store_get(home, (const uint8_t *)"HPCWIT", 6, &witness)) {
-                    if (!equal(witness, renamed))
+                    if (!matches_encoding(witness, 1))
                         goto done;
                     phase = 3;
                     hpclang_object_release(witness);
@@ -92,7 +94,7 @@ int main(void)
                     goto done;
             }
         }
-        const struct hpclang_object *expected = phase >= 2 && port != 1 ? renamed : source;
+        int expect_renamed = phase >= 2 && port != 1;
         if (!phase) {
             if (copy || hpclang_port_library_create(port, source))
                 goto done;
@@ -108,7 +110,7 @@ int main(void)
                                                    : port    ? "HPCWIT1"
                                                              : "HPCWIT");
             if (!home || hpclang_object_store_get(home, key, port ? 7 : 6, &witness) ||
-                !equal(witness, expected))
+                !matches_encoding(witness, expect_renamed))
                 goto done;
         }
         failure = 4 + 16 * port;
@@ -119,7 +121,7 @@ int main(void)
             witness = NULL;
             continue;
         }
-        if (!equal(copy, expected))
+        if (!matches_encoding(copy, expect_renamed))
             goto done;
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
@@ -130,7 +132,7 @@ int main(void)
                            !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;
-            replaced = replaced && equal(copy, renamed);
+            replaced = replaced && matches_encoding(copy, 1);
             if (!replaced)
                 goto done;
         }

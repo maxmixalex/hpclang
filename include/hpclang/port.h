@@ -131,6 +131,14 @@ extern "C"
     struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
                                                        uint32_t nibble_count);
 
+    /* Export a library snapshot in the packed format accepted by import. Returns the
+     * nibble count, including for a size query (NULL, 0). Capacity is in bytes.
+     * The unused high nibble of the last byte is zero. On failure the buffer
+     * is unchanged: EINVAL for invalid arguments, EILSEQ for a malformed library
+     * and ENOBUFS for insufficient capacity. No calculator context is required. */
+    int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
+                                    size_t capacity);
+
     /* Read the embedded 12-bit ID of an owned library snapshot without opening
      * a port. Returns -1 with EINVAL for a null or non-library object, or
      * EILSEQ for an invalid record, length or CRC. */

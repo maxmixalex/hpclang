@@ -184,6 +184,29 @@ int hpclang_port_library_number(const struct hpclang_object *library)
     return (int)entry.library_number;
 }
 
+int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
+                                size_t capacity)
+{
+    if (!packed && capacity) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (hpclang_port_library_number(library) < 0)
+        return -1;
+    uint32_t nibbles = library->nibble_count;
+    if (packed) {
+        size_t bytes = (nibbles + 1u) / 2u;
+        if (capacity < bytes) {
+            errno = ENOBUFS;
+            return -1;
+        }
+        memcpy(packed, library->data, bytes);
+        if (nibbles & 1u)
+            packed[bytes - 1] &= 0x0fu;
+    }
+    return (int)nibbles;
+}
+
 static int write_flash_library(const struct hpclang_object *library, int replace)
 {
     const struct hpclang_rpl_reader reader = {snapshot_read, &library};
