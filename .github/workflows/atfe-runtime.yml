@@ -249,6 +249,13 @@ jobs:
             --toolchain "$ATFE/bin" --output build/independent-hp48-port0-user
           cmp "$app/notebook-independent-port0.hp" build/independent-hp48-port0-user/artifact/program.HP
       - uses: actions/upload-artifact@v7
+        with:
+          name: notebook-hp48gii-independent
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/hp48-notebook/notebook-independent.hp
+            ${{ runner.temp }}/hp48-notebook/notebook-independent-port0.hp
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: independent-hp48-entry
