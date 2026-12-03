@@ -200,20 +200,15 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         name_length > 255)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     struct hpclang_rpl_port_entry replacement;
+    struct packed_source source = {packed, span};
+    const struct hpclang_rpl_reader input = {read_packed, &source};
     if (packed) {
-        struct packed_source source = {packed, span};
-        const struct hpclang_rpl_reader input = {read_packed, &source};
         struct hpclang_rpl_port_cursor cursor = {.end = span};
         if (hpclang_rpl_port_next(&input, &cursor, &replacement) != 1 ||
             replacement.prologue != (library_id ? 0x02b40u : 0x02b62u) || replacement.span != span)
             return HPCLANG_RPL_MUTATION_MALFORMED;
-        if (library_id) {
-            if (replacement.library_number != *library_id)
-                return HPCLANG_RPL_MUTATION_MALFORMED;
-            int movable = hpclang_rpl_library_data_movable(&input, &replacement);
-            if (movable != 1)
-                return movable ? parse_error(movable) : HPCLANG_RPL_MUTATION_UNSUPPORTED;
-        }
+        if (library_id && replacement.library_number != *library_id)
+            return HPCLANG_RPL_MUTATION_MALFORMED;
         name = replacement.name;
         name_length = replacement.name_length;
     }
@@ -266,6 +261,11 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     }
     if (identical_record)
         return HPCLANG_RPL_MUTATION_OK;
+    if (packed && library_id) {
+        int movable = hpclang_rpl_library_data_movable(&input, &replacement);
+        if (movable != 1)
+            return movable ? parse_error(movable) : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    }
     uint32_t from = target.address + target.span;
     uint32_t to = target.address + span;
     /* Same-size replacement invalidates references to the old record only;
@@ -286,8 +286,6 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     if (result < 0)
         return parse_error(result);
     if (packed && !library_id) {
-        struct packed_source source = {packed, span};
-        const struct hpclang_rpl_reader input = {read_packed, &source};
         result = check_backup_edges(&input, 0, target.address, span, target.address, invalid_end);
         if (result)
             return result;

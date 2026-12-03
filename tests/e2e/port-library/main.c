@@ -24,6 +24,24 @@ static int matches_encoding(const struct hpclang_object *library, int renamed)
                    renamed ? sizeof renamed_encoding : sizeof encoding);
 }
 
+/* Library 0x6ec, title X, with an empty native configuration program. */
+static int check_port1_config_library(unsigned phase)
+{
+    static const uint8_t config[] = {0x40, 0x2b, 0x00, 0x03, 0x00, 0x01, 0x58, 0x01, 0xec,
+                                     0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+                                     0x00, 0xd0, 0xd9, 0x02, 0x2b, 0x31, 0xa0, 0x44, 0x06};
+    struct hpclang_object *library = hpclang_port_library_import(config, 53);
+    int valid = library && (phase || !hpclang_port_library_create(1, library)) &&
+                !hpclang_port_library_replace(1, library);
+    hpclang_object_release(library);
+    library = hpclang_port_library_get(1, 0x6ec);
+    uint8_t bytes[sizeof config];
+    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 53 &&
+            !memcmp(bytes, config, sizeof config);
+    hpclang_object_release(library);
+    return valid;
+}
+
 static void hold(void)
 {
     for (volatile unsigned n = 12000000; n; --n)
@@ -128,6 +146,8 @@ int main(void)
             goto done;
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
+            goto done;
+        if (port == 1 && phase <= 1 && !check_port1_config_library(phase))
             goto done;
         if (phase == 1 && port == 1) {
             if (hpclang_port_library_replace(1, source) ||

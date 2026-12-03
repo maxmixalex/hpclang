@@ -2282,6 +2282,15 @@ static void test_port1_edit_owned_suffix(void)
         uint8_t executable[22] = {0};
         for (unsigned i = 0; i < sizeof(header) + body; ++i)
             executable[i / 2] |= memory[fixed_at + i] << (4 * (i % 2));
+        assert(!hpclang_rpl_port1_replace_library(&io, 256, 124, executable, sizeof(header) + body,
+                                                  &guard));
+        /* A different CRC-valid library with the same ID still cannot install
+         * this opaque body. Change only the resident title and its CRC. */
+        memory[fixed_at + 12] ^= 1;
+        crc = 0;
+        for (unsigned i = 5; i < sizeof(header) - 4 + body; ++i)
+            crc = (crc >> 4) ^ (((crc ^ memory[fixed_at + i]) & 15u) * 0x1081u);
+        put_word(fixed_at + sizeof(header) - 4 + body, 4, crc);
         assert(hpclang_rpl_port1_replace_library(&io, 256, 124, executable, sizeof(header) + body,
                                                  &guard) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
         assert(writes == before);

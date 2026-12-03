@@ -357,7 +357,7 @@ its embedded number, even when the new title differs. A registered or HOME-attac
 library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
-On HP49g+/HP50g Stock Port 1, replacing an inactive data library with its
+On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
 identical snapshot succeeds without writing ERAM. Both replace and remove report
 `ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
 Changes that require full reference coverage can return `ENOTSUP`. The general
