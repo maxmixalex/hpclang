@@ -972,6 +972,28 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                               uint32_t target, const uint32_t *slots,
+                                               uint32_t count, uint8_t *scratch, uint32_t capacity)
+{
+    if (!io || !io->flash.read16 || !io->flash.program16 || !io->erase_sector || !slots || !count ||
+        count > (0x20000u - (target & 0x1ffffu)) / HPCLANG_RPL_FLASH_SECTOR_BYTES ||
+        slots[count - 1] < io->flash.first || slots[count - 1] >= io->flash.end)
+        return HPCLANG_RPL_FLASH_INVALID;
+    /* Journals publish in order. Erasure starts only after the final READY
+     * marker, and retirement can only clear further bits of that marker. */
+    uint8_t status;
+    if (!load_bytes(&io->flash, slots[count - 1], &status, 1))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    if ((status & 0x7eu) == 0x7eu && status != 0x7eu) {
+        int result = hpclang_rpl_flash_finish_staging_sectors(&io->flash, target, slots, count,
+                                                              scratch, capacity);
+        if (result)
+            return result;
+    }
+    return hpclang_rpl_flash_resume_reclaim_sectors(io, target, slots, count, scratch, capacity);
+}
+
 int hpclang_rpl_flash_resume_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity)

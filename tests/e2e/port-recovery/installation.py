@@ -420,19 +420,6 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
         restart = root / "batch-stage-restart"
         shutil.copytree(before, restart)
         shutil.copyfile(cut / "state/flash", restart / "flash")
-        resumed = root / "batch-restaged"
-        restage = image + "-restage"
-        transfer(args, resumed, restart, args.build, "RCFINISH", package_name=restage + ".hp")
-        verify_probe(
-            source,
-            resumed / "state",
-            args.build,
-            args.nm,
-            0,
-            first,
-            image=restage,
-            expected_flash=flash,
-        )
     replay = root / "batch-replayed"
     image += "-replay"
     published = root / "batch-published"
@@ -445,6 +432,19 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     base = verify_probe(
         source, replay / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
     )
+    if args.flash_busy_reads >= 2:
+        resumed = root / "batch-stage-completed"
+        transfer(args, resumed, restart, args.build, "RCREPLAY", package_name=image + ".hp")
+        verify_probe(
+            source,
+            resumed / "state",
+            args.build,
+            args.nm,
+            0,
+            first,
+            image=image,
+            expected_flash=flash,
+        )
     ram = (replay / "state/sram").read_bytes()
     symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
     total = struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
