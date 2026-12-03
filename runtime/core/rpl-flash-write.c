@@ -19,7 +19,7 @@ static int packed_read(void *context, uint32_t address, uint8_t *value)
     return 1;
 }
 
-static int valid_record(const uint8_t *record, uint32_t bytes)
+static int decode_record(const uint8_t *record, uint32_t bytes, struct hpclang_rpl_port_entry *view)
 {
     if (!record || bytes < 8u || bytes > 0x1fefau || (bytes & 1u) || record[0] != 0x53u ||
         (record[3] >> 4u) != 1u)
@@ -30,18 +30,23 @@ static int valid_record(const uint8_t *record, uint32_t bytes)
     struct packed_record packed = {record, bytes};
     const struct hpclang_rpl_reader reader = {packed_read, &packed};
     struct hpclang_rpl_port_cursor cursor = {8u, bytes * 2u, 0};
-    struct hpclang_rpl_port_entry view;
-    if (hpclang_rpl_port_next(&reader, &cursor, &view) != 1 ||
-        (((view.span + 15u) & ~7u) != bytes * 2u && ((view.span + 11u) & ~3u) != bytes * 2u))
+    if (hpclang_rpl_port_next(&reader, &cursor, view) != 1 ||
+        (((view->span + 15u) & ~7u) != bytes * 2u && ((view->span + 11u) & ~3u) != bytes * 2u))
         return 0;
     /* Accept old SDK halfword-sized envelopes for pending-write cleanup;
      * newly encoded records follow native STO's four-byte allocation size. */
-    for (uint32_t at = 8u + view.span; at < bytes * 2u; ++at) {
+    for (uint32_t at = 8u + view->span; at < bytes * 2u; ++at) {
         uint8_t nibble;
         if (!packed_read(&packed, at, &nibble) || nibble != 15u)
             return 0;
     }
     return 1;
+}
+
+static int valid_record(const uint8_t *record, uint32_t bytes)
+{
+    struct hpclang_rpl_port_entry view;
+    return decode_record(record, bytes, &view);
 }
 
 static int write_bytes(const struct hpclang_rpl_flash_io *io, uint32_t address, const uint8_t *data,
@@ -1035,10 +1040,10 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
                            (!name_length || !memcmp(entry.name, name, name_length)))) {
                 selection->match_starts_on_byte = !(entry.address & 1u);
                 selection->match_slot = bank + entry.address / 2u - 4u;
-                if (tails && ((entry.address | cursor.address) & 1u))
+                if (tails && !reclaim && ((entry.address | cursor.address) & 1u))
                     return HPCLANG_RPL_FLASH_UNSUPPORTED;
                 selection->match_bytes = (cursor.address - entry.address + 8u) / 2u;
-                if (tails && (selection->match_bytes & 1u))
+                if (tails && !reclaim && (selection->match_bytes & 1u))
                     return HPCLANG_RPL_FLASH_UNSUPPORTED;
                 ++selection->matches;
             }
@@ -1070,16 +1075,21 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
 }
 
 static int plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
-                             struct hpclang_rpl_flash_append_space *space, int journaled)
+                             struct hpclang_rpl_flash_append_space *space, int journaled,
+                             const struct hpclang_rpl_port_entry *library)
 {
     if (!io || (io->first & 0x1ffffu) || !space || !bytes || (bytes & 1u))
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_append_space candidates[6] = {0};
     struct erased_tail tails[6];
     struct record_selection selection;
-    int result = scan_records(io, NULL, 0, 0, 0, bytes, &selection, tails, candidates);
+    int result =
+        scan_records(io, NULL, 0, library ? library->prologue : 0,
+                     library ? library->library_number : 0, bytes, &selection, tails, candidates);
     if (result)
         return result;
+    if (selection.matches)
+        return HPCLANG_RPL_FLASH_EXISTS;
     if (selection.free_slot != io->end) {
         *space = (struct hpclang_rpl_flash_append_space){selection.free_slot, 0};
         return HPCLANG_RPL_FLASH_WRITTEN;
@@ -1106,14 +1116,24 @@ static int plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t byt
 int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
                                         struct hpclang_rpl_flash_append_space *space)
 {
-    return plan_append_space(io, bytes, space, 0);
+    return plan_append_space(io, bytes, space, 0, NULL);
 }
 
 int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
                                                   uint32_t bytes,
                                                   struct hpclang_rpl_flash_append_space *space)
 {
-    return plan_append_space(io, bytes, space, 1);
+    return plan_append_space(io, bytes, space, 1, NULL);
+}
+
+int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
+                                          const uint8_t *record, uint32_t bytes,
+                                          struct hpclang_rpl_flash_append_space *space)
+{
+    struct hpclang_rpl_port_entry library;
+    if (!decode_record(record, bytes, &library) || library.prologue != 0x02b40u)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return plan_append_space(io, bytes, space, 1, &library);
 }
 
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
@@ -1437,13 +1457,8 @@ int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io *io,
 static int plan_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
                        uint32_t prologue, uint32_t *slot, struct erased_tail *tails)
 {
-    if (!slot || !valid_record(record, bytes))
-        return HPCLANG_RPL_FLASH_INVALID;
-    struct packed_record packed = {record, bytes};
-    const struct hpclang_rpl_reader source = {packed_read, &packed};
-    struct hpclang_rpl_port_cursor source_cursor = {8u, bytes * 2u, 0};
     struct hpclang_rpl_port_entry wanted;
-    if (hpclang_rpl_port_next(&source, &source_cursor, &wanted) != 1 || wanted.prologue != prologue)
+    if (!slot || !decode_record(record, bytes, &wanted) || wanted.prologue != prologue)
         return HPCLANG_RPL_FLASH_INVALID;
     struct record_selection selection;
     int result = scan_records(io, wanted.name, wanted.name_length, wanted.prologue,

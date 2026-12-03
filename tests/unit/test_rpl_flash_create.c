@@ -1096,8 +1096,15 @@ static void plan_libraries(const struct hpclang_rpl_flash_io *io, const uint8_t 
         memcpy(flash + bank * 0x20000u + 0x105u, record, sizeof record);
         memcpy(original, flash, sizeof flash);
         uint32_t slot = UINT32_MAX;
+        unsigned before_scan = reads;
         assert(!hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot));
         assert(slot == base + bank * 0x20000u + 0x105u + sizeof record);
+        unsigned direct_reads = reads - before_scan;
+        struct hpclang_rpl_flash_append_space plan = {0};
+        before_scan = reads;
+        assert(!hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan));
+        assert(plan.slot == slot && !plan.sector_count);
+        assert(reads - before_scan == direct_reads);
         assert(!writes && !memcmp(original, flash, sizeof flash));
         uint32_t attempted = UINT32_MAX;
         assert(hpclang_rpl_flash_create_library(&readonly, library, bytes, &attempted) ==
@@ -1109,10 +1116,16 @@ static void plan_libraries(const struct hpclang_rpl_flash_io *io, const uint8_t 
         init();
         memcpy(flash + bank * 0x20000u + 0x105u, library, bytes);
         slot = UINT32_MAX;
+        plan = (struct hpclang_rpl_flash_append_space){12, 34};
+        assert(hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan) ==
+               HPCLANG_RPL_FLASH_EXISTS);
         assert(hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot) ==
                HPCLANG_RPL_FLASH_EXISTS);
         assert(slot == UINT32_MAX && !writes);
         flash[sizeof flash - 1u] = 0;
+        assert(hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan) ==
+               HPCLANG_RPL_FLASH_DIRTY);
+        assert(plan.slot == 12 && plan.sector_count == 34);
         assert(hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot) ==
                HPCLANG_RPL_FLASH_DIRTY);
         assert(slot == UINT32_MAX && !writes);
@@ -1173,6 +1186,12 @@ static void create_libraries(const struct hpclang_rpl_flash_io *io)
     uint8_t corrupt[sizeof library];
     memcpy(corrupt, library, sizeof corrupt);
     corrupt[25] ^= 1;
+    struct hpclang_rpl_flash_append_space plan = {12, 34};
+    assert(hpclang_rpl_flash_plan_library_append(io, corrupt, sizeof corrupt, &plan) ==
+           HPCLANG_RPL_FLASH_INVALID);
+    assert(hpclang_rpl_flash_plan_library_append(io, record, sizeof record, &plan) ==
+           HPCLANG_RPL_FLASH_INVALID);
+    assert(plan.slot == 12 && plan.sector_count == 34 && !writes);
     assert(hpclang_rpl_flash_create_library(io, corrupt, sizeof corrupt, &attempted) ==
            HPCLANG_RPL_FLASH_INVALID);
     assert(!writes && attempted == UINT32_MAX);

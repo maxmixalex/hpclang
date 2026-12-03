@@ -128,6 +128,13 @@ int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash
                                                   uint32_t bytes,
                                                   struct hpclang_rpl_flash_append_space *space);
 
+/* For a new library, validate the packed record and check the ID across all
+ * six banks in the placement scan. Return EXISTS for an installed copy.
+ * Both direct and reclaim placements carry the ownership requirements above. */
+int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
+                                          const uint8_t *record, uint32_t bytes,
+                                          struct hpclang_rpl_flash_append_space *space);
+
 /* Build the desired image from the target bank's native deleted suffix.
  * This reads only that bank. It does not reserve journal space or validate other banks. */
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,

@@ -99,17 +99,10 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     const uint8_t *library = (const uint8_t *)0x1a0110u;
     if (library[0] != 0x53u || library[1] != ((2u * bytes - 2u) & 255u))
         library = (const uint8_t *)0x1c0110u;
-    uint32_t direct;
-    int initial = hpclang_rpl_flash_plan_library(io, library, bytes, &direct);
     struct hpclang_rpl_flash_append_space append;
-    preparation_result[0] = hpclang_rpl_flash_plan_journaled_append_space(io, bytes, &append);
+    preparation_result[0] = hpclang_rpl_flash_plan_library_append(io, library, bytes, &append);
     if (preparation_result[0])
         return;
-    if ((append.sector_count && initial != HPCLANG_RPL_FLASH_NOSPACE) ||
-        (!append.sector_count && (initial || direct != append.slot))) {
-        preparation_result[0] = HPCLANG_RPL_FLASH_INVALID;
-        return;
-    }
     if (!append.sector_count) {
         preparation_result[1] = append.slot;
         stored_result = hpclang_installation_execution_ready()
@@ -119,6 +112,12 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     }
     if (append.sector_count != 1) {
         preparation_result[0] = HPCLANG_RPL_FLASH_UNSUPPORTED;
+        return;
+    }
+    /* Independently confirm that this fixture needs reclamation. */
+    uint32_t direct;
+    if (hpclang_rpl_flash_plan_library(io, library, bytes, &direct) != HPCLANG_RPL_FLASH_NOSPACE) {
+        preparation_result[0] = HPCLANG_RPL_FLASH_INVALID;
         return;
     }
     uint32_t target = append.slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
