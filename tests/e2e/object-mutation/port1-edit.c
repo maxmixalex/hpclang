@@ -325,6 +325,42 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     struct hpclang_rpl_port_entry target;
     if (hpclang_rpl_port_next(&reader, &cursor, &target) != 1 || !chain_end(&reader, &owned.end))
         goto done;
+    /* Hold a direct ERAM reference in an actual suspended-launcher root until
+     * both public operations return. Restore it before any Stock resumption. */
+    struct hpclang_rpl_stock_memory main_memory;
+    struct hpclang_rpl_mutation_io main_io;
+    if (!hpclang_rpl_stock_mutation_io(&main_io, &main_memory) || !main_io.native_root_count ||
+        !main_io.native_roots[0])
+        goto done;
+    uint32_t before_root, after_root;
+    if (!fingerprint(&reader, owned.end + 6u, &before_root))
+        goto done;
+    uint32_t *root = main_io.native_roots[0];
+    uint32_t saved = *root;
+    uint32_t mask = main_io.native_root_masks ? main_io.native_root_masks[0] : UINT32_MAX;
+    *root = (saved & ~mask) | (0x40000u + target.value_address);
+    int edits_refused = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 &&
+                        errno == EBUSY && hpclang_port_backup_remove(1, first_name, 6) == -1 &&
+                        errno == EBUSY;
+    *root = saved;
+    if (!edits_refused || !fingerprint(&reader, owned.end + 6u, &after_root) ||
+        after_root != before_root)
+        goto done;
+    /* RSTK is part of the suspended CPU and resumes only after this fixture
+     * restores the full word, including its non-address bits. */
+    struct hpclang_rpl_stock_view view;
+    if (hpclang_rpl_stock_view_reader(&view))
+        goto done;
+    volatile uint32_t *return_slot =
+        (volatile uint32_t *)(uintptr_t)(view.sram + view.state_offset + 0x994u);
+    uint32_t saved_return = *return_slot;
+    *return_slot = (saved_return & ~0xfffffu) | (0x40000u + target.value_address);
+    edits_refused = hpclang_port_backup_replace(1, first_name, 6, tail) == -1 && errno == EBUSY &&
+                    hpclang_port_backup_remove(1, first_name, 6) == -1 && errno == EBUSY;
+    *return_slot = saved_return;
+    if (!edits_refused || !fingerprint(&reader, owned.end + 6u, &after_root) ||
+        after_root != before_root)
+        goto done;
     struct owned_tail pointer = {.fixture = SAVED_DIRECTORY,
                                  .test_acptr = 1,
                                  .test_stack_target = 0x40000u + target.value_address};

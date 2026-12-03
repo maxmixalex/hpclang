@@ -1061,8 +1061,10 @@ provide public library installation or attachment.
 On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
 with the same encoded record. This preserves the record address and performs
 no writes. For both replacement and removal, an absent name returns `ENOENT`.
-A known reference from the user stack, TEMP, HOME, a Port 0 backup or the Stock library catalog
-into the affected range returns `EBUSY` on a requested change. Where those checks cannot establish exclusive ownership,
+A requested change returns `EBUSY` if a suspended launcher root, user stack,
+TEMP, HOME, Port 0 backup or Stock library catalog points into the affected
+range. The same check covers the saved Saturn address registers D0 and D1 and
+all eight hardware return-stack slots. When exclusive ownership is unresolved,
 the runtime leaves the record in place.
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared

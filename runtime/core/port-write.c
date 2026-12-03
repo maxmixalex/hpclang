@@ -13,6 +13,7 @@
 #include "rpl-stack-view.h"
 #include "rpl-port-mutation.h"
 #include "rpl-stock-memory.h"
+#include "rpl-stock-view.h"
 #include "rpl-flash-record.h"
 #include "saturn-view.h"
 #include "stock-flash.h"
@@ -104,6 +105,19 @@ static int stock_reference_nibble(void *context, uint32_t address, uint8_t *valu
     return hpclang_saturn_read_nibble(hpclang_saturn_address_make(address), value);
 }
 
+struct port1_address_range
+{
+    uint32_t first, end;
+};
+
+static int check_direct_root(void *context, uint32_t slot, uint32_t value)
+{
+    (void)slot;
+    const struct port1_address_range *range = context;
+    return value >= range->first && value < range->end ? HPCLANG_RPL_MUTATION_BUSY
+                                                       : HPCLANG_RPL_MUTATION_OK;
+}
+
 static int check_port1_references(void *context, uint32_t first, uint32_t end)
 {
     (void)context;
@@ -129,16 +143,32 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
                                                     hpclang_rpl_reference_composite_overlap);
     if (stack > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
+    struct port1_address_range range = {0x40000u + first, 0x40000u + end};
+    int direct = hpclang_rpl_mutation_visit_roots(&roots, check_direct_root, &range);
+    if (direct == HPCLANG_RPL_MUTATION_BUSY)
+        return direct;
+    struct hpclang_rpl_stock_view view;
+    int cpu = hpclang_rpl_stock_view_reader(&view);
+    if (!cpu) {
+        const struct hpclang_rpl_reader state = {hpclang_rpl_stock_view_native, &view};
+        cpu = hpclang_rpl_stock_cpu_address_overlap(&state, range.first, range.end);
+        if (cpu > 0)
+            return HPCLANG_RPL_MUTATION_BUSY;
+    }
     if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return temp;
     if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE ||
-        tables == HPCLANG_RPL_SPAN_UNAVAILABLE || stack == HPCLANG_RPL_STACK_UNAVAILABLE)
+        tables == HPCLANG_RPL_SPAN_UNAVAILABLE || stack == HPCLANG_RPL_STACK_UNAVAILABLE ||
+        cpu == HPCLANG_RPL_SPAN_UNAVAILABLE)
         return HPCLANG_RPL_MUTATION_IO;
     if ((home < 0 && home != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
         (backups < 0 && backups != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
         (tables < 0 && tables != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
-        (stack < 0 && stack != HPCLANG_RPL_SPAN_UNSUPPORTED))
+        (stack < 0 && stack != HPCLANG_RPL_SPAN_UNSUPPORTED) ||
+        (cpu < 0 && cpu != HPCLANG_RPL_SPAN_UNSUPPORTED))
         return HPCLANG_RPL_MUTATION_MALFORMED;
+    if (direct)
+        return direct;
     /* Other native reference sources still need to be checked before writing ERAM. */
     return HPCLANG_RPL_MUTATION_UNSUPPORTED;
 }
