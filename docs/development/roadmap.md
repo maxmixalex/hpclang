@@ -1,21 +1,16 @@
 # hpclang roadmap
 
-**3 December 2026 · M8.1–M8.5 accepted. M8.0 and M8.6 remain open.**
+**M8.1–M8.5 accepted. M8.0 and M8.6 remain open.**
 
-| Stage | Verified on main | Next acceptance gate |
+| Stage | On main | Remaining acceptance |
 | --- | --- | --- |
-| M8.0 native ports | [#125](https://github.com/maxmixalex/hpclang/pull/125) passed all five CI workflows and merged at `6237c3de`. HP49g+/50g applications can remove an inactive Port 2 library by number. A registered or attached library returns `EBUSY`. Main also supports explicit multi-sector Port 2 recovery, RAM library registration/removal and [Port 1 reference checks](https://github.com/maxmixalex/hpclang/pull/126). | Finish public library management and Port 1 edits. Port 2 still needs trusted installation, automatic reclamation and multi-sector startup recovery. |
-| M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Keep the installed SDK and application regressions passing. |
-| M8.6 applications and release | Main `6237c3de` passed 180 host tests and all six installed-SDK Notebook suites locally in original-ROM emulation. HP39g+/39gs/40gs saved and reopened independent copies after reset. HP48gII passed HOME and Port 0 entry with and without stack preservation. HP49g+/50g passed save, reload, low-memory return and live editing. The reproducible 4,134-file SDK has SHA-256 `a41bdc1dba2719a0762dc36cf091b7b13bc687e4455f642de3e8c71989e674b7`. | Repeat release qualification on the final integrated revision. |
+| M8.0 native ports | Inactive Port 2 library removal and replacement (#125, #127), Port 1 live-reference checks (#126, #131), and reuse of explicitly reclaimed Port 2 space (#133) have merged. | Finish public library management and Port 1 edits, trusted Port 2 installation, automatic reclamation and multi-sector startup recovery. |
+| M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Maintain installed-SDK and application regressions. |
+| M8.6 applications and release | Notebook preserves the draft when a Port 1 backup operation fails (#136). Main at `6237c3de` previously passed all six installed-SDK original-ROM application suites locally. | Repeat six-model qualification on the final integrated revision. |
 
-The local integration of [#132](https://github.com/maxmixalex/hpclang/pull/132), [#131](https://github.com/maxmixalex/hpclang/pull/131) and [#133](https://github.com/maxmixalex/hpclang/pull/133) on `0142b1f4` passed 180 host tests, six-model installed-SDK reproducibility and the four-launch library suite on all three classic models. On HP49g+/50g original ROMs the registered recovery fixture reclaimed 40 bytes, stored a 28-byte library there and restarted again. This boot performed zero Flash writes, preserved the entire 2 MiB image and allowed Stock `RCL` to retrieve the library. Public writes still return `ENOSPC` when erased tails are full.
+**Local integration.** The eight-PR combination at `ebc440b1` passed 180 host tests and six-model SDK reproducibility. The HP48gII original-ROM runs passed HOME and Port 0 entry with and without stack preservation. The HP49g+ and HP50g live-editor test images measured 90,008 and 90,024 bytes in a 90,112-byte allocation. The interrupted emulator run has no final six-model result.
 
-The previous [#127](https://github.com/maxmixalex/hpclang/pull/127) and [#128](https://github.com/maxmixalex/hpclang/pull/128) CI runs exposed an obsolete 20-page limit in the independent Notebook packager. The stacked branches now use the mainline layout and boundary tests. The repaired SDK passed six-model reproducibility locally. On the combined SDK both HP49g+ and HP50g ran the 22-page live editor, resumed the draft `2` after moving GC, saved `20` and returned to Stock. Remote acceptance is pending.
-
-**Awaiting integration**
-
-- [#127](https://github.com/maxmixalex/hpclang/pull/127) adds replacement of inactive Port 2 libraries. [#128](https://github.com/maxmixalex/hpclang/pull/128) supports inactive Port 0 data libraries. All 180 host tests passed at `2168d58c`. The [Stock recall regression](https://github.com/maxmixalex/hpclang/commit/3979e7486ff084a950adb16eed43d3eab77b9250) passed four consecutive launches on HP48gII, HP49g+ and HP50g locally. Stock `RCL` retrieved the larger replacement from Port 0 and, on HP49g+/50g, Port 2. After deletion and relaunch the SDK confirmed absence, the HOME copies retained the replacement, and the Port 1 control was unchanged. Remote acceptance is pending.
-- [#131](https://github.com/maxmixalex/hpclang/pull/131) now targets main. It adds launcher roots, saved Saturn address registers and hardware return-stack slots to Port 1 reference checks. On HP49g+ and HP50g original ROMs, replace and remove returned `EBUSY` for launcher and return-stack references and preserved ERAM. The earlier Quality run failed formatting in the refusal test. After bringing in main and correcting the test, all 180 host tests and repository formatting passed locally at `7722b146`. The ARM probe compiled to identical code. Remote acceptance is pending.
+**Awaiting integration.** #128 adds Port 0 library edits and #132 checks Stock recall. Their HP49g+/50g Notebook CI failed the stack check during the first of three launches. #135 adds resumable three-sector Port 2 recovery under retained ownership. Its HP39gs runtime test passed execution and timed out uploading evidence; the failed job was resubmitted.
 
 ## Scope and retained requirements
 

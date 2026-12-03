@@ -69,6 +69,7 @@ int hpclang_rpl_flash_creation_inspect(uint32_t first, uint32_t end, uint32_t sl
 struct hpclang_rpl_flash_intent
 {
     uint32_t old_slot, new_slot, old_bytes, new_bytes, old_crc, new_crc;
+    uint32_t library; /* 0 for a named backup, 1 for a library identified by number. */
 };
 
 enum hpclang_rpl_flash_intent_phase
@@ -79,16 +80,15 @@ enum hpclang_rpl_flash_intent_phase
     HPCLANG_RPL_FLASH_INTENT_RETIRED
 };
 
-/* Internal replacement-intent wire format used by backup replacement.
+/* Internal replacement-intent wire format used by backup and library replacement.
  * A 44-byte native allocation uses metadata 2 and hidden committed status 7E.
- * The body contains HPCREPL1, its own physical slot, both allocation addresses/
- * lengths/checksums, and a CRC32 over every byte except status and that CRC.
- * All integers are little-endian. Bounds cover exactly six native user banks.
- * The three allocations must be disjoint, exclude headers and remain within
- * their respective banks with space for an end marker. No Flash is changed.
- * Decode classifies publication/retirement cuts but cannot authorize recovery:
- * callers must separately validate the referenced records and transaction state.
- * Outputs remain unchanged on error. */
+ * The body contains HPCREPL1 (backup) or HPCLIBR1 (library), its own physical slot, both allocation
+ * addresses/ lengths/checksums, and a CRC32 over every byte except status and that CRC. All
+ * integers are little-endian. Bounds cover exactly six native user banks. The three allocations
+ * must be disjoint, exclude headers and remain within their respective banks with space for an end
+ * marker. No Flash is changed. Decode classifies publication/retirement cuts but cannot authorize
+ * recovery: callers must separately validate the referenced records and transaction state. Outputs
+ * remain unchanged on error. */
 int hpclang_rpl_flash_intent_encode(uint32_t first, uint32_t end, uint32_t slot,
                                     const struct hpclang_rpl_flash_intent *intent, uint8_t *data,
                                     uint32_t capacity);

@@ -31,7 +31,8 @@ extern "C"
         HPCLANG_PORT_REMOVE_BACKUP = 1u << 5,
         HPCLANG_PORT_CREATE_LIBRARY = 1u << 6,
         HPCLANG_PORT_RECOVER = 1u << 7,
-        HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8
+        HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8,
+        HPCLANG_PORT_REPLACE_LIBRARY = 1u << 9
     };
 
     struct hpclang_port_info
@@ -163,6 +164,13 @@ extern "C"
      * This operation preserves other records and does not reclaim Flash. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
+    /* Replace an existing HP49g+/HP50g Stock Port 2 library by its embedded ID.
+     * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
+     * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
+     * The journal resolves interrupted writes; old payload bytes remain intact.
+     * The caller retains the snapshot. */
+    int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
+
     /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.
      * A clean port returns success without programming Flash. Returns 0 or -1
      * with ENOSYS (unsupported context), EILSEQ (invalid Flash state) or EIO
@@ -195,8 +203,9 @@ extern "C"
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
      * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. Known references from the user stack, TEMP, HOME, the library catalog
-     * or Port 0 backups pin the affected range and return EBUSY; other changes requiring unproven
+     * backup without writing. Known references from launcher roots, saved Saturn address or return
+     * registers, the user stack, TEMP, HOME, the library catalog or Port 0 backups return EBUSY
+     * when they point into the affected range. Other changes requiring unproven
      * reference coverage return ENOTSUP. Missing names return ENOENT. Port 0 operations requiring
      * relocation of a preceding library return ENOTSUP. Port 2 reserves a 44-byte transaction
      * record plus the new backup, records the intent before writing the new

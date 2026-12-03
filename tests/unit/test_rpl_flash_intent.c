@@ -122,7 +122,7 @@ int main(void)
     sector_images();
     const uint32_t first = 0x140000u, end = 0x200000u, slot = first + 0x105u;
     const struct hpclang_rpl_flash_intent source = {
-        0x160105u, 0x180105u, 32u, 64u, UINT32_C(0x11223344), UINT32_C(0xaabbccdd)};
+        0x160105u, 0x180105u, 32u, 64u, UINT32_C(0x11223344), UINT32_C(0xaabbccdd), 0};
     uint8_t data[HPCLANG_RPL_FLASH_INTENT_BYTES];
     assert(!hpclang_rpl_flash_intent_encode(first, end, slot, &source, data, sizeof data));
     assert(data[0] == 0x7e && data[1] == 0x56 && data[2] == 0 && data[3] == 0x20);

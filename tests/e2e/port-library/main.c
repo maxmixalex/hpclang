@@ -12,6 +12,10 @@ static const uint8_t encoding[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x0
                                    0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                    0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
 
+/* The same ID with title XY and its native CRC. */
+static const uint8_t renamed_encoding[] = {
+    0x40, 0x2b, 0x80, 0x02, 0, 2, 0x58, 0x59, 2, 0x7b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x59, 2};
+
 static int equal(const struct hpclang_object *a, const struct hpclang_object *b)
 {
     return a && b && a->kind == HPCLANG_OBJECT_LIBRARY && a->nibble_count == b->nibble_count &&
@@ -105,7 +109,14 @@ int main(void)
             goto done;
         if (phase == 1 && port == 2) {
             failure = 0x46;
-            if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
+            struct hpclang_object *renamed = hpclang_port_library_import(renamed_encoding, 45);
+            int replaced = renamed && (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
+                           !hpclang_port_library_replace(2, renamed);
+            hpclang_object_release(copy);
+            copy = replaced ? hpclang_port_library_get(2, 123) : NULL;
+            replaced = replaced && equal(copy, renamed);
+            hpclang_object_release(renamed);
+            if (!replaced || !(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
                 hpclang_port_library_remove(2, 275) != -1 || errno != EBUSY ||
                 hpclang_port_library_remove(2, 123))
                 goto done;

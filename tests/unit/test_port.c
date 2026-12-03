@@ -11,6 +11,7 @@
 #include <hpclang/target.h>
 #include "saturn-view.h"
 #include "rpl-stock-memory.h"
+#include "rpl-stock-view.h"
 #include "rpl-stack-view.h"
 #include "rpl-reference.h"
 #include "rpl-flash-write.h"
@@ -24,6 +25,33 @@ static int port1_available;
 static int port2_available;
 static uint8_t flash[HPCLANG_RPL_PORT2_BANKS][HPCLANG_RPL_FLASH_BANK_NIBBLES];
 static uint32_t missing_flash_bank = UINT32_MAX;
+static uint32_t *port1_test_root;
+static uint32_t port1_test_root_mask;
+static uint32_t port1_cpu_address;
+
+/* The port test substitutes host storage for the live calculator state.
+ * The field decoder itself is exercised in test_rpl_stock_memory. */
+int hpclang_rpl_stock_view_reader(struct hpclang_rpl_stock_view *view)
+{
+    *view = (struct hpclang_rpl_stock_view){0};
+    return 0;
+}
+
+int hpclang_rpl_stock_view_native(void *context, uint32_t address, uint8_t *value)
+{
+    (void)context;
+    (void)address;
+    (void)value;
+    return 0;
+}
+
+int hpclang_rpl_stock_cpu_address_overlap(const struct hpclang_rpl_reader *state, uint32_t first,
+                                          uint32_t end)
+{
+    assert(state->context && state->read_nibble == hpclang_rpl_stock_view_native);
+    return port1_cpu_address >= first && port1_cpu_address < end;
+}
+
 static uint32_t port1_limit = 0x2000u;
 static unsigned flash_writes;
 static struct hpclang_boot_info boot = {.saturn_state = 1};
@@ -114,6 +142,13 @@ int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
     struct hpclang_rpl_flash_replacement transaction = {UINT32_MAX, UINT32_MAX, 0};
     return hpclang_rpl_flash_replace_backup(&io, record, bytes, &transaction);
 }
+int hpclang_stock_flash_replace_library(const uint8_t *record, uint32_t bytes)
+{
+    const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
+                                            0x200000u};
+    struct hpclang_rpl_flash_replacement transaction = {0};
+    return hpclang_rpl_flash_replace_library(&io, record, bytes, &transaction);
+}
 const struct hpclang_boot_info *hpclang_boot_info(void)
 {
     return &boot;
@@ -195,6 +230,11 @@ int hpclang_rpl_stock_mutation_io(struct hpclang_rpl_mutation_io *io,
                                            .write_nibble = mapped_write,
                                            .temp_limit = 0x86000,
                                            .user_limit = 0x88000};
+    if (port1_test_root) {
+        io->native_roots = &port1_test_root;
+        io->native_root_count = 1;
+        io->native_root_masks = &port1_test_root_mask;
+    }
     return writable;
 }
 
@@ -307,7 +347,8 @@ static void test_discovery(void)
                 assert(info.available ==
                        (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
                         HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY |
-                        HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY));
+                        HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY |
+                        HPCLANG_PORT_REPLACE_LIBRARY));
         }
     }
     device.model = boot.model = HPCLANG_MODEL_HP48GII;
@@ -672,6 +713,19 @@ static void test_port1_live_pins(void)
                                                hpclang_rpl_reference_composite_overlap) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    uint32_t tagged_address = 0xabc40005;
+    port1_test_root = &tagged_address;
+    port1_test_root_mask = 0xfffff;
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    assert(tagged_address == 0xabc40005);
+    port1_test_root = NULL;
+    port1_cpu_address = 0x40005;
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    port1_cpu_address = 0;
     assert(reject_next_write);
     reject_next_write = 0;
     hpclang_object_release(value);
@@ -940,10 +994,12 @@ int main(void)
     put_word(home + 5, 1);
     put_word(home + 8, 123);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(home + 5, 0);
     put_word(catalog, 1);
     put_word(catalog + 3, 123);
     assert(hpclang_port_library_remove(2, 123) == -1 && errno == EBUSY);
+    assert(hpclang_port_library_replace(2, library_snapshot) == -1 && errno == EBUSY);
     put_word(catalog, 0);
     assert(flash_writes == before_remove);
     uint8_t *original_flash = malloc(sizeof flash);

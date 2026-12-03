@@ -99,7 +99,15 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     if (preparation_result[0])
         return;
     if (!append.sector_count) {
+        /* The retry runs on the recovered private image. Store a small native
+         * data library at the exact tail selected for the original request. */
+        static const uint8_t library[] = {
+            0x53, 0x36, 0x00, 0x10, 0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01, 0x7b, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd0, 0xc5, 0xf2, 0xff, 0xff};
         preparation_result[1] = append.slot;
+        stored_result = hpclang_installation_execution_ready()
+                            ? hpclang_installation_store(io, library, sizeof library, append.slot)
+                            : HPCLANG_RPL_FLASH_UNSUPPORTED;
         return;
     }
     if (append.sector_count != 1) {
