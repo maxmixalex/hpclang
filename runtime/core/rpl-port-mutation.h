@@ -125,6 +125,13 @@ int hpclang_rpl_port0_register_library_repaired(
  * and message table addresses. Caller retains mapping/IRQ ownership and
  * satisfies the HOME relocation contract. Configuration is not executed. */
 int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
+/* Attach a registered Port 1 library through existing cache wrappers. Hold both
+ * mappings, IRQ ownership and the wrappers stable through HOME relocation.
+ * Each absent table requires a zero wrapper. Configuration is not executed. */
+int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
+                                     const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                     uint32_t bank, uint32_t number, uint32_t hash_wrapper,
+                                     uint32_t message_wrapper);
 /* Same repair, ownership and failure contract as Port 0. The caller supplies
  * a stationary, independently qualified ERAM reader in zero-based nibble
  * coordinates, its exclusive bound, and the ROM-proven ERAM switch entry.

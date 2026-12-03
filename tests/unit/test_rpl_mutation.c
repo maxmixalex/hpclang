@@ -3748,6 +3748,9 @@ static void test_port1_registration_commit(void)
                                                       io.library_table, 51, 123,
                                                       &tables) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(tables.present == 7);
+    assert(hpclang_rpl_port1_attach_library(&io, &eram, 48, 0x23c21, 123, 0, 0) ==
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(writes == published);
     put_word(plan.insertion.slot + 3, 5, binding.address);
     assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
                                                       io.library_table, 51, 123, &tables) == 1);
