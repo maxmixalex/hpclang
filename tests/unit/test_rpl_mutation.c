@@ -3713,7 +3713,15 @@ static void test_port1_registration_commit(void)
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(removal.slot == 7);
+    struct hpclang_rpl_library_attachment_targets tables = {.present = 7};
+    assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
+                                                      io.library_table, 51, 123,
+                                                      &tables) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(tables.present == 7);
     put_word(plan.insertion.slot + 3, 5, binding.address);
+    assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
+                                                      io.library_table, 51, 123, &tables) == 1);
+    assert(!tables.present && !tables.hash && !tables.messages);
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);

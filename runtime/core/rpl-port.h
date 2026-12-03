@@ -246,6 +246,16 @@ int hpclang_rpl_library_attachment_resolve(const struct hpclang_rpl_reader *read
                                            uint32_t end, uint32_t header, uint32_t number,
                                            struct hpclang_rpl_library_attachment_targets *targets);
 
+/* Resolve attachment tables from a currently registered Port 0/1 library.
+ * Verify the complete source chain and match both the catalog address and bank
+ * selector. The caller holds both mappings stable. Return 0 for a missing ID,
+ * 1 for a match, or a span error. Only a match updates the bank-local targets. */
+int hpclang_rpl_ram_library_attachment_targets(
+    const struct hpclang_rpl_reader *port_reader, uint32_t first, uint32_t end,
+    uint32_t bank_switch, const struct hpclang_rpl_reader *catalog_reader, uint32_t catalog,
+    uint32_t catalog_limit, uint32_t number,
+    struct hpclang_rpl_library_attachment_targets *targets);
+
 /* Resolve a library's configuration entry through its ID header. As with
  * command lookup, the caller supplies a stable selected mapping and bounds.
  * Zero offset means no callback. The result is a bank-local address, not proof
