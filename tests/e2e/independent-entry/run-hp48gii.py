@@ -16,7 +16,7 @@ from run import completed, emulator, transfer  # noqa: E402
 from verify import home_string  # noqa: E402
 
 
-def check_editor(phase, initial, *, repeat_save=False):
+def check_editor(phase, initial, *, repeat_save=False, restore_backup=False):
     ui = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = ui["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     frames = [("editor", initial, True), ("typed", initial + "20", True)]
@@ -24,6 +24,8 @@ def check_editor(phase, initial, *, repeat_save=False):
         frames.extend(
             [("first-save", initial + "20", False), ("second-save", initial + "202", False)]
         )
+    if restore_backup:
+        frames.append(("restored-save", initial, False))
     for name, text, focused in frames:
         path = phase / f"stock-{name}.pgm"
         magic, dims, limit, pixels = path.read_bytes().split(b"\n", 3)
@@ -37,10 +39,13 @@ def check_editor(phase, initial, *, repeat_save=False):
         ):
             raise ValueError(f"unexpected HP48gII display capture: {path}")
         pixels = b"".join(pixels[row * width : row * width + 131] for row in range(height))
-        ui["check_line"](pixels, font, 0, "Notebook", path)
-        ui["check_line"](pixels, font, 24, text, path, focused=focused)
+        # Visiting Restore scrolls the title off the 64-pixel display.
+        editor_y = 10 if name == "restored-save" else 24
+        if name != "restored-save":
+            ui["check_line"](pixels, font, 0, "Notebook", path)
+        ui["check_line"](pixels, font, editor_y, text, path, focused=focused)
         if not focused:
-            ui["check_line"](pixels, font, 32, "Saved; exit normally", path)
+            ui["check_line"](pixels, font, editor_y + 8, "Saved; exit normally", path)
     returned = (phase / "stock-returned.pgm").read_bytes()
     if returned != (phase / "stock-checkpoint.pgm").read_bytes():
         raise ValueError("Stock display did not settle after Notebook exit")
@@ -175,12 +180,26 @@ def main(samples):
             ]
             (artifact / "NOTE.HP").write_bytes(wrap(seed))
         resume_actions = actions
+        resume_command = "-95 CF HOME :0:NOTES RCL"
+        restore_backup = args.port0 and args.preserve_stack
         if args.port0:
             resume_actions = (
                 type_digits + save + "9500 capture first-save\n"
                 "10200 tap up\n11000 tap two\n11800 tap down\n12600 tap enter\n"
-                "14700 capture second-save\n15500 tap on\n19500 capture returned\n"
+                "14700 capture second-save\n"
             )
+            if restore_backup:
+                # Keep the first session's note as a Stock-created Port 0 backup.
+                resume_command = "-95 CF HOME 'HPCNOTE' RCL :0:HPCNOTE STO :0:NOTES RCL"
+                # A resident launcher disables Backup. From Save the enabled
+                # controls are Reload, Clock and Port 0 restore.
+                resume_actions += (
+                    "15500 tap down\n16200 tap down\n16900 tap down\n17600 tap enter\n"
+                    "20000 tap up\n20700 tap up\n21400 tap up\n22100 tap enter\n"
+                    "24000 capture restored-save\n25000 tap on\n29000 capture returned\n"
+                )
+            else:
+                resume_actions += "15500 tap on\n19500 capture returned\n"
         transfer(
             spec,
             out / "resume",
@@ -188,15 +207,23 @@ def main(samples):
             artifact,
             "ENTRY48",
             installed=True,
-            remote_commands=["-95 CF HOME :0:NOTES RCL"] if args.port0 else None,
+            remote_commands=[resume_command] if args.port0 else None,
             extra_files=[] if args.port0 else [("NOTE.HP", "HPCNOTE")],
             actions=resume_actions,
             resource_prefix=samples / "resume",
-            execution_ms=23000 if args.port0 else 17000,
+            execution_ms=32000 if restore_backup else (23000 if args.port0 else 17000),
         )
-        check_editor(out / "resume", "20" if args.port0 else "314", repeat_save=args.port0)
+        check_editor(
+            out / "resume",
+            "20" if args.port0 else "314",
+            repeat_save=args.port0,
+            restore_backup=restore_backup,
+        )
         snapshot = out / "resume/state"
-        check_home_note(snapshot, b"hpclang-notebook/1\n20202" if args.port0 else seed)
+        expected = seed
+        if args.port0:
+            expected = b"hpclang-notebook/1\n20" if restore_backup else b"hpclang-notebook/1\n20202"
+        check_home_note(snapshot, expected)
         subprocess.run(
             [
                 sys.executable,
