@@ -3267,6 +3267,30 @@ static struct hpclang_rpl_mutation_io setup_home_attachments(unsigned count)
     return io;
 }
 
+static void test_port1_attach_cached(void)
+{
+    struct hpclang_rpl_mutation_io io = setup_home_attachments(0);
+    io.library_table = 0x81000;
+    uint32_t hash = 0x81100, message = hash + 15, bank = 0x23c21;
+    struct hpclang_rpl_library_attachment_targets tables = {
+        .present = 3, .hash = 0, .messages = 42};
+    put_word(0x806e9, 5, message + 15);
+    put_word(hash, 5, 0x2baa);
+    put_word(hash + 5, 5, 0x40000);
+    put_word(hash + 10, 5, bank);
+    put_word(message, 5, 0x2baa);
+    put_word(message + 5, 5, 0x40000 + tables.messages);
+    put_word(message + 10, 5, bank + 1);
+    assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message) ==
+           HPCLANG_RPL_MUTATION_MALFORMED);
+    assert(!writes);
+    put_word(message + 10, 5, bank);
+    assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message));
+    uint32_t home = get_word(USEROB, 5);
+    assert(get_word(home + 5, 3) == 1 && get_word(home + 8, 3) == 123);
+    assert(get_word(home + 11, 5) == hash && get_word(home + 16, 5) == message);
+}
+
 static void test_home_attach(void)
 {
     uint32_t successful_writes = 0;
@@ -5052,6 +5076,7 @@ int main(void)
     test_catalog_remove_commit();
     test_catalog_attached_rejection();
     test_home_attach();
+    test_port1_attach_cached();
     test_home_detach();
     test_catalog_switch_growth();
     test_temp_allocation_visit();

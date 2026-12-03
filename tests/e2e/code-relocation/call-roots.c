@@ -544,7 +544,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                 0x100000u - io.library_table, number, &tables) != 1 ||
             tables.present != 2 || probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_cache_move(&io, wrapper, 0x40000u + tables.messages, eram_switch, 0) ||
-            hpclang_rpl_mutation_home_attach(&io, number, 0, wrapper))
+            hpclang_rpl_port1_attach_cached(&io, number, &tables, eram_switch, 0, wrapper + 1) !=
+                HPCLANG_RPL_MUTATION_MALFORMED ||
+            hpclang_rpl_port1_attach_cached(&io, number, &tables, eram_switch, 0, wrapper))
             goto failed_roundtrip;
     }
     if (remove) {

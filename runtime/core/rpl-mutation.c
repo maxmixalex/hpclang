@@ -4,6 +4,7 @@
 
 #include "rpl-mutation.h"
 #include "rpl-object-store.h"
+#include "rpl-port.h"
 #include "rpl-reference.h"
 #include "rpl-stack-view.h"
 
@@ -948,6 +949,21 @@ static int catalog_capture_root(void *context, uint32_t slot, uint32_t value, ui
     return catalog_add_edit(plan, &edit);
 }
 
+static int check_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t position,
+                             uint32_t target, uint32_t bank)
+{
+    const uint32_t expected[] = {0x02baau, target, bank};
+    for (unsigned i = 0; i < 3; ++i) {
+        uint32_t value;
+        int result = read_word(io, position + 5u * i, 5u, &value);
+        if (result)
+            return result;
+        if (value != expected[i])
+            return HPCLANG_RPL_MUTATION_MALFORMED;
+    }
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
 static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uint32_t position,
                                    const struct hpclang_rpl_catalog_repairs *repairs, int shrink,
                                    const uint32_t *acptr)
@@ -973,15 +989,9 @@ static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uin
             position > bottom || (shrink ? bottom - position < width : position != bottom))
             return HPCLANG_RPL_MUTATION_MALFORMED;
         if (shrink) {
-            const uint32_t expected[] = {0x02baau, acptr[0], acptr[1]};
-            for (unsigned i = 0; i < 3; ++i) {
-                uint32_t value;
-                result = read_word(io, position + 5u * i, 5u, &value);
-                if (result)
-                    return result;
-                if (value != expected[i])
-                    return HPCLANG_RPL_MUTATION_MALFORMED;
-            }
+            result = check_cache_acptr(io, position, acptr[0], acptr[1]);
+            if (result)
+                return result;
         }
     } else if ((!shrink && count == 0xfffu) || (shrink && !count) || position < records ||
                position > records + count * 16u || (shrink && position == records + count * 16u) ||
@@ -1766,6 +1776,40 @@ int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_i
      * carry the corrected value with them.
      */
     return commit_userob_shift(io, &geometry, &directory_plan);
+}
+
+int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
+                                    const struct hpclang_rpl_library_attachment_targets *tables,
+                                    uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)
+{
+    if (!io_ready(io) || !tables)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u || !bank ||
+        bank > 0xfffffu || tables->present > 3u)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t count, bottom;
+    int result = read_word(io, io->library_table, 3, &count);
+    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, &bottom)))
+        return result;
+    uint32_t first = io->library_table + 3u + 16u * count;
+    if (first > bottom)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    const uint32_t fields[] = {hash_wrapper, message_wrapper};
+    const uint32_t targets[] = {tables->hash, tables->messages};
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!(tables->present & (1u << i))) {
+            if (fields[i])
+                return HPCLANG_RPL_MUTATION_MALFORMED;
+            continue;
+        }
+        if (targets[i] >= 0x40000u || fields[i] < first || fields[i] > bottom ||
+            bottom - fields[i] < 15u)
+            return HPCLANG_RPL_MUTATION_MALFORMED;
+        result = check_cache_acptr(io, fields[i], 0x40000u + targets[i], bank);
+        if (result)
+            return result;
+    }
+    return hpclang_rpl_mutation_home_attach(io, number, hash_wrapper, message_wrapper);
 }
 
 int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,
