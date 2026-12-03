@@ -733,7 +733,9 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 batch_staging_flash_operations=batch_writes,
                 batch_replay_flash_operations=batch_replay,
                 batch_retirement_flash_operations=3,
+                batch_staging_restart=args.flash_busy_reads >= 2,
                 batch_middle_erase_restart=args.flash_busy_reads >= 2,
+                batch_retirement_restart=args.flash_busy_reads >= 2,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,
