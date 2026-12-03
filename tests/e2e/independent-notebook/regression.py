@@ -657,6 +657,32 @@ def main():
     assert ram[0x20000:0x40000] == staged[0x20000:0x40000]
     require_stock_pc(recall / "state")
     hashes["port0-recall"] = {"home_hex": saved.hex(), "backup_hex": backup.hex()}
+    # Reopen the editor with HOME still at "20", restore the independent
+    # Port 0 value "202", then publish the restored draft through Save.
+    restore = dest / "port0-restore"
+    transfer(
+        spec,
+        restore,
+        recall / "state",
+        dest,
+        "SPLITGC",
+        installed=True,
+        remote_commands=["HOME 'SPLITGC' RCL CKCOPY"],
+        actions=(
+            "3500 capture editor\n"
+            + "".join(f"{4200 + 700 * i} tap down\n" for i in range(6))
+            + "8500 tap enter\n"
+            + "".join(f"{9500 + 700 * i} tap up\n" for i in range(5))
+            + "13300 tap enter\n15000 tap on\n18000 capture returned\n"
+        ),
+        execution_ms=22000,
+    )
+    hashes["port0-restore"] = {
+        "settled_sha256": check_phase(
+            restore, "20", flash, staged[0x20000:0x40000], font, NORMAL_RESULT, home_text=b"202"
+        ),
+        "home_hex": backup.hex(),
+    }
     purge = dest / "purge"
     transfer(
         spec,
