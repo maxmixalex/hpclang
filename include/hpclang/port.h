@@ -144,6 +144,14 @@ extern "C"
      * EILSEQ for an invalid record, length or CRC. */
     int hpclang_port_library_number(const struct hpclang_object *library);
 
+    /* Return the title length in calculator bytes, or -1 on error. Pass NULL, 0
+     * to query the length. A supplied buffer receives exactly that many bytes,
+     * without a string terminator. ENOBUFS leaves a short buffer unchanged.
+     * A null buffer with nonzero capacity is EINVAL. Snapshot validation and
+     * errors match hpclang_port_library_number. */
+    int hpclang_port_library_title(const struct hpclang_object *library, uint8_t *title,
+                                   size_t capacity);
+
     /* Copy a complete library encoding by its 12-bit native library number.
      * This does not attach, install or execute the library. */
     struct hpclang_object *hpclang_port_library_get(uint32_t port, uint32_t library_number);

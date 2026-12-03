@@ -23,6 +23,10 @@ static const uint8_t renamed_encoding[] = {
 static int matches_encoding(const struct hpclang_object *library, int renamed)
 {
     uint8_t bytes[sizeof renamed_encoding];
+    uint8_t title[2];
+    int title_length = hpclang_port_library_title(library, title, sizeof title);
+    if (title_length != (renamed ? 2 : 1) || memcmp(title, "XY", (size_t)title_length))
+        return 0;
     int length = hpclang_port_library_export(library, bytes, sizeof bytes);
     return length == (renamed ? 55 : 43) &&
            !memcmp(bytes, renamed ? renamed_encoding : encoding,

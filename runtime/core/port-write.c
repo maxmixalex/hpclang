@@ -251,7 +251,7 @@ struct hpclang_object *hpclang_port_library_import(const uint8_t *packed, uint32
     return object;
 }
 
-int hpclang_port_library_number(const struct hpclang_object *library)
+static int library_entry(const struct hpclang_object *library, struct hpclang_rpl_port_entry *entry)
 {
     if (!library || library->kind != HPCLANG_OBJECT_LIBRARY) {
         errno = EINVAL;
@@ -259,13 +259,38 @@ int hpclang_port_library_number(const struct hpclang_object *library)
     }
     const struct hpclang_rpl_reader reader = {snapshot_read, &library};
     struct hpclang_rpl_port_cursor cursor = {.end = library->nibble_count};
-    struct hpclang_rpl_port_entry entry;
-    if (hpclang_rpl_port_next(&reader, &cursor, &entry) != 1 || entry.prologue != 0x02b40u ||
-        entry.span != library->nibble_count) {
+    if (hpclang_rpl_port_next(&reader, &cursor, entry) != 1 || entry->prologue != 0x02b40u ||
+        entry->span != library->nibble_count) {
         errno = EILSEQ;
         return -1;
     }
-    return (int)entry.library_number;
+    return 0;
+}
+
+int hpclang_port_library_number(const struct hpclang_object *library)
+{
+    struct hpclang_rpl_port_entry entry;
+    return library_entry(library, &entry) ? -1 : (int)entry.library_number;
+}
+
+int hpclang_port_library_title(const struct hpclang_object *library, uint8_t *title,
+                               size_t capacity)
+{
+    if (!title && capacity) {
+        errno = EINVAL;
+        return -1;
+    }
+    struct hpclang_rpl_port_entry entry;
+    if (library_entry(library, &entry))
+        return -1;
+    if (title) {
+        if (capacity < entry.name_length) {
+            errno = ENOBUFS;
+            return -1;
+        }
+        memcpy(title, entry.name, entry.name_length);
+    }
+    return (int)entry.name_length;
 }
 
 int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
