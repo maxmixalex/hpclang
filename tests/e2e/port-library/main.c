@@ -3,7 +3,10 @@
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
-#include "object-snapshot.h"
+#include "rpl-backup.h"
+#include "rpl-port.h"
+#include "rpl-port-mutation.h"
+#include "rpl-stock-memory.h"
 
 volatile uint32_t hpclang_e2e_result;
 
@@ -12,14 +15,110 @@ static const uint8_t encoding[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x0
                                    0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                    0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
 
-/* The same ID with title XY and its native CRC. */
+/* The same ID, title XY and an empty native configuration program. */
 static const uint8_t renamed_encoding[] = {
-    0x40, 0x2b, 0x80, 0x02, 0, 2, 0x58, 0x59, 2, 0x7b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x59, 2};
+    0x40, 0x2b, 0x20, 0x03, 0x00, 0x02, 0x58, 0x59, 0x02, 0x7b, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0, 0xd9, 0x02, 0x2b, 0x31, 0xe0, 0x12, 0x04};
 
-static int equal(const struct hpclang_object *a, const struct hpclang_object *b)
+static int matches_encoding(const struct hpclang_object *library, int renamed)
 {
-    return a && b && a->kind == HPCLANG_OBJECT_LIBRARY && a->nibble_count == b->nibble_count &&
-           !memcmp(a->data, b->data, (a->nibble_count + 1) / 2);
+    uint8_t bytes[sizeof renamed_encoding];
+    int length = hpclang_port_library_export(library, bytes, sizeof bytes);
+    return length == (renamed ? 55 : 43) &&
+           !memcmp(bytes, renamed ? renamed_encoding : encoding,
+                   renamed ? sizeof renamed_encoding : sizeof encoding);
+}
+
+/* Library 0x6ec, title X, with an empty native configuration program. */
+static int check_port1_config_library(unsigned phase)
+{
+    static const uint8_t config[] = {0x40, 0x2b, 0x00, 0x03, 0x00, 0x01, 0x58, 0x01, 0xec,
+                                     0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+                                     0x00, 0xd0, 0xd9, 0x02, 0x2b, 0x31, 0xa0, 0x44, 0x06};
+    struct hpclang_object *library = hpclang_port_library_import(config, 53);
+    int valid = library && (phase || !hpclang_port_library_create(1, library)) &&
+                !hpclang_port_library_replace(1, library);
+    hpclang_object_release(library);
+    library = hpclang_port_library_get(1, 0x6ec);
+    uint8_t bytes[sizeof config];
+    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 53 &&
+            !memcmp(bytes, config, sizeof config);
+    hpclang_object_release(library);
+    return valid;
+}
+
+/* Library 0x6ed has a nonempty configuration program containing a character. */
+static int check_port0_program_reinstall(void)
+{
+    static const uint8_t config[] = {0x40, 0x2b, 0x70, 0x03, 0x00, 0x01, 0x58, 0x01, 0xed, 0x06,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
+                                     0xd9, 0x02, 0xbf, 0x29, 0x10, 0xb4, 0x12, 0x03, 0x1d, 0x5a};
+    struct hpclang_object *library = hpclang_port_library_import(config, 60);
+    int valid = library && !hpclang_port_library_create(0, library) &&
+                !hpclang_port_library_replace(0, library);
+    hpclang_object_release(library);
+    library = hpclang_port_library_get(0, 0x6ed);
+    uint8_t bytes[sizeof config];
+    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 60 &&
+            !memcmp(bytes, config, sizeof config);
+    hpclang_object_release(library);
+    return valid;
+}
+
+static int pointer_nibble(void *context, uint32_t offset, uint8_t *value)
+{
+    const uint32_t *words = context;
+    if (offset >= 15)
+        return 0;
+    *value = (words[offset / 5] >> (4 * (offset % 5))) & 15;
+    return 1;
+}
+
+/* Seed an actual banked pointer in the emulator's native backup chain. */
+static int append_port1_reference(const uint8_t *name, uint32_t length)
+{
+    struct hpclang_rpl_mutation_io io;
+    uint32_t limit;
+    if (!hpclang_rpl_stock_port1_mutation_io(&io, &limit))
+        return 0;
+    struct hpclang_rpl_reader reader = {io.read_nibble, io.context};
+    struct hpclang_rpl_port_cursor cursor = {.end = limit};
+    struct hpclang_rpl_port_entry entry;
+    while (hpclang_rpl_port_next(&reader, &cursor, &entry) == 1) {
+        if (entry.prologue != 0x2b62 || entry.name_length != length ||
+            memcmp(entry.name, name, length))
+            continue;
+        uint32_t words[] = {0x2baa, 0x40000 + entry.value_address, 0};
+        struct hpclang_rpl_reader pointer = {pointer_nibble, words};
+        uint8_t *packed = NULL;
+        uint32_t span;
+        int valid = !hpclang_rpl_backup_encode(&pointer, 0, 15, (const uint8_t *)"HPCREF", 6,
+                                               &packed, &span) &&
+                    !hpclang_rpl_port1_create_backup(&io, limit, packed, span);
+        free(packed);
+        return valid;
+    }
+    return 0;
+}
+
+static int check_port1_reference(void)
+{
+    static const uint8_t name[] = "HPCTGT";
+    const uint32_t length = sizeof name - 1;
+    struct hpclang_object *old = NULL, *changed = NULL;
+    int valid = !hpclang_object_create_character('A', &old) &&
+                !hpclang_object_create_character('B', &changed) &&
+                !hpclang_port_backup_create(1, name, length, old) &&
+                append_port1_reference(name, length) &&
+                hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
+                hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY;
+    hpclang_object_release(old);
+    hpclang_object_release(changed);
+    struct hpclang_object *saved = hpclang_port_backup_get(1, name, length);
+    uint8_t value;
+    valid = valid && saved && !hpclang_object_character_value(saved, &value) && value == 'A';
+    hpclang_object_release(saved);
+    return valid;
 }
 
 static void hold(void)
@@ -59,7 +158,7 @@ int main(void)
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);
     int number = hpclang_port_library_number(source);
-    renamed = hpclang_port_library_import(renamed_encoding, 45);
+    renamed = hpclang_port_library_import(renamed_encoding, 55);
     if (number != 123 || !renamed)
         goto done;
     for (uint32_t port = 0; port < 3; ++port) {
@@ -77,13 +176,13 @@ int main(void)
             goto done;
         if (!port) {
             if (copy)
-                phase = equal(copy, renamed) ? 2 : 1;
+                phase = matches_encoding(copy, 1) ? 2 : 1;
             else {
                 home = hpclang_object_store_home();
                 if (!home)
                     goto done;
                 if (!hpclang_object_store_get(home, (const uint8_t *)"HPCWIT", 6, &witness)) {
-                    if (!equal(witness, renamed))
+                    if (!matches_encoding(witness, 1))
                         goto done;
                     phase = 3;
                     hpclang_object_release(witness);
@@ -92,8 +191,11 @@ int main(void)
                     goto done;
             }
         }
-        const struct hpclang_object *expected = phase >= 2 && port != 1 ? renamed : source;
+        int expect_renamed = phase >= 2 && port != 1;
         if (!phase) {
+            if (port == 1 && (hpclang_port_library_replace(1, source) != -1 || errno != ENOENT ||
+                              hpclang_port_library_remove(1, 123) != -1 || errno != ENOENT))
+                goto done;
             if (copy || hpclang_port_library_create(port, source))
                 goto done;
             failure = 0x41 + port;
@@ -108,7 +210,7 @@ int main(void)
                                                    : port    ? "HPCWIT1"
                                                              : "HPCWIT");
             if (!home || hpclang_object_store_get(home, key, port ? 7 : 6, &witness) ||
-                !equal(witness, expected))
+                !matches_encoding(witness, expect_renamed))
                 goto done;
         }
         failure = 4 + 16 * port;
@@ -119,18 +221,35 @@ int main(void)
             witness = NULL;
             continue;
         }
-        if (!equal(copy, expected))
+        if (!matches_encoding(copy, expect_renamed))
             goto done;
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
+        if (port == 1 && phase <= 1 && !check_port1_config_library(phase))
+            goto done;
+        if (phase == 1 && port == 1) {
+            failure = 0x48;
+            if (!check_port1_reference())
+                goto done;
+            failure = 5 + 16 * port;
+            if (hpclang_port_library_replace(1, source) ||
+                hpclang_port_library_remove(1, 275) != -1 || errno != EBUSY ||
+                hpclang_port_library_replace(1, renamed) != -1 ||
+                (errno != EBUSY && errno != ENOTSUP))
+                goto done;
+            hpclang_object_release(copy);
+            copy = hpclang_port_library_get(1, 123);
+            if (!matches_encoding(copy, 0))
+                goto done;
+        }
         if (phase == 1 && (port == 0 || port == 2)) {
             failure = 0x46;
             int replaced = (info.available & HPCLANG_PORT_REPLACE_LIBRARY) &&
                            !hpclang_port_library_replace(port, renamed);
             hpclang_object_release(copy);
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;
-            replaced = replaced && equal(copy, renamed);
+            replaced = replaced && matches_encoding(copy, 1);
             if (!replaced)
                 goto done;
         }
@@ -138,7 +257,8 @@ int main(void)
             failure = 0x47;
             if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
                 hpclang_port_library_remove(port, 275) != -1 || errno != EBUSY ||
-                hpclang_port_library_remove(port, 123))
+                hpclang_port_library_remove(port, 123) ||
+                (port == 0 && !check_port0_program_reinstall()))
                 goto done;
         }
         hpclang_object_release(copy);

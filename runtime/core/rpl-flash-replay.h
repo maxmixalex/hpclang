@@ -208,6 +208,14 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity);
 
+/* Complete an authorized reclamation from any phase, including unpublished
+ * journal bodies. The caller must have retained exclusive ownership of the
+ * original target and every ordered donor reservation since the plan was made,
+ * and must have authorized erasure. Keep that ownership on error. */
+int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
+                                               uint32_t target, const uint32_t *slots,
+                                               uint32_t count, uint8_t *scratch, uint32_t capacity);
+
 /* Finish an already-owned staged batch after interruption or restart. The caller
  * supplies the trusted target and ordered donor slots under the same exclusive
  * ownership as replay_reclaim_sectors. Replay READY journals, verify every

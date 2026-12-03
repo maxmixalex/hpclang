@@ -128,6 +128,13 @@ int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash
                                                   uint32_t bytes,
                                                   struct hpclang_rpl_flash_append_space *space);
 
+/* For a new library, validate the packed record and check the ID across all
+ * six banks in the placement scan. Return EXISTS for an installed copy.
+ * Both direct and reclaim placements carry the ownership requirements above. */
+int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
+                                          const uint8_t *record, uint32_t bytes,
+                                          struct hpclang_rpl_flash_append_space *space);
+
 /* Build the desired image from the target bank's native deleted suffix.
  * This reads only that bank. It does not reserve journal space or validate other banks. */
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
@@ -158,6 +165,16 @@ int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, 
 int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
                                             uint32_t *slots);
+
+/* Finish interrupted staging using the ordered reservations from the original
+ * plan. Caller retains exclusive ownership of those exact slots and the
+ * unchanged target bank, and knows that replay has never begun. Regenerate the
+ * expected journals, check the whole batch before writing and complete only
+ * the unfinished suffix. No target erase or write. Already staged is a no-op.
+ * This does not discover reservations or provide durable startup authority. */
+int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                             const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
 
 /* Under a stable exclusive mapping, prepare a RAM journal for one sector intersecting
  * the trailing deleted allocations. Validate all six banks and choose an erased tail

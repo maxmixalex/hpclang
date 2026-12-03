@@ -131,6 +131,14 @@ extern "C"
     struct hpclang_object *hpclang_port_library_import(const uint8_t *packed,
                                                        uint32_t nibble_count);
 
+    /* Export a library snapshot in the packed format accepted by import. Returns the
+     * nibble count, including for a size query (NULL, 0). Capacity is in bytes.
+     * The unused high nibble of the last byte is zero. On failure the buffer
+     * is unchanged: EINVAL for invalid arguments, EILSEQ for a malformed library
+     * and ENOBUFS for insufficient capacity. No calculator context is required. */
+    int hpclang_port_library_export(const struct hpclang_object *library, uint8_t *packed,
+                                    size_t capacity);
+
     /* Read the embedded 12-bit ID of an owned library snapshot without opening
      * a port. Returns -1 with EINVAL for a null or non-library object, or
      * EILSEQ for an invalid record, length or CRC. */
@@ -165,15 +173,21 @@ extern "C"
      * ID (EBUSY even if the ID is registered in another port). In Flash the
      * payload stays at its original address. An absent inactive ID
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
-     * This operation preserves other records and does not reclaim Flash. */
+     * This operation preserves other records and does not reclaim Flash.
+     * On HP49g+/HP50g Port 1 the same active-ID and missing-ID checks apply.
+     * Removal of an existing record requires complete reference coverage and
+     * returns ENOTSUP when that coverage is unavailable. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
-     * accepts inactive data libraries. A size change requiring relocation of
+     * accepts inactive data libraries, including a trailing empty configuration
+     * program. A size change requiring relocation of
      * an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses Flash.
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
      * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
+     * Stock Port 0 and HP49g+/HP50g Port 1 accept an identical inactive library without
+     * writing. Changed records use the Port 1 reference guard (EBUSY/ENOTSUP).
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
@@ -209,9 +223,10 @@ extern "C"
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
      * HP49g+/HP50g Stock Port 2. Stock Port 1 accepts an identical encoded
-     * backup without writing. Known references from launcher roots, saved Saturn address or return
-     * registers, the user stack, TEMP, HOME, the library catalog or Port 0 backups return EBUSY
-     * when they point into the affected range. Other changes requiring unproven
+     * backup without writing. Known references from launcher roots, saved Saturn
+     * address or return registers, the user stack, TEMP, HOME, the library catalog
+     * or surviving Port 0/1 backups return EBUSY when they point into the affected
+     * range. Other changes requiring unproven
      * reference coverage return ENOTSUP. Missing names return ENOENT. Port 0 operations requiring
      * relocation of a preceding library return ENOTSUP. Port 2 reserves a 44-byte transaction
      * record plus the new backup, records the intent before writing the new

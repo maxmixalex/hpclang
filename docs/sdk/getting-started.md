@@ -343,6 +343,10 @@ An application carrying a packed native library can import it with
 payload starting at its prologue, with the low nibble first in each byte.
 The importer checks the record length and CRC and returns an owned snapshot.
 Use `hpclang_port_library_number(snapshot)` to read its ID before storing it.
+To keep a copy outside the calculator port, query the length with
+`hpclang_port_library_export(snapshot, NULL, 0)`. On success, allocate
+`(nibbles + 1) / 2` bytes and call export again with that buffer and its
+byte capacity. Keep the nibble count alongside the bytes for a later import.
 The same call works on a snapshot retrieved from a port.
 Pass it to `hpclang_port_library_create(port, snapshot)` to store the library,
 then release the snapshot with `hpclang_object_release`. Catalog registration
@@ -353,10 +357,20 @@ its embedded number, even when the new title differs. A registered or HOME-attac
 library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
+On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
+contains a configuration program or executable tables.
+
+On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
+identical snapshot succeeds without writing ERAM. Both replace and remove report
+`ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
+Changes that require full reference coverage can return `ENOTSUP`. The general
+library replacement and removal capability bits remain clear for this port.
+
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
-changing its title. Check the port
+changing its title. An empty library or a string-message library may end with an
+empty native configuration program (DOCOL followed by SEMI). Check the port
 capabilities first, including when launching from Port 0.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling

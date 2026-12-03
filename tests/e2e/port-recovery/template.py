@@ -735,6 +735,60 @@ def run_activation_ram_loss(
     return operations
 
 
+# Keep the caller's request in the payload of a deleted allocation so both
+# invocations can read the same native library without a second large RAM copy.
+RETRY_BYTES = 60000
+
+
+def retry_library(number, size):
+    def word(value, digits=5):
+        return f"{value:0{digits}x}"[::-1]
+
+    # One native message array with a single string. FF payload bytes keep
+    # the Flash operation count small while exercising the full allocation.
+    extra = 2 * (size - 4) - 3 - 73 if size > 28 else 0
+    body = ""
+    if extra:
+        body = "".join(map(word, (0x29E8, 25 + extra, 0x2A2C, 1, 1, 5 + extra))) + "f" * extra
+    fields = word(0) + word(15 if body else 0) + word(0) * 2
+    content = word(38 + len(body)) + "108510" + word(number, 3) + fields + body
+    crc = 0
+    for digit in content:
+        crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
+    data = (word(0x2B40) + content + word(crc, 4)).ljust(2 * (size - 4), "f")
+    record = b"\x53" + (0x100000 + 2 * size - 2).to_bytes(3, "little")
+    record += bytes(int(data[i : i + 2][::-1], 16) for i in range(0, len(data), 2))
+    require(len(record) == size, "Invalid request fixture")
+    return record
+
+
+def prepare_retry_banks(before, dest, bank):
+    import shutil
+    from prepare import free_tail
+
+    shutil.copytree(before, dest)
+    flash = bytearray((dest / "flash").read_bytes())
+    request = retry_library(123, RETRY_BYTES)
+    marker = retry_library(0x6EB, 28)
+    for base in range(0x140000, 0x200000, 0x20000):
+        start = free_tail(flash, base)
+        end = base + 0x20000
+        if base == bank:
+            tail = end - RETRY_BYTES - 3
+            span = tail - len(marker) - start
+            require(start == base + 0x105 and span >= 12 + len(request), "Missing request carrier")
+            flash[base + 0x110 : base + 0x110 + len(request)] = request
+            flash[tail - len(marker) : tail] = marker
+        else:
+            span = end - RETRY_BYTES + 1 - start
+            if span <= 0:
+                continue
+        require(span >= 4 and span % 4 == 0, "Invalid deleted allocation")
+        flash[start : start + 4] = b"\0" + (2 * span - 2).to_bytes(3, "little")
+        free_tail(flash, base)
+    (dest / "flash").write_bytes(flash)
+
+
 def run_registered_activation(
     args,
     before,
@@ -771,23 +825,20 @@ def run_registered_activation(
         from prepare import free_tail
 
         image = "installation-template-creation-reclaim-store"
-        target = 0x1C0000 if args.model == "hp50g" else 0x1A0000
+        bank = 0x1C0000 if args.model == "hp50g" else 0x1A0000
         source = root / "deleted"
         shutil.copytree(before, source)
         flash = bytearray((source / "flash").read_bytes())
-        tail = free_tail(flash, target)
+        tail = free_tail(flash, bank)
+        target = tail & ~4095
         require(tail + 40 <= target + 4096, "Deleted fixture must fit the target sector")
         sector = bytes(flash[target : target + 4096])
         flash[tail : tail + 40] = bytes.fromhex("004e0000") + b"R" * 36
-        request = 0x1FEF8
-        for bank in range(0x140000, 0x200000, 0x20000):
-            end = bank + 0x20000
-            start = free_tail(flash, bank)
-            if end - start > request:
-                # A two-sector tombstone is a more expensive alternative.
-                require(bank != target and start == bank + 0x105, "Unexpected empty bank")
-                flash[start : start + 4] = b"\x00" + (4100 * 2 - 2).to_bytes(3, "little")
-            require(end - free_tail(flash, bank) <= request, "Request fits without reclaim")
+        request = RETRY_BYTES
+        for base in range(0x140000, 0x200000, 0x20000):
+            require(
+                base + 0x20000 - free_tail(flash, base) <= request, "Request fits without reclaim"
+            )
         (source / "flash").write_bytes(flash)
         before = source
     transfer(
@@ -864,8 +915,8 @@ def run_registered_activation(
         require_absent(reader(state), layout["reservation"]["name"].encode("ascii"))
     print("Native-created registered transaction recovered through its installed guard", flush=True)
     if reclaim:
-        actual_tail = free_tail((repeated / "flash").read_bytes(), target)
-        reclaimed = free_tail((before / "flash").read_bytes(), target) - actual_tail
+        actual_tail = free_tail((repeated / "flash").read_bytes(), bank)
+        reclaimed = free_tail((before / "flash").read_bytes(), bank) - actual_tail
         require(actual_tail == tail and reclaimed == 40, "Deleted allocation was not reclaimed")
         from installation import verify_probe
 
@@ -875,7 +926,7 @@ def run_registered_activation(
         )
         # Stock library 123, title X, native CRC and padding. Compare all Flash
         # bytes, including the neighbors of this odd-address allocation.
-        record = bytes.fromhex("53360010 402b6002000158017b00000000000000000000d0c5f2ffff")
+        record = retry_library(123, request)
         expected = bytearray((repeated / "flash").read_bytes())
         expected[tail : tail + len(record)] = record
         verify_probe(
@@ -910,7 +961,8 @@ def run_registered_activation(
         require((state / "flash").read_bytes() == expected, "Native recall changed Flash")
         read = reader(state)
         address = home_object(read, b"HPCUSED")
-        value = nibbles(record[4:])[:43]
+        value = nibbles(record[4:])
+        value = value[: 5 + int(value[5:10][::-1], 16)]
         require(
             all(read(address + i, 1) == int(n, 16) for i, n in enumerate(value)),
             "Stock recalled a different library from the recovered tail",
@@ -1044,6 +1096,11 @@ def run_registration(
     claim_before, claim_library, claim_layout = run_creation_template(
         args, clean, root, transfer=transfer, verify_busy_reads=verify_busy_reads
     )
+    if reclaim:
+        bank = 0x1C0000 if args.model == "hp50g" else 0x1A0000
+        pressured = root / "pressured"
+        prepare_retry_banks(claim_before, pressured, bank)
+        claim_before = pressured
     registration = run_creation_registration(
         args,
         claim_before,

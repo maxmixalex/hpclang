@@ -827,6 +827,8 @@ static void reclaim_suffix_test(void)
     /* The first close cannot be skipped. A later closed journal alongside
      * a READY first record is not a replayable transaction. */
     flash[slots[1] - FIRST] = 0;
+    assert(hpclang_rpl_flash_complete_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                      sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     retiring = -1;
     assert(hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
                                                   sizeof scratch,
@@ -834,6 +836,8 @@ static void reclaim_suffix_test(void)
     assert(retiring == -1 && !programs && !erases);
     flash[slots[1] - FIRST] = 0x7eu;
     flash[slots[0] - FIRST + 24] ^= 1;
+    assert(hpclang_rpl_flash_complete_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
+                                                      sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     assert(hpclang_rpl_flash_replay_reclaim_sectors(&batch, FIRST, slots, 2, scratch,
                                                     sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
     retiring = -1;
@@ -894,8 +898,8 @@ static void reclaim_suffix_test(void)
            retiring);
 
     reset_counters();
-    assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
-                                                     sizeof scratch));
+    assert(!hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                       sizeof scratch));
     assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                      sizeof scratch));
     assert(programs == 1 && !erases && !flash[slots[1] - FIRST]);

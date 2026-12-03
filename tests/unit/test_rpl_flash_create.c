@@ -241,6 +241,25 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     assert(!memcmp(flash, before, 0x20000u));
     assert(!memcmp(flash + (slots[0] - base), journals, bytes));
 
+    /* The first journal is READY and publication of the second was cut.
+     * Keep the original donor addresses even when they span multiple banks. */
+    fail_write_at = UINT32_MAX;
+    unsigned stopped = writes;
+    flash[slots[count - 1u] - base + 7u] = 0;
+    assert(hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch,
+                                                    sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(writes == stopped);
+    flash[slots[count - 1u] - base + 7u] = 0xff;
+    assert(
+        !hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch, sizeof scratch));
+    stopped = writes;
+    assert(
+        !hpclang_rpl_flash_finish_staging_sectors(io, base, slots, count, scratch, sizeof scratch));
+    assert(writes == stopped);
+    for (unsigned i = 0; i < count; ++i)
+        assert(!memcmp(flash + (slots[i] - base), journals + i * bytes, bytes));
+    assert(!memcmp(flash, before, 0x20000u));
+
     memcpy(flash, before, sizeof flash);
     writes = 0;
     fail_write_at = UINT32_MAX;
@@ -1077,8 +1096,15 @@ static void plan_libraries(const struct hpclang_rpl_flash_io *io, const uint8_t 
         memcpy(flash + bank * 0x20000u + 0x105u, record, sizeof record);
         memcpy(original, flash, sizeof flash);
         uint32_t slot = UINT32_MAX;
+        unsigned before_scan = reads;
         assert(!hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot));
         assert(slot == base + bank * 0x20000u + 0x105u + sizeof record);
+        unsigned direct_reads = reads - before_scan;
+        struct hpclang_rpl_flash_append_space plan = {0};
+        before_scan = reads;
+        assert(!hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan));
+        assert(plan.slot == slot && !plan.sector_count);
+        assert(reads - before_scan == direct_reads);
         assert(!writes && !memcmp(original, flash, sizeof flash));
         uint32_t attempted = UINT32_MAX;
         assert(hpclang_rpl_flash_create_library(&readonly, library, bytes, &attempted) ==
@@ -1090,10 +1116,16 @@ static void plan_libraries(const struct hpclang_rpl_flash_io *io, const uint8_t 
         init();
         memcpy(flash + bank * 0x20000u + 0x105u, library, bytes);
         slot = UINT32_MAX;
+        plan = (struct hpclang_rpl_flash_append_space){12, 34};
+        assert(hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan) ==
+               HPCLANG_RPL_FLASH_EXISTS);
         assert(hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot) ==
                HPCLANG_RPL_FLASH_EXISTS);
         assert(slot == UINT32_MAX && !writes);
         flash[sizeof flash - 1u] = 0;
+        assert(hpclang_rpl_flash_plan_library_append(&readonly, library, bytes, &plan) ==
+               HPCLANG_RPL_FLASH_DIRTY);
+        assert(plan.slot == 12 && plan.sector_count == 34);
         assert(hpclang_rpl_flash_plan_library(&readonly, library, bytes, &slot) ==
                HPCLANG_RPL_FLASH_DIRTY);
         assert(slot == UINT32_MAX && !writes);
@@ -1154,6 +1186,12 @@ static void create_libraries(const struct hpclang_rpl_flash_io *io)
     uint8_t corrupt[sizeof library];
     memcpy(corrupt, library, sizeof corrupt);
     corrupt[25] ^= 1;
+    struct hpclang_rpl_flash_append_space plan = {12, 34};
+    assert(hpclang_rpl_flash_plan_library_append(io, corrupt, sizeof corrupt, &plan) ==
+           HPCLANG_RPL_FLASH_INVALID);
+    assert(hpclang_rpl_flash_plan_library_append(io, record, sizeof record, &plan) ==
+           HPCLANG_RPL_FLASH_INVALID);
+    assert(plan.slot == 12 && plan.sector_count == 34 && !writes);
     assert(hpclang_rpl_flash_create_library(io, corrupt, sizeof corrupt, &attempted) ==
            HPCLANG_RPL_FLASH_INVALID);
     assert(!writes && attempted == UINT32_MAX);

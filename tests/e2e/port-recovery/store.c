@@ -128,11 +128,10 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
 #include "rpl-flash-replay.h"
 static int program_batch(void *context, uint32_t address, uint16_t value)
 {
-    for (unsigned i = 0; i < 3; ++i) {
-        uint32_t slot = EXPECTED_BATCH_JOURNAL_SLOT + i * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-        if (address == (slot & ~1u))
-            return program_word(context, address, value);
-    }
+    const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
+    const uint32_t end = first + 3u * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
+    if (address >= (first & ~1u) && address < end)
+        return program_word(context, address, value);
     return program_owned(context, address, value);
 }
 
@@ -182,12 +181,12 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    result = hpclang_rpl_flash_resume_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                      sizeof scratch);
+    result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                        sizeof scratch);
     if (!result) {
         uint32_t operations = storage_result[1];
-        result = hpclang_rpl_flash_resume_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                          sizeof scratch);
+        result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                            sizeof scratch);
         if (!result && storage_result[1] != operations)
             result = HPCLANG_RPL_FLASH_DIRTY;
     }

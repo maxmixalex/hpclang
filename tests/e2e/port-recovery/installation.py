@@ -392,6 +392,34 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     require(operations > 0, "Empty batch publication")
     if args.flash_busy_reads:
         require(verify_busy_reads(args, dest) == operations, "Batch staging busy count")
+    if args.flash_busy_reads >= 2:
+        # The body is programmed by aligned halfwords, followed by the status.
+        first_writes = 1 + len(
+            {(first + i) & ~1 for i in range(1, 4124) if flash[first + i] != 0xFF}
+        )
+        cut = root / "batch-stage-cut"
+        transfer(
+            args,
+            cut,
+            source,
+            args.build,
+            "RCBATCH",
+            (first_writes + 2, args.flash_busy_reads // 2, 0x5555),
+            package_name=image + ".hp",
+        )
+        torn = (cut / "state/flash").read_bytes()
+        initial = (source / "flash").read_bytes()
+        second = first + 4124
+        require(torn[:second] == flash[:second], "First journal did not finish before cutoff")
+        require(
+            torn[second] == 0xFF
+            and torn[second : second + 4124] != initial[second : second + 4124],
+            "Second journal was not interrupted during body publication",
+        )
+        require(torn[second + 4124 :] == initial[second + 4124 :], "Cut modified unstarted storage")
+        restart = root / "batch-stage-restart"
+        shutil.copytree(before, restart)
+        shutil.copyfile(cut / "state/flash", restart / "flash")
     replay = root / "batch-replayed"
     image += "-replay"
     published = root / "batch-published"
@@ -404,6 +432,19 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
     base = verify_probe(
         source, replay / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
     )
+    if args.flash_busy_reads >= 2:
+        resumed = root / "batch-stage-completed"
+        transfer(args, resumed, restart, args.build, "RCREPLAY", package_name=image + ".hp")
+        verify_probe(
+            source,
+            resumed / "state",
+            args.build,
+            args.nm,
+            0,
+            first,
+            image=image,
+            expected_flash=flash,
+        )
     ram = (replay / "state/sram").read_bytes()
     symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
     total = struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
@@ -692,7 +733,9 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 batch_staging_flash_operations=batch_writes,
                 batch_replay_flash_operations=batch_replay,
                 batch_retirement_flash_operations=3,
+                batch_staging_restart=args.flash_busy_reads >= 2,
                 batch_middle_erase_restart=args.flash_busy_reads >= 2,
+                batch_retirement_restart=args.flash_busy_reads >= 2,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,

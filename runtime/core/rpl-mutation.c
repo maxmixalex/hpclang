@@ -1937,17 +1937,6 @@ int hpclang_rpl_mutation_port0_replace_record(const struct hpclang_rpl_mutation_
     if (!range_mapped(io, address, old_span) || !range_mapped(io, destination, new_span))
         return HPCLANG_RPL_MUTATION_IO;
     int32_t delta = (int32_t)new_span - (int32_t)old_span;
-    if (!delta) {
-        int equal = 1;
-        for (uint32_t i = 0; i < old_span; ++i) {
-            uint8_t actual;
-            if (!io->read_nibble(io->context, address + i, &actual))
-                return HPCLANG_RPL_MUTATION_IO;
-            equal &= actual == ((packed[i / 2] >> (4 * (i & 1))) & 15);
-        }
-        if (equal)
-            return HPCLANG_RPL_MUTATION_OK;
-    }
     struct userob_shift_geometry geometry = {.port_boundary = 1};
     struct directory_patch_plan directory_plan;
     int result;
