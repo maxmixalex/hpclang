@@ -320,7 +320,7 @@ int hpclang_stock_flash_remove_library(uint32_t number)
     return remove_record(NULL, 0, &number);
 }
 
-int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
+static int replace_record(const uint8_t *record, uint32_t bytes, int library)
 {
     struct flash_owner owner;
     int result = open_prepared_flash(&owner);
@@ -329,7 +329,8 @@ int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
     const struct hpclang_rpl_flash_io io = {0, append_read, append_program, user_flash.first,
                                             user_flash.end};
     struct hpclang_rpl_flash_replacement transaction = {UINT32_MAX, UINT32_MAX, 0};
-    result = hpclang_rpl_flash_replace_backup(&io, record, bytes, &transaction);
+    result = library ? hpclang_rpl_flash_replace_library(&io, record, bytes, &transaction)
+                     : hpclang_rpl_flash_replace_backup(&io, record, bytes, &transaction);
     if (result == HPCLANG_RPL_FLASH_DIRTY && transaction.new_slot != UINT32_MAX) {
         /* Retain the mapping until durable recovery establishes the outcome,
          * including publication that succeeded without an acknowledgement. */
@@ -339,4 +340,14 @@ int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
     }
     close_flash(&owner);
     return result;
+}
+
+int hpclang_stock_flash_replace_backup(const uint8_t *record, uint32_t bytes)
+{
+    return replace_record(record, bytes, 0);
+}
+
+int hpclang_stock_flash_replace_library(const uint8_t *record, uint32_t bytes)
+{
+    return replace_record(record, bytes, 1);
 }

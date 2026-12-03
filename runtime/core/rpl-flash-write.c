@@ -606,8 +606,9 @@ static int allocation_start(const struct hpclang_rpl_flash_io *io, uint32_t slot
     return at == target ? HPCLANG_RPL_FLASH_WRITTEN : HPCLANG_RPL_FLASH_DIRTY;
 }
 
-static int intent_backup(const struct hpclang_rpl_flash_io *io, uint32_t slot, uint32_t bytes,
-                         uint32_t expected_crc, struct hpclang_rpl_port_entry *entry)
+static int intent_record(const struct hpclang_rpl_flash_io *io, uint32_t slot, uint32_t bytes,
+                         uint32_t expected_crc, uint32_t prologue,
+                         struct hpclang_rpl_port_entry *entry)
 {
     int result = allocation_start(io, slot);
     if (result)
@@ -623,7 +624,7 @@ static int intent_backup(const struct hpclang_rpl_flash_io *io, uint32_t slot, u
     if (result != 1)
         return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_FLASH_FAILED
                                                       : HPCLANG_RPL_FLASH_DIRTY;
-    if (entry->prologue != 0x02b62u || cursor.address - at != bytes * 2u)
+    if (entry->prologue != prologue || cursor.address - at != bytes * 2u)
         return HPCLANG_RPL_FLASH_DIRTY;
     uint32_t crc;
     result = hpclang_rpl_flash_record_crc(&reader, at, bytes, &crc);
@@ -634,7 +635,7 @@ static int intent_backup(const struct hpclang_rpl_flash_io *io, uint32_t slot, u
 }
 
 static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, uint32_t at,
-                          int apply)
+                          int apply, uint32_t *library_old_slot)
 {
     struct recovery_reader mapped = {io, bank};
     const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
@@ -651,6 +652,9 @@ static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, 
     if (hpclang_rpl_flash_intent_decode(io->first, io->end, bank + at / 2u, encoded, sizeof encoded,
                                         &intent, &phase))
         return HPCLANG_RPL_FLASH_DIRTY;
+    uint32_t prologue = intent.library ? 0x02b40u : 0x02b62u;
+    if (library_old_slot && intent.library)
+        *library_old_slot = intent.old_slot;
     uint32_t old_bank = io->first + ((intent.old_slot - io->first) / 0x20000u) * 0x20000u;
     struct recovery_reader old_mapped = {io, old_bank};
     const struct hpclang_rpl_reader old_reader = {io_nibble, &old_mapped};
@@ -661,7 +665,8 @@ static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, 
     if (status & ~0x53u)
         return HPCLANG_RPL_FLASH_DIRTY;
     struct hpclang_rpl_port_entry old_entry;
-    result = intent_backup(io, intent.old_slot, intent.old_bytes, intent.old_crc, &old_entry);
+    result =
+        intent_record(io, intent.old_slot, intent.old_bytes, intent.old_crc, prologue, &old_entry);
     if (result)
         return result;
     result = allocation_start(io, intent.new_slot);
@@ -677,11 +682,13 @@ static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, 
             (new_status != 0x53u && (phase != HPCLANG_RPL_FLASH_INTENT_READY || status != 0x53u)))
             return HPCLANG_RPL_FLASH_DIRTY;
         struct hpclang_rpl_port_entry new_entry;
-        result = intent_backup(io, intent.new_slot, intent.new_bytes, intent.new_crc, &new_entry);
+        result = intent_record(io, intent.new_slot, intent.new_bytes, intent.new_crc, prologue,
+                               &new_entry);
         if (result)
             return result;
-        if (old_entry.name_length != new_entry.name_length ||
-            memcmp(old_entry.name, new_entry.name, old_entry.name_length))
+        if (intent.library ? old_entry.library_number != new_entry.library_number
+                           : (old_entry.name_length != new_entry.name_length ||
+                              memcmp(old_entry.name, new_entry.name, old_entry.name_length)))
             return HPCLANG_RPL_FLASH_DIRTY;
         const uint8_t live = 0x53u;
         if (apply && (!write_bytes(io, intent.new_slot, &live, 1u) ||
@@ -736,8 +743,13 @@ static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, 
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+struct recovery_scan
+{
+    uint32_t intent_slot, library_old_slot, partial_library;
+};
+
 static int recover_bank(const struct hpclang_rpl_flash_io *io, uint32_t bank, int apply,
-                        uint32_t *intent_slot)
+                        struct recovery_scan *scan)
 {
     struct recovery_reader mapped = {io, bank};
     const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
@@ -767,12 +779,12 @@ static int recover_bank(const struct hpclang_rpl_flash_io *io, uint32_t bank, in
         if (status && status != 0x53u && (header >> 20u) == 2u) {
             if ((at & 1u) || extent + 2u != HPCLANG_RPL_FLASH_INTENT_BYTES * 2u)
                 return HPCLANG_RPL_FLASH_DIRTY;
-            if (intent_slot) {
-                if (*intent_slot != io->end)
+            if (scan) {
+                if (scan->intent_slot != io->end)
                     return HPCLANG_RPL_FLASH_DIRTY;
-                *intent_slot = bank + at / 2u;
+                scan->intent_slot = bank + at / 2u;
             }
-            result = recover_intent(io, bank, at, apply);
+            result = recover_intent(io, bank, at, apply, scan ? &scan->library_old_slot : NULL);
             if (result)
                 return result;
             at += extent + 2u;
@@ -828,6 +840,14 @@ static int recover_bank(const struct hpclang_rpl_flash_io *io, uint32_t bank, in
                                                               : HPCLANG_RPL_FLASH_DIRTY;
             if (partial) {
                 int library = entry.prologue == 0x02b40u;
+                /* A partially tombstoned library needs its exact validated journal.
+                 * The journal may be in a later bank; defer the match until all are read. */
+                if (library && !unpublished && scan && scan->partial_library == io->end &&
+                    !(status & ~0x53u)) {
+                    scan->partial_library = bank + at / 2u;
+                    at += extent + 2u;
+                    continue;
+                }
                 if ((entry.prologue != 0x02b62u && !(library && unpublished)) ||
                     (header >> 20u) != 1u ||
                     (((entry.span + 15u) & ~7u) != extent + 2u &&
@@ -871,7 +891,7 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
     if (!io || !io->read16 || !io->program16 || ((io->first | io->end) & 1u) ||
         io->first > io->end || io->end - io->first != 6u * 0x20000u)
         return HPCLANG_RPL_FLASH_INVALID;
-    uint32_t intent_slot = io->end;
+    struct recovery_scan scan = {io->end, io->end, io->end};
     for (uint32_t index = 0; index < 6u; ++index) {
         uint32_t bank = io->first + index * 0x20000u;
         uint16_t identity;
@@ -879,17 +899,19 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
             return HPCLANG_RPL_FLASH_FAILED;
         if (identity != (0xf0u | ((index + 8u) << 8u)))
             return HPCLANG_RPL_FLASH_DIRTY;
-        int result = recover_bank(io, bank, 0, &intent_slot);
+        int result = recover_bank(io, bank, 0, &scan);
         if (result)
             return result;
     }
     /* Re-read under the caller's stable mapping/ownership. No potentially
      * repairable early bank is changed before every later bank is checked. */
-    if (intent_slot != io->end) {
-        uint32_t bank = io->first + ((intent_slot - io->first) / 0x20000u) * 0x20000u;
+    if (scan.partial_library != io->end && scan.partial_library != scan.library_old_slot)
+        return HPCLANG_RPL_FLASH_DIRTY;
+    if (scan.intent_slot != io->end) {
+        uint32_t bank = io->first + ((scan.intent_slot - io->first) / 0x20000u) * 0x20000u;
         /* Resolve the transaction before generic cleanup can change either
          * target, including when the journal lives in a later bank. */
-        if (recover_intent(io, bank, (intent_slot - bank) * 2u, 1))
+        if (recover_intent(io, bank, (scan.intent_slot - bank) * 2u, 1, NULL))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     for (uint32_t index = 0; index < 6u; ++index) {
@@ -1516,8 +1538,9 @@ int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io *io, uint3
                                                   : HPCLANG_RPL_FLASH_DIRTY;
 }
 
-int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
+static int plan_replace_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                               uint32_t bytes, uint32_t prologue,
+                               struct hpclang_rpl_flash_replace_plan *plan)
 {
     if (!plan || !valid_record(record, bytes))
         return HPCLANG_RPL_FLASH_INVALID;
@@ -1525,12 +1548,12 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
     const struct hpclang_rpl_reader source = {packed_read, &packed};
     struct hpclang_rpl_port_cursor cursor = {8u, bytes * 2u, 0};
     struct hpclang_rpl_port_entry wanted;
-    if (hpclang_rpl_port_next(&source, &cursor, &wanted) != 1 || wanted.prologue != 0x02b62u)
+    if (hpclang_rpl_port_next(&source, &cursor, &wanted) != 1 || wanted.prologue != prologue)
         return HPCLANG_RPL_FLASH_INVALID;
     struct record_selection selection;
     struct erased_tail tails[6];
-    int result = select_record(io, wanted.name, wanted.name_length, wanted.prologue, 0, bytes,
-                               &selection, tails);
+    int result = scan_records(io, wanted.name, wanted.name_length, prologue, wanted.library_number,
+                              bytes, &selection, tails, NULL);
     if (result)
         return result;
     if (!selection.matches)
@@ -1554,6 +1577,7 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
     }
     if (!found)
         return HPCLANG_RPL_FLASH_NOSPACE;
+    next.intent.library = prologue == 0x02b40u;
     next.intent.old_slot = selection.match_slot;
     next.intent.old_bytes = selection.match_bytes;
     next.intent.new_bytes = bytes;
@@ -1571,13 +1595,29 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
-int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                     uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
+int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
 {
-    if (!plan)
+    if (!io || !io->program16)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return plan_replace_record(io, record, bytes, 0x02b62u, plan);
+}
+
+int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           struct hpclang_rpl_flash_replace_plan *plan)
+{
+    return plan_replace_record(io, record, bytes, 0x02b40u, plan);
+}
+
+static int publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                          uint32_t bytes, uint32_t prologue,
+                          struct hpclang_rpl_flash_replace_plan *plan)
+{
+    if (!plan || !io || !io->program16)
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_replace_plan next;
-    int result = hpclang_rpl_flash_plan_replace(io, record, bytes, &next);
+    int result = plan_replace_record(io, record, bytes, prologue, &next);
     if (result)
         return result;
     uint8_t encoded[HPCLANG_RPL_FLASH_INTENT_BYTES];
@@ -1591,14 +1631,20 @@ int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, cons
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
 
-int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                     uint32_t bytes,
-                                     struct hpclang_rpl_flash_replacement *transaction)
+int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                     uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
+{
+    return publish_intent(io, record, bytes, 0x02b62u, plan);
+}
+
+static int replace_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                          uint32_t bytes, uint32_t prologue,
+                          struct hpclang_rpl_flash_replacement *transaction)
 {
     if (!transaction)
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_replace_plan plan = {.intent_slot = UINT32_MAX};
-    int result = hpclang_rpl_flash_publish_intent(io, record, bytes, &plan);
+    int result = publish_intent(io, record, bytes, prologue, &plan);
     if (plan.intent_slot == UINT32_MAX)
         return result;
     *transaction =
@@ -1609,6 +1655,20 @@ int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, cons
         !write_bytes(io, transaction->new_slot, record, 1u))
         return HPCLANG_RPL_FLASH_DIRTY;
     return hpclang_rpl_flash_finish_replace(io, transaction);
+}
+
+int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                     uint32_t bytes,
+                                     struct hpclang_rpl_flash_replacement *transaction)
+{
+    return replace_record(io, record, bytes, 0x02b62u, transaction);
+}
+
+int hpclang_rpl_flash_replace_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                      uint32_t bytes,
+                                      struct hpclang_rpl_flash_replacement *transaction)
+{
+    return replace_record(io, record, bytes, 0x02b40u, transaction);
 }
 
 int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,
