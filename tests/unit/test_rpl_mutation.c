@@ -2475,6 +2475,31 @@ static void test_port0_commit_failures(void)
     free(before);
 }
 
+static void test_port0_reinstall_program_library(void)
+{
+    static const uint8_t program[] = {0x40, 0x2b, 0x70, 0x03, 0x00, 0x01, 0x58, 0x01, 0xec, 0x06,
+                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
+                                      0xd9, 0x02, 0xbf, 0x29, 0x10, 0xb4, 0x12, 0x03, 0x4b, 0x85};
+    static const uint8_t empty[] = {0x40, 0x2b, 0x00, 0x03, 0x00, 0x01, 0x58, 0x01, 0xec,
+                                    0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+                                    0x00, 0xd0, 0xd9, 0x02, 0x2b, 0x31, 0xa0, 0x44, 0x06};
+    struct hpclang_rpl_mutation_io io = setup(1);
+    uint32_t object = prepare_named_char('A');
+    put_word(0x80716, 5, object + 7);
+    assert(!hpclang_rpl_port0_create_library(&io, program, 60));
+    uint32_t before = writes;
+    assert(!hpclang_rpl_port0_replace_library(&io, program, 60));
+    uint8_t renamed[sizeof program];
+    memcpy(renamed, program, sizeof renamed);
+    renamed[6] = 'Y';
+    renamed[28] = 0x16;
+    renamed[29] = 0x2c;
+    assert(hpclang_rpl_port0_replace_library(&io, renamed, 60) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(hpclang_rpl_port0_replace_library(&io, empty, 53) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(hpclang_rpl_port0_remove_library(&io, 0x6ec) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(writes == before);
+}
+
 static void test_port0_create_library(void)
 {
     const char *library = "04b2062000108510b7000000000000000000000d5c2";
@@ -5006,6 +5031,7 @@ int main(void)
     test_port1_mapping_guard();
     test_port0_commit_failures();
     test_port0_create_library();
+    test_port0_reinstall_program_library();
     test_library_table_reference_preservation();
     test_port0_backup_overlap();
     test_port_remove_preserves_backup_references();

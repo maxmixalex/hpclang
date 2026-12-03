@@ -186,7 +186,7 @@ extern "C"
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
      * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
-     * HP49g+/HP50g Port 1 accepts an identical inactive library without
+     * Stock Port 0 and HP49g+/HP50g Port 1 accept an identical inactive library without
      * writing. Changed records use the Port 1 reference guard (EBUSY/ENOTSUP).
      * The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);

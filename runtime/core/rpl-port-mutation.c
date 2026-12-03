@@ -542,11 +542,6 @@ find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *
     int result = hpclang_rpl_port_next(&input, &input_cursor, &replacement);
     if (result != 1 || replacement.prologue != prologue || replacement.span != span)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    if (prologue == 0x02b40u) {
-        result = port0_data_library(&input, &replacement);
-        if (result)
-            return result;
-    }
     uint32_t start;
     result = port_start(io, &start);
     if (result)
@@ -568,9 +563,27 @@ find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *
         return parse_error(result);
     if (!target.span)
         return HPCLANG_RPL_MUTATION_NOT_FOUND;
+    if (target.span == span) {
+        uint32_t i = 0;
+        for (; i < span; ++i) {
+            uint8_t value;
+            if (!io->read_nibble(io->context, target.address + i, &value))
+                return HPCLANG_RPL_MUTATION_IO;
+            if (value != ((packed[i / 2] >> (4 * (i & 1))) & 15))
+                break;
+        }
+        if (i == span) {
+            /* An exact reinstall needs no commit or relocation checks. */
+            *extent = (struct port0_extent){0};
+            return HPCLANG_RPL_MUTATION_OK;
+        }
+    }
     if (target.span != span && first_library < target.address)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (prologue == 0x02b40u) {
+        result = port0_data_library(&input, &replacement);
+        if (result)
+            return result;
         result = port0_data_library(&reader, &target);
         if (result)
             return result;
@@ -804,7 +817,7 @@ static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_oper
         result = find_port0_replacement(&observed, packed, span,
                                         operation == PORT0_REPLACE_LIBRARY ? 0x02b40u : 0x02b62u,
                                         &extent);
-        if (!result)
+        if (!result && extent.span)
             result = hpclang_rpl_mutation_port0_replace_record(&observed, extent.address,
                                                                extent.span, packed, span);
     } else

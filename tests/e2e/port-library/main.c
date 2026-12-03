@@ -43,6 +43,24 @@ static int check_port1_config_library(unsigned phase)
     return valid;
 }
 
+/* Library 0x6ed has a nonempty configuration program containing a character. */
+static int check_port0_program_reinstall(void)
+{
+    static const uint8_t config[] = {0x40, 0x2b, 0x70, 0x03, 0x00, 0x01, 0x58, 0x01, 0xed, 0x06,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
+                                     0xd9, 0x02, 0xbf, 0x29, 0x10, 0xb4, 0x12, 0x03, 0x1d, 0x5a};
+    struct hpclang_object *library = hpclang_port_library_import(config, 60);
+    int valid = library && !hpclang_port_library_create(0, library) &&
+                !hpclang_port_library_replace(0, library);
+    hpclang_object_release(library);
+    library = hpclang_port_library_get(0, 0x6ed);
+    uint8_t bytes[sizeof config];
+    valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 60 &&
+            !memcmp(bytes, config, sizeof config);
+    hpclang_object_release(library);
+    return valid;
+}
+
 static void hold(void)
 {
     for (volatile unsigned n = 12000000; n; --n)
@@ -175,7 +193,8 @@ int main(void)
             failure = 0x47;
             if (!(info.available & HPCLANG_PORT_REMOVE_LIBRARY) ||
                 hpclang_port_library_remove(port, 275) != -1 || errno != EBUSY ||
-                hpclang_port_library_remove(port, 123))
+                hpclang_port_library_remove(port, 123) ||
+                (port == 0 && !check_port0_program_reinstall()))
                 goto done;
         }
         hpclang_object_release(copy);

@@ -357,6 +357,9 @@ its embedded number, even when the new title differs. A registered or HOME-attac
 library returns `EBUSY`. Allow erased space for the new library and its 44-byte
 transaction record.
 
+On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
+contains a configuration program or executable tables.
+
 On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
 identical snapshot succeeds without writing ERAM. Both replace and remove report
 `ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
