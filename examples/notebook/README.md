@@ -175,17 +175,18 @@ Keep the measured layout until installation and use a Port without an existing
 3. Run `HOME 'NBUSER' RCL CKCOPY EVAL` to open the editor. Save a note, exit
    with ON and repeat the command to reopen it with the caller's stack preserved.
 
-On HP49g+ and HP50g Stock 2.15, the independent editor requests nine aligned
+On HP49g+ and HP50g Stock 2.15, the bundled independent editor requests nine aligned
 RAM pages for writable data and page tables. The launcher tries one KOS block
 first, then smaller blocks if allocation or alignment requires it. In the
 fresh-ROM emulator tests, Save and reopen each used 40,980 bytes of KOS heap
 and released the entire block on exit. The installed `NBLSE` record occupies
 additional Port 1 space, with padding determined by its installation offset.
 
-For a customized editor, the packager checks the HPC1 static-data size against
-the 32 KiB writable mapping and reserves 12 KiB, leaving a 20 KiB static-data
-ceiling. Increasing static data reduces the space available at runtime for
-the UI and note operations. The low-memory regression uses a 20 KiB mapping.
+For a customized editor, the packager accepts up to 20 KiB of HPC1 static data.
+The writable mapping starts at 32 KiB and grows in 4 KiB pages to leave at least
+24 KiB beyond static data for startup, the stack and the application heap.
+Larger builds require more free calculator RAM at launch. The separate
+low-memory regression uses a 20 KiB mapping.
 
 ### Application sizing
 

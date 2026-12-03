@@ -14,6 +14,9 @@ VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify.py"))["verif
 class NotebookResourcesTests(unittest.TestCase):
     def test_independent_image_fits_selected_rw_mapping(self):
         builder = runpy.run_path(str(ROOT / "tests/e2e/independent-notebook/build.py"))
+        for static, mapping in ((4320, 32768), (8192, 32768), (8193, 36864), (20480, 45056)):
+            with self.subTest(static=static):
+                self.assertEqual(builder["editor_rw_bytes"](static), mapping)
         for budget in (20480, builder["EDITOR_RW_BYTES"]):
             with self.subTest(budget=budget):
                 static = budget - 8192 - 4096

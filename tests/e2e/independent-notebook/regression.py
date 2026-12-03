@@ -106,7 +106,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
             len(image),
             checksum,
             offset,
-            EDITOR_RW_BYTES,
+            builder["editor_rw_bytes"](struct.unpack_from("<I", hpc, 12)[0]),
             0,
             enter_after_gc=False,
             live_editor=True,

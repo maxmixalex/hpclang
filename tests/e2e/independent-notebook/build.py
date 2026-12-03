@@ -15,6 +15,11 @@ MODELS = {"hp49gplus": 5, "hp50g": 6}
 EDITOR_RW_BYTES = 32768
 
 
+def editor_rw_bytes(static_bytes):
+    # Leave room for the editor's heap as well as its stack and boot page.
+    return max(EDITOR_RW_BYTES, (static_bytes + 24576 + 4095) & ~4095)
+
+
 def pack(nibbles):
     nibbles += "0" * (len(nibbles) % 2)
     return b"HPHP49-C" + bytes.fromhex(
@@ -100,7 +105,9 @@ def main():
     # headers precede the payload. Its trailer and the next terminator follow.
     payload_start = at + 34
     page = ((payload_start + 8191) // 8192) * 8192
-    image, checksum, entry = read_image(args.notebook.read_bytes(), EDITOR_RW_BYTES)
+    hpc = args.notebook.read_bytes()
+    image, checksum, entry = read_image(hpc, EDITOR_RW_BYTES)
+    rw_bytes = editor_rw_bytes(struct.unpack_from("<I", hpc, 12)[0])
     image_capacity = (len(image) + 4095) & ~4095
     # A Stock string contains whole bytes. On an odd start the leading
     # alignment pad and one trailing nibble together make a whole byte.
@@ -117,7 +124,7 @@ def main():
             len(image),
             checksum,
             entry,
-            EDITOR_RW_BYTES,
+            rw_bytes,
             0,
             "acquire",
             user_return=True,
