@@ -3,6 +3,10 @@
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
+#include "rpl-backup.h"
+#include "rpl-port.h"
+#include "rpl-port-mutation.h"
+#include "rpl-stock-memory.h"
 
 volatile uint32_t hpclang_e2e_result;
 
@@ -58,6 +62,62 @@ static int check_port0_program_reinstall(void)
     valid = valid && hpclang_port_library_export(library, bytes, sizeof bytes) == 60 &&
             !memcmp(bytes, config, sizeof config);
     hpclang_object_release(library);
+    return valid;
+}
+
+static int pointer_nibble(void *context, uint32_t offset, uint8_t *value)
+{
+    const uint32_t *words = context;
+    if (offset >= 15)
+        return 0;
+    *value = (words[offset / 5] >> (4 * (offset % 5))) & 15;
+    return 1;
+}
+
+/* Seed an actual banked pointer in the emulator's native backup chain. */
+static int append_port1_reference(const uint8_t *name, uint32_t length)
+{
+    struct hpclang_rpl_mutation_io io;
+    uint32_t limit;
+    if (!hpclang_rpl_stock_port1_mutation_io(&io, &limit))
+        return 0;
+    struct hpclang_rpl_reader reader = {io.read_nibble, io.context};
+    struct hpclang_rpl_port_cursor cursor = {.end = limit};
+    struct hpclang_rpl_port_entry entry;
+    while (hpclang_rpl_port_next(&reader, &cursor, &entry) == 1) {
+        if (entry.prologue != 0x2b62 || entry.name_length != length ||
+            memcmp(entry.name, name, length))
+            continue;
+        uint32_t words[] = {0x2baa, 0x40000 + entry.value_address, 0};
+        struct hpclang_rpl_reader pointer = {pointer_nibble, words};
+        uint8_t *packed = NULL;
+        uint32_t span;
+        int valid = !hpclang_rpl_backup_encode(&pointer, 0, 15, (const uint8_t *)"HPCREF", 6,
+                                               &packed, &span) &&
+                    !hpclang_rpl_port1_create_backup(&io, limit, packed, span);
+        free(packed);
+        return valid;
+    }
+    return 0;
+}
+
+static int check_port1_reference(void)
+{
+    static const uint8_t name[] = "HPCTGT";
+    const uint32_t length = sizeof name - 1;
+    struct hpclang_object *old = NULL, *changed = NULL;
+    int valid = !hpclang_object_create_character('A', &old) &&
+                !hpclang_object_create_character('B', &changed) &&
+                !hpclang_port_backup_create(1, name, length, old) &&
+                append_port1_reference(name, length) &&
+                hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
+                hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY;
+    hpclang_object_release(old);
+    hpclang_object_release(changed);
+    struct hpclang_object *saved = hpclang_port_backup_get(1, name, length);
+    uint8_t value;
+    valid = valid && saved && !hpclang_object_character_value(saved, &value) && value == 'A';
+    hpclang_object_release(saved);
     return valid;
 }
 
@@ -169,6 +229,10 @@ int main(void)
         if (port == 1 && phase <= 1 && !check_port1_config_library(phase))
             goto done;
         if (phase == 1 && port == 1) {
+            failure = 0x48;
+            if (!check_port1_reference())
+                goto done;
+            failure = 5 + 16 * port;
             if (hpclang_port_library_replace(1, source) ||
                 hpclang_port_library_remove(1, 275) != -1 || errno != EBUSY ||
                 hpclang_port_library_replace(1, renamed) != -1 ||
