@@ -96,17 +96,20 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     /* The fixture keeps the request in a deleted allocation in one of the
      * two model-specific banks. Its source is outside the reclaimed sector. */
     const uint32_t bytes = 60000u;
-    const uint8_t *library = (const uint8_t *)0x1a0110u;
-    if (library[0] != 0x53u || library[1] != ((2u * bytes - 2u) & 255u))
-        library = (const uint8_t *)0x1c0110u;
+    const uint8_t *record = (const uint8_t *)0x1a0110u;
+    if (record[0] != 0x53u || record[1] != ((2u * bytes - 2u) & 255u))
+        record = (const uint8_t *)0x1c0110u;
+    int backup = record[4] == 0x62;
     struct hpclang_rpl_flash_append_space append;
-    preparation_result[0] = hpclang_rpl_flash_plan_library_append(io, library, bytes, &append);
+    preparation_result[0] = backup
+                                ? hpclang_rpl_flash_plan_backup_append(io, record, bytes, &append)
+                                : hpclang_rpl_flash_plan_library_append(io, record, bytes, &append);
     if (preparation_result[0])
         return;
     if (!append.sector_count) {
         preparation_result[1] = append.slot;
         stored_result = hpclang_installation_execution_ready()
-                            ? hpclang_installation_store(io, library, bytes, append.slot)
+                            ? hpclang_installation_store(io, record, bytes, append.slot)
                             : HPCLANG_RPL_FLASH_UNSUPPORTED;
         return;
     }
@@ -116,7 +119,8 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     }
     /* Independently confirm that this fixture needs reclamation. */
     uint32_t direct;
-    if (hpclang_rpl_flash_plan_library(io, library, bytes, &direct) != HPCLANG_RPL_FLASH_NOSPACE) {
+    if (!backup &&
+        hpclang_rpl_flash_plan_library(io, record, bytes, &direct) != HPCLANG_RPL_FLASH_NOSPACE) {
         preparation_result[0] = HPCLANG_RPL_FLASH_INVALID;
         return;
     }

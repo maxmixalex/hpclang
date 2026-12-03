@@ -481,6 +481,8 @@ jobs:
             build: configuration
           - name: reclamation
             build: configuration
+          - name: backup-reclamation
+            build: configuration
           - name: registration
             build: configuration
           - name: retirement

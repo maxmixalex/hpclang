@@ -1076,16 +1076,16 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
 
 static int plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
                              struct hpclang_rpl_flash_append_space *space, int journaled,
-                             const struct hpclang_rpl_port_entry *library)
+                             const struct hpclang_rpl_port_entry *entry)
 {
     if (!io || (io->first & 0x1ffffu) || !space || !bytes || (bytes & 1u))
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_append_space candidates[6] = {0};
     struct erased_tail tails[6];
     struct record_selection selection;
-    int result =
-        scan_records(io, NULL, 0, library ? library->prologue : 0,
-                     library ? library->library_number : 0, bytes, &selection, tails, candidates);
+    int result = scan_records(io, entry ? entry->name : NULL, entry ? entry->name_length : 0,
+                              entry ? entry->prologue : 0, entry ? entry->library_number : 0, bytes,
+                              &selection, tails, candidates);
     if (result)
         return result;
     if (selection.matches)
@@ -1126,14 +1126,28 @@ int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash
     return plan_append_space(io, bytes, space, 1, NULL);
 }
 
+static int plan_named_append(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                             uint32_t bytes, uint32_t prologue,
+                             struct hpclang_rpl_flash_append_space *space)
+{
+    struct hpclang_rpl_port_entry entry;
+    if (!decode_record(record, bytes, &entry) || entry.prologue != prologue)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return plan_append_space(io, bytes, space, 1, &entry);
+}
+
 int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
                                           const uint8_t *record, uint32_t bytes,
                                           struct hpclang_rpl_flash_append_space *space)
 {
-    struct hpclang_rpl_port_entry library;
-    if (!decode_record(record, bytes, &library) || library.prologue != 0x02b40u)
-        return HPCLANG_RPL_FLASH_INVALID;
-    return plan_append_space(io, bytes, space, 1, &library);
+    return plan_named_append(io, record, bytes, 0x02b40u, space);
+}
+
+int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io *io,
+                                         const uint8_t *record, uint32_t bytes,
+                                         struct hpclang_rpl_flash_append_space *space)
+{
+    return plan_named_append(io, record, bytes, 0x02b62u, space);
 }
 
 int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
@@ -1584,14 +1598,14 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
     return create_record(io, record, bytes, 0x02b40u, attempted_slot);
 }
 
-int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io *io,
-                                        const uint8_t *record, uint32_t bytes, uint32_t slot)
+static int create_record_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                            uint32_t bytes, uint32_t slot, uint32_t prologue)
 {
     if (!io || !io->program16 || slot < io->first || slot >= io->end)
         return HPCLANG_RPL_FLASH_INVALID;
     struct erased_tail tails[6];
     uint32_t unused;
-    int result = plan_record(io, record, bytes, 0x02b40u, &unused, tails);
+    int result = plan_record(io, record, bytes, prologue, &unused, tails);
     if (result)
         return result;
     uint32_t index = (slot - io->first) / 0x20000u;
@@ -1604,6 +1618,18 @@ int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io *io,
     reserved.first = bank + 0x104u;
     reserved.end = bank + 0x20000u;
     return hpclang_rpl_flash_append(&reserved, slot, record, bytes);
+}
+
+int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io *io,
+                                        const uint8_t *record, uint32_t bytes, uint32_t slot)
+{
+    return create_record_at(io, record, bytes, slot, 0x02b40u);
+}
+
+int hpclang_rpl_flash_create_backup_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                       uint32_t bytes, uint32_t slot)
+{
+    return create_record_at(io, record, bytes, slot, 0x02b62u);
 }
 
 int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io *io, uint32_t address)
