@@ -317,6 +317,12 @@ calculator bytes unless a particular API explicitly specifies UTF-8; ownership
 does not change their encoding. See the [migration guide](migration.md) for
 numeric, text and legacy-call boundaries.
 
+For a named backup, check the operation you intend to use in `info.available`.
+`HPCLANG_PORT_CREATE_BACKUP` permits creating a new name. Updating an existing
+name requires `HPCLANG_PORT_REPLACE_BACKUP`. For example, Notebook can store
+its first backup on a create-only port, then restore it or repeat a backup of
+the same text. To keep a changed draft, use another writable destination.
+
 ### Find a classic Stock library
 
 On HP49g+ and HP50g, call `hpclang_port2_recover()` to finish recognized

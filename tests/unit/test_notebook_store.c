@@ -304,7 +304,8 @@ static void ports(void)
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
         assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "backup"));
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);
-        assert(notebook_backup_save(selected_port, "new") == -1 && errno == ENOSYS && writes == 1);
+        assert(notebook_backup_save(selected_port, "new") == -1 && errno == EEXIST && writes == 1);
+        assert(notebook_backup_load(selected_port, text) == 0 && !strcmp(text, "backup"));
         port_operations |= HPCLANG_PORT_REPLACE_BACKUP;
         write_fault = ENOSPC;
         assert(notebook_backup_save(selected_port, "backup") == 0 && writes == 1);

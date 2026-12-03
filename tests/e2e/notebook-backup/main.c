@@ -67,14 +67,35 @@ static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
     return 0;
 }
 
-static int retained_port1_backup(unsigned phase)
+static int retained_port1_backup(struct notebook *note, unsigned phase)
 {
     const char *text = "Port 1 copy";
     char value[NOTEBOOK_CAPACITY];
+    if (!phase) {
+        const struct hpclang_ui_event restore = {.kind = HPCLANG_UI_ACTIVATE,
+                                                 .action = {RESTORE, 1}};
+        strcpy(note->text, "Unsaved draft");
+        if (notebook_update(note, &restore) || strcmp(note->status, "No backup on this port") ||
+            strcmp(note->text, "Unsaved draft"))
+            return -1;
+    }
     if (phase && (notebook_backup_load(1, value) || strcmp(value, text)))
         return -1;
     if (notebook_backup_save(1, text))
         return -1;
+    if (phase == 1) {
+        struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
+        if (hpclang_port_query(1, &info))
+            return -1;
+        if (!(info.available & HPCLANG_PORT_REPLACE_BACKUP)) {
+            const struct hpclang_ui_event backup = {.kind = HPCLANG_UI_ACTIVATE,
+                                                    .action = {BACKUP, 1}};
+            strcpy(note->text, "Changed draft");
+            if (notebook_update(note, &backup) || strcmp(note->status, "Backup already exists") ||
+                strcmp(note->text, "Changed draft"))
+                return -1;
+        }
+    }
     return notebook_backup_load(1, value) || strcmp(value, text) ? -1 : 0;
 }
 
@@ -105,7 +126,7 @@ int main(void)
     failure = 3;
     if (backup_cycle(&note, phase, 0) ||
         (hpclang_device_info()->family == HPCLANG_FAMILY_HP4950 &&
-         (retained_port1_backup(phase) || backup_cycle(&note, phase, 2))))
+         (retained_port1_backup(&note, phase) || backup_cycle(&note, phase, 2))))
         goto done;
     failure = 4;
     if (notebook_load(previous) ||

@@ -53,7 +53,8 @@ Backup reads the existing note before choosing creation or replacement. Repeatin
 backup with identical text succeeds without writing to the port. On Flash this
 preserves space for the next changed note.
 An existing foreign record is rejected. A port with creation but no replacement
-can accept a new backup but cannot overwrite an existing one. There is no
+reports `Backup already exists` when the note has changed. Choose another writable
+port to keep the new version. Restoring from an empty port reports `No backup on this port`. There is no
 delete-and-recreate fallback. These controls follow the public Port capability
 mask; they do not add missing native write support. Port 1 replacement remains
 unavailable. HP49g+/HP50g Stock Port 2 supports backup creation and transactional
