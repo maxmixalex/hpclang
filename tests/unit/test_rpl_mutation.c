@@ -3788,6 +3788,16 @@ static void test_port1_registration_commit(void)
                                                  51, 123, &removal));
 }
 
+static int plan_test_cache_growth(void *context, uint32_t position,
+                                  struct hpclang_rpl_catalog_repairs *repairs)
+{
+    unsigned *calls = context;
+    ++*calls;
+    assert(position == (*calls == 1 ? 0x83000u : 0x8300fu));
+    repairs->main_mapping = 1;
+    return *calls == 2 ? HPCLANG_RPL_MUTATION_NOMEM : HPCLANG_RPL_MUTATION_OK;
+}
+
 static void test_port1_cache_registered_tables(void)
 {
     struct hpclang_rpl_mutation_io io = setup_catalog_growth();
@@ -3857,6 +3867,22 @@ static void test_port1_cache_registered_tables(void)
     assert(!hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
                                                     HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
     assert(get_word(0x806e9, 5) == 0x83000 && get_word(0x82016, 5) == 0x4000e);
+    unsigned calls = 0;
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &calls) == HPCLANG_RPL_MUTATION_NOMEM);
+    assert(calls == 2 && get_word(0x806e9, 5) == 0x8300f && get_word(0x92005, 3) == 0);
+    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                      plan_test_cache_growth, &calls));
+    uint32_t home = get_word(USEROB, 5);
+    assert(calls == 3 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
+    assert(get_word(home + 8, 3) == 20 && get_word(home + 11, 5) == 0x83000 &&
+           get_word(home + 16, 5) == 0x8300f);
+    prior = writes;
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &calls) == HPCLANG_RPL_MUTATION_EXISTS);
+    assert(calls == 3 && writes == prior);
 }
 
 static void test_catalog_alias_repairs(void)

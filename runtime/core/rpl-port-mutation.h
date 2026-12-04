@@ -160,6 +160,18 @@ int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io
                                             enum hpclang_rpl_library_cache_table table,
                                             uint32_t position,
                                             const struct hpclang_rpl_catalog_repairs *repairs);
+/* Plan complete repairs for one 15-nibble insertion into the current cache.
+ * The callback must leave Stock memory unchanged and keep repair buffers valid
+ * until the next call or return from attach. The caller owns both mappings.
+ * A completed cache insertion survives a later planning or HOME attachment
+ * failure. A retry reuses it and plans only the remaining insertions. */
+typedef int (*hpclang_rpl_cache_growth_plan_fn)(void *context, uint32_t position,
+                                                struct hpclang_rpl_catalog_repairs *repairs);
+int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                              uint32_t bank, uint32_t number,
+                                              hpclang_rpl_cache_growth_plan_fn plan, void *context);
+
 /* Attach a registered Port 1 library through existing cache wrappers. Hold both
  * mappings, IRQ ownership and the wrappers stable through HOME relocation.
  * An absent table requires zero. For a present table, zero requests lookup by
