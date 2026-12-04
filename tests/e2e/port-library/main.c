@@ -159,21 +159,19 @@ static int check_inventory(int launcher_state)
  * Restore its initial HOME state before the next launcher invocation. */
 static int check_hp48_attachment(int original)
 {
-    struct hpclang_rpl_stock_memory memory;
-    struct hpclang_rpl_mutation_io io;
-    if (hpclang_port_library_is_registered(0, 275) != 1 ||
-        !hpclang_rpl_stock_mutation_io(&io, &memory))
+    if (hpclang_port_library_is_registered(0, 275) != 1)
         return 0;
     int attached = original & HPCLANG_LIBRARY_HOME_ATTACHED;
-    if (attached && hpclang_rpl_mutation_home_detach(&io, 275))
+    if (attached && hpclang_port_library_detach(0, 275))
         return 0;
-    if (hpclang_library_query(275) != HPCLANG_LIBRARY_REGISTERED ||
+    if (hpclang_port_library_detach(0, 275) != -1 || errno != ENOENT ||
+        hpclang_library_query(275) != HPCLANG_LIBRARY_REGISTERED ||
         hpclang_port_library_attach(0, 275) ||
         hpclang_library_query(275) !=
             (HPCLANG_LIBRARY_REGISTERED | HPCLANG_LIBRARY_HOME_ATTACHED) ||
         hpclang_port_library_attach(0, 275) != -1 || errno != EEXIST)
         return 0;
-    return attached || !hpclang_rpl_mutation_home_detach(&io, 275);
+    return attached || !hpclang_port_library_detach(0, 275);
 }
 
 int main(void)
