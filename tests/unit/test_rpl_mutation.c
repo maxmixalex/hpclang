@@ -3233,6 +3233,38 @@ static int catalog_object_dependency(void *context, uint32_t address, uint8_t va
     return hpclang_rpl_reference_guards_observe(&state->builder, 7, address, value);
 }
 
+static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
+{
+    return mapping == 7 && read_nibble(context, at, value);
+}
+
+static void test_home_temp_reference_dependencies(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(1);
+    prepare_named_char('A');
+    uint32_t bottom = 0x83000, payload = bottom + 6, footer = payload + 15;
+    put_word(0x806e9, 5, bottom);
+    put_word(TEMPTOP, 5, footer + 5);
+    put_word(payload, 5, 0x2baa);
+    put_word(payload + 5, 5, 0x83456);
+    put_word(footer, 5, 21);
+    struct hpclang_rpl_reference_guard guards[64];
+    struct object_guard_state state = {0};
+    struct hpclang_rpl_reference_node workspace[8];
+    hpclang_rpl_reference_guards_begin(&state.builder, guards, 64);
+    assert(!hpclang_rpl_mutation_visit_home_temp(&io, workspace, 8, 8, catalog_object_edge,
+                                                 catalog_object_dependency, &state));
+    assert(state.edges == 2 && !writes);
+    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, NULL};
+    assert(!hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
+    uint32_t dependencies[] = {USEROB, 0x806e9, TEMPTOP, footer, payload + 5};
+    for (unsigned i = 0; i < sizeof dependencies / sizeof *dependencies; ++i) {
+        memory[dependencies[i]] ^= 1;
+        assert(hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
+        memory[dependencies[i]] ^= 1;
+    }
+}
+
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,
                                   struct hpclang_rpl_catalog_locations *locations)
 {
@@ -5196,6 +5228,7 @@ int main(void)
     test_catalog_alias_repairs();
     test_port0_registration_commit();
     test_port1_registration_commit();
+    test_home_temp_reference_dependencies();
     test_port1_cache_registered_tables();
     test_catalog_insert_commit();
     test_catalog_remove_commit();
