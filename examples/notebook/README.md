@@ -165,7 +165,12 @@ USB transfer does not establish media availability or data persistence.
 
 ### Independent HP49g+ and HP50g Notebook
 
-Configure the installed example for `hp49gplus` or `hp50g` and build
+For an empty Port 1 on Stock 2.15, download the matching
+`notebook-hp49gplus-empty-port1` or `notebook-hp50g-empty-port1` artifact
+from a successful **CI / Core runtime** run and extract all three objects.
+Follow the transfer steps below.
+
+To build the objects yourself, configure the installed example for `hp49gplus` or `hp50g` and build
 `--target notebook_independent_program`. The experimental target produces
 three binary objects in `notebook-independent/` for the selected model on
 Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
