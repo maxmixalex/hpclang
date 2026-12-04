@@ -117,6 +117,13 @@ extern "C"
      * Port contents, including banked payloads, are never accessed. */
     int hpclang_library_query(uint32_t library_number);
 
+    /* Return 1 if the catalog points to this RAM port's library, 0 for a
+     * missing record, missing registration, or different binding. Port 0 is
+     * available on classic Stock and Port 1 on HP49g+/HP50g. Returns -1
+     * with EINVAL for invalid port/ID, ENOSYS for unavailable context,
+     * ENOTSUP for unknown encoding/selector, EIO or EILSEQ for read/data errors. */
+    int hpclang_port_library_is_registered(uint32_t port, uint32_t library_number);
+
     struct hpclang_library_info
     {
         uint16_t number;

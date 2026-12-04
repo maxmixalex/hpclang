@@ -257,6 +257,50 @@ static void fixture(void)
         memory[0xfffc0 + i] = (uint8_t)(hex[i] <= '9' ? hex[i] - '0' : hex[i] - 'a' + 10);
 }
 
+static void test_ram_library_binding(void)
+{
+    struct hpclang_device_info saved_device = device;
+    struct hpclang_boot_info saved_boot = boot;
+    int saved_available = port1_available;
+    device.family = HPCLANG_FAMILY_HP4950;
+    boot.model = device.model = HPCLANG_MODEL_HP49GPLUS;
+    port1_available = 1;
+    memset(memory, 0, sizeof(memory));
+    const uint32_t port0 = 0x94000;
+    put_word(0x80716, port0);
+    put_word(0x26c39, 0x23c21);
+    const char library[] = "04b2062000108510b7000000000000000000000d5c2";
+    for (unsigned i = 0; i < sizeof library - 1; ++i)
+        memory[port0 + i] = memory[i] =
+            library[i] <= '9' ? library[i] - '0' : library[i] - 'a' + 10;
+    assert(hpclang_port_library_is_registered(0, 123) == 0);
+    assert(hpclang_port_library_is_registered(1, 123) == 0);
+    put_word(0x8611d, 1);
+    put_word(0x86120, 123);
+    put_word(0x86123, port0 + 16);
+    assert(hpclang_port_library_is_registered(0, 123) == 1);
+    assert(hpclang_port_library_is_registered(1, 123) == 0);
+    device.family = HPCLANG_FAMILY_HP48;
+    boot.model = device.model = HPCLANG_MODEL_HP48GII;
+    assert(hpclang_port_library_is_registered(0, 123) == 1);
+    assert(hpclang_port_library_is_registered(1, 123) == -1 && errno == ENOSYS);
+    device.family = HPCLANG_FAMILY_HP4950;
+    boot.model = device.model = HPCLANG_MODEL_HP50G;
+    put_word(0x86123, 0x40010);
+    put_word(0x86128, 0x23c21);
+    assert(hpclang_port_library_is_registered(0, 123) == 0);
+    assert(hpclang_port_library_is_registered(1, 123) == 1);
+    put_word(0x26c39, 0);
+    assert(hpclang_port_library_is_registered(1, 123) == -1 && errno == ENOTSUP);
+    memory[port0 + 42] ^= 1;
+    assert(hpclang_port_library_is_registered(0, 123) == -1 && errno == EILSEQ);
+    assert(hpclang_port_library_is_registered(2, 123) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_is_registered(0, 4096) == -1 && errno == EINVAL);
+    device = saved_device;
+    boot = saved_boot;
+    port1_available = saved_available;
+}
+
 static void test_library_query(void)
 {
     struct hpclang_boot_info saved_boot = boot;
@@ -741,6 +785,7 @@ int main(void)
 {
     test_discovery();
     test_library_query();
+    test_ram_library_binding();
     test_flash();
     fixture();
     test_port_cpp(invalidate_cpp_fixture);

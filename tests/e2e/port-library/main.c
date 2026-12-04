@@ -1,5 +1,7 @@
+#include <hpclang/device.h>
 #include <hpclang/object-store.h>
 #include <hpclang/port.h>
+#include <hpclang/target.h>
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
@@ -162,6 +164,9 @@ int main(void)
     int launcher_state = hpclang_library_query(275);
     if (launcher_state < 0 || !(launcher_state & HPCLANG_LIBRARY_REGISTERED))
         goto done;
+    if (hpclang_device_info()->model == HPCLANG_MODEL_HP48GII &&
+        hpclang_port_library_is_registered(0, 275) != 1)
+        goto done;
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);
     int number = hpclang_port_library_number(source);
@@ -210,7 +215,8 @@ int main(void)
                                  before + hpclang_port_library_export(source, NULL, 0))
                 goto done;
             failure = 0x41 + port;
-            if (hpclang_library_query(123) != 0)
+            if (hpclang_library_query(123) != 0 ||
+                (port < 2 && hpclang_port_library_is_registered(port, 123) != 0))
                 goto done;
             copy = hpclang_port_library_get(port, 123);
         } else {

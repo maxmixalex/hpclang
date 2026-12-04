@@ -141,6 +141,11 @@ int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_r
                                          uint32_t catalog, uint32_t catalog_limit, uint32_t number,
                                          struct hpclang_rpl_catalog_removal *plan);
 
+int hpclang_rpl_ram_library_registered(const struct hpclang_rpl_reader *port_reader, uint32_t first,
+                                       uint32_t end, uint32_t bank_switch,
+                                       const struct hpclang_rpl_reader *catalog_reader,
+                                       uint32_t catalog, uint32_t catalog_limit, uint32_t number);
+
 /* Visit each validated 13-nibble HOME attachment, including zero pointer fields.
  * The two targets remain in their original mappings. Discard partial output on error. */
 typedef int (*hpclang_rpl_home_attachment_fn)(void *context, uint32_t record, uint32_t number,
@@ -199,6 +204,9 @@ int hpclang_rpl_catalog_visit(const struct hpclang_rpl_reader *reader, uint32_t 
 int hpclang_rpl_port1_catalog_overlap(const struct hpclang_rpl_reader *reader, uint32_t catalog,
                                       uint32_t limit, uint32_t eram_switch, uint32_t first,
                                       uint32_t end);
+
+/* Read the Stock 2.15 ERAM selector in the current mapping. */
+int hpclang_rpl_stock_eram_selector(const struct hpclang_rpl_reader *reader, uint32_t *selector);
 
 /* HP49g+/HP50g Stock 2.15 catalog and HOME attachment preflight. Range is
  * ERAM-relative. Return 1 for an overlapping reference, 0 for clear tables,

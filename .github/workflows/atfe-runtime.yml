@@ -594,6 +594,13 @@ jobs:
               > "$root/BUILD_INFO.txt"
           done
 
+      - name: Check each hardware bundle against its model launcher
+        run: |
+          for target in hp39gplus hp39gs hp40gs; do
+            python3 tools/verify-hp39-aplet.py "build/package/launchers/$target.hp" \
+              "dist/$target-hardware-validation/HPGCC000.000"
+          done
+
       - name: Upload HP39g+ hardware validation bundle
         uses: actions/upload-artifact@v7
         with:

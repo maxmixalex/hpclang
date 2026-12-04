@@ -121,6 +121,32 @@ int hpclang_rpl_port0_register_library_repaired(
     const struct hpclang_rpl_mutation_io *io, uint32_t number,
     const struct hpclang_rpl_library_registration *expected,
     const struct hpclang_rpl_catalog_repairs *repairs);
+/* Attach a registered, directly mapped Port 0 library using its current hash
+ * and message table addresses. Caller retains mapping/IRQ ownership and
+ * satisfies the HOME relocation contract. Configuration is not executed. */
+int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
+/* Append one DOACPTR at the planned TEMPBOTTOM using the current registered
+ * library's bank-local table. Missing tables return NOT_FOUND before writes.
+ * Caller owns both mappings and supplies cache-growth repairs; on success
+ * position is the wrapper address for attachment or subsequent reclamation. */
+enum hpclang_rpl_library_cache_table
+{
+    HPCLANG_RPL_LIBRARY_HASH_TABLE = 1,
+    HPCLANG_RPL_LIBRARY_MESSAGE_TABLE = 2
+};
+int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
+                                          const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                          uint32_t bank, uint32_t number,
+                                          enum hpclang_rpl_library_cache_table table,
+                                          uint32_t position,
+                                          const struct hpclang_rpl_catalog_repairs *repairs);
+/* Attach a registered Port 1 library through existing cache wrappers. Hold both
+ * mappings, IRQ ownership and the wrappers stable through HOME relocation.
+ * Each absent table requires a zero wrapper. Configuration is not executed. */
+int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
+                                     const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                     uint32_t bank, uint32_t number, uint32_t hash_wrapper,
+                                     uint32_t message_wrapper);
 /* Same repair, ownership and failure contract as Port 0. The caller supplies
  * a stationary, independently qualified ERAM reader in zero-based nibble
  * coordinates, its exclusive bound, and the ROM-proven ERAM switch entry.
