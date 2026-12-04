@@ -172,11 +172,21 @@ jobs:
           python3 tests/e2e/independent-entry/run-hp39-notebook.py \
             --model "$MODEL" --inputs build/independent-hp39-inputs --dist build/x50ng/dist \
             --output build/independent-hp39-run --edit-copy "${firmware[@]}"
+          (cd build/independent-hp39-inputs/"$MODEL"/independent-aplet && sha256sum HP39DIR.CUR HP39DIR.000 HPGCC000.000 HPCRESET.000) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: notebook-${{ matrix.model }}-independent
           if-no-files-found: error
           path: build/independent-hp39-inputs/${{ matrix.model }}/independent-aplet/
+      - uses: actions/download-artifact@v7
+        with:
+          name: notebook-${{ matrix.model }}-independent
+          path: ${{ runner.temp }}/notebook-download
+      - name: Verify downloaded files against the ROM-tested package
+        working-directory: ${{ runner.temp }}/notebook-download
+        run: |
+          test "$(find . -mindepth 1 | wc -l)" -eq 4
+          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -253,6 +263,7 @@ jobs:
             --fixture independent-hpc1 --notebook "$app/notebook.hpc" --dist "$dist" --port0 --preserve-stack \
             --toolchain "$ATFE/bin" --output build/independent-hp48-port0-user
           cmp "$app/notebook-independent-port0.hp" build/independent-hp48-port0-user/artifact/program.HP
+          (cd "$app" && sha256sum notebook-independent.hp notebook-independent-port0.hp) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: notebook-hp48gii-independent
@@ -260,6 +271,15 @@ jobs:
           path: |
             ${{ runner.temp }}/hp48-notebook/notebook-independent.hp
             ${{ runner.temp }}/hp48-notebook/notebook-independent-port0.hp
+      - uses: actions/download-artifact@v7
+        with:
+          name: notebook-hp48gii-independent
+          path: ${{ runner.temp }}/notebook-download
+      - name: Verify downloaded files against the ROM-tested package
+        working-directory: ${{ runner.temp }}/notebook-download
+        run: |
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
+          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -316,6 +336,7 @@ jobs:
             --baseline build/independent-notebook/clean/state \
             --sdk "$RUNNER_TEMP/notebook-sdk" --model "${{ matrix.model }}" --toolchain "$ATFE/bin" \
             --dist "$dist" --output build/empty-port-notebook
+          (cd build/empty-port-notebook && sha256sum DATA.HP USER.HP COPY.HP) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: notebook-${{ matrix.model }}-empty-port1
@@ -324,6 +345,15 @@ jobs:
             build/empty-port-notebook/DATA.HP
             build/empty-port-notebook/USER.HP
             build/empty-port-notebook/COPY.HP
+      - uses: actions/download-artifact@v7
+        with:
+          name: notebook-${{ matrix.model }}-empty-port1
+          path: ${{ runner.temp }}/notebook-download
+      - name: Verify downloaded files against the ROM-tested package
+        working-directory: ${{ runner.temp }}/notebook-download
+        run: |
+          test "$(find . -mindepth 1 | wc -l)" -eq 3
+          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
