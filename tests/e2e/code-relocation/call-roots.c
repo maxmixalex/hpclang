@@ -107,10 +107,8 @@ static int probe_edge(void *context, const struct hpclang_rpl_reference *edge)
         hpclang_rpl_reference_plan_qualified_shift(edge, &maps, p->first, p->end, p->delta, &patch);
     if (result <= 0)
         return result;
-    uint32_t old;
-    if (probe_read_word(p->io, patch.field, 5, &old))
-        return -1;
-    struct hpclang_rpl_reference_edit edit = {1, patch.field, old, patch.value, 5};
+    struct hpclang_rpl_reference_edit edit = {maps.field, patch.field, patch.expected, patch.value,
+                                              5};
     return hpclang_rpl_reference_edits_add(&p->builder, &edit);
 }
 static int probe_mapped_read(void *ctx, uint32_t map, uint32_t at, uint8_t *out)
