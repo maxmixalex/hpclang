@@ -36,35 +36,30 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                                     : HPCLANG_PORT_FLASH;
         uint32_t reads =
             HPCLANG_PORT_ENUMERATE | HPCLANG_PORT_READ_BACKUP | HPCLANG_PORT_READ_LIBRARY;
-        result.implemented = reads;
-        if (port == 0)
-            result.implemented |= HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
-                                  HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY |
-                                  HPCLANG_PORT_REMOVE_LIBRARY | HPCLANG_PORT_REPLACE_LIBRARY |
-                                  HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
-        else
-            result.implemented |= HPCLANG_PORT_CREATE_BACKUP;
-        if (port == 2)
-            result.implemented |= HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
-                                  HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY |
-                                  HPCLANG_PORT_REPLACE_LIBRARY;
-        if (port > 0)
-            result.implemented |= HPCLANG_PORT_CREATE_LIBRARY;
+        const uint32_t create = HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
+        const uint32_t edit = HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
+                              HPCLANG_PORT_REPLACE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY;
+        const uint32_t attach = HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
+        result.implemented = reads | create;
+        if (port != 1)
+            result.implemented |= edit;
+        result.implemented |= port == 2 ? HPCLANG_PORT_RECOVER : attach;
         const struct hpclang_boot_info *boot = hpclang_boot_info();
         if (boot && boot->model == device->model && boot->saturn_state) {
             result.available = reads;
             const struct hpclang_rpl_memory_bounds *bounds =
                 port < 2 ? hpclang_launch_rpl_bounds(boot) : NULL;
-            if (port == 0 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT)
+            if (port == 2 ||
+                (port == 0 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT))
                 result.available = result.implemented;
-            else if (port == 1 && bounds &&
-                     (bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
-                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
-                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
-                     bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES)
-                result.available |= HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
-            else if (port == 2)
-                result.available = result.implemented;
+            if (port == 1 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT) {
+                result.available |= attach;
+                if ((bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
+                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
+                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
+                    bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES)
+                    result.available |= create;
+            }
         }
     }
     *info = result;

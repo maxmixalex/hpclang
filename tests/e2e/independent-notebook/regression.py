@@ -44,7 +44,7 @@ EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
 LOW_MEMORY_RW_BYTES = 20480
 
 
-def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
+def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=False):
     env = dict(os.environ, PATH=str(toolchain) + os.pathsep + os.environ["PATH"])
     if sdk is None:
         sdk = dest / "sdk"
@@ -93,10 +93,12 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False):
         subprocess.run(cmd, env=env, check=True)
     hpc = (dest / "app/notebook.hpc").read_bytes()
     # The normal regression also builds LOWMEM.HP using a smaller mapping.
-    rw_bytes = EDITOR_RW_BYTES if live_editor else LOW_MEMORY_RW_BYTES
+    rw_bytes = EDITOR_RW_BYTES if live_editor or user_only else LOW_MEMORY_RW_BYTES
     image, checksum, offset = builder["read_image"](hpc, rw_bytes)
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         shutil.copyfile(dest / "app/notebook-independent" / name, dest / name)
+    if user_only:
+        return image
     if live_editor:
         build_runner(
             dest,
@@ -186,6 +188,16 @@ def port1_field(ram, at, n):
     return sum(
         ((ram[0x20000 + (at + i) // 2] >> (4 * ((at + i) % 2))) & 15) << (4 * i) for i in range(n)
     )
+
+
+def check_port1_prefix(before, after, end):
+    """Check every nibble owned by the earlier Port 1 objects."""
+    full_bytes = slice(0x20000, 0x20000 + end // 2)
+    assert before[full_bytes] == after[full_bytes], "existing Port 1 object changed"
+    if end % 2:
+        assert port1_field(before, end - 1, 1) == port1_field(after, end - 1, 1), (
+            "last nibble of existing Port 1 object changed"
+        )
 
 
 def editor_pool_usage(ram, image, code_offset, record_start):
@@ -416,12 +428,46 @@ def verify_live_editor(dest, padding, at, toolchain, sdk, spec, flash, font):
     return {"moving_gc": moved, "resumed_draft": "2", "saved_text": "20", "settled_sha256": digest}
 
 
+def prepare_occupied_port(spec, dest, baseline):
+    # Put another backup across the first page boundary before installing code.
+    padding = "ab" * 4500
+    pad_object = word(0x2A2C) + word(5 + len(padding)) + padding
+    if spec.model == "hp50g":
+        # A list containing the string and one character has an odd nibble count.
+        pad_object = word(0x2A74) + pad_object + word(0x29BF) + word(65, 2) + word(0x312B)
+    (dest / "PAD.HP").write_bytes(pack(pad_object))
+    transfer(
+        spec,
+        dest / "padding",
+        baseline,
+        dest,
+        "NBPAD",
+        package_name="PAD.HP",
+        execute=False,
+        remote_commands=["-95 CF HOME NBPAD :1:NBPAD STO", "'NBPAD' PURGE"],
+    )
+    baseline = dest / "padding/state"
+    ram = (baseline / "sram").read_bytes()
+
+    # Stock appends NBLSE after the existing ERAM chain.
+    at = 0
+    while port1_field(ram, at, 5):
+        assert port1_field(ram, at, 5) in (0x2B62, 0x2B40)
+        size = port1_field(ram, at + 5, 5) + 5
+        assert 20 < size <= 0x40000 - at
+        at += size
+    return baseline, at, ram
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--model", choices=("hp49gplus", "hp50g"), default="hp50g")
+    parser.add_argument(
+        "--empty-port", action="store_true", help="test the downloadable objects on empty Port 1"
+    )
     parser.add_argument("--sdk", type=Path, help="reuse an installed SDK from the current sources")
     parser.add_argument(
         "--baseline", type=Path, help="optional no-275 Stock snapshot for the selected model"
@@ -466,38 +512,16 @@ def main():
     else:
         raise ValueError("baseline contains HPCNOTE")
 
-    # Put another backup across the first page boundary before installing code.
-    padding = "ab" * 4500
-    pad_object = word(0x2A2C) + word(5 + len(padding)) + padding
-    if args.model == "hp50g":
-        # A list containing the string and one character has an odd nibble count.
-        pad_object = word(0x2A74) + pad_object + word(0x29BF) + word(65, 2) + word(0x312B)
-    (dest / "PAD.HP").write_bytes(pack(pad_object))
-    transfer(
-        spec,
-        dest / "padding",
-        baseline,
-        dest,
-        "NBPAD",
-        package_name="PAD.HP",
-        execute=False,
-        remote_commands=["-95 CF HOME NBPAD :1:NBPAD STO", "'NBPAD' PURGE"],
-    )
-    baseline = dest / "padding/state"
-    ram = (baseline / "sram").read_bytes()
-
-    # Stock appends NBLSE after the existing ERAM chain.
-    at = 0
-    while port1_field(ram, at, 5):
-        assert port1_field(ram, at, 5) in (0x2B62, 0x2B40)
-        size = port1_field(ram, at + 5, 5) + 5
-        assert 20 < size <= 0x40000 - at
-        at += size
+    if args.empty_port:
+        assert port1_field(ram, 0, 5) == 0, "download requires an empty Port 1"
+        at = 0
+    else:
+        baseline, at, ram = prepare_occupied_port(spec, dest, baseline)
     offset = at + 34
-    assert offset % 2 == int(args.model == "hp50g")
+    assert offset % 2 == int(not args.empty_port and args.model == "hp50g")
     page = ((offset + 8191) // 8192) * 4096
-    assert page >= 8192
-    image = build(dest, args.toolchain.resolve(), profile, args.sdk, at)
+    assert page == 4096 if args.empty_port else page >= 8192
+    image = build(dest, args.toolchain.resolve(), profile, args.sdk, at, user_only=args.empty_port)
     transfer(
         spec,
         dest / "setup",
@@ -509,17 +533,11 @@ def main():
         remote_commands=["-95 CF HOME LEASRC :1:NBLSE STO", "'LEASRC' PURGE"],
     )
     staged = (dest / "setup/state/sram").read_bytes()
+    check_port1_prefix(ram, staged, at)
+    assert port1_field(staged, at, 5) == 0x2B62, "Notebook backup missing at append offset"
     assert staged[0x20000 + page : 0x20000 + page + len(image)] == image
     font = ui["font_rows"](ROOT / "runtime/fonts/generated/newrpl_6a.S")
     hashes = {}
-    card = dest / "notebook.img"
-    media = runpy.run_path(str(ROOT / "tools/e2e-stock-media.py"))
-    files = {
-        "initial_files": {"KEEP.TXT": "Retained card content\n"},
-        "expected_files": {"HPCNOTE.TXT": "202\n"},
-    }
-    media["prepare"](files, card)
-    source = "setup"
     save_keys = "4300 tap two\n4900 tap zero\n5500 tap down\n6200 tap enter\n7600 capture saved\n"
     heap_profile = allocator["allocator_profile"](flash, allocator["MODELS"][args.model])
     for name, previous, editor in (("user-save", "setup", ""), ("user-reopen", "user-save", "20")):
@@ -561,6 +579,17 @@ def main():
                 dest / name, editor, flash, staged[0x20000:0x40000], font, None
             ),
         }
+    if args.empty_port:
+        (dest / "report.json").write_text(json.dumps(hashes, indent=2) + "\n")
+        return
+    card = dest / "notebook.img"
+    media = runpy.run_path(str(ROOT / "tools/e2e-stock-media.py"))
+    files = {
+        "initial_files": {"KEEP.TXT": "Retained card content\n"},
+        "expected_files": {"HPCNOTE.TXT": "202\n"},
+    }
+    media["prepare"](files, card)
+    source = "setup"
     for name, program, package, editor in (
         ("save", "SPLITGC", "RUN.HP", ""),
         ("refused", "NBFULL", "REFUSE.HP", None),
@@ -705,9 +734,7 @@ def main():
     )
     purged_ram = (purge / "state/sram").read_bytes()
     after = purged_ram[0x20000:0x40000]
-    assert after[: at // 2] == staged[0x20000 : 0x20000 + at // 2]
-    if at % 2:
-        assert port1_field(purged_ram, at - 1, 1) == port1_field(staged, at - 1, 1)
+    check_port1_prefix(staged, purged_ram, at)
     assert port1_field(purged_ram, at, 5) == 0
     removed = dest / "removed"
     transfer(

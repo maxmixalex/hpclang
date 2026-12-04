@@ -124,35 +124,20 @@ static int probe_dependency(void *context, uint32_t at, uint8_t value)
     return hpclang_rpl_reference_guards_observe(&p->guard_builder, 1, at, value);
 }
 
-static int probe_node(struct live_probe *p, struct hpclang_rpl_reader *reader, uint32_t at,
-                      uint32_t span)
-{
-    struct hpclang_rpl_reference_node node = {at, span, 0};
-    return hpclang_rpl_reference_visit_guarded_nested(reader, &node, p->scratch->work, 512, 10000,
-                                                      probe_edge, probe_dependency, p);
-}
-static int probe_temp(void *context, uint32_t first, uint32_t span)
-{
-    struct live_probe *p = context;
-    struct hpclang_rpl_reader reader = {p->io->read_nibble, p->io->context};
-    return hpclang_rpl_reference_visit_guarded_objects(&reader, first, span, p->scratch->work, 512,
-                                                       10000, probe_edge, probe_dependency, p);
-}
-static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reader *reader,
-                              uint32_t home, unsigned edit_capacity, unsigned guard_capacity)
+static int probe_collect_once(struct live_probe *p, unsigned edit_capacity, unsigned guard_capacity)
 {
     p->root_count = 0;
     hpclang_rpl_reference_edits_begin(&p->builder, p->edits, edit_capacity);
     hpclang_rpl_reference_guards_begin(&p->guard_builder, p->guards, guard_capacity);
     if (hpclang_rpl_mutation_visit_guarded_roots(p->io, probe_root, probe_dependency, p))
         return 6;
-    if (probe_node(p, reader, home, 0x100000 - home) ||
-        hpclang_rpl_mutation_visit_guarded_temp(p->io, probe_temp, probe_dependency, p))
+    if (hpclang_rpl_mutation_visit_home_temp(p->io, p->scratch->work, 512, 10000, probe_edge,
+                                             probe_dependency, p))
         return 7;
     const struct hpclang_rpl_reference_reader mapped = {probe_mapped_read, p->io};
     return hpclang_rpl_reference_edits_validate(&mapped, p->edits, p->builder.count) ? 8 : 0;
 }
-static int probe_collect(struct live_probe *p, struct hpclang_rpl_reader *reader, uint32_t home)
+static int probe_collect(struct live_probe *p)
 {
     p->root_capacity = 128;
     int result = 5;
@@ -172,7 +157,7 @@ static int probe_collect(struct live_probe *p, struct hpclang_rpl_reader *reader
             result = 5;
             break;
         }
-        result = probe_collect_once(p, reader, home, edit_capacity, guard_capacity);
+        result = probe_collect_once(p, edit_capacity, guard_capacity);
         if (!result)
             break;
         int edits_full = p->builder.error == HPCLANG_RPL_SPAN_BOUNDS;
@@ -333,9 +318,8 @@ static int probe_detach(struct hpclang_rpl_mutation_io *io, int reattach)
 static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t position, uint32_t target,
                             uint32_t bank, int remove)
 {
-    uint32_t bottom, top, end, home;
-    if (probe_read_word(io, 0x806e9, 5, &bottom) || probe_read_word(io, 0x806ee, 5, &top) ||
-        probe_read_word(io, 0x806f3, 5, &end) || probe_read_word(io, 0x80711, 5, &home))
+    uint32_t end;
+    if (probe_read_word(io, 0x806f3, 5, &end))
         return -1;
     struct live_probe *p = calloc(1, sizeof *p);
     if (!p)
@@ -344,8 +328,7 @@ static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t positio
     p->first = position + (remove ? 15 : 0);
     p->end = end;
     p->delta = remove ? -15 : 15;
-    struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
-    int result = probe_collect(p, &reader, home);
+    int result = probe_collect(p);
     if (!result) {
         const struct hpclang_rpl_catalog_repairs repairs = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
@@ -455,30 +438,60 @@ done:
     return result;
 }
 
-static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_reader *source,
-                               uint32_t limit, uint32_t bank, uint32_t number, uint32_t wrapper,
-                               int remove)
+static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int remove,
+                               struct hpclang_rpl_catalog_repairs *repairs)
 {
     struct hpclang_rpl_mutation_io *io = p->io;
-    struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
-    uint32_t home;
-    if (probe_read_word(io, 0x806f3, 5, &p->end) || probe_read_word(io, 0x80711, 5, &home))
+    if (probe_read_word(io, 0x806f3, 5, &p->end))
         return -1;
     p->first = wrapper + (remove ? 15 : 0);
     p->delta = remove ? -15 : 15;
-    if (probe_collect(p, &reader, home))
+    if (probe_collect(p))
         return -1;
-    const struct hpclang_rpl_catalog_repairs repairs = {
+    *repairs = (struct hpclang_rpl_catalog_repairs){
         1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
+    return 0;
+}
+
+static int probe_cache_growth(void *context, uint32_t position,
+                              struct hpclang_rpl_catalog_repairs *repairs)
+{
+    return probe_cache_repairs(context, position, 0, repairs);
+}
+
+static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_reader *source,
+                               uint32_t limit, uint32_t bank, uint32_t number, uint32_t expected,
+                               int remove)
+{
+    struct hpclang_rpl_mutation_io *io = p->io;
+    uint32_t wrapper;
+    int cached;
+    if (hpclang_rpl_port1_plan_library_cache(io, source, limit, bank, number,
+                                             HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &wrapper,
+                                             &cached) ||
+        cached != remove || wrapper != expected)
+        return -1;
+    struct hpclang_rpl_catalog_repairs repairs;
+    if (probe_cache_repairs(p, wrapper, remove, &repairs))
+        return -1;
     if (remove)
         return hpclang_rpl_port1_uncache_library_table(
             io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
     if (hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
-                                              HPCLANG_RPL_LIBRARY_HASH_TABLE, wrapper,
+                                              HPCLANG_RPL_LIBRARY_HASH_TABLE, &wrapper,
                                               &repairs) != HPCLANG_RPL_MUTATION_NOT_FOUND)
         return -1;
-    return hpclang_rpl_port1_cache_library_table(
-        io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
+    uint32_t position = wrapper;
+    if (hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
+                                              HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                              &repairs) ||
+        position != wrapper)
+        return -1;
+    position += 15;
+    return hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
+                                                 HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                                 NULL) ||
+           position != wrapper;
 }
 
 static int probe_register(int port1, unsigned number, uint32_t eram_switch)
@@ -547,7 +560,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     p->first = insertion.slot;
     p->end = end;
     p->delta = 16;
-    int result = probe_collect(p, &reader, home);
+    int result = probe_collect(p);
     if (result)
         goto done;
     const struct hpclang_rpl_catalog_repairs repairs = {
@@ -576,11 +589,15 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                                              wrapper + 1) != HPCLANG_RPL_MUTATION_MALFORMED ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
                                              wrapper) ||
-            hpclang_rpl_mutation_home_detach(&io, number) ||
+            hpclang_port_library_detach(1, number) ||
+            hpclang_port_library_is_registered(1, number) != 1 ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
-            probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
-            hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0, wrapper))
+            hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
+            hpclang_rpl_port1_attach_library_repaired(&io, &source, limit, eram_switch, number,
+                                                      probe_cache_growth, p) ||
+            hpclang_port_library_detach(1, number) || hpclang_port_library_attach(1, number) ||
+            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper + 15)
             goto failed_roundtrip;
     }
     if (remove) {
@@ -591,9 +608,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         p->first = insertion.slot + 16;
         p->end = end + 16;
         p->delta = -16;
-        uint32_t current_home;
-        if (probe_read_word(&io, 0x80711, 5, &current_home) ||
-            probe_collect(p, &reader, current_home) ||
+        if (probe_collect(p) ||
             hpclang_rpl_ram_library_removal_plan(
                 &source, port, limit, port1 ? eram_switch : 0, &reader, io.library_table,
                 0x100000 - io.library_table, number, &removal) != 1)

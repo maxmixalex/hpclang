@@ -3233,6 +3233,38 @@ static int catalog_object_dependency(void *context, uint32_t address, uint8_t va
     return hpclang_rpl_reference_guards_observe(&state->builder, 7, address, value);
 }
 
+static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
+{
+    return mapping == 7 && read_nibble(context, at, value);
+}
+
+static void test_home_temp_reference_dependencies(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(1);
+    prepare_named_char('A');
+    uint32_t bottom = 0x83000, payload = bottom + 6, footer = payload + 15;
+    put_word(0x806e9, 5, bottom);
+    put_word(TEMPTOP, 5, footer + 5);
+    put_word(payload, 5, 0x2baa);
+    put_word(payload + 5, 5, 0x83456);
+    put_word(footer, 5, 21);
+    struct hpclang_rpl_reference_guard guards[64];
+    struct object_guard_state state = {0};
+    struct hpclang_rpl_reference_node workspace[8];
+    hpclang_rpl_reference_guards_begin(&state.builder, guards, 64);
+    assert(!hpclang_rpl_mutation_visit_home_temp(&io, workspace, 8, 8, catalog_object_edge,
+                                                 catalog_object_dependency, &state));
+    assert(state.edges == 2 && !writes);
+    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, NULL};
+    assert(!hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
+    uint32_t dependencies[] = {USEROB, 0x806e9, TEMPTOP, footer, payload + 5};
+    for (unsigned i = 0; i < sizeof dependencies / sizeof *dependencies; ++i) {
+        memory[dependencies[i]] ^= 1;
+        assert(hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
+        memory[dependencies[i]] ^= 1;
+    }
+}
+
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,
                                   struct hpclang_rpl_catalog_locations *locations)
 {
@@ -3271,7 +3303,17 @@ static void test_port1_attach_cached(void)
 {
     struct hpclang_rpl_mutation_io io = setup_home_attachments(0);
     io.library_table = 0x81000;
-    uint32_t hash = 0x81100, message = hash + 15, bank = 0x23c21;
+    uint32_t first = io.library_table + 3, display = first + 1, hash = display + 35;
+    uint32_t message = hash + 15, bank = 0x23c21;
+    put_word(io.library_table, 3, 0);
+    put_word(0x806d0, 5, display);
+    put_word(0x80695, 5, display + 20);
+    put_word(display, 5, 0x2b1e);
+    put_word(display + 5, 5, 30);
+    /* Pixel data deliberately looks like a matching hash wrapper. */
+    put_word(display + 20, 5, 0x2baa);
+    put_word(display + 25, 5, 0x40000);
+    put_word(display + 30, 5, bank);
     struct hpclang_rpl_library_attachment_targets tables = {
         .present = 3, .hash = 0, .messages = 42};
     put_word(0x806e9, 5, message + 15);
@@ -3284,8 +3326,11 @@ static void test_port1_attach_cached(void)
     assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message) ==
            HPCLANG_RPL_MUTATION_MALFORMED);
     assert(!writes);
+    assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, 0, 0) ==
+           HPCLANG_RPL_MUTATION_NOT_FOUND);
+    assert(!writes);
     put_word(message + 10, 5, bank);
-    assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message));
+    assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, 0, 0));
     uint32_t home = get_word(USEROB, 5);
     assert(get_word(home + 5, 3) == 1 && get_word(home + 8, 3) == 123);
     assert(get_word(home + 11, 5) == hash && get_word(home + 16, 5) == message);
@@ -3755,9 +3800,10 @@ static void test_port1_registration_commit(void)
     assert(hpclang_rpl_ram_library_attachment_targets(&eram, 0, 48, 0x23c21, &reader,
                                                       io.library_table, 51, 123, &tables) == 1);
     assert(!tables.present && !tables.hash && !tables.messages);
-    assert(hpclang_rpl_port1_cache_library_table(
-               &io, &eram, 48, 0x23c21, 123, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE,
-               get_word(0x806e9, 5), NULL) == HPCLANG_RPL_MUTATION_NOT_FOUND);
+    uint32_t position = get_word(0x806e9, 5);
+    assert(hpclang_rpl_port1_cache_library_table(&io, &eram, 48, 0x23c21, 123,
+                                                 HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                                 NULL) == HPCLANG_RPL_MUTATION_NOT_FOUND);
     assert(writes == published);
     assert(hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                 51, 123, &removal) == 1);
@@ -3772,6 +3818,16 @@ static void test_port1_registration_commit(void)
     assert(!memcmp(source, bank, sizeof source));
     assert(!hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                  51, 123, &removal));
+}
+
+static int plan_test_cache_growth(void *context, uint32_t position,
+                                  struct hpclang_rpl_catalog_repairs *repairs)
+{
+    unsigned *calls = context;
+    ++*calls;
+    assert(position == (*calls == 1 ? 0x83000u : 0x8300fu));
+    repairs->main_mapping = 1;
+    return *calls == 2 ? HPCLANG_RPL_MUTATION_NOMEM : HPCLANG_RPL_MUTATION_OK;
 }
 
 static void test_port1_cache_registered_tables(void)
@@ -3792,10 +3848,35 @@ static void test_port1_cache_registered_tables(void)
     put_word(57, 4, crc);
     put_word(0x82016, 5, 0x4000e);
     put_word(0x8201b, 5, 0x23c21);
+    uint32_t first = io.library_table + 3 + 2 * 16;
+    put_word(first, 5, 0x2a2c);
+    put_word(first + 5, 5, 0x83000 - first - 5);
+    uint32_t position = 0;
+    int present;
+    unsigned initial = writes;
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, &present));
+    assert(!present && position == 0x83000 && writes == initial);
     assert(!hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
-                                                  HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
+                                                  HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, NULL));
+    assert(position == 0x83000);
+    unsigned cached = writes;
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, &present));
+    assert(present && position == 0x83000 && writes == cached);
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position, &present));
+    assert(!present && position == 0x8300f && writes == cached);
+    assert(!hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                  HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, NULL));
+    assert(writes == cached && position == 0x83000);
+    assert(hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                 HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                                 NULL) == HPCLANG_RPL_MUTATION_MALFORMED);
+    assert(writes == cached && position == 0x83000);
+    position = 0x8300f;
     assert(!hpclang_rpl_port1_cache_library_table(
-        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, 0x8300f, NULL));
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position, NULL));
     assert(get_word(0x83000, 5) == 0x2baa && get_word(0x83005, 5) == 0x40000 + 37 &&
            get_word(0x8300a, 5) == 0x23c21);
     assert(get_word(0x8300f, 5) == 0x2baa && get_word(0x83014, 5) == 0x40000 + 47 &&
@@ -3818,6 +3899,22 @@ static void test_port1_cache_registered_tables(void)
     assert(!hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
                                                     HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
     assert(get_word(0x806e9, 5) == 0x83000 && get_word(0x82016, 5) == 0x4000e);
+    unsigned calls = 0;
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &calls) == HPCLANG_RPL_MUTATION_NOMEM);
+    assert(calls == 2 && get_word(0x806e9, 5) == 0x8300f && get_word(0x92005, 3) == 0);
+    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                      plan_test_cache_growth, &calls));
+    uint32_t home = get_word(USEROB, 5);
+    assert(calls == 3 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
+    assert(get_word(home + 8, 3) == 20 && get_word(home + 11, 5) == 0x83000 &&
+           get_word(home + 16, 5) == 0x8300f);
+    prior = writes;
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &calls) == HPCLANG_RPL_MUTATION_EXISTS);
+    assert(calls == 3 && writes == prior);
 }
 
 static void test_catalog_alias_repairs(void)
@@ -5131,6 +5228,7 @@ int main(void)
     test_catalog_alias_repairs();
     test_port0_registration_commit();
     test_port1_registration_commit();
+    test_home_temp_reference_dependencies();
     test_port1_cache_registered_tables();
     test_catalog_insert_commit();
     test_catalog_remove_commit();

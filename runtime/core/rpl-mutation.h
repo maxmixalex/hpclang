@@ -5,6 +5,7 @@
 
 #include "object-snapshot.h"
 #include "rpl-object-span.h"
+#include "rpl-reference.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -167,6 +168,18 @@ extern "C"
                                                 hpclang_rpl_root_dependency_fn dependency,
                                                 void *context);
 
+    /* Visit current HOME, then the objects in each validated TEMP allocation.
+     * Observe the HOME pointer, TEMP boundaries/footers and object parser reads.
+     * The node budget applies to HOME and independently to each allocation.
+     * Hold the mapping stable; discard partial observations on any nonzero
+     * return. Opaque and execution events require separate classification. */
+    int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *io,
+                                             struct hpclang_rpl_reference_node *workspace,
+                                             uint32_t capacity, uint32_t budget,
+                                             hpclang_rpl_reference_visit_fn visit,
+                                             hpclang_rpl_reference_dependency_fn dependency,
+                                             void *context);
+
     /* Exact lookup with every chain-read dependency observed as above. A
      * dependency callback failure propagates unchanged and preserves nibbles.
      * Discard partial dependencies on any failure, including NOT_FOUND; this
@@ -308,7 +321,8 @@ extern "C"
     struct hpclang_rpl_library_attachment_targets;
     /* Attach a registered Port 1 library using its resolved bank-local tables.
      * The caller keeps both mappings and the registration stable, owns each
-     * supplied wrapper at a proven cache object boundary and satisfies the HOME
+     * supplied wrapper at a proven cache object boundary (zero discovers a
+     * matching wrapper for a present table), and satisfies the HOME
      * relocation contract above. Check cache bounds and wrapper contents before
      * writing HOME. Absent tables require zero wrapper addresses. */
     int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
@@ -437,6 +451,14 @@ extern "C"
     int hpclang_rpl_mutation_cache_acptr_insert(const struct hpclang_rpl_mutation_io *io,
                                                 uint32_t position, uint32_t target,
                                                 uint32_t bank_switch,
+                                                const struct hpclang_rpl_catalog_repairs *repairs);
+    int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                              uint32_t target, uint32_t bank, uint32_t *position,
+                                              int *cached);
+    /* Reuse an existing banked table wrapper, or append at the planned position
+     * with the supplied growth repairs. On success position identifies the wrapper. */
+    int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                                uint32_t *position, uint32_t target, uint32_t bank,
                                                 const struct hpclang_rpl_catalog_repairs *repairs);
     int hpclang_rpl_mutation_cache_acptr_remove(const struct hpclang_rpl_mutation_io *io,
                                                 uint32_t position, uint32_t target,

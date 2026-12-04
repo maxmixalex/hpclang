@@ -2475,6 +2475,27 @@ static void test_backup_overlap(void)
     assert(hpclang_rpl_reference_composite_overlap(&reader, 0, 0x2b62, 0x41008, 0x41009) < 0);
 }
 
+static void test_opaque_stack_objects(void)
+{
+    struct image image = {.size = 25, .fail = UINT32_MAX};
+    const struct hpclang_rpl_reader reader = {read_nibble, &image};
+    const uint32_t types[] = {0x2a4e, 0x2b88, 0x2bcc, 0x2dcc, 0x2a2c, 0x2911};
+    put(&image, 0, 0x2a74, 5);
+    for (unsigned i = 0; i < sizeof types / sizeof types[0]; ++i) {
+        uint32_t type = types[i];
+        int scalar = type == 0x2a2c || type == 0x2911;
+        put(&image, 5, type, 5);
+        put(&image, 10, type == 0x2911 ? 0x41008 : 10, 5);
+        put(&image, 15, type == 0x2911 ? 0x312b : 0x41008, 5);
+        put(&image, 20, 0x312b, 5);
+        int expected = scalar ? 0 : HPCLANG_RPL_SPAN_UNSUPPORTED;
+        assert(hpclang_rpl_reference_composite_overlap(&reader, 5, type, 0x41008, 0x41009) ==
+               expected);
+        assert(hpclang_rpl_reference_composite_overlap(&reader, 0, 0x2a74, 0x41008, 0x41009) ==
+               expected);
+    }
+}
+
 static void test_list_overlap(void)
 {
     struct image image = {.size = 35, .fail = UINT32_MAX};
@@ -2559,6 +2580,7 @@ static void test_tagged_overlap(void)
 int main(void)
 {
     test_backup_overlap();
+    test_opaque_stack_objects();
     test_list_overlap();
     test_sequence_stack_overlap();
     test_tagged_overlap();

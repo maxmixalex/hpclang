@@ -365,9 +365,13 @@ the registered copy, 0 for a missing or different copy, and -1 on error.
 Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
 When Port 0 advertises `HPCLANG_PORT_ATTACH_LIBRARY`, call
 `hpclang_port_library_attach(0, id)` to attach its registered library to HOME.
-An existing attachment returns -1 with `errno == EEXIST`.
-Use `hpclang_port_library_detach(0, id)` to remove the HOME attachment. The
-library stays registered and can be attached again.
+On HP49g+ and HP50g, `hpclang_port_library_attach(1, id)` also supports
+registered Port 1 libraries with no tables or with their hash and message
+tables already cached. A missing required wrapper returns -1 with
+`errno == ENOENT`. An existing attachment returns -1 with `errno == EEXIST`.
+Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment
+for the registered Port 0 or Port 1 copy. The library stays registered. Port 1
+table caches remain available for reuse.
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
