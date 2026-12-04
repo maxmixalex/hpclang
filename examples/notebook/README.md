@@ -203,9 +203,10 @@ low-memory regression uses a 20 KiB mapping.
 
 ### Application sizing
 
-The application selects picolibc's integer-only formatter because it displays
-integer dates, port indices and error codes. Remove that target's
-`vfprintf=__i_vfprintf` link option if adding floating-point format conversions.
+Notebook uses picolibc's minimal formatter for status messages and writes
+the fixed-width clock digits directly. If you add conversions that need
+field widths or floating point, select a formatter that supports them in
+the example's CMake target.
 Its UI arena reserves the controls advertised by the current launch context:
 10 base nodes, two per readable Port, and one for file export (17 at most),
 with 512 bytes per text buffer. Card removal does not change this reservation.

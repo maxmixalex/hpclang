@@ -36,7 +36,7 @@ int hpclang_datetime_read(struct hpclang_datetime *out)
         errno = clock_error;
         return -1;
     }
-    *out = (struct hpclang_datetime){2026, 10, 14, 12, 34, 56};
+    *out = (struct hpclang_datetime){2006, 1, 14, 0, 34, 5};
     return 0;
 }
 int notebook_load(char text[NOTEBOOK_CAPACITY])
@@ -120,7 +120,7 @@ static void run(unsigned height, unsigned ports, int files, unsigned expected_no
     load_error = save_error = clock_error = 0;
     struct notebook note;
     notebook_init(&note);
-    assert(!strcmp(note.text, "saved") && !strcmp(note.clock, "2026-10-14 12:34:56"));
+    assert(!strcmp(note.text, "saved") && !strcmp(note.clock, "2006-01-14 00:34:05"));
     memset(note.text, 'x', sizeof(note.text) - 1);
     note.text[sizeof(note.text) - 1] = 0;
     assert(notebook_view(ui, renderer, &note, 131, (int)height) == 0);

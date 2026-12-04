@@ -26,15 +26,27 @@ struct hpclang_ui_config notebook_ui_config(void)
     return config;
 }
 
+static void two_digits(char *out, unsigned value)
+{
+    out[0] = (char)('0' + value / 10);
+    out[1] = (char)('0' + value % 10);
+}
+
 static void clock_read(struct notebook *note)
 {
     struct hpclang_datetime now;
-    if (hpclang_datetime_read(&now))
+    if (hpclang_datetime_read(&now)) {
         snprintf(note->clock, sizeof(note->clock), "Clock error %d", errno);
-    else
-        snprintf(note->clock, sizeof(note->clock), "%04lu-%02lu-%02lu %02lu:%02lu:%02lu",
-                 (unsigned long)now.year, (unsigned long)now.month, (unsigned long)now.day,
-                 (unsigned long)now.hour, (unsigned long)now.minute, (unsigned long)now.second);
+        return;
+    }
+    strcpy(note->clock, "0000-00-00 00:00:00");
+    two_digits(note->clock, now.year / 100);
+    two_digits(note->clock + 2, now.year % 100);
+    two_digits(note->clock + 5, now.month);
+    two_digits(note->clock + 8, now.day);
+    two_digits(note->clock + 11, now.hour);
+    two_digits(note->clock + 14, now.minute);
+    two_digits(note->clock + 17, now.second);
 }
 
 static void storage_error(struct notebook *note, const char *operation, int error)
