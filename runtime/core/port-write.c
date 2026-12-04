@@ -125,9 +125,9 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
     struct hpclang_rpl_mutation_io roots;
     if (!hpclang_rpl_stock_mutation_io(&roots, &memory))
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    int temp = hpclang_rpl_port1_check_temp(&roots, first, end);
-    if (temp == HPCLANG_RPL_MUTATION_BUSY)
-        return temp;
+    int payloads = hpclang_rpl_port1_check_temp_cache(&roots, first, end);
+    if (payloads == HPCLANG_RPL_MUTATION_BUSY)
+        return payloads;
     const struct hpclang_rpl_reader reader = {roots.read_nibble, roots.context};
     int home = hpclang_rpl_port1_home_value_overlap(&reader, first, end);
     if (home > 0)
@@ -155,8 +155,8 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
         if (cpu > 0)
             return HPCLANG_RPL_MUTATION_BUSY;
     }
-    if (temp && temp != HPCLANG_RPL_MUTATION_UNSUPPORTED)
-        return temp;
+    if (payloads && payloads != HPCLANG_RPL_MUTATION_UNSUPPORTED)
+        return payloads;
     if (home == HPCLANG_RPL_SPAN_UNAVAILABLE || backups == HPCLANG_RPL_SPAN_UNAVAILABLE ||
         tables == HPCLANG_RPL_SPAN_UNAVAILABLE || stack == HPCLANG_RPL_STACK_UNAVAILABLE ||
         cpu == HPCLANG_RPL_SPAN_UNAVAILABLE)
