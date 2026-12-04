@@ -1133,6 +1133,9 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
     case 0x2b62: /* backup */
     case 0x2e92: /* ROMPTR */
     case 0x26ac: /* FLASHPTR */
+    case 0x2a4e: /* binary data */
+    case 0x2b88: /* extension data */
+    case 0x2bcc: /* extension data */
     case 0x2dcc: /* CODE */
         break;
     default:
