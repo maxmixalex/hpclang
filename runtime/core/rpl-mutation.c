@@ -1284,6 +1284,54 @@ static int store_result_to_mutation(int result)
     }
 }
 
+struct object_reference_scan
+{
+    struct hpclang_rpl_reader reader;
+    struct hpclang_rpl_reference_node *workspace;
+    uint32_t capacity, budget;
+    hpclang_rpl_reference_visit_fn visit;
+    hpclang_rpl_reference_dependency_fn dependency;
+    void *context;
+};
+
+static int visit_temp_references(void *context, uint32_t address, uint32_t length)
+{
+    struct object_reference_scan *scan = context;
+    return hpclang_rpl_reference_visit_guarded_objects(
+        &scan->reader, address, length, scan->workspace, scan->capacity, scan->budget, scan->visit,
+        scan->dependency, scan->context);
+}
+
+int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *io,
+                                         struct hpclang_rpl_reference_node *workspace,
+                                         uint32_t capacity, uint32_t budget,
+                                         hpclang_rpl_reference_visit_fn visit,
+                                         hpclang_rpl_reference_dependency_fn dependency,
+                                         void *context)
+{
+    if (!io_ready(io) || !workspace || !capacity || !budget || !visit || !dependency)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    struct guarded_root_scan guard = {io, dependency, context, 0};
+    const struct hpclang_rpl_reader guarded = {guarded_root_read, &guard};
+    uint32_t home;
+    int result = hpclang_rpl_store_home_object(&guarded, &home);
+    if (result)
+        return guard.error ? guard.error : store_result_to_mutation(result);
+    struct object_reference_scan scan = {
+        {io->read_nibble, io->context}, workspace, capacity, budget, visit, dependency, context};
+    const struct hpclang_rpl_reference_node root = {home, 0x100000u - home, 0};
+    result = hpclang_rpl_reference_visit_guarded_nested(&scan.reader, &root, workspace, capacity,
+                                                        budget, visit, dependency, context);
+    if (result)
+        return result;
+    struct hpclang_rpl_mutation_io observed = *io;
+    observed.read_nibble = guarded_root_read;
+    observed.write_nibble = guarded_root_write;
+    observed.context = &guard;
+    result = hpclang_rpl_mutation_visit_temp(&observed, visit_temp_references, &scan);
+    return guard.error ? guard.error : result;
+}
+
 static int object_span_result_to_mutation(int result)
 {
     switch (result) {
@@ -1778,6 +1826,93 @@ int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_i
     return commit_userob_shift(io, &geometry, &directory_plan);
 }
 
+static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
+                            uint32_t target, uint32_t bank, uint32_t *position)
+{
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    uint32_t display, pixels;
+    /* On HP49g+/HP50g, one alignment nibble can precede the first display
+     * GROB. Its two native roots identify the object and its pixel data. */
+    int result = read_word(io, 0x806d0u, 5, &display);
+    if (!result)
+        result = read_word(io, 0x80695u, 5, &pixels);
+    if (result)
+        return result;
+    for (uint32_t at = first; at < end;) {
+        uint32_t prologue, span;
+        if (display == at + 1 && pixels == display + 20 && end - display >= 20) {
+            result = read_word(io, display, 5, &prologue);
+            if (result)
+                return result;
+            if (prologue == 0x02b1eu)
+                at = display;
+        }
+        result = hpclang_rpl_object_span(&reader, at, end - at, &span);
+        if (result)
+            return object_span_result_to_mutation(result);
+        result = read_word(io, at, 5, &prologue);
+        if (result)
+            return result;
+        if (prologue == 0x02baau) {
+            uint32_t address, selector;
+            result = read_word(io, at + 5, 5, &address);
+            if (!result)
+                result = read_word(io, at + 10, 5, &selector);
+            if (result)
+                return result;
+            if (address == target && selector == bank) {
+                *position = at;
+                return HPCLANG_RPL_MUTATION_OK;
+            }
+        }
+        at += span;
+    }
+    return HPCLANG_RPL_MUTATION_NOT_FOUND;
+}
+
+int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t target,
+                                          uint32_t bank, uint32_t *position, int *cached)
+{
+    if (!io_ready(io) || !position || !cached)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u ||
+        target < 0x40000u || target >= 0x80000u || !bank || bank > 0xfffffu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t count, bottom;
+    int result = read_word(io, io->library_table, 3, &count);
+    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, &bottom)))
+        return result;
+    uint32_t first = io->library_table + 3u + 16u * count;
+    if (first > bottom)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    result = find_cache_acptr(io, first, bottom, target, bank, position);
+    if (result && result != HPCLANG_RPL_MUTATION_NOT_FOUND)
+        return result;
+    *cached = result == HPCLANG_RPL_MUTATION_OK;
+    if (!*cached)
+        *position = bottom;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                            uint32_t *position, uint32_t target, uint32_t bank,
+                                            const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!position)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    uint32_t resolved;
+    int cached;
+    int result = hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, &resolved, &cached);
+    if (result)
+        return result;
+    if (cached) {
+        *position = resolved;
+        return HPCLANG_RPL_MUTATION_OK;
+    }
+    /* The caller planned repairs for *position. Insert rechecks TEMPBOTTOM. */
+    return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
+}
+
 int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
                                     const struct hpclang_rpl_library_attachment_targets *tables,
                                     uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)
@@ -1794,7 +1929,7 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
     uint32_t first = io->library_table + 3u + 16u * count;
     if (first > bottom)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    const uint32_t fields[] = {hash_wrapper, message_wrapper};
+    uint32_t fields[] = {hash_wrapper, message_wrapper};
     const uint32_t targets[] = {tables->hash, tables->messages};
     for (unsigned i = 0; i < 2; ++i) {
         if (!(tables->present & (1u << i))) {
@@ -1802,14 +1937,21 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             continue;
         }
-        if (targets[i] >= 0x40000u || fields[i] < first || fields[i] > bottom ||
-            bottom - fields[i] < 15u)
+        if (targets[i] >= 0x40000u)
+            return HPCLANG_RPL_MUTATION_MALFORMED;
+        if (!fields[i]) {
+            result = find_cache_acptr(io, first, bottom, 0x40000u + targets[i], bank, &fields[i]);
+            if (result)
+                return result;
+            continue;
+        }
+        if (fields[i] < first || fields[i] > bottom || bottom - fields[i] < 15u)
             return HPCLANG_RPL_MUTATION_MALFORMED;
         result = check_cache_acptr(io, fields[i], 0x40000u + targets[i], bank);
         if (result)
             return result;
     }
-    return hpclang_rpl_mutation_home_attach(io, number, hash_wrapper, message_wrapper);
+    return hpclang_rpl_mutation_home_attach(io, number, fields[0], fields[1]);
 }
 
 int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,

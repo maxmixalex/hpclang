@@ -125,20 +125,30 @@ int hpclang_rpl_port0_register_library_repaired(
  * and message table addresses. Caller retains mapping/IRQ ownership and
  * satisfies the HOME relocation contract. Configuration is not executed. */
 int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
-/* Append one DOACPTR at the planned TEMPBOTTOM using the current registered
+/* Reuse a matching DOACPTR or append at the planned TEMPBOTTOM using the registered
  * library's bank-local table. Missing tables return NOT_FOUND before writes.
  * Caller owns both mappings and supplies cache-growth repairs; on success
- * position is the wrapper address for attachment or subsequent reclamation. */
+ * position is the resolved wrapper address for attachment. Reuse does not
+ * grant ownership for reclamation. */
 enum hpclang_rpl_library_cache_table
 {
     HPCLANG_RPL_LIBRARY_HASH_TABLE = 1,
     HPCLANG_RPL_LIBRARY_MESSAGE_TABLE = 2
 };
+/* Locate a registered table before collecting relocation repairs. On success
+ * position identifies the existing wrapper (cached) or current append position.
+ * NOT_FOUND means the registration or requested table is absent. A matching
+ * wrapper alone does not grant authority to remove it. */
+int hpclang_rpl_port1_plan_library_cache(const struct hpclang_rpl_mutation_io *io,
+                                         const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                         uint32_t bank, uint32_t number,
+                                         enum hpclang_rpl_library_cache_table table,
+                                         uint32_t *position, int *cached);
 int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,
                                           enum hpclang_rpl_library_cache_table table,
-                                          uint32_t position,
+                                          uint32_t *position,
                                           const struct hpclang_rpl_catalog_repairs *repairs);
 /* Remove an owned cache wrapper before unregistering its library. Position must
  * be a proven cache object boundary. Keep both mappings stable and supply all
@@ -150,9 +160,22 @@ int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io
                                             enum hpclang_rpl_library_cache_table table,
                                             uint32_t position,
                                             const struct hpclang_rpl_catalog_repairs *repairs);
+/* Plan complete repairs for one 15-nibble insertion into the current cache.
+ * The callback must leave Stock memory unchanged and keep repair buffers valid
+ * until the next call or return from attach. The caller owns both mappings.
+ * A completed cache insertion survives a later planning or HOME attachment
+ * failure. A retry reuses it and plans only the remaining insertions. */
+typedef int (*hpclang_rpl_cache_growth_plan_fn)(void *context, uint32_t position,
+                                                struct hpclang_rpl_catalog_repairs *repairs);
+int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                              uint32_t bank, uint32_t number,
+                                              hpclang_rpl_cache_growth_plan_fn plan, void *context);
+
 /* Attach a registered Port 1 library through existing cache wrappers. Hold both
  * mappings, IRQ ownership and the wrappers stable through HOME relocation.
- * Each absent table requires a zero wrapper. Configuration is not executed. */
+ * An absent table requires zero. For a present table, zero requests lookup by
+ * target and bank in the current cache. Configuration is not executed. */
 int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
                                      const struct hpclang_rpl_reader *eram, uint32_t limit,
                                      uint32_t bank, uint32_t number, uint32_t hash_wrapper,

@@ -280,6 +280,7 @@ static void test_ram_library_binding(void)
     put_word(0x86123, port0 + 16);
     assert(hpclang_port_library_is_registered(0, 123) == 1);
     assert(hpclang_port_library_is_registered(1, 123) == 0);
+    assert(hpclang_port_library_detach(1, 123) == -1 && errno == ENOENT);
     device.family = HPCLANG_FAMILY_HP48;
     boot.model = device.model = HPCLANG_MODEL_HP48GII;
     assert(hpclang_port_library_is_registered(0, 123) == 1);
@@ -293,6 +294,7 @@ static void test_ram_library_binding(void)
     assert(hpclang_port_library_detach(0, 123) == -1 && errno == ENOENT);
     put_word(0x26c39, 0);
     assert(hpclang_port_library_is_registered(1, 123) == -1 && errno == ENOTSUP);
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOTSUP);
     memory[port0 + 42] ^= 1;
     assert(hpclang_port_library_is_registered(0, 123) == -1 && errno == EILSEQ);
     assert(hpclang_port_library_detach(0, 123) == -1 && errno == EILSEQ);
@@ -387,8 +389,8 @@ static void test_discovery(void)
             assert((info.implemented & reads) == (present ? reads : 0));
             assert(!!(info.implemented & HPCLANG_PORT_CREATE_LIBRARY) == present);
             assert(!!(info.implemented & HPCLANG_PORT_RECOVER) == (present && port == 2));
-            assert(!!(info.implemented & HPCLANG_PORT_ATTACH_LIBRARY) == (present && port == 0));
-            assert(!!(info.implemented & HPCLANG_PORT_DETACH_LIBRARY) == (present && port == 0));
+            assert(!!(info.implemented & HPCLANG_PORT_ATTACH_LIBRARY) == (present && port < 2));
+            assert(!!(info.implemented & HPCLANG_PORT_DETACH_LIBRARY) == (present && port < 2));
             if (present)
                 assert(info.medium == port + HPCLANG_PORT_MAIN_RAM);
             boot.saturn_state = 1;
@@ -416,7 +418,7 @@ static void test_discovery(void)
     assert(hpclang_port_library_detach(0, 123) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_attach(0, 4096) == -1 && errno == EINVAL);
     assert(hpclang_port_library_attach(3, 123) == -1 && errno == EINVAL);
-    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOTSUP);
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_attach(2, 123) == -1 && errno == ENOTSUP);
     device.model = boot.model = HPCLANG_MODEL_HP50G;
     device.family = HPCLANG_FAMILY_HP4950;
@@ -430,17 +432,20 @@ static void test_discovery(void)
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
     assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
     bounds.port1_limit = HPCLANG_RPL_PORT1_NIBBLES + 1;
-    assert(hpclang_port_query(1, &info) == 0 && info.available == reads);
+    assert(hpclang_port_query(1, &info) == 0 &&
+           info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
     bounds.port1_limit = 0;
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V2;
-    assert(hpclang_port_query(1, &info) == 0 && info.available == reads);
+    assert(hpclang_port_query(1, &info) == 0 &&
+           info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
     assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
     size_t legacy_size = offsetof(struct hpclang_rpl_memory_bounds, port1_limit);
     void *legacy = malloc(legacy_size);
     assert(legacy);
     memcpy(legacy, &bounds, legacy_size);
     boot.platform_cookie = (uintptr_t)legacy | HPCLANG_PLATFORM_COOKIE_RPL_BOUNDS_TAG;
-    assert(hpclang_port_query(1, &info) == 0 && info.available == reads);
+    assert(hpclang_port_query(1, &info) == 0 &&
+           info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
     assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
     free(legacy);
     boot.platform_cookie = 0;

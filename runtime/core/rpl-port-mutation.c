@@ -812,18 +812,31 @@ static int port1_cache_target(const struct hpclang_rpl_mutation_io *io,
     return HPCLANG_RPL_MUTATION_OK;
 }
 
+int hpclang_rpl_port1_plan_library_cache(const struct hpclang_rpl_mutation_io *io,
+                                         const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                         uint32_t bank, uint32_t number,
+                                         enum hpclang_rpl_library_cache_table table,
+                                         uint32_t *position, int *cached)
+{
+    uint32_t target;
+    int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
+    if (result)
+        return result;
+    return hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, position, cached);
+}
+
 int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,
                                           enum hpclang_rpl_library_cache_table table,
-                                          uint32_t position,
+                                          uint32_t *position,
                                           const struct hpclang_rpl_catalog_repairs *repairs)
 {
     uint32_t target;
     int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
     if (result)
         return result;
-    return hpclang_rpl_mutation_cache_acptr_insert(io, position, target, bank, repairs);
+    return hpclang_rpl_mutation_ensure_cache_acptr(io, position, target, bank, repairs);
 }
 
 int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io *io,
@@ -851,6 +864,50 @@ int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
         return result;
     return hpclang_rpl_port1_attach_cached(io, number, &tables, bank, hash_wrapper,
                                            message_wrapper);
+}
+
+int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                              uint32_t bank, uint32_t number,
+                                              hpclang_rpl_cache_growth_plan_fn plan, void *context)
+{
+    struct hpclang_rpl_library_attachment_targets tables;
+    int result = port1_attachment_targets(io, eram, limit, bank, number, &tables);
+    if (result)
+        return result;
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    uint32_t home;
+    result = hpclang_rpl_store_home_object(&reader, &home);
+    if (result)
+        return result == HPCLANG_RPL_STORE_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
+                                                       : HPCLANG_RPL_MUTATION_MALFORMED;
+    result = hpclang_rpl_home_library_attached(&reader, home, 0x100000u - home, number);
+    if (result)
+        return result == 1 ? HPCLANG_RPL_MUTATION_EXISTS : parse_error(result);
+
+    const uint32_t targets[] = {tables.hash, tables.messages};
+    uint32_t wrappers[2] = {0};
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!(tables.present & (1u << i)))
+            continue;
+        int cached;
+        uint32_t target = 0x40000u + targets[i];
+        result = hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, &wrappers[i], &cached);
+        if (result)
+            return result;
+        if (cached)
+            continue;
+        if (!plan)
+            return HPCLANG_RPL_MUTATION_NOT_FOUND;
+        struct hpclang_rpl_catalog_repairs repairs = {0};
+        result = plan(context, wrappers[i], &repairs);
+        if (result)
+            return result;
+        result = hpclang_rpl_mutation_cache_acptr_insert(io, wrappers[i], target, bank, &repairs);
+        if (result)
+            return result;
+    }
+    return hpclang_rpl_port1_attach_cached(io, number, &tables, bank, wrappers[0], wrappers[1]);
 }
 
 int hpclang_rpl_port0_register_library_repaired(
