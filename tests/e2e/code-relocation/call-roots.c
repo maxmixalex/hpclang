@@ -131,8 +131,8 @@ static int probe_collect_once(struct live_probe *p, unsigned edit_capacity, unsi
     hpclang_rpl_reference_guards_begin(&p->guard_builder, p->guards, guard_capacity);
     if (hpclang_rpl_mutation_visit_guarded_roots(p->io, probe_root, probe_dependency, p))
         return 6;
-    if (hpclang_rpl_mutation_visit_home_temp(p->io, p->scratch->work, 512, 10000, probe_edge,
-                                             probe_dependency, p))
+    if (hpclang_rpl_mutation_visit_home_temp_cache(p->io, p->scratch->work, 512, 10000, probe_edge,
+                                                   probe_dependency, p))
         return 7;
     const struct hpclang_rpl_reference_reader mapped = {probe_mapped_read, p->io};
     return hpclang_rpl_reference_edits_validate(&mapped, p->edits, p->builder.count) ? 8 : 0;

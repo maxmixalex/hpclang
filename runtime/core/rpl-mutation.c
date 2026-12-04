@@ -1294,7 +1294,7 @@ struct object_reference_scan
     void *context;
 };
 
-static int visit_temp_references(void *context, uint32_t address, uint32_t length)
+static int visit_payload_references(void *context, uint32_t address, uint32_t length)
 {
     struct object_reference_scan *scan = context;
     return hpclang_rpl_reference_visit_guarded_objects(
@@ -1302,12 +1302,12 @@ static int visit_temp_references(void *context, uint32_t address, uint32_t lengt
         scan->dependency, scan->context);
 }
 
-int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *io,
-                                         struct hpclang_rpl_reference_node *workspace,
-                                         uint32_t capacity, uint32_t budget,
-                                         hpclang_rpl_reference_visit_fn visit,
-                                         hpclang_rpl_reference_dependency_fn dependency,
-                                         void *context)
+int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation_io *io,
+                                               struct hpclang_rpl_reference_node *workspace,
+                                               uint32_t capacity, uint32_t budget,
+                                               hpclang_rpl_reference_visit_fn visit,
+                                               hpclang_rpl_reference_dependency_fn dependency,
+                                               void *context)
 {
     if (!io_ready(io) || !workspace || !capacity || !budget || !visit || !dependency)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
@@ -1328,7 +1328,9 @@ int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *i
     observed.read_nibble = guarded_root_read;
     observed.write_nibble = guarded_root_write;
     observed.context = &guard;
-    result = hpclang_rpl_mutation_visit_temp(&observed, visit_temp_references, &scan);
+    result = hpclang_rpl_mutation_visit_temp(&observed, visit_payload_references, &scan);
+    if (!result)
+        result = hpclang_rpl_mutation_visit_cache(&observed, visit_payload_references, &scan);
     return guard.error ? guard.error : result;
 }
 

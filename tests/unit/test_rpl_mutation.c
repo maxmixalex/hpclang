@@ -3256,7 +3256,7 @@ static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t 
     return mapping == 7 && read_nibble(context, at, value);
 }
 
-static void test_home_temp_reference_dependencies(void)
+static void test_home_temp_cache_dependencies(void)
 {
     struct hpclang_rpl_mutation_io io = setup(1);
     prepare_named_char('A');
@@ -3266,16 +3266,21 @@ static void test_home_temp_reference_dependencies(void)
     put_word(payload, 5, 0x2baa);
     put_word(payload + 5, 5, 0x83456);
     put_word(footer, 5, 21);
+    io.library_table = bottom - 18;
+    put_word(io.library_table, 3, 0);
+    put_word(bottom - 15, 5, 0x2baa);
+    put_word(bottom - 10, 5, 0x84789);
     struct hpclang_rpl_reference_guard guards[64];
     struct object_guard_state state = {0};
     struct hpclang_rpl_reference_node workspace[8];
     hpclang_rpl_reference_guards_begin(&state.builder, guards, 64);
-    assert(!hpclang_rpl_mutation_visit_home_temp(&io, workspace, 8, 8, catalog_object_edge,
-                                                 catalog_object_dependency, &state));
-    assert(state.edges == 2 && !writes);
+    assert(!hpclang_rpl_mutation_visit_home_temp_cache(&io, workspace, 8, 8, catalog_object_edge,
+                                                       catalog_object_dependency, &state));
+    assert(state.edges == 3 && !writes);
     const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, NULL};
     assert(!hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
-    uint32_t dependencies[] = {USEROB, 0x806e9, TEMPTOP, footer, payload + 5};
+    uint32_t dependencies[] = {USEROB,           0x806e9, TEMPTOP, footer,      payload + 5,
+                               io.library_table, 0x806d0, 0x80695, bottom - 15, bottom - 10};
     for (unsigned i = 0; i < sizeof dependencies / sizeof *dependencies; ++i) {
         memory[dependencies[i]] ^= 1;
         assert(hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
@@ -5246,7 +5251,7 @@ int main(void)
     test_catalog_alias_repairs();
     test_port0_registration_commit();
     test_port1_registration_commit();
-    test_home_temp_reference_dependencies();
+    test_home_temp_cache_dependencies();
     test_port1_cache_registered_tables();
     test_catalog_insert_commit();
     test_catalog_remove_commit();

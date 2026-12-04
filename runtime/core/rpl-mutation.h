@@ -173,17 +173,17 @@ extern "C"
                                                 hpclang_rpl_root_dependency_fn dependency,
                                                 void *context);
 
-    /* Visit current HOME, then the objects in each validated TEMP allocation.
-     * Observe the HOME pointer, TEMP boundaries/footers and object parser reads.
-     * The node budget applies to HOME and independently to each allocation.
+    /* Visit HOME, TEMP allocations and the objects in the Stock catalog cache.
+     * Observe their bounds, TEMP footers, display alignment roots and object parser reads.
+     * The node budget applies independently to HOME, each allocation and each cache object.
      * Hold the mapping stable; discard partial observations on any nonzero
      * return. Opaque and execution events require separate classification. */
-    int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *io,
-                                             struct hpclang_rpl_reference_node *workspace,
-                                             uint32_t capacity, uint32_t budget,
-                                             hpclang_rpl_reference_visit_fn visit,
-                                             hpclang_rpl_reference_dependency_fn dependency,
-                                             void *context);
+    int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation_io *io,
+                                                   struct hpclang_rpl_reference_node *workspace,
+                                                   uint32_t capacity, uint32_t budget,
+                                                   hpclang_rpl_reference_visit_fn visit,
+                                                   hpclang_rpl_reference_dependency_fn dependency,
+                                                   void *context);
 
     /* Exact lookup with every chain-read dependency observed as above. A
      * dependency callback failure propagates unchanged and preserves nibbles.
