@@ -812,6 +812,19 @@ static int port1_cache_target(const struct hpclang_rpl_mutation_io *io,
     return HPCLANG_RPL_MUTATION_OK;
 }
 
+int hpclang_rpl_port1_plan_library_cache(const struct hpclang_rpl_mutation_io *io,
+                                         const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                         uint32_t bank, uint32_t number,
+                                         enum hpclang_rpl_library_cache_table table,
+                                         uint32_t *position, int *cached)
+{
+    uint32_t target;
+    int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
+    if (result)
+        return result;
+    return hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, position, cached);
+}
+
 int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,

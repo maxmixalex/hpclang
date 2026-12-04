@@ -135,6 +135,15 @@ enum hpclang_rpl_library_cache_table
     HPCLANG_RPL_LIBRARY_HASH_TABLE = 1,
     HPCLANG_RPL_LIBRARY_MESSAGE_TABLE = 2
 };
+/* Locate a registered table before collecting relocation repairs. On success
+ * position identifies the existing wrapper (cached) or current append position.
+ * NOT_FOUND means the registration or requested table is absent. A matching
+ * wrapper alone does not grant authority to remove it. */
+int hpclang_rpl_port1_plan_library_cache(const struct hpclang_rpl_mutation_io *io,
+                                         const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                         uint32_t bank, uint32_t number,
+                                         enum hpclang_rpl_library_cache_table table,
+                                         uint32_t *position, int *cached);
 int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,

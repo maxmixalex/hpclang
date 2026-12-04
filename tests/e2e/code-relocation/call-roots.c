@@ -456,13 +456,20 @@ done:
 }
 
 static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_reader *source,
-                               uint32_t limit, uint32_t bank, uint32_t number, uint32_t wrapper,
+                               uint32_t limit, uint32_t bank, uint32_t number, uint32_t expected,
                                int remove)
 {
     struct hpclang_rpl_mutation_io *io = p->io;
     struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
     uint32_t home;
     if (probe_read_word(io, 0x806f3, 5, &p->end) || probe_read_word(io, 0x80711, 5, &home))
+        return -1;
+    uint32_t wrapper;
+    int cached;
+    if (hpclang_rpl_port1_plan_library_cache(io, source, limit, bank, number,
+                                             HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &wrapper,
+                                             &cached) ||
+        cached != remove || wrapper != expected)
         return -1;
     p->first = wrapper + (remove ? 15 : 0);
     p->delta = remove ? -15 : 15;

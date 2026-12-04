@@ -3809,12 +3809,22 @@ static void test_port1_cache_registered_tables(void)
     uint32_t first = io.library_table + 3 + 2 * 16;
     put_word(first, 5, 0x2a2c);
     put_word(first + 5, 5, 0x83000 - first - 5);
-    uint32_t position = 0x83000;
+    uint32_t position = 0;
+    int present;
+    unsigned initial = writes;
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, &present));
+    assert(!present && position == 0x83000 && writes == initial);
     assert(!hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
                                                   HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, NULL));
     assert(position == 0x83000);
     unsigned cached = writes;
-    position = 0x8300f;
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, &present));
+    assert(present && position == 0x83000 && writes == cached);
+    assert(!hpclang_rpl_port1_plan_library_cache(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position, &present));
+    assert(!present && position == 0x8300f && writes == cached);
     assert(!hpclang_rpl_port1_cache_library_table(&io, &eram, 67, 0x23c21, 20,
                                                   HPCLANG_RPL_LIBRARY_HASH_TABLE, &position, NULL));
     assert(writes == cached && position == 0x83000);

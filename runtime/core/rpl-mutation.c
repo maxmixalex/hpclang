@@ -1822,11 +1822,10 @@ static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t f
     return HPCLANG_RPL_MUTATION_NOT_FOUND;
 }
 
-int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
-                                            uint32_t *position, uint32_t target, uint32_t bank,
-                                            const struct hpclang_rpl_catalog_repairs *repairs)
+int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t target,
+                                          uint32_t bank, uint32_t *position, int *cached)
 {
-    if (!io_ready(io) || !position)
+    if (!io_ready(io) || !position || !cached)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u ||
         target < 0x40000u || target >= 0x80000u || !bank || bank > 0xfffffu)
@@ -1839,8 +1838,29 @@ int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io
     if (first > bottom)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     result = find_cache_acptr(io, first, bottom, target, bank, position);
-    if (result != HPCLANG_RPL_MUTATION_NOT_FOUND)
+    if (result && result != HPCLANG_RPL_MUTATION_NOT_FOUND)
         return result;
+    *cached = result == HPCLANG_RPL_MUTATION_OK;
+    if (!*cached)
+        *position = bottom;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                            uint32_t *position, uint32_t target, uint32_t bank,
+                                            const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!position)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    uint32_t resolved;
+    int cached;
+    int result = hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, &resolved, &cached);
+    if (result)
+        return result;
+    if (cached) {
+        *position = resolved;
+        return HPCLANG_RPL_MUTATION_OK;
+    }
     /* The caller planned repairs for *position. Insert rechecks TEMPBOTTOM. */
     return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
 }
