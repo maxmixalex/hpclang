@@ -140,6 +140,16 @@ int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *
                                           enum hpclang_rpl_library_cache_table table,
                                           uint32_t position,
                                           const struct hpclang_rpl_catalog_repairs *repairs);
+/* Remove an owned cache wrapper before unregistering its library. Position must
+ * be a proven cache object boundary. Keep both mappings stable and supply all
+ * shrink repairs as for cache_acptr_remove. Recheck the current library, table,
+ * wrapper and roots before reclamation; a live root into the wrapper is BUSY. */
+int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io *io,
+                                            const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                            uint32_t bank, uint32_t number,
+                                            enum hpclang_rpl_library_cache_table table,
+                                            uint32_t position,
+                                            const struct hpclang_rpl_catalog_repairs *repairs);
 /* Attach a registered Port 1 library through existing cache wrappers. Hold both
  * mappings, IRQ ownership and the wrappers stable through HOME relocation.
  * Each absent table requires a zero wrapper. Configuration is not executed. */

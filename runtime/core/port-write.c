@@ -452,6 +452,46 @@ int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *lib
         hpclang_rpl_port0_replace_library(&io, library->data, library->nibble_count));
 }
 
+static int set_library_attachment(uint32_t port, uint32_t library_number, int attach)
+{
+    if (port > 2 || library_number > 0xfffu) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (port != 0) {
+        errno = ENOTSUP;
+        return -1;
+    }
+    if (writable_port(port))
+        return -1;
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io io;
+    if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (attach)
+        return mutation_result(hpclang_rpl_port0_attach_library(&io, library_number));
+    int registered = hpclang_port_library_is_registered(port, library_number);
+    if (registered < 0)
+        return -1;
+    if (!registered) {
+        errno = ENOENT;
+        return -1;
+    }
+    return mutation_result(hpclang_rpl_mutation_home_detach(&io, library_number));
+}
+
+int hpclang_port_library_attach(uint32_t port, uint32_t library_number)
+{
+    return set_library_attachment(port, library_number, 1);
+}
+
+int hpclang_port_library_detach(uint32_t port, uint32_t library_number)
+{
+    return set_library_attachment(port, library_number, 0);
+}
+
 int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
 {
     if (editable_library(port, library_number, HPCLANG_PORT_REMOVE_LIBRARY))

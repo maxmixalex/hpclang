@@ -155,6 +155,25 @@ static int check_inventory(int launcher_state)
     return valid && found;
 }
 
+/* Exercise the public entry on the genuine library installed by Stock.
+ * Restore its initial HOME state before the next launcher invocation. */
+static int check_hp48_attachment(int original)
+{
+    if (hpclang_port_library_is_registered(0, 275) != 1)
+        return 0;
+    int attached = original & HPCLANG_LIBRARY_HOME_ATTACHED;
+    if (attached && hpclang_port_library_detach(0, 275))
+        return 0;
+    if (hpclang_port_library_detach(0, 275) != -1 || errno != ENOENT ||
+        hpclang_library_query(275) != HPCLANG_LIBRARY_REGISTERED ||
+        hpclang_port_library_attach(0, 275) ||
+        hpclang_library_query(275) !=
+            (HPCLANG_LIBRARY_REGISTERED | HPCLANG_LIBRARY_HOME_ATTACHED) ||
+        hpclang_port_library_attach(0, 275) != -1 || errno != EEXIST)
+        return 0;
+    return attached || !hpclang_port_library_detach(0, 275);
+}
+
 int main(void)
 {
     struct hpclang_object *source = NULL, *renamed = NULL, *copy = NULL, *witness = NULL;
@@ -165,7 +184,7 @@ int main(void)
     if (launcher_state < 0 || !(launcher_state & HPCLANG_LIBRARY_REGISTERED))
         goto done;
     if (hpclang_device_info()->model == HPCLANG_MODEL_HP48GII &&
-        hpclang_port_library_is_registered(0, 275) != 1)
+        !check_hp48_attachment(launcher_state))
         goto done;
     failure = 1;
     source = hpclang_port_library_import(encoding, 43);

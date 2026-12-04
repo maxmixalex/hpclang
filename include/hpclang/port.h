@@ -32,7 +32,9 @@ extern "C"
         HPCLANG_PORT_CREATE_LIBRARY = 1u << 6,
         HPCLANG_PORT_RECOVER = 1u << 7,
         HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8,
-        HPCLANG_PORT_REPLACE_LIBRARY = 1u << 9
+        HPCLANG_PORT_REPLACE_LIBRARY = 1u << 9,
+        HPCLANG_PORT_ATTACH_LIBRARY = 1u << 10,
+        HPCLANG_PORT_DETACH_LIBRARY = 1u << 11
     };
 
     struct hpclang_port_info
@@ -123,6 +125,16 @@ extern "C"
      * with EINVAL for invalid port/ID, ENOSYS for unavailable context,
      * ENOTSUP for unknown encoding/selector, EIO or EILSEQ for read/data errors. */
     int hpclang_port_library_is_registered(uint32_t port, uint32_t library_number);
+
+    /* Attach a registered Port 0 library to HOME on classic Stock. Returns 0
+     * on success or -1 with errno, including EEXIST for an existing attachment
+     * and ENOTSUP for other ports or unsupported library layouts. */
+    int hpclang_port_library_attach(uint32_t port, uint32_t library_number);
+
+    /* Detach a registered Port 0 library from HOME, preserving its catalog
+     * binding and stored object. ENOENT means the binding or attachment is
+     * absent. Other port/context errors follow hpclang_port_library_attach. */
+    int hpclang_port_library_detach(uint32_t port, uint32_t library_number);
 
     struct hpclang_library_info
     {

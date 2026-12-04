@@ -795,12 +795,10 @@ static int port1_attachment_targets(const struct hpclang_rpl_mutation_io *io,
     return HPCLANG_RPL_MUTATION_OK;
 }
 
-int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
-                                          const struct hpclang_rpl_reader *eram, uint32_t limit,
-                                          uint32_t bank, uint32_t number,
-                                          enum hpclang_rpl_library_cache_table table,
-                                          uint32_t position,
-                                          const struct hpclang_rpl_catalog_repairs *repairs)
+static int port1_cache_target(const struct hpclang_rpl_mutation_io *io,
+                              const struct hpclang_rpl_reader *eram, uint32_t limit, uint32_t bank,
+                              uint32_t number, enum hpclang_rpl_library_cache_table table,
+                              uint32_t *target)
 {
     if (table != HPCLANG_RPL_LIBRARY_HASH_TABLE && table != HPCLANG_RPL_LIBRARY_MESSAGE_TABLE)
         return HPCLANG_RPL_MUTATION_MALFORMED;
@@ -810,8 +808,36 @@ int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *
         return result;
     if (!(tables.present & table))
         return HPCLANG_RPL_MUTATION_NOT_FOUND;
-    uint32_t target = table == HPCLANG_RPL_LIBRARY_HASH_TABLE ? tables.hash : tables.messages;
-    return hpclang_rpl_mutation_cache_acptr_insert(io, position, 0x40000u + target, bank, repairs);
+    *target = 0x40000u + (table == HPCLANG_RPL_LIBRARY_HASH_TABLE ? tables.hash : tables.messages);
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
+                                          const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                          uint32_t bank, uint32_t number,
+                                          enum hpclang_rpl_library_cache_table table,
+                                          uint32_t position,
+                                          const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    uint32_t target;
+    int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
+    if (result)
+        return result;
+    return hpclang_rpl_mutation_cache_acptr_insert(io, position, target, bank, repairs);
+}
+
+int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io *io,
+                                            const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                            uint32_t bank, uint32_t number,
+                                            enum hpclang_rpl_library_cache_table table,
+                                            uint32_t position,
+                                            const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    uint32_t target;
+    int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
+    if (result)
+        return result;
+    return hpclang_rpl_mutation_cache_acptr_remove(io, position, target, bank, repairs);
 }
 
 int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,

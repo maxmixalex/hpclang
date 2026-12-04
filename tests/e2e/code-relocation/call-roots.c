@@ -455,6 +455,32 @@ done:
     return result;
 }
 
+static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_reader *source,
+                               uint32_t limit, uint32_t bank, uint32_t number, uint32_t wrapper,
+                               int remove)
+{
+    struct hpclang_rpl_mutation_io *io = p->io;
+    struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    uint32_t home;
+    if (probe_read_word(io, 0x806f3, 5, &p->end) || probe_read_word(io, 0x80711, 5, &home))
+        return -1;
+    p->first = wrapper + (remove ? 15 : 0);
+    p->delta = remove ? -15 : 15;
+    if (probe_collect(p, &reader, home))
+        return -1;
+    const struct hpclang_rpl_catalog_repairs repairs = {
+        1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
+    if (remove)
+        return hpclang_rpl_port1_uncache_library_table(
+            io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
+    if (hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
+                                              HPCLANG_RPL_LIBRARY_HASH_TABLE, wrapper,
+                                              &repairs) != HPCLANG_RPL_MUTATION_NOT_FOUND)
+        return -1;
+    return hpclang_rpl_port1_cache_library_table(
+        io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
+}
+
 static int probe_register(int port1, unsigned number, uint32_t eram_switch)
 {
     struct hpclang_rpl_stock_memory memory;
@@ -537,28 +563,23 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     if (attach && (hpclang_port_library_is_registered(port1 ? 1 : 0, number) != 1 ||
                    hpclang_port_library_is_registered(port1 ? 0 : 1, number) != 0))
         goto failed_roundtrip;
-    if (attach && !port1 && hpclang_rpl_port0_attach_library(&io, number))
+    if (attach && !port1 &&
+        (hpclang_port_library_attach(0, number) || hpclang_port_library_detach(0, number) ||
+         hpclang_port_library_is_registered(0, number) != 1 ||
+         hpclang_port_library_attach(0, number)))
         goto failed_roundtrip;
     if (attach && port1) {
-        uint32_t wrapper;
+        uint32_t wrapper, bottom_after;
         if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
-            probe_read_word(&io, 0x806f3, 5, &p->end) || probe_read_word(&io, 0x80711, 5, &home))
-            goto failed_roundtrip;
-        p->first = wrapper;
-        p->delta = 15;
-        if (probe_collect(p, &reader, home))
-            goto failed_roundtrip;
-        const struct hpclang_rpl_catalog_repairs cache_repairs = {
-            1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
-            NULL, 0};
-        if (hpclang_rpl_port1_cache_library_table(
-                &io, &source, limit, eram_switch, number, HPCLANG_RPL_LIBRARY_HASH_TABLE, wrapper,
-                &cache_repairs) != HPCLANG_RPL_MUTATION_NOT_FOUND ||
-            hpclang_rpl_port1_cache_library_table(&io, &source, limit, eram_switch, number,
-                                                  HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper,
-                                                  &cache_repairs) ||
+            probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
                                              wrapper + 1) != HPCLANG_RPL_MUTATION_MALFORMED ||
+            hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
+                                             wrapper) ||
+            hpclang_rpl_mutation_home_detach(&io, number) ||
+            probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
+            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
+            probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0, wrapper))
             goto failed_roundtrip;
     }

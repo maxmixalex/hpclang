@@ -22,7 +22,8 @@ uint32_t hpclang_e2e_port_discovery(void)
         uint32_t expected = 0, medium = HPCLANG_PORT_ABSENT;
         if (boot->model >= HPCLANG_MODEL_HP48GII && port == 0) {
             expected = reads | writes | HPCLANG_PORT_CREATE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY |
-                       HPCLANG_PORT_REPLACE_LIBRARY;
+                       HPCLANG_PORT_REPLACE_LIBRARY | HPCLANG_PORT_ATTACH_LIBRARY |
+                       HPCLANG_PORT_DETACH_LIBRARY;
             medium = HPCLANG_PORT_MAIN_RAM;
         } else if (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G) {
             expected = reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;

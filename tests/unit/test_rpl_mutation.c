@@ -3800,6 +3800,24 @@ static void test_port1_cache_registered_tables(void)
            get_word(0x8300a, 5) == 0x23c21);
     assert(get_word(0x8300f, 5) == 0x2baa && get_word(0x83014, 5) == 0x40000 + 47 &&
            get_word(0x83019, 5) == 0x23c21);
+    unsigned prior = writes;
+    assert(hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                   HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x8300f,
+                                                   NULL) == HPCLANG_RPL_MUTATION_MALFORMED);
+    uint32_t live = 0x83010, *roots[] = {&live};
+    io.native_roots = roots;
+    io.native_root_count = 1;
+    assert(hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                   HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, 0x8300f,
+                                                   NULL) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == prior);
+    io.native_root_count = 0;
+    assert(!hpclang_rpl_port1_uncache_library_table(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, 0x8300f, NULL));
+    assert(get_word(0x806e9, 5) == 0x8300f && get_word(0x83005, 5) == 0x40000 + 37);
+    assert(!hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                    HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
+    assert(get_word(0x806e9, 5) == 0x83000 && get_word(0x82016, 5) == 0x4000e);
 }
 
 static void test_catalog_alias_repairs(void)

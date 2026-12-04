@@ -290,10 +290,12 @@ static void test_ram_library_binding(void)
     put_word(0x86128, 0x23c21);
     assert(hpclang_port_library_is_registered(0, 123) == 0);
     assert(hpclang_port_library_is_registered(1, 123) == 1);
+    assert(hpclang_port_library_detach(0, 123) == -1 && errno == ENOENT);
     put_word(0x26c39, 0);
     assert(hpclang_port_library_is_registered(1, 123) == -1 && errno == ENOTSUP);
     memory[port0 + 42] ^= 1;
     assert(hpclang_port_library_is_registered(0, 123) == -1 && errno == EILSEQ);
+    assert(hpclang_port_library_detach(0, 123) == -1 && errno == EILSEQ);
     assert(hpclang_port_library_is_registered(2, 123) == -1 && errno == EINVAL);
     assert(hpclang_port_library_is_registered(0, 4096) == -1 && errno == EINVAL);
     device = saved_device;
@@ -385,6 +387,8 @@ static void test_discovery(void)
             assert((info.implemented & reads) == (present ? reads : 0));
             assert(!!(info.implemented & HPCLANG_PORT_CREATE_LIBRARY) == present);
             assert(!!(info.implemented & HPCLANG_PORT_RECOVER) == (present && port == 2));
+            assert(!!(info.implemented & HPCLANG_PORT_ATTACH_LIBRARY) == (present && port == 0));
+            assert(!!(info.implemented & HPCLANG_PORT_DETACH_LIBRARY) == (present && port == 0));
             if (present)
                 assert(info.medium == port + HPCLANG_PORT_MAIN_RAM);
             boot.saturn_state = 1;
@@ -408,6 +412,12 @@ static void test_discovery(void)
     assert(hpclang_port_backup_remove(0, NULL, 0) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_create(0, &library) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_remove(0, 123) == -1 && errno == ENOSYS);
+    assert(hpclang_port_library_attach(0, 123) == -1 && errno == ENOSYS);
+    assert(hpclang_port_library_detach(0, 123) == -1 && errno == ENOSYS);
+    assert(hpclang_port_library_attach(0, 4096) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_attach(3, 123) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOTSUP);
+    assert(hpclang_port_library_attach(2, 123) == -1 && errno == ENOTSUP);
     device.model = boot.model = HPCLANG_MODEL_HP50G;
     device.family = HPCLANG_FAMILY_HP4950;
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC;
