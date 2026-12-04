@@ -290,6 +290,47 @@ static int sequence_tap(struct state *s, const struct key_action *down,
     return sequence_key(s, down, 0, us) && sequence_key(s, up_action, 0, us + KEY_HOLD_US);
 }
 
+/* For application controls with immediate visual feedback. A GPIO sample alone
+ * can precede the editor's debounce and event dispatch. Release on the first
+ * changed, nonblank frame so a single navigation does not become a long press. */
+struct visual_key
+{
+    struct state *state;
+    int key;
+    int pressed;
+    int64_t deadline;
+    uint64_t baseline;
+};
+
+static int64_t visual_key_cb(void *arg)
+{
+    struct visual_key *event = arg;
+    struct state *s = event->state;
+    int64_t now = timer_get_clock();
+    if (!event->deadline)
+        event->deadline = now + 5000000LL;
+    if (now >= event->deadline) {
+        if (event->pressed)
+            release_key(event->key);
+        fail(s, "key-without-visible-response");
+        free(event);
+        return -1;
+    }
+    int nonblank;
+    uint64_t frame = hpclang_lcd_measure(s->hdw, LCD_W, s->lcd_height, &nonblank);
+    if (!event->pressed && nonblank && emulator_key_ready(event->key)) {
+        event->baseline = frame;
+        press_key(event->key);
+        event->pressed = 1;
+    } else if (event->pressed && nonblank && frame != event->baseline &&
+               emulator_key_observed(event->key)) {
+        release_key(event->key);
+        free(event);
+        return 0;
+    }
+    return 5000LL;
+}
+
 static int sequence_retry_tap(struct state *s, const struct key_action *down,
                               const struct key_action *up_action, int64_t us)
 {
@@ -1076,6 +1117,19 @@ static int schedule_sequence(struct state *s, const char *path)
             const struct key_pair_ref *key = find_key_pair(first);
             if (!key || !sequence_tap(s, key->down, key->up, us))
                 goto invalid_action;
+        } else if (strcmp(op, "tap-visible") == 0 && fields == 3) {
+            const struct key_pair_ref *key = find_key_pair(first);
+            if (!key)
+                goto invalid_action;
+            struct visual_key *event = calloc(1, sizeof(*event));
+            if (!event)
+                goto invalid_action;
+            event->state = s;
+            event->key = key->down->key;
+            if (!hpclang_event_add(&s->sequence.events, us, visual_key_cb, event)) {
+                free(event);
+                goto invalid_action;
+            }
         } else if (strcmp(op, "dismiss") == 0 && fields == 4) {
             const struct key_pair_ref *key = find_key_pair(first);
             char pattern[1024];
