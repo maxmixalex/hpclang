@@ -148,6 +148,11 @@ extern "C"
     int hpclang_rpl_mutation_visit_temp(const struct hpclang_rpl_mutation_io *io,
                                         hpclang_rpl_temp_visit_fn visit, void *context);
 
+    /* Visit each typed object between the catalog and TEMP in Stock main RAM.
+     * The callback receives its address and exact span; keep the mapping stable. */
+    int hpclang_rpl_mutation_visit_cache(const struct hpclang_rpl_mutation_io *io,
+                                         hpclang_rpl_temp_visit_fn visit, void *context);
+
     /* Query an exact TEMP payload start after validating the complete chain.
      * Interior addresses, markers and footers return NOT_FOUND. The payload
      * extent is published only on success; errors leave it unchanged. No native

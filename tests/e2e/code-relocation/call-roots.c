@@ -582,7 +582,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
          hpclang_port_library_attach(0, number)))
         goto failed_roundtrip;
     if (attach && port1) {
-        uint32_t wrapper, bottom_after;
+        uint32_t wrapper, bottom_after, table;
         if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
@@ -591,6 +591,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                                              wrapper) ||
             hpclang_port_library_detach(1, number) ||
             hpclang_port_library_is_registered(1, number) != 1 ||
+            probe_read_word(&io, wrapper + 5, 5, &table) || table < 0x40000u || table >= 0x80000u ||
+            hpclang_rpl_port1_check_temp_cache(&io, table - 0x40000u, table - 0x40000u + 1u) !=
+                HPCLANG_RPL_MUTATION_BUSY ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||

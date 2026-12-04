@@ -3114,6 +3114,7 @@ static void test_port1_temp_references(void)
 {
     struct hpclang_rpl_mutation_io io = setup(0);
     uint32_t bottom = 0x83000, payload = bottom + 6;
+    io.library_table = bottom - 3; /* Empty catalog and cache. */
     put_word(TEMPTOP - 5, 5, bottom);
     put_word(bottom, 5, 0);
     /* One allocation holds an indexed command followed by a bank pointer. */
@@ -3125,12 +3126,29 @@ static void test_port1_temp_references(void)
     put_word(payload + 21, 5, 0x23c21);
     put_word(payload + 26, 5, 32);
     put_word(TEMPTOP, 5, payload + 31);
-    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_BUSY);
-    assert(hpclang_rpl_port1_check_temp(&io, 0x1235, 0x1236) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1235, 0x1236) ==
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
     put_word(payload + 26, 5, 0);
-    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_MALFORMED);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1234, 0x1235) ==
+           HPCLANG_RPL_MUTATION_MALFORMED);
     put_word(TEMPTOP, 5, bottom + 5);
-    assert(hpclang_rpl_port1_check_temp(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_OK);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_OK);
+    /* A detached library's cache wrapper still points into the bank window. */
+    io.library_table = bottom - 33;
+    uint32_t object = io.library_table + 3;
+    put_word(object, 5, 0x2a4e);
+    put_word(object + 5, 5, 10);
+    put_word(object + 10, 5, 0x41235);
+    put_word(object + 15, 5, 0x2baa);
+    put_word(object + 20, 5, 0x41234);
+    put_word(object + 25, 5, 0x45678);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1234, 0x1235) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x5678, 0x5679) == HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_check_temp_cache(&io, 0x1235, 0x1236) ==
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    put_word(object, 5, 0x2a2c);
+    assert(!hpclang_rpl_port1_check_temp_cache(&io, 0x1235, 0x1236));
     assert(!writes);
 }
 
