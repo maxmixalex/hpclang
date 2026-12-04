@@ -10,7 +10,7 @@ The implementation is organized into three platform families:
 
 Applications are packaged as model-independent HPC1 images. Calculator-specific code handles the native package format, memory setup, stock-system launcher, and return path.
 
-For the experimental HP 48gII Notebook, download `notebook-hp48gii-independent` from a successful CI / Core runtime run. The archive contains the read-only HOME launcher and the Port 0 launcher that can save edits. Follow the [Notebook transfer instructions](examples/notebook/README.md) for the selected file.
+Experimental Notebook downloads are available in successful **CI / Core runtime** runs. HP 39g+, HP 39gs and HP 40gs each have a four-file Aplet. The HP 48gII archive contains HOME and Port 0 launchers. See the [model-specific download and transfer instructions](examples/notebook/README.md).
 
 ## Validation
 

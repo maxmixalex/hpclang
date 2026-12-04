@@ -173,6 +173,11 @@ jobs:
             --model "$MODEL" --inputs build/independent-hp39-inputs --dist build/x50ng/dist \
             --output build/independent-hp39-run --edit-copy "${firmware[@]}"
       - uses: actions/upload-artifact@v7
+        with:
+          name: notebook-${{ matrix.model }}-independent
+          if-no-files-found: error
+          path: build/independent-hp39-inputs/${{ matrix.model }}/independent-aplet/
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: independent-notebook-${{ matrix.model }}
