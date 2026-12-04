@@ -308,7 +308,8 @@ extern "C"
     struct hpclang_rpl_library_attachment_targets;
     /* Attach a registered Port 1 library using its resolved bank-local tables.
      * The caller keeps both mappings and the registration stable, owns each
-     * supplied wrapper at a proven cache object boundary and satisfies the HOME
+     * supplied wrapper at a proven cache object boundary (zero discovers a
+     * matching wrapper for a present table), and satisfies the HOME
      * relocation contract above. Check cache bounds and wrapper contents before
      * writing HOME. Absent tables require zero wrapper addresses. */
     int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,

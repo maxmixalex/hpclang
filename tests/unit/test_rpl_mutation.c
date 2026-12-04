@@ -3271,7 +3271,17 @@ static void test_port1_attach_cached(void)
 {
     struct hpclang_rpl_mutation_io io = setup_home_attachments(0);
     io.library_table = 0x81000;
-    uint32_t hash = 0x81100, message = hash + 15, bank = 0x23c21;
+    uint32_t first = io.library_table + 3, display = first + 1, hash = display + 35;
+    uint32_t message = hash + 15, bank = 0x23c21;
+    put_word(io.library_table, 3, 0);
+    put_word(0x806d0, 5, display);
+    put_word(0x80695, 5, display + 20);
+    put_word(display, 5, 0x2b1e);
+    put_word(display + 5, 5, 30);
+    /* Pixel data deliberately looks like a matching hash wrapper. */
+    put_word(display + 20, 5, 0x2baa);
+    put_word(display + 25, 5, 0x40000);
+    put_word(display + 30, 5, bank);
     struct hpclang_rpl_library_attachment_targets tables = {
         .present = 3, .hash = 0, .messages = 42};
     put_word(0x806e9, 5, message + 15);
@@ -3284,8 +3294,11 @@ static void test_port1_attach_cached(void)
     assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message) ==
            HPCLANG_RPL_MUTATION_MALFORMED);
     assert(!writes);
+    assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, 0, 0) ==
+           HPCLANG_RPL_MUTATION_NOT_FOUND);
+    assert(!writes);
     put_word(message + 10, 5, bank);
-    assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, hash, message));
+    assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, 0, 0));
     uint32_t home = get_word(USEROB, 5);
     assert(get_word(home + 5, 3) == 1 && get_word(home + 8, 3) == 123);
     assert(get_word(home + 11, 5) == hash && get_word(home + 16, 5) == message);

@@ -152,7 +152,8 @@ int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io
                                             const struct hpclang_rpl_catalog_repairs *repairs);
 /* Attach a registered Port 1 library through existing cache wrappers. Hold both
  * mappings, IRQ ownership and the wrappers stable through HOME relocation.
- * Each absent table requires a zero wrapper. Configuration is not executed. */
+ * An absent table requires zero. For a present table, zero requests lookup by
+ * target and bank in the current cache. Configuration is not executed. */
 int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
                                      const struct hpclang_rpl_reader *eram, uint32_t limit,
                                      uint32_t bank, uint32_t number, uint32_t hash_wrapper,

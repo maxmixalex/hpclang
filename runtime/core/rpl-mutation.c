@@ -1778,6 +1778,50 @@ int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_i
     return commit_userob_shift(io, &geometry, &directory_plan);
 }
 
+static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
+                            uint32_t target, uint32_t bank, uint32_t *position)
+{
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    uint32_t display, pixels;
+    /* On HP49g+/HP50g, one alignment nibble can precede the first display
+     * GROB. Its two native roots identify the object and its pixel data. */
+    int result = read_word(io, 0x806d0u, 5, &display);
+    if (!result)
+        result = read_word(io, 0x80695u, 5, &pixels);
+    if (result)
+        return result;
+    for (uint32_t at = first; at < end;) {
+        uint32_t prologue, span;
+        if (display == at + 1 && pixels == display + 20 && end - display >= 20) {
+            result = read_word(io, display, 5, &prologue);
+            if (result)
+                return result;
+            if (prologue == 0x02b1eu)
+                at = display;
+        }
+        result = hpclang_rpl_object_span(&reader, at, end - at, &span);
+        if (result)
+            return object_span_result_to_mutation(result);
+        result = read_word(io, at, 5, &prologue);
+        if (result)
+            return result;
+        if (prologue == 0x02baau) {
+            uint32_t address, selector;
+            result = read_word(io, at + 5, 5, &address);
+            if (!result)
+                result = read_word(io, at + 10, 5, &selector);
+            if (result)
+                return result;
+            if (address == target && selector == bank) {
+                *position = at;
+                return HPCLANG_RPL_MUTATION_OK;
+            }
+        }
+        at += span;
+    }
+    return HPCLANG_RPL_MUTATION_NOT_FOUND;
+}
+
 int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
                                     const struct hpclang_rpl_library_attachment_targets *tables,
                                     uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)
@@ -1794,7 +1838,7 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
     uint32_t first = io->library_table + 3u + 16u * count;
     if (first > bottom)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    const uint32_t fields[] = {hash_wrapper, message_wrapper};
+    uint32_t fields[] = {hash_wrapper, message_wrapper};
     const uint32_t targets[] = {tables->hash, tables->messages};
     for (unsigned i = 0; i < 2; ++i) {
         if (!(tables->present & (1u << i))) {
@@ -1802,14 +1846,21 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             continue;
         }
-        if (targets[i] >= 0x40000u || fields[i] < first || fields[i] > bottom ||
-            bottom - fields[i] < 15u)
+        if (targets[i] >= 0x40000u)
+            return HPCLANG_RPL_MUTATION_MALFORMED;
+        if (!fields[i]) {
+            result = find_cache_acptr(io, first, bottom, 0x40000u + targets[i], bank, &fields[i]);
+            if (result)
+                return result;
+            continue;
+        }
+        if (fields[i] < first || fields[i] > bottom || bottom - fields[i] < 15u)
             return HPCLANG_RPL_MUTATION_MALFORMED;
         result = check_cache_acptr(io, fields[i], 0x40000u + targets[i], bank);
         if (result)
             return result;
     }
-    return hpclang_rpl_mutation_home_attach(io, number, hash_wrapper, message_wrapper);
+    return hpclang_rpl_mutation_home_attach(io, number, fields[0], fields[1]);
 }
 
 int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,
