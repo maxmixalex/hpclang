@@ -282,6 +282,20 @@ int hpclang_rpl_port1_home_overlap(const struct hpclang_rpl_reader *reader, uint
     return result ? result : range.hit;
 }
 
+int hpclang_rpl_stock_eram_selector(const struct hpclang_rpl_reader *reader, uint32_t *selector)
+{
+    if (!reader || !reader->read_nibble || !selector)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    uint32_t value;
+    int result = word(reader, 0x26c39u, 5, &value);
+    if (result)
+        return result;
+    if (value != 0x23c21u)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    *selector = value;
+    return HPCLANG_RPL_SPAN_OK;
+}
+
 int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *reader,
                                               uint32_t first, uint32_t end)
 {
@@ -290,11 +304,9 @@ int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *r
     if (first >= end || end > 0x40000u)
         return HPCLANG_RPL_SPAN_BOUNDS;
     uint32_t selector, home;
-    int result = word(reader, 0x26c39u, 5, &selector);
+    int result = hpclang_rpl_stock_eram_selector(reader, &selector);
     if (result)
         return result;
-    if (selector != 0x23c21u)
-        return HPCLANG_RPL_SPAN_UNSUPPORTED;
     result = word(reader, 0x80711u, 5, &home);
     if (result)
         return result;
@@ -1338,6 +1350,11 @@ int hpclang_rpl_library_registration_plan(const struct hpclang_rpl_reader *port_
     return 1;
 }
 
+enum
+{
+    RAM_LIBRARY_BOUND_ELSEWHERE = 2
+};
+
 static int registered_ram_library(const struct hpclang_rpl_reader *port_reader, uint32_t first,
                                   uint32_t end, uint32_t bank_switch,
                                   const struct hpclang_rpl_reader *catalog_reader, uint32_t catalog,
@@ -1358,8 +1375,20 @@ static int registered_ram_library(const struct hpclang_rpl_reader *port_reader, 
         return result;
     uint32_t header = ram_library_header(source) + (bank_switch ? 0x40000u : 0u);
     if (removal->binding.bank_switch != bank_switch || removal->binding.address != header)
-        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        return RAM_LIBRARY_BOUND_ELSEWHERE;
     return 1;
+}
+
+int hpclang_rpl_ram_library_registered(const struct hpclang_rpl_reader *port_reader, uint32_t first,
+                                       uint32_t end, uint32_t bank_switch,
+                                       const struct hpclang_rpl_reader *catalog_reader,
+                                       uint32_t catalog, uint32_t catalog_limit, uint32_t number)
+{
+    struct hpclang_rpl_catalog_removal removal;
+    struct hpclang_rpl_port_entry source;
+    int result = registered_ram_library(port_reader, first, end, bank_switch, catalog_reader,
+                                        catalog, catalog_limit, number, &removal, &source);
+    return result == RAM_LIBRARY_BOUND_ELSEWHERE ? 0 : result;
 }
 
 int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_reader,
@@ -1376,7 +1405,7 @@ int hpclang_rpl_ram_library_removal_plan(const struct hpclang_rpl_reader *port_r
                                         catalog, catalog_limit, number, &removal, &source);
     if (result == 1)
         *plan = removal;
-    return result;
+    return result == RAM_LIBRARY_BOUND_ELSEWHERE ? HPCLANG_RPL_SPAN_UNSUPPORTED : result;
 }
 
 int hpclang_rpl_ram_library_attachment_targets(
@@ -1391,7 +1420,7 @@ int hpclang_rpl_ram_library_attachment_targets(
     int result = registered_ram_library(port_reader, first, end, bank_switch, catalog_reader,
                                         catalog, catalog_limit, number, &removal, &source);
     if (result != 1)
-        return result;
+        return result == RAM_LIBRARY_BOUND_ELSEWHERE ? HPCLANG_RPL_SPAN_UNSUPPORTED : result;
     return hpclang_rpl_library_attachment_resolve(port_reader, source.address,
                                                   source.address + source.span,
                                                   ram_library_header(&source), number, targets);

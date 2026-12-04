@@ -756,6 +756,77 @@ static int register_ram_library(const struct hpclang_rpl_mutation_io *io,
     return hpclang_rpl_catalog_insert_repaired(io, number, &binding, &plan.insertion, repairs);
 }
 
+int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number)
+{
+    if (!io || !io->read_nibble || !io->write_nibble)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < 0x80000u || io->library_table > 0xffffdu || number > 0xfffu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t port;
+    int result = port_start(io, &port);
+    if (result)
+        return result;
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    struct hpclang_rpl_library_attachment_targets tables;
+    result = hpclang_rpl_ram_library_attachment_targets(
+        &reader, port, 0x100000u, 0, &reader, io->library_table, 0x100000u - io->library_table,
+        number, &tables);
+    if (result != 1)
+        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    return hpclang_rpl_mutation_home_attach(io, number, tables.hash, tables.messages);
+}
+
+static int port1_attachment_targets(const struct hpclang_rpl_mutation_io *io,
+                                    const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                    uint32_t bank, uint32_t number,
+                                    struct hpclang_rpl_library_attachment_targets *tables)
+{
+    if (!io || !io->read_nibble || !io->write_nibble || !eram || !eram->read_nibble)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < 0x80000u || io->library_table > 0xffffdu || !limit ||
+        limit > 0x40000u || !bank || bank > 0xfffffu || number > 0xfffu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    const struct hpclang_rpl_reader catalog = {io->read_nibble, io->context};
+    int result = hpclang_rpl_ram_library_attachment_targets(
+        eram, 0, limit, bank, &catalog, io->library_table, 0x100000u - io->library_table, number,
+        tables);
+    if (result != 1)
+        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *io,
+                                          const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                          uint32_t bank, uint32_t number,
+                                          enum hpclang_rpl_library_cache_table table,
+                                          uint32_t position,
+                                          const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (table != HPCLANG_RPL_LIBRARY_HASH_TABLE && table != HPCLANG_RPL_LIBRARY_MESSAGE_TABLE)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    struct hpclang_rpl_library_attachment_targets tables;
+    int result = port1_attachment_targets(io, eram, limit, bank, number, &tables);
+    if (result)
+        return result;
+    if (!(tables.present & table))
+        return HPCLANG_RPL_MUTATION_NOT_FOUND;
+    uint32_t target = table == HPCLANG_RPL_LIBRARY_HASH_TABLE ? tables.hash : tables.messages;
+    return hpclang_rpl_mutation_cache_acptr_insert(io, position, 0x40000u + target, bank, repairs);
+}
+
+int hpclang_rpl_port1_attach_library(const struct hpclang_rpl_mutation_io *io,
+                                     const struct hpclang_rpl_reader *eram, uint32_t limit,
+                                     uint32_t bank, uint32_t number, uint32_t hash_wrapper,
+                                     uint32_t message_wrapper)
+{
+    struct hpclang_rpl_library_attachment_targets tables;
+    int result = port1_attachment_targets(io, eram, limit, bank, number, &tables);
+    if (result)
+        return result;
+    return hpclang_rpl_port1_attach_cached(io, number, &tables, bank, hash_wrapper,
+                                           message_wrapper);
+}
+
 int hpclang_rpl_port0_register_library_repaired(
     const struct hpclang_rpl_mutation_io *io, uint32_t number,
     const struct hpclang_rpl_library_registration *expected,

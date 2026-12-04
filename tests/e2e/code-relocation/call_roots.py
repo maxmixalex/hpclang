@@ -11,6 +11,7 @@ from fixtures import word
 CASES = {
     "native": b"",
     "native-new-message": b"",
+    "native-port0-attach": b"\5",
     "native-port1-user": b"",
     "native-port1-message": b"",
     "native-port1-attach": b"\5",
@@ -208,9 +209,10 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             program = "CALLUSER"
             if number in original_ids:
                 raise ValueError("User library already registered")
-        registered_message = (
-            banked and name != "native-port1-remove"
-        ) or name == "native-new-message"
+        registered_message = (banked and name != "native-port1-remove") or name in (
+            "native-new-message",
+            "native-port0-attach",
+        )
         if banked and before(0x26C39) != 0x23C21:
             raise ValueError("Unexpected Stock ERAM selector")
         case = output / name
@@ -378,6 +380,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         if name in (
             "native",
             "native-new-message",
+            "native-port0-attach",
             "native-port1-user",
             "native-port1-message",
             "native-port1-attach",
@@ -490,6 +493,11 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 verify_cache_lookup_program(read)
             else:
                 verify_cache_message(read)
+        if name == "native-port0-attach":
+            binding = next(record for record in catalog_records(read) if record[0] == 123)
+            if binding[2] or not 0x80000 <= binding[1] < 0x100000:
+                raise ValueError("Expected a direct Port 0 catalog binding")
+            expected_attachments.append((123, 0, binding[1] + 8 + 15))
         if name == "native-port1-attach":
             wrapper = before(0x806E9) + 16
             header = next(record[1] for record in catalog_records(read) if record[0] == 123)
@@ -619,6 +627,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 not in (
                     "native",
                     "native-new-message",
+                    "native-port0-attach",
                     "native-port1-user",
                     "native-port1-message",
                     "native-port1-attach",
