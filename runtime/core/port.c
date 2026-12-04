@@ -50,6 +50,8 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                                   HPCLANG_PORT_REPLACE_LIBRARY;
         if (port > 0)
             result.implemented |= HPCLANG_PORT_CREATE_LIBRARY;
+        if (port == 1)
+            result.implemented |= HPCLANG_PORT_DETACH_LIBRARY;
         const struct hpclang_boot_info *boot = hpclang_boot_info();
         if (boot && boot->model == device->model && boot->saturn_state) {
             result.available = reads;
@@ -65,6 +67,8 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                 result.available |= HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
             else if (port == 2)
                 result.available = result.implemented;
+            if (port == 1 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT)
+                result.available |= HPCLANG_PORT_DETACH_LIBRARY;
         }
     }
     *info = result;

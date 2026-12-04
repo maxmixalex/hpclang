@@ -458,11 +458,12 @@ static int set_library_attachment(uint32_t port, uint32_t library_number, int at
         errno = EINVAL;
         return -1;
     }
-    if (port != 0) {
+    if (port == 2 || (attach && port != 0)) {
         errno = ENOTSUP;
         return -1;
     }
-    if (writable_port(port))
+    /* The HOME attachment record lives in main RAM for both RAM ports. */
+    if (writable_port(0))
         return -1;
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;

@@ -576,7 +576,8 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                                              wrapper + 1) != HPCLANG_RPL_MUTATION_MALFORMED ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
                                              wrapper) ||
-            hpclang_rpl_mutation_home_detach(&io, number) ||
+            hpclang_port_library_detach(1, number) ||
+            hpclang_port_library_is_registered(1, number) != 1 ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||

@@ -131,7 +131,7 @@ extern "C"
      * and ENOTSUP for other ports or unsupported library layouts. */
     int hpclang_port_library_attach(uint32_t port, uint32_t library_number);
 
-    /* Detach a registered Port 0 library from HOME, preserving its catalog
+    /* Detach a registered Port 0 or Port 1 library from HOME, preserving its catalog
      * binding and stored object. ENOENT means the binding or attachment is
      * absent. Other port/context errors follow hpclang_port_library_attach. */
     int hpclang_port_library_detach(uint32_t port, uint32_t library_number);
