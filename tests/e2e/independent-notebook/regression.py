@@ -190,6 +190,16 @@ def port1_field(ram, at, n):
     )
 
 
+def check_port1_prefix(before, after, end):
+    """Check every nibble owned by the earlier Port 1 objects."""
+    full_bytes = slice(0x20000, 0x20000 + end // 2)
+    assert before[full_bytes] == after[full_bytes], "existing Port 1 object changed"
+    if end % 2:
+        assert port1_field(before, end - 1, 1) == port1_field(after, end - 1, 1), (
+            "last nibble of existing Port 1 object changed"
+        )
+
+
 def editor_pool_usage(ram, image, code_offset, record_start):
     """Account for each live launcher allocation once, including allocator overhead."""
     base = 0x08000000
@@ -446,7 +456,7 @@ def prepare_occupied_port(spec, dest, baseline):
         size = port1_field(ram, at + 5, 5) + 5
         assert 20 < size <= 0x40000 - at
         at += size
-    return baseline, at
+    return baseline, at, ram
 
 
 def main():
@@ -506,7 +516,7 @@ def main():
         assert port1_field(ram, 0, 5) == 0, "download requires an empty Port 1"
         at = 0
     else:
-        baseline, at = prepare_occupied_port(spec, dest, baseline)
+        baseline, at, ram = prepare_occupied_port(spec, dest, baseline)
     offset = at + 34
     assert offset % 2 == int(not args.empty_port and args.model == "hp50g")
     page = ((offset + 8191) // 8192) * 4096
@@ -523,6 +533,8 @@ def main():
         remote_commands=["-95 CF HOME LEASRC :1:NBLSE STO", "'LEASRC' PURGE"],
     )
     staged = (dest / "setup/state/sram").read_bytes()
+    check_port1_prefix(ram, staged, at)
+    assert port1_field(staged, at, 5) == 0x2B62, "Notebook backup missing at append offset"
     assert staged[0x20000 + page : 0x20000 + page + len(image)] == image
     font = ui["font_rows"](ROOT / "runtime/fonts/generated/newrpl_6a.S")
     hashes = {}
@@ -722,9 +734,7 @@ def main():
     )
     purged_ram = (purge / "state/sram").read_bytes()
     after = purged_ram[0x20000:0x40000]
-    assert after[: at // 2] == staged[0x20000 : 0x20000 + at // 2]
-    if at % 2:
-        assert port1_field(purged_ram, at - 1, 1) == port1_field(staged, at - 1, 1)
+    check_port1_prefix(staged, purged_ram, at)
     assert port1_field(purged_ram, at, 5) == 0
     removed = dest / "removed"
     transfer(
