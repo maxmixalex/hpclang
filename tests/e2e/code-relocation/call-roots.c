@@ -474,11 +474,20 @@ static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_re
         return hpclang_rpl_port1_uncache_library_table(
             io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
     if (hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
-                                              HPCLANG_RPL_LIBRARY_HASH_TABLE, wrapper,
+                                              HPCLANG_RPL_LIBRARY_HASH_TABLE, &wrapper,
                                               &repairs) != HPCLANG_RPL_MUTATION_NOT_FOUND)
         return -1;
-    return hpclang_rpl_port1_cache_library_table(
-        io, source, limit, bank, number, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, wrapper, &repairs);
+    uint32_t position = wrapper;
+    if (hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
+                                              HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                              &repairs) ||
+        position != wrapper)
+        return -1;
+    position += 15;
+    return hpclang_rpl_port1_cache_library_table(io, source, limit, bank, number,
+                                                 HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, &position,
+                                                 NULL) ||
+           position != wrapper;
 }
 
 static int probe_register(int port1, unsigned number, uint32_t eram_switch)

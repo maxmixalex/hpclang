@@ -125,10 +125,11 @@ int hpclang_rpl_port0_register_library_repaired(
  * and message table addresses. Caller retains mapping/IRQ ownership and
  * satisfies the HOME relocation contract. Configuration is not executed. */
 int hpclang_rpl_port0_attach_library(const struct hpclang_rpl_mutation_io *io, uint32_t number);
-/* Append one DOACPTR at the planned TEMPBOTTOM using the current registered
+/* Reuse a matching DOACPTR or append at the planned TEMPBOTTOM using the registered
  * library's bank-local table. Missing tables return NOT_FOUND before writes.
  * Caller owns both mappings and supplies cache-growth repairs; on success
- * position is the wrapper address for attachment or subsequent reclamation. */
+ * position is the resolved wrapper address for attachment. Reuse does not
+ * grant ownership for reclamation. */
 enum hpclang_rpl_library_cache_table
 {
     HPCLANG_RPL_LIBRARY_HASH_TABLE = 1,
@@ -138,7 +139,7 @@ int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,
                                           enum hpclang_rpl_library_cache_table table,
-                                          uint32_t position,
+                                          uint32_t *position,
                                           const struct hpclang_rpl_catalog_repairs *repairs);
 /* Remove an owned cache wrapper before unregistering its library. Position must
  * be a proven cache object boundary. Keep both mappings stable and supply all

@@ -1822,6 +1822,29 @@ static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t f
     return HPCLANG_RPL_MUTATION_NOT_FOUND;
 }
 
+int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                            uint32_t *position, uint32_t target, uint32_t bank,
+                                            const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!io_ready(io) || !position)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u ||
+        target < 0x40000u || target >= 0x80000u || !bank || bank > 0xfffffu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t count, bottom;
+    int result = read_word(io, io->library_table, 3, &count);
+    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, &bottom)))
+        return result;
+    uint32_t first = io->library_table + 3u + 16u * count;
+    if (first > bottom)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    result = find_cache_acptr(io, first, bottom, target, bank, position);
+    if (result != HPCLANG_RPL_MUTATION_NOT_FOUND)
+        return result;
+    /* The caller planned repairs for *position. Insert rechecks TEMPBOTTOM. */
+    return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
+}
+
 int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
                                     const struct hpclang_rpl_library_attachment_targets *tables,
                                     uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)

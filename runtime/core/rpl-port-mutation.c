@@ -816,14 +816,14 @@ int hpclang_rpl_port1_cache_library_table(const struct hpclang_rpl_mutation_io *
                                           const struct hpclang_rpl_reader *eram, uint32_t limit,
                                           uint32_t bank, uint32_t number,
                                           enum hpclang_rpl_library_cache_table table,
-                                          uint32_t position,
+                                          uint32_t *position,
                                           const struct hpclang_rpl_catalog_repairs *repairs)
 {
     uint32_t target;
     int result = port1_cache_target(io, eram, limit, bank, number, table, &target);
     if (result)
         return result;
-    return hpclang_rpl_mutation_cache_acptr_insert(io, position, target, bank, repairs);
+    return hpclang_rpl_mutation_ensure_cache_acptr(io, position, target, bank, repairs);
 }
 
 int hpclang_rpl_port1_uncache_library_table(const struct hpclang_rpl_mutation_io *io,

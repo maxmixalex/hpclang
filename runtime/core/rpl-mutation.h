@@ -439,6 +439,11 @@ extern "C"
                                                 uint32_t position, uint32_t target,
                                                 uint32_t bank_switch,
                                                 const struct hpclang_rpl_catalog_repairs *repairs);
+    /* Reuse an existing banked table wrapper, or append at the planned position
+     * with the supplied growth repairs. On success position identifies the wrapper. */
+    int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io *io,
+                                                uint32_t *position, uint32_t target, uint32_t bank,
+                                                const struct hpclang_rpl_catalog_repairs *repairs);
     int hpclang_rpl_mutation_cache_acptr_remove(const struct hpclang_rpl_mutation_io *io,
                                                 uint32_t position, uint32_t target,
                                                 uint32_t bank_switch,
