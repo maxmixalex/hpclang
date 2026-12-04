@@ -580,8 +580,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
             hpclang_port_library_is_registered(1, number) != 1 ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
+            hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
-            hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0, 0))
+            hpclang_port_library_attach(1, number))
             goto failed_roundtrip;
     }
     if (remove) {

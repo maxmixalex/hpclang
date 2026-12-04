@@ -126,9 +126,9 @@ extern "C"
      * ENOTSUP for unknown encoding/selector, EIO or EILSEQ for read/data errors. */
     int hpclang_port_library_is_registered(uint32_t port, uint32_t library_number);
 
-    /* Attach a registered Port 0 library to HOME on classic Stock. Returns 0
-     * on success or -1 with errno, including EEXIST for an existing attachment
-     * and ENOTSUP for other ports or unsupported library layouts. */
+    /* Attach a registered RAM library to HOME. Port 1 reuses existing wrappers
+     * for the hash and message tables. ENOENT indicates a missing binding or
+     * required wrapper. EEXIST indicates an existing HOME attachment. */
     int hpclang_port_library_attach(uint32_t port, uint32_t library_number);
 
     /* Detach a registered Port 0 or Port 1 library from HOME, preserving its catalog
