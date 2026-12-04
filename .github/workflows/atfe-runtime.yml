@@ -173,6 +173,11 @@ jobs:
             --model "$MODEL" --inputs build/independent-hp39-inputs --dist build/x50ng/dist \
             --output build/independent-hp39-run --edit-copy "${firmware[@]}"
       - uses: actions/upload-artifact@v7
+        with:
+          name: notebook-${{ matrix.model }}-independent
+          if-no-files-found: error
+          path: build/independent-hp39-inputs/${{ matrix.model }}/independent-aplet/
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: independent-notebook-${{ matrix.model }}
@@ -307,6 +312,18 @@ jobs:
           python3 tests/e2e/independent-notebook/regression.py \
             --sdk "$RUNNER_TEMP/notebook-sdk" --model "${{ matrix.model }}" --toolchain "$ATFE/bin" \
             --dist "$dist" --output build/independent-notebook
+          python3 tests/e2e/independent-notebook/regression.py --empty-port \
+            --baseline build/independent-notebook/clean/state \
+            --sdk "$RUNNER_TEMP/notebook-sdk" --model "${{ matrix.model }}" --toolchain "$ATFE/bin" \
+            --dist "$dist" --output build/empty-port-notebook
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notebook-${{ matrix.model }}-empty-port1
+          if-no-files-found: error
+          path: |
+            build/empty-port-notebook/DATA.HP
+            build/empty-port-notebook/USER.HP
+            build/empty-port-notebook/COPY.HP
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -316,6 +333,8 @@ jobs:
             build/independent-notebook/*/stock.json
             build/independent-notebook/*/stock-*.pgm
             build/independent-notebook/*/emulator.log
+            build/empty-port-notebook/report.json
+            build/empty-port-notebook/*/emulator.log
           if-no-files-found: warn
 
   runtime:

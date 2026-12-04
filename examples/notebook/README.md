@@ -99,6 +99,10 @@ HP50g**: HP48gII uses ARMToolbox48 in Port 0; HP49g+/HP50g use ARMToolbox
 in Port 2. Recall the transferred Notebook object in RPN mode and launch
 it from **ARMTo → PrRUN**.
 
+Download both experimental HP48gII launchers in the
+`notebook-hp48gii-independent` archive from a successful **CI / Core runtime**
+run, or build them from the SDK.
+
 For the experimental independent HP48gII HOME launcher, configure the model
 as `hp48gii` and build `--target notebook_independent_program`. Transfer
 `notebook-independent.hp` in binary mode to HOME, recall it in RPN mode and
@@ -133,9 +137,13 @@ want to keep the last save.
 
 ### Experimental independent HP39/40 Aplet
 
-The installed Notebook example can also build a four-file transfer set that
-runs without library 275. In the model-specific build above, configure the
-prepared Stock asset directory and build the independent target explicitly.
+Download `notebook-hp39gplus-independent`, `notebook-hp39gs-independent` or
+`notebook-hp40gs-independent` from a successful **CI / Core runtime** run.
+Choose the archive for your calculator, extract it and transfer all four files
+together. This Aplet runs without library 275.
+
+To build the same files from the installed SDK, configure the prepared Stock
+assets and build the independent target:
 
 ```sh
 cmake -S notebook -B build/notebook-hp39gs \
@@ -157,7 +165,12 @@ USB transfer does not establish media availability or data persistence.
 
 ### Independent HP49g+ and HP50g Notebook
 
-Configure the installed example for `hp49gplus` or `hp50g` and build
+For an empty Port 1 on Stock 2.15, download the matching
+`notebook-hp49gplus-empty-port1` or `notebook-hp50g-empty-port1` artifact
+from a successful **CI / Core runtime** run and extract all three objects.
+Follow the transfer steps below.
+
+To build the objects yourself, configure the installed example for `hp49gplus` or `hp50g` and build
 `--target notebook_independent_program`. The experimental target produces
 three binary objects in `notebook-independent/` for the selected model on
 Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
