@@ -139,6 +139,9 @@ env:
 
 jobs:
   independent-hp39-notebook:
+    permissions:
+      contents: read
+      actions: read
     name: ${{ matrix.model }} independent Notebook save and relaunch
     needs: runtime
     strategy:
@@ -174,14 +177,16 @@ jobs:
             --output build/independent-hp39-run --edit-copy "${firmware[@]}"
           (cd build/independent-hp39-inputs/"$MODEL"/independent-aplet && sha256sum HP39DIR.CUR HP39DIR.000 HPGCC000.000 HPCRESET.000) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
+        id: notebook_upload
         with:
           name: notebook-${{ matrix.model }}-independent
           if-no-files-found: error
           path: build/independent-hp39-inputs/${{ matrix.model }}/independent-aplet/
-      - uses: actions/download-artifact@v7
-        with:
-          name: notebook-${{ matrix.model }}-independent
-          path: ${{ runner.temp }}/notebook-download
+      - name: Download the uploaded Notebook archive by ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
+        run: bash tests/sdk/download-notebook.sh
       - name: Verify downloaded files against the ROM-tested package
         working-directory: ${{ runner.temp }}/notebook-download
         run: |
@@ -209,6 +214,9 @@ jobs:
             build/independent-hp39-run/full-copy/emulator.log
 
   independent-hp48-entry:
+    permissions:
+      contents: read
+      actions: read
     needs: runtime
     name: HP48gII independent Stock entry and return
     runs-on: ubuntu-24.04
@@ -265,16 +273,18 @@ jobs:
           cmp "$app/notebook-independent-port0.hp" build/independent-hp48-port0-user/artifact/program.HP
           (cd "$app" && sha256sum notebook-independent.hp notebook-independent-port0.hp) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
+        id: notebook_upload
         with:
           name: notebook-hp48gii-independent
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/hp48-notebook/notebook-independent.hp
             ${{ runner.temp }}/hp48-notebook/notebook-independent-port0.hp
-      - uses: actions/download-artifact@v7
-        with:
-          name: notebook-hp48gii-independent
-          path: ${{ runner.temp }}/notebook-download
+      - name: Download the uploaded Notebook archive by ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
+        run: bash tests/sdk/download-notebook.sh
       - name: Verify downloaded files against the ROM-tested package
         working-directory: ${{ runner.temp }}/notebook-download
         run: |
@@ -300,6 +310,9 @@ jobs:
           if-no-files-found: warn
 
   independent-notebook:
+    permissions:
+      contents: read
+      actions: read
     needs: runtime
     name: ${{ matrix.model }} independent Notebook save and relaunch
     strategy:
@@ -338,6 +351,7 @@ jobs:
             --dist "$dist" --output build/empty-port-notebook
           (cd build/empty-port-notebook && sha256sum DATA.HP USER.HP COPY.HP) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
+        id: notebook_upload
         with:
           name: notebook-${{ matrix.model }}-empty-port1
           if-no-files-found: error
@@ -345,10 +359,11 @@ jobs:
             build/empty-port-notebook/DATA.HP
             build/empty-port-notebook/USER.HP
             build/empty-port-notebook/COPY.HP
-      - uses: actions/download-artifact@v7
-        with:
-          name: notebook-${{ matrix.model }}-empty-port1
-          path: ${{ runner.temp }}/notebook-download
+      - name: Download the uploaded Notebook archive by ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
+        run: bash tests/sdk/download-notebook.sh
       - name: Verify downloaded files against the ROM-tested package
         working-directory: ${{ runner.temp }}/notebook-download
         run: |
