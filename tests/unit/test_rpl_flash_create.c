@@ -229,6 +229,20 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     uint8_t *before = malloc(sizeof flash);
     assert(before);
     memcpy(before, flash, sizeof flash);
+    /* A native append in the second donor bank invalidates the later reservation.
+     * Reject the complete batch before touching even its still-valid first slot. */
+    uint32_t changed = slots[count - 1] & ~0x1ffffu;
+    uint32_t donor = 0;
+    while (slots[donor] < changed)
+        ++donor;
+    assert(donor > 0);
+    memcpy(flash + (slots[donor] - base), record, sizeof record);
+    uint32_t occupied = fingerprint(sizeof flash);
+    assert(hpclang_rpl_flash_stage_reserved_sectors(io, base, count, scratch, sizeof scratch,
+                                                    staged) == HPCLANG_RPL_FLASH_OCCUPIED);
+    assert(!writes && occupied == fingerprint(sizeof flash) &&
+           !memcmp(staged, slots, sizeof slots));
+    memcpy(flash, before, sizeof flash);
     assert(!hpclang_rpl_flash_stage_reclaim_sectors(io, base, 1, scratch, sizeof scratch, staged));
     unsigned first_writes = writes;
     assert(first_writes);
@@ -263,8 +277,8 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     memcpy(flash, before, sizeof flash);
     writes = 0;
     fail_write_at = UINT32_MAX;
-    assert(
-        !hpclang_rpl_flash_stage_reclaim_sectors(io, base, count, scratch, sizeof scratch, staged));
+    assert(!hpclang_rpl_flash_stage_reserved_sectors(io, base, count, scratch, sizeof scratch,
+                                                     staged));
     assert(!memcmp(slots, staged, sizeof slots));
     for (unsigned i = 0; i < count; ++i)
         assert(!memcmp(flash + (slots[i] - base), journals + i * bytes, bytes));

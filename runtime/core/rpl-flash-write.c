@@ -1248,21 +1248,24 @@ static int encode_reclaim_journal(const struct hpclang_rpl_flash_io *io, uint32_
     return result;
 }
 
-int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                            uint32_t count, uint8_t *scratch, uint32_t capacity,
-                                            uint32_t *slots)
+static int stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                 uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                 const uint32_t *reserved, uint32_t *slots)
 {
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
     const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
     uint32_t planned[0x20000u / HPCLANG_RPL_FLASH_SECTOR_BYTES];
-    if (!io || !io->program16 || !scratch || capacity < bytes || !slots)
+    if (!io || !io->program16 || !scratch || capacity < bytes || (!reserved && !slots))
         return HPCLANG_RPL_FLASH_INVALID;
     /* A zero stride preflights every journal in the same buffer. The target
      * bank stays intact throughout publication. */
     int result = prepare_reclaim_records(io, target, count, scratch, 0, planned);
     if (result)
         return result;
-    memcpy(slots, planned, count * sizeof *slots);
+    if (reserved && memcmp(reserved, planned, count * sizeof *planned))
+        return HPCLANG_RPL_FLASH_OCCUPIED;
+    if (slots)
+        memcpy(slots, planned, count * sizeof *slots);
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t address = target + i * sector;
         result = encode_reclaim_journal(io, address, planned[i], scratch);
@@ -1272,6 +1275,20 @@ int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *i
             return i ? HPCLANG_RPL_FLASH_DIRTY : result;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                            uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                            uint32_t *slots)
+{
+    return stage_reclaim_sectors(io, target, count, scratch, capacity, NULL, slots);
+}
+
+int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                             const uint32_t *reserved)
+{
+    return stage_reclaim_sectors(io, target, count, scratch, capacity, reserved, NULL);
 }
 
 int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,

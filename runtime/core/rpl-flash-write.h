@@ -173,6 +173,14 @@ int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *i
                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
                                             uint32_t *slots);
 
+/* Start fresh staging under ownership of the exact slots previously returned
+ * by plan_reclaim_slots. Recheck every address before the first write. A changed
+ * placement returns OCCUPIED without publication. The caller keeps exclusive
+ * ownership throughout preflight and staging. */
+int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
+                                             const uint32_t *reserved);
+
 /* Finish interrupted staging using the ordered reservations from the original
  * plan. Caller retains exclusive ownership of those exact slots and the
  * unchanged target bank, and knows that replay has never begun. Regenerate the
