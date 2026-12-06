@@ -3286,6 +3286,23 @@ static void test_home_temp_cache_dependencies(void)
         assert(hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
         memory[dependencies[i]] ^= 1;
     }
+
+    put_word(RSKTOP, 5, footer + 10);
+    struct hpclang_rpl_reference_edit edits[4];
+    struct hpclang_rpl_reference_guard scan_guards[1024];
+    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .end = 0x84000, .delta = 16};
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
+    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == 0x83466);
+    assert(scan.guards.count && !writes);
+    put_word(payload + 5, 5, 0x43456);
+    put_word(payload + 10, 5, 0x23c21);
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!writes);
 }
 
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,

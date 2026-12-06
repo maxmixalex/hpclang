@@ -19,16 +19,14 @@ static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, in
 /* Controlled Stock fixture only: the clean test catalog and fixture programs
  * supply the input provenance. Opaque execution coverage stays unresolved;
  * this is not a public registration or recovery implementation. */
-struct probe_scratch
+enum
 {
-    struct hpclang_rpl_reference_node work[512];
-    uint32_t roots[];
+    PROBE_WORK_NODES = 512
 };
 struct live_probe
 {
     struct hpclang_rpl_mutation_io *io;
-    uint32_t first, end, root_count, root_capacity;
-    struct probe_scratch *scratch;
+    uint32_t first, end;
     int32_t delta;
     struct hpclang_rpl_reference_edit_builder builder;
     struct hpclang_rpl_reference_edit *edits;
@@ -69,58 +67,37 @@ static int probe_write_word(struct hpclang_rpl_mutation_io *io, uint32_t at, uin
             return -1;
     return 0;
 }
-static int probe_root(void *context, enum hpclang_rpl_root_source source, uint32_t slot,
-                      uint32_t value)
+static int resolve_fixture_entry(void *context, const struct hpclang_rpl_reference *edge)
 {
-    (void)value;
-    struct live_probe *p = context;
-    if (source == HPCLANG_RPL_ROOT_NATIVE)
-        return 0; /* catalog_grow owns these. */
-    if (!slot || p->root_count == p->root_capacity)
-        return -1;
-    p->scratch->roots[p->root_count++] = slot;
+    /* Only the controlled catalog and programs at the top of this file qualify these entries. */
+    (void)context;
+    (void)edge;
     return 0;
 }
-static int probe_edge(void *context, const struct hpclang_rpl_reference *edge)
-{
-    struct live_probe *p = context;
-    if (edge->kind == HPCLANG_RPL_REFERENCE_OPAQUE ||
-        edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION ||
-        edge->kind == HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY) {
-        return 0;
-    }
-    for (uint32_t i = 0; i < p->root_count; ++i)
-        if (p->scratch->roots[i] == edge->field)
-            return 0; /* Do not shift a known root twice. */
-    return hpclang_rpl_reference_collect_ram_shift(&p->builder, edge, p->first, p->end, p->delta);
-}
+
 static int probe_mapped_read(void *ctx, uint32_t map, uint32_t at, uint8_t *out)
 {
     struct hpclang_rpl_mutation_io *io = ctx;
     return map == 1 && io->read_nibble(io->context, at, out);
 }
-static int probe_dependency(void *context, uint32_t at, uint8_t value)
+static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reference_node *workspace,
+                              unsigned edit_capacity, unsigned guard_capacity)
 {
-    struct live_probe *p = context;
-    return hpclang_rpl_reference_guards_observe(&p->guard_builder, 1, at, value);
-}
-
-static int probe_collect_once(struct live_probe *p, unsigned edit_capacity, unsigned guard_capacity)
-{
-    p->root_count = 0;
-    hpclang_rpl_reference_edits_begin(&p->builder, p->edits, edit_capacity);
-    hpclang_rpl_reference_guards_begin(&p->guard_builder, p->guards, guard_capacity);
-    if (hpclang_rpl_mutation_visit_guarded_roots(p->io, probe_root, probe_dependency, p))
-        return 6;
-    if (hpclang_rpl_mutation_visit_home_temp_cache(p->io, p->scratch->work, 512, 10000, probe_edge,
-                                                   probe_dependency, p))
+    struct hpclang_rpl_ram_shift_scan scan = {
+        .first = p->first, .end = p->end, .delta = p->delta, .resolve = resolve_fixture_entry};
+    hpclang_rpl_reference_edits_begin(&scan.edits, p->edits, edit_capacity);
+    hpclang_rpl_reference_guards_begin(&scan.guards, p->guards, guard_capacity);
+    int result =
+        hpclang_rpl_mutation_collect_ram_shift(p->io, &scan, workspace, PROBE_WORK_NODES, 10000);
+    p->builder = scan.edits;
+    p->guard_builder = scan.guards;
+    if (result)
         return 7;
     const struct hpclang_rpl_reference_reader mapped = {probe_mapped_read, p->io};
     return hpclang_rpl_reference_edits_validate(&mapped, p->edits, p->builder.count) ? 8 : 0;
 }
 static int probe_collect(struct live_probe *p)
 {
-    p->root_capacity = 128;
     int result = 5;
     /* Keep the full capacity ceiling without reserving two maximum-size tables
      * for every case. Discovery is read-only; a capacity retry starts afresh. */
@@ -128,25 +105,22 @@ static int probe_collect(struct live_probe *p)
      * Start edits small so unused slots do not crowd out the guard table on
      * Stock's bounded heap. Exhaustion still grows the table to 4096 below. */
     unsigned edit_capacity = 64, guard_capacity = 512;
+    probe_buffers_free(p);
+    struct hpclang_rpl_reference_node *workspace = malloc(PROBE_WORK_NODES * sizeof *workspace);
+    if (!workspace)
+        return 5;
     for (;;) {
-        probe_buffers_free(p);
-        free(p->scratch);
-        p->scratch = malloc(sizeof *p->scratch + p->root_capacity * sizeof *p->scratch->roots);
         p->edits = malloc(edit_capacity * sizeof *p->edits);
         p->guards = malloc(guard_capacity * sizeof *p->guards);
-        if (!p->scratch || !p->edits || !p->guards) {
+        if (!p->edits || !p->guards) {
             result = 5;
             break;
         }
-        result = probe_collect_once(p, edit_capacity, guard_capacity);
+        result = probe_collect_once(p, workspace, edit_capacity, guard_capacity);
         if (!result)
             break;
         int edits_full = p->builder.error == HPCLANG_RPL_SPAN_BOUNDS;
         int guards_full = p->guard_builder.error == HPCLANG_RPL_SPAN_BOUNDS;
-        if (result == 6 && p->root_count == p->root_capacity && p->root_capacity < 2048) {
-            p->root_capacity *= 2;
-            continue;
-        }
         if ((!edits_full && !guards_full) || (edits_full && edit_capacity == 4096) ||
             (guards_full && guard_capacity == 4096))
             break;
@@ -160,9 +134,9 @@ static int probe_collect(struct live_probe *p)
              * Retry in 128-entry increments to leave room for that snapshot
              * and allocator overhead; retain every guard and the 4096 ceiling. */
             guard_capacity += 128;
+        probe_buffers_free(p);
     }
-    free(p->scratch);
-    p->scratch = NULL;
+    free(workspace);
     return result;
 }
 

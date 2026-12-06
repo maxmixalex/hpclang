@@ -185,6 +185,27 @@ extern "C"
                                                    hpclang_rpl_reference_dependency_fn dependency,
                                                    void *context);
 
+    /* Scratch for one main-RAM root and object scan. Initialize the edit and guard
+     * builders before each attempt. The caller owns all buffers until commit.
+     * On failure discard both batches; builder errors identify exhausted storage. Native roots are
+     * updated by the catalog mover. */
+    struct hpclang_rpl_ram_shift_scan
+    {
+        uint32_t first, end;
+        int32_t delta;
+        struct hpclang_rpl_reference_edit_builder edits;
+        struct hpclang_rpl_reference_guard_builder guards;
+        hpclang_rpl_reference_visit_fn resolve;
+        void *resolve_context;
+    };
+    /* Collect data edits for HOME, TEMP and the catalog cache. An opaque object
+     * or execution entry requires explicit resolution by the caller. The scan
+     * does not establish coverage of stock execution state outside those objects. */
+    int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
+                                               struct hpclang_rpl_ram_shift_scan *scan,
+                                               struct hpclang_rpl_reference_node *workspace,
+                                               uint32_t capacity, uint32_t budget);
+
     /* Exact lookup with every chain-read dependency observed as above. A
      * dependency callback failure propagates unchanged and preserves nibbles.
      * Discard partial dependencies on any failure, including NOT_FOUND; this
