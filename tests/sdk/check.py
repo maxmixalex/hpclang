@@ -118,7 +118,20 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
         shutil.rmtree(location)
         shutil.rmtree(installer)
     if not filecmp.cmp(*archives, shallow=False):
-        raise AssertionError("Nonreproducible SDK distribution archive")
+        manifests = []
+        for path in archives:
+            with zipfile.ZipFile(path) as archive:
+                manifests.append(json.loads(archive.read("hpclang-sdk-manifest.json"))["files"])
+        first, second = manifests
+        changed = sorted(
+            name for name in first.keys() | second.keys() if first.get(name) != second.get(name)
+        )
+        if changed:
+            raise AssertionError(
+                f"Nonreproducible SDK distribution archive. Differing entries: {len(changed)}\n"
+                + "\n".join(changed[:20])
+            )
+        raise AssertionError("Nonreproducible SDK ZIP bytes with identical file manifests")
     with zipfile.ZipFile(archives[0]) as archive:
         manifest = json.loads(archive.read("hpclang-sdk-manifest.json"))
         if archive.namelist() != [*sorted(manifest["files"]), "hpclang-sdk-manifest.json"]:
