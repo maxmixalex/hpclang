@@ -453,6 +453,11 @@ extern "C"
      * Roots into a removed object return BUSY. Neither operation changes the
      * catalog count or HOME attachments, invokes the switch, or grants public
      * registration authority. Target/switch are 20-bit Saturn coordinates. */
+    /* Insert one or two library-table wrappers with a single arena move. */
+    int hpclang_rpl_mutation_insert_cache_tables(const struct hpclang_rpl_mutation_io *io,
+                                                 uint32_t position, const uint32_t *targets,
+                                                 unsigned count, uint32_t bank,
+                                                 const struct hpclang_rpl_catalog_repairs *repairs);
     int hpclang_rpl_mutation_cache_acptr_insert(const struct hpclang_rpl_mutation_io *io,
                                                 uint32_t position, uint32_t target,
                                                 uint32_t bank_switch,
