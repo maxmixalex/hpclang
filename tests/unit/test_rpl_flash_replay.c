@@ -798,6 +798,11 @@ static void reclaim_suffix_test(void)
     assert(!memcmp(desired, flash, live_end));
     for (unsigned i = live_end; i < SECTOR; ++i)
         assert(desired[i] == 255);
+    assert(hpclang_rpl_flash_reclaim_range_image(&bank, 0, 2, continuation, SECTOR) == 1);
+    assert(!memcmp(desired, continuation, SECTOR));
+    assert(!hpclang_rpl_flash_reclaim_range_image(&bank, 0, 3, continuation, SECTOR));
+    assert(hpclang_rpl_flash_reclaim_range_image(&bank, SECTOR, UINT32_MAX, continuation, SECTOR) ==
+           HPCLANG_RPL_SPAN_MALFORMED);
     /* Publish every planned journal while the original bank is intact. */
     uint32_t slots[2];
     uint8_t journals[2][HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
