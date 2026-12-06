@@ -182,16 +182,13 @@ jobs:
           name: notebook-${{ matrix.model }}-independent
           if-no-files-found: error
           path: build/independent-notebook-inputs/${{ matrix.model }}/independent-aplet/
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 4
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: ${{ matrix.model }}
+        run: bash tests/sdk/download-notebook.sh 4
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -285,16 +282,13 @@ jobs:
           path: |
             ${{ runner.temp }}/hp48-notebook/notebook-independent.hp
             ${{ runner.temp }}/hp48-notebook/notebook-independent-port0.hp
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 2
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: hp48gii
+        run: bash tests/sdk/download-notebook.sh 2
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -369,16 +363,13 @@ jobs:
             build/empty-port-notebook/DATA.HP
             build/empty-port-notebook/USER.HP
             build/empty-port-notebook/COPY.HP
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 3
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: ${{ matrix.model }}
+        run: bash tests/sdk/download-notebook.sh 3
       - uses: actions/upload-artifact@v7
         if: always()
         with:
