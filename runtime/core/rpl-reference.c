@@ -61,7 +61,7 @@ static int plan_shift(const struct hpclang_rpl_reference *reference, uint32_t fi
     uint32_t value = relative ? (shifted_target - shifted_field) & 0xfffffu : shifted_target;
     if (value == old_value)
         return 0;
-    *patch = (struct hpclang_rpl_reference_patch){field, value};
+    *patch = (struct hpclang_rpl_reference_patch){field, value, old_value};
     return 1;
 }
 
