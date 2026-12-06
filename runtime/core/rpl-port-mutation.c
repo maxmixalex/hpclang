@@ -709,14 +709,15 @@ int hpclang_rpl_catalog_insert_repaired(const struct hpclang_rpl_mutation_io *io
     return HPCLANG_RPL_MUTATION_OK;
 }
 
-static int register_ram_library(const struct hpclang_rpl_mutation_io *io,
-                                const struct hpclang_rpl_reader *eram, uint32_t eram_limit,
-                                uint32_t eram_switch, uint32_t number,
-                                const struct hpclang_rpl_library_registration *expected,
-                                const struct hpclang_rpl_catalog_repairs *repairs)
+int hpclang_rpl_ram_library_plan_registration(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram,
+                                              uint32_t eram_limit, uint32_t number,
+                                              struct hpclang_rpl_library_registration *plan)
 {
-    if (!io || !io->read_nibble || !io->write_nibble || !expected)
+    if (!io || !io->read_nibble || !plan || (eram && !eram->read_nibble))
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (eram && (!eram_limit || eram_limit > 0x40000u))
+        return HPCLANG_RPL_MUTATION_MALFORMED;
     if (io->library_table < 0x80000u || io->library_table > 0xffffdu || number > 0xfffu)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     uint32_t port = 0, arena_end = 0;
@@ -732,17 +733,35 @@ static int register_ram_library(const struct hpclang_rpl_mutation_io *io,
     }
     /* A catalog record occupies 16 nibbles. Keep the entire destination
      * interval below the first stationary port record, including its header. */
-    if (port < 0x80000u || arena_end < io->library_table || port < arena_end + 16u)
+    if (port < 0x80000u || arena_end < io->library_table || port < arena_end)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
-    struct hpclang_rpl_library_registration plan;
+    struct hpclang_rpl_library_registration candidate;
     int result = hpclang_rpl_library_registration_plan(
         eram ? eram : &reader, eram ? 0u : port, eram ? eram_limit : 0x100000u, &reader,
-        io->library_table, 0x100000u - io->library_table, number, &plan);
+        io->library_table, 0x100000u - io->library_table, number, &candidate);
     if (result != 1)
         return result == 0   ? HPCLANG_RPL_MUTATION_NOT_FOUND
                : result == 2 ? HPCLANG_RPL_MUTATION_EXISTS
                              : parse_error(result);
+    if (port - arena_end < 16u)
+        return HPCLANG_RPL_MUTATION_NOSPACE;
+    *plan = candidate;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+static int register_ram_library(const struct hpclang_rpl_mutation_io *io,
+                                const struct hpclang_rpl_reader *eram, uint32_t eram_limit,
+                                uint32_t eram_switch, uint32_t number,
+                                const struct hpclang_rpl_library_registration *expected,
+                                const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!io || !io->read_nibble || !io->write_nibble || !expected)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    struct hpclang_rpl_library_registration plan;
+    int result = hpclang_rpl_ram_library_plan_registration(io, eram, eram_limit, number, &plan);
+    if (result)
+        return result;
     const struct hpclang_rpl_port_entry *a = &plan.source, *b = &expected->source;
     if (plan.header != expected->header || a->address != b->address || a->span != b->span ||
         a->prologue != b->prologue || a->value_address != b->value_address ||

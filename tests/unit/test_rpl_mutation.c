@@ -3729,6 +3729,8 @@ static void test_port0_registration_commit(void)
         else if (scenario >= 8) {
             /* Even when the source is outside the old arena, catalog growth
              * must not reach it. Use the exact-fit case as a positive control. */
+            if (scenario == 8)
+                expected = HPCLANG_RPL_MUTATION_NOSPACE;
             uint32_t port = 0x8300f + (scenario == 8 ? 15u : 16u);
             memcpy(memory + port, memory + 0x93000, 48);
             put_word(0x80716, 5, port);
@@ -3801,6 +3803,12 @@ static void test_port1_registration_commit(void)
     assert(binding.address == 0x40010u && binding.bank_switch == 0x23c21 && !binding.flags);
     assert(!memcmp(source, bank, sizeof source));
     unsigned published = writes;
+    /* With no space for another entry, the installed library is still discoverable. */
+    put_word(0x80716, 5, get_word(0x806f3, 5));
+    struct hpclang_rpl_library_registration unchanged = {.header = 7};
+    assert(hpclang_rpl_ram_library_plan_registration(&io, &eram, 48, 123, &unchanged) ==
+           HPCLANG_RPL_MUTATION_EXISTS);
+    assert(unchanged.header == 7 && writes == published);
     assert(hpclang_rpl_port1_register_library_repaired(&io, &eram, 48, 0x23c21, 123, &plan, NULL) ==
            HPCLANG_RPL_MUTATION_EXISTS);
     struct hpclang_rpl_catalog_removal removal = {.slot = 7};

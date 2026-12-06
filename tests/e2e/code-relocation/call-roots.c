@@ -523,9 +523,8 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         source = (struct hpclang_rpl_reader){eram.read_nibble, eram.context};
         port = 0;
     }
-    if (hpclang_rpl_library_registration_plan(&source, port, limit, &reader, io.library_table,
-                                              0x100000 - io.library_table, number,
-                                              &registration) != 1)
+    if (hpclang_rpl_ram_library_plan_registration(&io, port1 ? &source : NULL, limit, number,
+                                                  &registration))
         return 2;
     const struct hpclang_rpl_catalog_insertion insertion = registration.insertion;
     if (!port1 && registration.header < end)

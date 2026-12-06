@@ -107,6 +107,12 @@ int hpclang_rpl_port0_remove_library(const struct hpclang_rpl_mutation_io *io, u
 struct hpclang_rpl_catalog_insertion;
 struct hpclang_rpl_library_binding;
 struct hpclang_rpl_library_registration;
+/* Locate the current source and catalog slot before collecting relocation repairs.
+ * NULL eram selects Port 0. Leave plan unchanged on failure. */
+int hpclang_rpl_ram_library_plan_registration(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram,
+                                              uint32_t eram_limit, uint32_t number,
+                                              struct hpclang_rpl_library_registration *plan);
 /* Bind an existing Port 0 library to its catalog entry without executing its
  * configuration or attaching it to HOME. Re-read the actual Port 0 root and
  * complete source/catalog chains, then match the expected source geometry.
