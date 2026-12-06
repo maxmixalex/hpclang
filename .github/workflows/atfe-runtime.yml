@@ -465,6 +465,26 @@ jobs:
           checkout="$host_tool/autocrlf"
           git -c core.autocrlf=true worktree add --detach "$checkout" HEAD
           trap 'git worktree remove --force "$checkout"; rm -rf "$host_tool"' EXIT
+          # Confirm that the second checkout actually converted tracked text.
+          python3 - "$checkout" <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          other = Path(sys.argv[1])
+          entries = subprocess.check_output(["git", "-C", str(other), "ls-files", "--eol", "-z"])
+          for item in entries.split(b"\0"):
+              attrs, _, name = item.partition(b"\t")
+              if b"w/crlf" in attrs.split():
+                  path = Path(name.decode())
+                  lf = path.read_bytes()
+                  crlf = (other / path).read_bytes()
+                  if b"\n" in lf and b"\r" not in lf and crlf == lf.replace(b"\n", b"\r\n"):
+                      print(f"Verified LF/CRLF checkout pair using {path}")
+                      break
+          else:
+              raise SystemExit("Missing a verified LF/CRLF pair in the SDK comparison checkouts")
+          PY
           clang -O2 .cache/hp39-aplet/sdk/src/hp2aplet.c -o "$host_tool/hp2aplet"
           python3 tests/sdk/check.py --compare-source "$checkout" --aplet-tool "$host_tool/hp2aplet" \
             --aplet-assets .cache/hp39-aplet/sdk/data \
