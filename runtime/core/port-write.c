@@ -452,17 +452,38 @@ int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *lib
         hpclang_rpl_port0_replace_library(&io, library->data, library->nibble_count));
 }
 
+static int attach_port1_library(const struct hpclang_rpl_mutation_io *io, uint32_t number)
+{
+    struct hpclang_rpl_reader eram;
+    if (!hpclang_rpl_stock_port1_reader(&eram)) {
+        errno = ENOSYS;
+        return -1;
+    }
+    const struct hpclang_rpl_reader stock = {stock_reference_nibble, NULL};
+    uint32_t bank;
+    int result = hpclang_rpl_stock_eram_selector(&stock, &bank);
+    if (result) {
+        errno = result == HPCLANG_RPL_SPAN_UNAVAILABLE   ? EIO
+                : result == HPCLANG_RPL_SPAN_UNSUPPORTED ? ENOTSUP
+                                                         : EILSEQ;
+        return -1;
+    }
+    return mutation_result(
+        hpclang_rpl_port1_attach_library(io, &eram, HPCLANG_RPL_PORT1_NIBBLES, bank, number, 0, 0));
+}
+
 static int set_library_attachment(uint32_t port, uint32_t library_number, int attach)
 {
     if (port > 2 || library_number > 0xfffu) {
         errno = EINVAL;
         return -1;
     }
-    if (port != 0) {
+    if (port == 2) {
         errno = ENOTSUP;
         return -1;
     }
-    if (writable_port(port))
+    /* The HOME attachment record lives in main RAM for both RAM ports. */
+    if (writable_port(0))
         return -1;
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -470,6 +491,8 @@ static int set_library_attachment(uint32_t port, uint32_t library_number, int at
         errno = ENOSYS;
         return -1;
     }
+    if (attach && port == 1)
+        return attach_port1_library(&io, library_number);
     if (attach)
         return mutation_result(hpclang_rpl_port0_attach_library(&io, library_number));
     int registered = hpclang_port_library_is_registered(port, library_number);

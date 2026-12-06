@@ -25,7 +25,7 @@ def check_editor(phase, initial, *, repeat_save=False, restore_backup=False):
             [("first-save", initial + "20", False), ("second-save", initial + "202", False)]
         )
     if restore_backup:
-        frames.append(("restored-save", initial, False))
+        frames.extend([("restored", initial, False), ("restored-save", initial, False)])
     for name, text, focused in frames:
         path = phase / f"stock-{name}.pgm"
         magic, dims, limit, pixels = path.read_bytes().split(b"\n", 3)
@@ -40,12 +40,13 @@ def check_editor(phase, initial, *, repeat_save=False, restore_backup=False):
             raise ValueError(f"unexpected HP48gII display capture: {path}")
         pixels = b"".join(pixels[row * width : row * width + 131] for row in range(height))
         # Visiting Restore scrolls the title off the 64-pixel display.
-        editor_y = 10 if name == "restored-save" else 24
-        if name != "restored-save":
+        editor_y = 10 if name in ("restored", "restored-save") else 24
+        if editor_y == 24:
             ui["check_line"](pixels, font, 0, "Notebook", path)
         ui["check_line"](pixels, font, editor_y, text, path, focused=focused)
         if not focused:
-            ui["check_line"](pixels, font, editor_y + 8, "Saved; exit normally", path)
+            status = "Restored; Save to keep here" if name == "restored" else "Saved; exit normally"
+            ui["check_line"](pixels, font, editor_y + 8, status, path)
     returned = (phase / "stock-returned.pgm").read_bytes()
     if returned != (phase / "stock-checkpoint.pgm").read_bytes():
         raise ValueError("Stock display did not settle after Notebook exit")
@@ -194,8 +195,10 @@ def main(samples):
                 # A resident launcher disables Backup. From Save the enabled
                 # controls are Reload, Clock and Port 0 restore.
                 resume_actions += (
-                    "15500 tap down\n16200 tap down\n16900 tap down\n17600 tap enter\n"
-                    "20000 tap up\n20700 tap up\n21400 tap up\n22100 tap enter\n"
+                    "15500 tap-visible down\n16200 tap-visible down\n16900 tap-visible down\n"
+                    "17600 tap-visible enter\n19000 capture restored\n"
+                    "20000 tap-visible up\n20700 tap-visible up\n21400 tap-visible up\n"
+                    "22100 tap-visible enter\n"
                     "24000 capture restored-save\n25000 tap on\n29000 capture returned\n"
                 )
             else:
