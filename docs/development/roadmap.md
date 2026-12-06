@@ -12,7 +12,7 @@
 
 **Native ports (M8.0).** [#146](https://github.com/maxmixalex/hpclang/pull/146) merged at a83545bc. The #145 integration includes cache reference checks and relocation guards from #148. At 87982c53, relocation edits retain the original pointer encoding through validation. All 180 host tests passed; both RAM ports passed internal attach and removal scenarios on HP49g+/HP50g Stock ROM. The two Notebook images and six HP49g+/HP50g downloads matched 2f4efb53 byte for byte. Public registration, cold attachment and general Port 1 edits remain open.
 
-**Port 2.** With the installed recovery guard, #140 reclaimed a single sector on HP49g+/HP50g. #142 reuses byte-identical backups and inactive libraries even in a full port and recovers once per directory snapshot. Original-ROM tests confirmed that enumeration hides an interrupted append and lists a subsequent committed backup. Trusted guard installation, automatic reclamation and multi-sector startup recovery remain open.
+**Port 2.** The installed guard supports single-sector reclamation (#140). #142 reuses identical records even in a full port and recovers interrupted appends during enumeration. At c823a0c7 the runtime stages a Flash library record from the same nibbles it authenticates. All 180 host tests passed. Both HP49g+/HP50g Stock ROM fixtures stored and restarted with the 51,428-byte template, rejected a different template without Flash writes, and recovered an injected transaction. Production installation authority, automatic reclamation and multi-sector startup recovery remain open.
 
 ## Scope and retained requirements
 
