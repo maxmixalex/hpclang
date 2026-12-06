@@ -358,7 +358,9 @@ def main():
     parser.add_argument("--aplet-tool", type=Path)
     parser.add_argument("--aplet-assets", type=Path)
     parser.add_argument(
-        "--independent-notebooks", type=Path, help="export verified HP39/40 ROM test inputs"
+        "--independent-notebooks",
+        type=Path,
+        help="export verified Notebook inputs and transfer checksums for ROM tests",
     )
     args = parser.parse_args()
     if args.independent_notebooks and not args.aplet_assets:
@@ -749,6 +751,7 @@ endforeach()
                 Path("notebook-launchers") / f"{model}.hp",
                 Path("notebook-launchers/memory.json"),
             }
+            transfers = ()
             if model == "hp48gii":
                 for directory in (selected, repeated):
                     run(
@@ -760,9 +763,7 @@ endforeach()
                         "notebook_independent_port0_program",
                         env=env,
                     )
-                outputs.update(
-                    (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
-                )
+                transfers = (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
             if model in ("hp49gplus", "hp50g"):
                 for directory in (selected, repeated):
                     run(
@@ -773,10 +774,11 @@ endforeach()
                         "notebook_independent_program",
                         env=env,
                     )
-                outputs.update(
+                transfers = tuple(
                     Path("notebook-independent") / name
                     for name in ("USER.HP", "COPY.HP", "DATA.HP")
                 )
+            outputs.update(transfers)
             if aplet_options:
                 for directory in (selected, repeated):
                     run(
@@ -868,6 +870,16 @@ endforeach()
             for relative in sorted(outputs | font_sets[0]):
                 if (selected / relative).read_bytes() != (repeated / relative).read_bytes():
                     raise AssertionError(f"{model}: nonreproducible release output {relative}")
+            if args.independent_notebooks and transfers:
+                destination = notebooks / model
+                destination.mkdir(parents=True)
+                (destination / "transfer.sha256").write_text(
+                    "".join(
+                        f"{hashlib.sha256((selected / path).read_bytes()).hexdigest()}  {path.name}\n"
+                        for path in transfers
+                    ),
+                    encoding="ascii",
+                )
             if model in ("hp49gplus", "hp50g"):
                 check_notebook_port1_data(selected, 0)
                 # Reconfigure in place for an occupied Port and check the actual transfer.
