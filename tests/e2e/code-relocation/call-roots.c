@@ -89,27 +89,10 @@ static int probe_edge(void *context, const struct hpclang_rpl_reference *edge)
         edge->kind == HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY) {
         return 0;
     }
-    if (edge->kind != HPCLANG_RPL_REFERENCE_DIRECT && edge->kind != HPCLANG_RPL_REFERENCE_ACPTR &&
-        edge->kind != HPCLANG_RPL_REFERENCE_ATTACHMENT)
-        return 0;
     for (uint32_t i = 0; i < p->root_count; ++i)
         if (p->scratch->roots[i] == edge->field)
             return 0; /* Do not shift a known root twice. */
-    uint32_t target = edge->target >= 0x80000 ? 1 : 0;
-    if (edge->kind == HPCLANG_RPL_REFERENCE_ACPTR && edge->auxiliary) {
-        if (edge->target < 0x40000 || edge->target >= 0x80000)
-            return -1;
-        target = 2; /* Nonmoving bank window, disjoint from this main-RAM move. */
-    }
-    struct hpclang_rpl_reference_mappings maps = {1, target, 1};
-    struct hpclang_rpl_reference_patch patch;
-    int result =
-        hpclang_rpl_reference_plan_qualified_shift(edge, &maps, p->first, p->end, p->delta, &patch);
-    if (result <= 0)
-        return result;
-    struct hpclang_rpl_reference_edit edit = {maps.field, patch.field, patch.expected, patch.value,
-                                              5};
-    return hpclang_rpl_reference_edits_add(&p->builder, &edit);
+    return hpclang_rpl_reference_collect_ram_shift(&p->builder, edge, p->first, p->end, p->delta);
 }
 static int probe_mapped_read(void *ctx, uint32_t map, uint32_t at, uint8_t *out)
 {

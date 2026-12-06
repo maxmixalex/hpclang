@@ -405,6 +405,15 @@ int hpclang_rpl_reference_edits_begin(struct hpclang_rpl_reference_edit_builder 
 int hpclang_rpl_reference_edits_add(struct hpclang_rpl_reference_edit_builder *builder,
                                     const struct hpclang_rpl_reference_edit *edit);
 
+/* Collect a visited Stock main-RAM data edge for catalog/cache relocation.
+ * Mapping 1 identifies main RAM. Negative delta removes the range
+ * [first + delta, first). A surviving pointer into that range invalidates the
+ * batch. Callers visit nested objects, handle root slots owned by the mover,
+ * and resolve executable/opaque events separately. All errors latch. */
+int hpclang_rpl_reference_collect_ram_shift(struct hpclang_rpl_reference_edit_builder *builder,
+                                            const struct hpclang_rpl_reference *edge,
+                                            uint32_t first, uint32_t end, int32_t delta);
+
 /* Opt in to pointwise constraints: consistent overlaps are accepted and adjacent
  * cells share records of at most five nibbles. Both expected and replacement
  * values must agree at every overlap, including unchanged cells. Mapping IDs

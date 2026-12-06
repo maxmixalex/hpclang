@@ -2582,6 +2582,49 @@ static void test_tagged_overlap(void)
     assert(hpclang_rpl_reference_composite_overlap(&reader, 0, 0x2afc, 0x41008, 0x41009) < 0);
 }
 
+static void ram_catalog_shift(void)
+{
+    struct hpclang_rpl_reference_edit edits[2];
+    struct hpclang_rpl_reference_edit_builder batch;
+    struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_DIRECT, 0x81000, 0x82100, 0, 0};
+    uint32_t first = 0x82000, end = 0x83000;
+    assert(!hpclang_rpl_reference_edits_begin(&batch, edits, 2));
+    assert(!hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, -16));
+    assert(batch.count == 1 && edits[0].expected == 0x82100 && edits[0].value == 0x820f0);
+    edge.target = first - 1;
+    assert(hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, -16) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!batch.count && batch.error);
+    assert(!hpclang_rpl_reference_edits_begin(&batch, edits, 2));
+    edge.field = first - 5;
+    assert(!hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, -16));
+    assert(!batch.count);
+    ++edge.field;
+    assert(hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, -16) ==
+           HPCLANG_RPL_SPAN_BOUNDS);
+    assert(!hpclang_rpl_reference_edits_begin(&batch, edits, 2));
+    edge = (struct hpclang_rpl_reference){HPCLANG_RPL_REFERENCE_ACPTR, first, 0x42100, 0, 0x23c21};
+    assert(!hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, 16));
+    assert(!batch.count);
+    edge.target = 0x82100;
+    assert(hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, 16) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!hpclang_rpl_reference_edits_begin(&batch, edits, 2));
+    edge = (struct hpclang_rpl_reference){HPCLANG_RPL_REFERENCE_DIRECT, first, 0x91000, 7, 1};
+    assert(!hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, 16));
+    assert(batch.count == 1 && edits[0].expected == 0xf000 && edits[0].value == 0xeff0);
+    const enum hpclang_rpl_reference_kind unresolved[] = {HPCLANG_RPL_REFERENCE_OPAQUE,
+                                                          HPCLANG_RPL_REFERENCE_EXECUTION,
+                                                          HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY};
+    for (unsigned i = 0; i < sizeof unresolved / sizeof *unresolved; ++i) {
+        assert(!hpclang_rpl_reference_edits_begin(&batch, edits, 2));
+        edge.kind = unresolved[i];
+        assert(hpclang_rpl_reference_collect_ram_shift(&batch, &edge, first, end, 16) ==
+               HPCLANG_RPL_SPAN_UNSUPPORTED);
+        assert(batch.error && !batch.count);
+    }
+}
+
 int main(void)
 {
     test_backup_overlap();
@@ -2617,6 +2660,7 @@ int main(void)
         }
     metadata_guards();
     batch_preflight();
+    ram_catalog_shift();
     qualified_relocation();
     offset_relocation();
     dispatch_schemas();
