@@ -231,6 +231,7 @@ int hpclang_rpl_stock_mutation_io(struct hpclang_rpl_mutation_io *io,
     (void)view;
     *io = (struct hpclang_rpl_mutation_io){.read_nibble = mapped_read,
                                            .write_nibble = mapped_write,
+                                           .library_table = 0x8611du,
                                            .temp_limit = 0x86000,
                                            .user_limit = 0x88000};
     if (port1_test_root) {
@@ -269,7 +270,7 @@ static void test_ram_library_binding(void)
     const uint32_t port0 = 0x94000;
     put_word(0x80716, port0);
     put_word(0x26c39, 0x23c21);
-    const char library[] = "04b2062000108510b7000000000000000000000d5c2";
+    const char library[] = "04b2003000108510b7000000f000000000000001192000000148b";
     for (unsigned i = 0; i < sizeof library - 1; ++i)
         memory[port0 + i] = memory[i] =
             library[i] <= '9' ? library[i] - '0' : library[i] - 'a' + 10;
@@ -291,6 +292,18 @@ static void test_ram_library_binding(void)
     put_word(0x86128, 0x23c21);
     assert(hpclang_port_library_is_registered(0, 123) == 0);
     assert(hpclang_port_library_is_registered(1, 123) == 1);
+    /* Stock can already have this binding attached. No cache or write is
+     * needed to report the existing HOME entry. */
+    put_word(0x80711, 0x90000);
+    put_word(0x90000, 0x2a96);
+    put_word(0x806e9, 0x86130); /* Empty cache after the one catalog record. */
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOENT);
+    put_word(0x90005, 1);
+    put_word(0x90008, 123);
+    reject_next_write = 1;
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == EEXIST);
+    assert(reject_next_write);
+    reject_next_write = 0;
     assert(hpclang_port_library_detach(0, 123) == -1 && errno == ENOENT);
     put_word(0x26c39, 0);
     assert(hpclang_port_library_is_registered(1, 123) == -1 && errno == ENOTSUP);

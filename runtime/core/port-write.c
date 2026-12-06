@@ -468,8 +468,8 @@ static int attach_port1_library(const struct hpclang_rpl_mutation_io *io, uint32
                                                          : EILSEQ;
         return -1;
     }
-    return mutation_result(
-        hpclang_rpl_port1_attach_library(io, &eram, HPCLANG_RPL_PORT1_NIBBLES, bank, number, 0, 0));
+    return mutation_result(hpclang_rpl_port1_attach_library_repaired(
+        io, &eram, HPCLANG_RPL_PORT1_NIBBLES, bank, number, NULL, NULL));
 }
 
 static int set_library_attachment(uint32_t port, uint32_t library_number, int attach)

@@ -598,6 +598,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
             hpclang_rpl_port1_attach_library_repaired(&io, &source, limit, eram_switch, number,
                                                       probe_cache_growth, p) ||
             hpclang_port_library_detach(1, number) || hpclang_port_library_attach(1, number) ||
+            hpclang_port_library_attach(1, number) != -1 || errno != EEXIST ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper + 15)
             goto failed_roundtrip;
     }
