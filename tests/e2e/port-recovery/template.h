@@ -8,7 +8,7 @@
 #pragma GCC visibility push(hidden)
 extern uint8_t expected_library[], prepared_library[];
 extern const uint8_t expected_identity[48];
-extern const uint32_t preparation_bytes, template_span;
+extern const uint32_t preparation_bytes;
 extern const uint32_t template_recovery_binding, template_admission_binding, template_identity;
 extern const uint32_t template_creation;
 extern const uint32_t template_library_id;

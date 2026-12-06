@@ -81,6 +81,35 @@ static void seal_tests(unsigned v)
     assert(!hpclang_rpl_recovery_identity_seal(NULL, sizeof data, at));
 }
 
+static void stage_tests(const struct hpclang_rpl_reader *reader, unsigned v)
+{
+    uint8_t record[sizeof data + 16];
+    uint32_t bytes = ((span + 15u) & ~7u) / 2u;
+    const uint8_t *descriptor = vectors[v].descriptor;
+    memset(record, 0xa5, sizeof record);
+    reads = 0;
+    assert(hpclang_rpl_recovery_stage_template(reader, 123, descriptor, record, bytes) == 1);
+    assert(reads == span && record[0] == 0x53 && record[bytes] == 0xa5);
+    uint32_t extent = record[1] | ((uint32_t)record[2] << 8) | ((uint32_t)record[3] << 16);
+    assert(extent == ((bytes * 2u - 2u) | 0x100000u));
+    for (unsigned i = 0; i < (bytes - 4u) * 2u; ++i) {
+        unsigned shift = 4 * (i & 1);
+        unsigned expected = i < span ? (data[i / 2] >> shift) & 15u : 15u;
+        assert(((record[4 + i / 2] >> shift) & 15u) == expected);
+    }
+    reads = 0;
+    assert(hpclang_rpl_recovery_stage_template(reader, 123, descriptor, record, bytes - 1) == -1);
+    assert(!reads && !record[0]);
+    fail_read = span;
+    assert(hpclang_rpl_recovery_stage_template(reader, 123, descriptor, record, bytes) == -1);
+    assert(reads == span && !record[0]);
+    fail_read = 0;
+    data[0] ^= 1;
+    assert(hpclang_rpl_recovery_stage_template(reader, 123, descriptor, record, bytes) == 0);
+    assert(!record[0]);
+    data[0] ^= 1;
+}
+
 int main(void)
 {
     const struct hpclang_rpl_reader reader = {read_nibble, data};
@@ -91,6 +120,7 @@ int main(void)
         reads = fail_read = invalid_read = 0;
         assert(hpclang_rpl_recovery_identity_match(&reader, 123, vectors[v].descriptor) == 1);
         assert(reads == span);
+        stage_tests(&reader, v);
         /* Native allocation padding is not part of content identity. */
         if (span & 1) {
             data[span / 2] ^= 0xf0;

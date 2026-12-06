@@ -15,24 +15,10 @@ int hpclang_installation_load_template(const struct hpclang_rpl_reader *reader)
         entry.prologue != 0x2b40u)
         return 0;
     template_result[0] = entry.object_address;
-    template_result[1] = (uint32_t)hpclang_rpl_recovery_identity_match(reader, entry.object_address,
-                                                                       expected_identity);
+    template_result[1] = (uint32_t)hpclang_rpl_recovery_stage_template(
+        reader, entry.object_address, expected_identity, expected_library, preparation_bytes);
     if (template_result[1] != 1)
         return 0;
-    for (unsigned i = 0; i < preparation_bytes; ++i)
-        expected_library[i] = 255;
-    expected_library[0] = 0x53;
-    unsigned extent = (preparation_bytes * 2u - 2u) | 0x100000u;
-    for (unsigned i = 0; i < 3; ++i)
-        expected_library[1 + i] = (uint8_t)(extent >> (8 * i));
-    for (unsigned i = 0; i < template_span; ++i) {
-        uint8_t nibble;
-        if (!reader->read_nibble(reader->context, entry.object_address + i, &nibble))
-            return 0;
-        unsigned shift = 4 * (i & 1);
-        expected_library[4 + i / 2] =
-            (expected_library[4 + i / 2] & ~(15u << shift)) | (nibble << shift);
-    }
     template_result[2] = preparation_bytes;
     return 1;
 }
