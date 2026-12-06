@@ -607,31 +607,9 @@ find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *
     return HPCLANG_RPL_MUTATION_OK;
 }
 
-static int remove_catalog_entry(const struct hpclang_rpl_mutation_io *io, uint32_t number,
-                                const struct hpclang_rpl_catalog_removal *expected,
-                                const struct hpclang_rpl_catalog_repairs *repairs,
-                                const struct hpclang_rpl_reader *source, uint32_t first,
-                                uint32_t limit, uint32_t bank_switch)
+static int require_library_detached(const struct hpclang_rpl_mutation_io *io,
+                                    const struct hpclang_rpl_reader *reader, uint32_t number)
 {
-    if (!io || !io->read_nibble || !io->write_nibble || !expected)
-        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if (io->library_table < 0x80000 || io->library_table > 0xffffd)
-        return HPCLANG_RPL_MUTATION_MALFORMED;
-    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
-    struct hpclang_rpl_catalog_removal plan;
-    uint32_t available = 0x100000u - io->library_table;
-    int result =
-        source
-            ? hpclang_rpl_ram_library_removal_plan(source, first, limit, bank_switch, &reader,
-                                                   io->library_table, available, number, &plan)
-            : hpclang_rpl_catalog_plan_remove(&reader, io->library_table, available, number, &plan);
-    if (result != 1)
-        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
-    if (plan.slot != expected->slot || plan.end != expected->end || plan.count != expected->count ||
-        plan.binding.address != expected->binding.address ||
-        plan.binding.bank_switch != expected->binding.bank_switch ||
-        plan.binding.flags != expected->binding.flags)
-        return HPCLANG_RPL_MUTATION_MALFORMED;
     uint32_t home = 0;
     for (unsigned i = 0; i < 5; ++i) {
         uint8_t nibble;
@@ -641,15 +619,56 @@ static int remove_catalog_entry(const struct hpclang_rpl_mutation_io *io, uint32
             return HPCLANG_RPL_MUTATION_MALFORMED;
         home |= (uint32_t)nibble << (4 * i);
     }
-    result = hpclang_rpl_home_library_attached(&reader, home, 0x100000u - home, number);
-    if (result)
-        return result == 1 ? HPCLANG_RPL_MUTATION_BUSY : parse_error(result);
-    result = hpclang_rpl_mutation_catalog_shrink_repaired(io, plan.slot, repairs);
+    int result = hpclang_rpl_home_library_attached(reader, home, 0x100000u - home, number);
+    return result == 1 ? HPCLANG_RPL_MUTATION_BUSY : result ? parse_error(result) : 0;
+}
+
+int hpclang_rpl_ram_library_plan_unregistration(const struct hpclang_rpl_mutation_io *io,
+                                                const struct hpclang_rpl_reader *eram,
+                                                uint32_t limit, uint32_t bank, uint32_t number,
+                                                struct hpclang_rpl_catalog_removal *plan)
+{
+    if (!io || !io->read_nibble || !plan || (eram && !eram->read_nibble))
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < 0x80000u || io->library_table > 0xffffdu || number > 0xfffu ||
+        (eram ? (!limit || limit > 0x40000u || !bank || bank > 0xfffffu) : bank != 0))
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t first = 0;
+    if (!eram) {
+        int result = port_start(io, &first);
+        if (result)
+            return result;
+        limit = 0x100000u;
+    }
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    struct hpclang_rpl_catalog_removal candidate;
+    int result = hpclang_rpl_ram_library_removal_plan(
+        eram ? eram : &reader, first, limit, bank, &reader, io->library_table,
+        0x100000u - io->library_table, number, &candidate);
+    if (result != 1)
+        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    result = require_library_detached(io, &reader, number);
+    if (!result)
+        *plan = candidate;
+    return result;
+}
+
+static int commit_catalog_removal(const struct hpclang_rpl_mutation_io *io,
+                                  const struct hpclang_rpl_catalog_removal *plan,
+                                  const struct hpclang_rpl_catalog_removal *expected,
+                                  const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (plan->slot != expected->slot || plan->end != expected->end ||
+        plan->count != expected->count || plan->binding.address != expected->binding.address ||
+        plan->binding.bank_switch != expected->binding.bank_switch ||
+        plan->binding.flags != expected->binding.flags)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    int result = hpclang_rpl_mutation_catalog_shrink_repaired(io, plan->slot, repairs);
     if (result)
         return result;
     for (unsigned nibble = 0; nibble < 3; ++nibble)
         if (!io->write_nibble(io->context, io->library_table + nibble,
-                              ((plan.count - 1) >> (4 * nibble)) & 15))
+                              ((plan->count - 1) >> (4 * nibble)) & 15))
             return HPCLANG_RPL_MUTATION_INCOMPLETE;
     return HPCLANG_RPL_MUTATION_OK;
 }
@@ -658,19 +677,33 @@ int hpclang_rpl_catalog_remove_repaired(const struct hpclang_rpl_mutation_io *io
                                         const struct hpclang_rpl_catalog_removal *expected,
                                         const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    return remove_catalog_entry(io, number, expected, repairs, NULL, 0, 0, 0);
+    if (!io || !io->read_nibble || !io->write_nibble || !expected)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (io->library_table < 0x80000u || io->library_table > 0xffffdu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
+    struct hpclang_rpl_catalog_removal plan;
+    int result = hpclang_rpl_catalog_plan_remove(&reader, io->library_table,
+                                                 0x100000u - io->library_table, number, &plan);
+    if (result != 1)
+        return result ? parse_error(result) : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    result = require_library_detached(io, &reader, number);
+    return result ? result : commit_catalog_removal(io, &plan, expected, repairs);
 }
 
 int hpclang_rpl_ram_library_unregister_repaired(const struct hpclang_rpl_mutation_io *io,
-                                                const struct hpclang_rpl_reader *source,
-                                                uint32_t first, uint32_t limit,
-                                                uint32_t bank_switch, uint32_t number,
+                                                const struct hpclang_rpl_reader *eram,
+                                                uint32_t limit, uint32_t bank_switch,
+                                                uint32_t number,
                                                 const struct hpclang_rpl_catalog_removal *expected,
                                                 const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    if (!source || !source->read_nibble)
+    if (!io || !io->write_nibble || !expected)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    return remove_catalog_entry(io, number, expected, repairs, source, first, limit, bank_switch);
+    struct hpclang_rpl_catalog_removal plan;
+    int result =
+        hpclang_rpl_ram_library_plan_unregistration(io, eram, limit, bank_switch, number, &plan);
+    return result ? result : commit_catalog_removal(io, &plan, expected, repairs);
 }
 
 int hpclang_rpl_catalog_insert_repaired(const struct hpclang_rpl_mutation_io *io, uint32_t number,

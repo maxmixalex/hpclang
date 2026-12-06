@@ -465,10 +465,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
             __asm__ volatile("nop");
     }
     struct hpclang_rpl_reader reader = {io.read_nibble, io.context};
-    uint32_t end, bottom, top, home, port;
+    uint32_t end, bottom, top, home;
     if (probe_read_word(&io, 0x806f3, 5, &end) || probe_read_word(&io, 0x806e9, 5, &bottom) ||
-        probe_read_word(&io, 0x806ee, 5, &top) || probe_read_word(&io, 0x80711, 5, &home) ||
-        probe_read_word(&io, 0x80716, 5, &port))
+        probe_read_word(&io, 0x806ee, 5, &top) || probe_read_word(&io, 0x80711, 5, &home))
         return 3;
     struct hpclang_rpl_library_registration registration;
     struct hpclang_rpl_reader source = reader;
@@ -478,7 +477,6 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         if (!hpclang_rpl_stock_port1_mutation_io(&eram, &limit))
             return 4;
         source = (struct hpclang_rpl_reader){eram.read_nibble, eram.context};
-        port = 0;
     }
     if (hpclang_rpl_ram_library_plan_registration(&io, port1 ? &source : NULL, limit, number,
                                                   &registration))
@@ -563,19 +561,20 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
         probe_buffers_free(p);
         memset(p, 0, sizeof *p);
         p->io = &io;
-        p->first = insertion.slot + 16;
+        if (hpclang_rpl_ram_library_plan_unregistration(&io, port1 ? &source : NULL, limit,
+                                                        port1 ? eram_switch : 0, number, &removal))
+            goto failed_roundtrip;
+        p->first = removal.slot + 16;
         p->end = end + 16;
         p->delta = -16;
-        if (probe_collect(p) ||
-            hpclang_rpl_ram_library_removal_plan(
-                &source, port, limit, port1 ? eram_switch : 0, &reader, io.library_table,
-                0x100000 - io.library_table, number, &removal) != 1)
+        if (probe_collect(p))
             goto failed_roundtrip;
         const struct hpclang_rpl_catalog_repairs undo = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
             NULL, 0};
-        if (hpclang_rpl_ram_library_unregister_repaired(
-                &io, &source, port, limit, port1 ? eram_switch : 0, number, &removal, &undo))
+        if (hpclang_rpl_ram_library_unregister_repaired(&io, port1 ? &source : NULL, limit,
+                                                        port1 ? eram_switch : 0, number, &removal,
+                                                        &undo))
             goto failed_roundtrip;
         for (uint32_t i = 0; i < snapshot_size; ++i) {
             uint8_t value;

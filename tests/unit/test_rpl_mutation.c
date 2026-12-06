@@ -3769,6 +3769,21 @@ static void test_port0_registration_commit(void)
             assert(hpclang_rpl_ram_library_removal_plan(&reader, plan.source.address, 0x100000, 0,
                                                         &reader, io.library_table, 51, 123,
                                                         &removal) == 1);
+            assert(!hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &removal));
+            put_word(0x80716, 5, plan.source.address + 43);
+            assert(hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &removal) ==
+                   HPCLANG_RPL_MUTATION_NOT_FOUND);
+            put_word(0x80716, 5, plan.source.address);
+            uint32_t home = get_word(USEROB, 5);
+            put_word(home + 5, 3, 1);
+            put_word(home + 8, 3, 123);
+            struct hpclang_rpl_catalog_removal refused = {.slot = 7};
+            unsigned before_refusal = writes;
+            assert(hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &refused) ==
+                   HPCLANG_RPL_MUTATION_BUSY);
+            assert(refused.slot == 7 && writes == before_refusal);
+            put_word(home + 5, 3, 0);
+            put_word(home + 8, 3, 0);
             assert(removal.binding.address == plan.header);
             assert(!memcmp(before + plan.source.address, memory + plan.source.address, 48));
             assert(write_trace[writes - 1] == io.library_table + 2);
@@ -3857,12 +3872,12 @@ static void test_port1_registration_commit(void)
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);
     bank[42] ^= 1; /* The source CRC changed after planning. */
-    assert(hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
+    assert(hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 48, 0x23c21, 123, &removal,
                                                        NULL) < 0);
     assert(writes == published);
     bank[42] ^= 1;
-    assert(!hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
-                                                        NULL));
+    assert(
+        !hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 48, 0x23c21, 123, &removal, NULL));
     assert(!memcmp(source, bank, sizeof source));
     assert(!hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                  51, 123, &removal));
