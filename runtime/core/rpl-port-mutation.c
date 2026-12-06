@@ -46,16 +46,16 @@ static int parse_error(int result)
                                                     : HPCLANG_RPL_MUTATION_MALFORMED;
 }
 
-struct temp_reference_range
+struct payload_reference_range
 {
     struct hpclang_rpl_reader reader;
     uint32_t first, end;
     int unresolved;
 };
 
-static int check_temp_payload(void *context, uint32_t address, uint32_t length)
+static int check_payload_references(void *context, uint32_t address, uint32_t length)
 {
-    struct temp_reference_range *range = context;
+    struct payload_reference_range *range = context;
     int result = hpclang_rpl_reference_payload_overlap(&range->reader, address, length,
                                                        range->first, range->end);
     if (result == HPCLANG_RPL_SPAN_UNSUPPORTED) {
@@ -67,16 +67,18 @@ static int check_temp_payload(void *context, uint32_t address, uint32_t length)
     return result ? HPCLANG_RPL_MUTATION_BUSY : HPCLANG_RPL_MUTATION_OK;
 }
 
-int hpclang_rpl_port1_check_temp(const struct hpclang_rpl_mutation_io *main_io, uint32_t first,
-                                 uint32_t end)
+int hpclang_rpl_port1_check_temp_cache(const struct hpclang_rpl_mutation_io *main_io,
+                                       uint32_t first, uint32_t end)
 {
     if (!main_io)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     if (first >= end || end > 0x40000u)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    struct temp_reference_range range = {
+    struct payload_reference_range range = {
         {main_io->read_nibble, main_io->context}, 0x40000u + first, 0x40000u + end, 0};
-    int result = hpclang_rpl_mutation_visit_temp(main_io, check_temp_payload, &range);
+    int result = hpclang_rpl_mutation_visit_temp(main_io, check_payload_references, &range);
+    if (!result)
+        result = hpclang_rpl_mutation_visit_cache(main_io, check_payload_references, &range);
     return !result && range.unresolved ? HPCLANG_RPL_MUTATION_UNSUPPORTED : result;
 }
 

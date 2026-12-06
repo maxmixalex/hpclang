@@ -1294,7 +1294,7 @@ struct object_reference_scan
     void *context;
 };
 
-static int visit_temp_references(void *context, uint32_t address, uint32_t length)
+static int visit_payload_references(void *context, uint32_t address, uint32_t length)
 {
     struct object_reference_scan *scan = context;
     return hpclang_rpl_reference_visit_guarded_objects(
@@ -1302,12 +1302,12 @@ static int visit_temp_references(void *context, uint32_t address, uint32_t lengt
         scan->dependency, scan->context);
 }
 
-int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *io,
-                                         struct hpclang_rpl_reference_node *workspace,
-                                         uint32_t capacity, uint32_t budget,
-                                         hpclang_rpl_reference_visit_fn visit,
-                                         hpclang_rpl_reference_dependency_fn dependency,
-                                         void *context)
+int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation_io *io,
+                                               struct hpclang_rpl_reference_node *workspace,
+                                               uint32_t capacity, uint32_t budget,
+                                               hpclang_rpl_reference_visit_fn visit,
+                                               hpclang_rpl_reference_dependency_fn dependency,
+                                               void *context)
 {
     if (!io_ready(io) || !workspace || !capacity || !budget || !visit || !dependency)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
@@ -1328,7 +1328,9 @@ int hpclang_rpl_mutation_visit_home_temp(const struct hpclang_rpl_mutation_io *i
     observed.read_nibble = guarded_root_read;
     observed.write_nibble = guarded_root_write;
     observed.context = &guard;
-    result = hpclang_rpl_mutation_visit_temp(&observed, visit_temp_references, &scan);
+    result = hpclang_rpl_mutation_visit_temp(&observed, visit_payload_references, &scan);
+    if (!result)
+        result = hpclang_rpl_mutation_visit_cache(&observed, visit_payload_references, &scan);
     return guard.error ? guard.error : result;
 }
 
@@ -1826,8 +1828,8 @@ int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_i
     return commit_userob_shift(io, &geometry, &directory_plan);
 }
 
-static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
-                            uint32_t target, uint32_t bank, uint32_t *position)
+static int visit_cache_range(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
+                             hpclang_rpl_temp_visit_fn visit, void *context)
 {
     const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
     uint32_t display, pixels;
@@ -1850,24 +1852,69 @@ static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t f
         result = hpclang_rpl_object_span(&reader, at, end - at, &span);
         if (result)
             return object_span_result_to_mutation(result);
-        result = read_word(io, at, 5, &prologue);
+        result = visit(context, at, span);
         if (result)
             return result;
-        if (prologue == 0x02baau) {
-            uint32_t address, selector;
-            result = read_word(io, at + 5, 5, &address);
-            if (!result)
-                result = read_word(io, at + 10, 5, &selector);
-            if (result)
-                return result;
-            if (address == target && selector == bank) {
-                *position = at;
-                return HPCLANG_RPL_MUTATION_OK;
-            }
-        }
         at += span;
     }
-    return HPCLANG_RPL_MUTATION_NOT_FOUND;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+static int cache_bounds(const struct hpclang_rpl_mutation_io *io, uint32_t *first, uint32_t *end)
+{
+    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t count;
+    int result = read_word(io, io->library_table, 3, &count);
+    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, end)))
+        return result;
+    *first = io->library_table + 3u + 16u * count;
+    return *first > *end ? HPCLANG_RPL_MUTATION_MALFORMED : HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_mutation_visit_cache(const struct hpclang_rpl_mutation_io *io,
+                                     hpclang_rpl_temp_visit_fn visit, void *context)
+{
+    if (!io_ready(io) || !visit)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    uint32_t first, end;
+    int result = cache_bounds(io, &first, &end);
+    return result ? result : visit_cache_range(io, first, end, visit, context);
+}
+
+struct cache_lookup
+{
+    const struct hpclang_rpl_mutation_io *io;
+    uint32_t target, bank, position;
+};
+
+static int match_cache_acptr(void *context, uint32_t at, uint32_t span)
+{
+    struct cache_lookup *lookup = context;
+    if (span != 15u)
+        return 0;
+    uint32_t prologue, address, selector;
+    int result = read_word(lookup->io, at, 5, &prologue);
+    if (result || prologue != 0x02baau)
+        return result;
+    result = read_word(lookup->io, at + 5, 5, &address);
+    if (!result)
+        result = read_word(lookup->io, at + 10, 5, &selector);
+    if (result || address != lookup->target || selector != lookup->bank)
+        return result;
+    lookup->position = at;
+    return 1;
+}
+
+static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
+                            uint32_t target, uint32_t bank, uint32_t *position)
+{
+    struct cache_lookup lookup = {io, target, bank, 0};
+    int result = visit_cache_range(io, first, end, match_cache_acptr, &lookup);
+    if (result != 1)
+        return result ? result : HPCLANG_RPL_MUTATION_NOT_FOUND;
+    *position = lookup.position;
+    return HPCLANG_RPL_MUTATION_OK;
 }
 
 int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t target,
@@ -1875,16 +1922,12 @@ int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *
 {
     if (!io_ready(io) || !position || !cached)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u ||
-        target < 0x40000u || target >= 0x80000u || !bank || bank > 0xfffffu)
+    if (target < 0x40000u || target >= 0x80000u || !bank || bank > 0xfffffu)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    uint32_t count, bottom;
-    int result = read_word(io, io->library_table, 3, &count);
-    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, &bottom)))
+    uint32_t first, bottom;
+    int result = cache_bounds(io, &first, &bottom);
+    if (result)
         return result;
-    uint32_t first = io->library_table + 3u + 16u * count;
-    if (first > bottom)
-        return HPCLANG_RPL_MUTATION_MALFORMED;
     result = find_cache_acptr(io, first, bottom, target, bank, position);
     if (result && result != HPCLANG_RPL_MUTATION_NOT_FOUND)
         return result;
@@ -1919,16 +1962,12 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
 {
     if (!io_ready(io) || !tables)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    if (io->library_table < RPL_MAIN_FIRST || io->library_table > RPL_MAIN_END - 3u || !bank ||
-        bank > 0xfffffu || tables->present > 3u)
+    if (!bank || bank > 0xfffffu || tables->present > 3u)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    uint32_t count, bottom;
-    int result = read_word(io, io->library_table, 3, &count);
-    if (result || (result = read_word(io, RPL_TEMPBOTTOM, 5, &bottom)))
+    uint32_t first, bottom;
+    int result = cache_bounds(io, &first, &bottom);
+    if (result)
         return result;
-    uint32_t first = io->library_table + 3u + 16u * count;
-    if (first > bottom)
-        return HPCLANG_RPL_MUTATION_MALFORMED;
     uint32_t fields[] = {hash_wrapper, message_wrapper};
     const uint32_t targets[] = {tables->hash, tables->messages};
     for (unsigned i = 0; i < 2; ++i) {
