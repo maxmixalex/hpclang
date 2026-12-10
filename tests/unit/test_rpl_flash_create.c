@@ -180,6 +180,28 @@ static void fill_bank(uint32_t index)
     flash[at + 3u] = (uint8_t)(0xf0u | (extent >> 16u));
 }
 
+static void read_reclaim_image(const struct hpclang_rpl_flash_io *io)
+{
+    uint8_t image[HPCLANG_RPL_FLASH_SECTOR_BYTES];
+    init();
+    /* One 40-byte deleted allocation followed by a long erased tail. */
+    memset(flash + 0x105, 0, 40);
+    flash[0x106] = 78;
+    assert(!hpclang_rpl_flash_read_reclaim_image(io, base, image, sizeof image));
+    assert(!memcmp(image, flash, 0x105));
+    for (unsigned i = 0x105; i < sizeof image; ++i)
+        assert(image[i] == 0xff);
+    assert(reads <= 0x20000u / 2u + 8u);
+    fail_address = base + 0x1fffeu;
+    assert(hpclang_rpl_flash_read_reclaim_image(io, base, image, sizeof image) ==
+           HPCLANG_RPL_FLASH_FAILED);
+    fail_address = UINT32_MAX;
+    flash[0x1ffffu] = 0xfe;
+    assert(hpclang_rpl_flash_read_reclaim_image(io, base, image, sizeof image) ==
+           HPCLANG_RPL_FLASH_DIRTY);
+    assert(!writes);
+}
+
 static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
 {
     enum
@@ -1301,6 +1323,7 @@ static void create_libraries(const struct hpclang_rpl_flash_io *io)
 int main(void)
 {
     const struct hpclang_rpl_flash_io io = {0, read16, program16, base, base + sizeof flash};
+    read_reclaim_image(&io);
     prepare_reclaim_bank(&io);
     plan_append_space(&io);
     init();

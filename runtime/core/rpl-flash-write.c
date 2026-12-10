@@ -1175,6 +1175,31 @@ int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io *io,
     return plan_named_append(io, record, bytes, 0x02b62u, space);
 }
 
+/* Only used while constructing an image from a stable, read-only target bank. */
+struct reclaim_reader
+{
+    const struct hpclang_rpl_flash_io *io;
+    uint32_t bank, cached_address;
+    uint16_t cached_word;
+};
+
+static int reclaim_nibble(void *context, uint32_t address, uint8_t *value)
+{
+    struct reclaim_reader *reader = context;
+    if (address >= 0x40000u)
+        return 0;
+    uint32_t at = reader->bank + (address / 4u) * 2u;
+    if (reader->cached_address != at) {
+        uint16_t word;
+        if (!reader->io->read16(reader->io->context, at, &word))
+            return 0;
+        reader->cached_word = word;
+        reader->cached_address = at;
+    }
+    *value = (reader->cached_word >> (4u * (address % 4u))) & 15u;
+    return 1;
+}
+
 static int read_reclaim_range(const struct hpclang_rpl_flash_io *io, uint32_t target,
                               uint32_t count, uint8_t *image, uint32_t capacity)
 {
@@ -1183,8 +1208,8 @@ static int read_reclaim_range(const struct hpclang_rpl_flash_io *io, uint32_t ta
         target < io->first || target >= io->end || target % HPCLANG_RPL_FLASH_SECTOR_BYTES)
         return HPCLANG_RPL_FLASH_INVALID;
     uint32_t bank = target & ~0x1ffffu;
-    struct recovery_reader mapped = {io, bank};
-    const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
+    struct reclaim_reader mapped = {.io = io, .bank = bank, .cached_address = io->end};
+    const struct hpclang_rpl_reader reader = {reclaim_nibble, &mapped};
     int result = hpclang_rpl_flash_reclaim_range_image(&reader, target - bank, count, image,
                                                        HPCLANG_RPL_FLASH_SECTOR_BYTES);
     if (!result)
