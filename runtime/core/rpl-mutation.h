@@ -349,8 +349,8 @@ extern "C"
      * The caller keeps both mappings and the registration stable, owns each
      * supplied wrapper at a proven cache object boundary (zero discovers a
      * matching wrapper for a present table), and satisfies the HOME
-     * relocation contract above. Check cache bounds and wrapper contents before
-     * writing HOME. Absent tables require zero wrapper addresses. */
+     * relocation contract above. Verify object boundaries and both tables in one
+     * cache walk before writing HOME. Absent tables require zero wrapper addresses. */
     int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
                                         const struct hpclang_rpl_library_attachment_targets *tables,
                                         uint32_t bank, uint32_t hash_wrapper,
