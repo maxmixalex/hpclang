@@ -191,7 +191,7 @@ extern "C"
      * updated by the catalog mover. */
     struct hpclang_rpl_ram_shift_scan
     {
-        uint32_t first, end;
+        uint32_t first, end; /* end is read from Stock RSKTOP on each scan. */
         int32_t delta;
         struct hpclang_rpl_reference_edit_builder edits;
         struct hpclang_rpl_reference_guard_builder guards;

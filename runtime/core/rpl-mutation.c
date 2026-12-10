@@ -1384,11 +1384,14 @@ int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io 
 {
     if (!scan || !workspace || !capacity || !budget)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    int result = read_word(io, RPL_RSKTOP, 5, &scan->end);
+    if (result)
+        return result;
     if (scan->first < RPL_MAIN_FIRST || scan->first >= scan->end || scan->end > RPL_MAIN_END ||
         (int64_t)scan->first + scan->delta < RPL_MAIN_FIRST ||
         (int64_t)scan->end + scan->delta > RPL_MAIN_END)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    int result =
+    result =
         hpclang_rpl_mutation_visit_guarded_roots(io, collect_shift_root, guard_shift_read, scan);
     if (result)
         return result;

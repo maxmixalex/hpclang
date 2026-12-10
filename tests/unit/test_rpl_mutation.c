@@ -3253,7 +3253,7 @@ static int catalog_object_dependency(void *context, uint32_t address, uint8_t va
 
 static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
 {
-    return mapping == 7 && read_nibble(context, at, value);
+    return mapping == *(const uint32_t *)context && read_nibble(NULL, at, value);
 }
 
 static void test_home_temp_cache_dependencies(void)
@@ -3264,7 +3264,7 @@ static void test_home_temp_cache_dependencies(void)
     put_word(0x806e9, 5, bottom);
     put_word(TEMPTOP, 5, footer + 5);
     put_word(payload, 5, 0x2baa);
-    put_word(payload + 5, 5, 0x83456);
+    put_word(payload + 5, 5, footer + 9);
     put_word(footer, 5, 21);
     io.library_table = bottom - 18;
     put_word(io.library_table, 3, 0);
@@ -3277,7 +3277,8 @@ static void test_home_temp_cache_dependencies(void)
     assert(!hpclang_rpl_mutation_visit_home_temp_cache(&io, workspace, 8, 8, catalog_object_edge,
                                                        catalog_object_dependency, &state));
     assert(state.edges == 3 && !writes);
-    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, NULL};
+    uint32_t mapping = 7;
+    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, &mapping};
     assert(!hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
     uint32_t dependencies[] = {USEROB,           0x806e9, TEMPTOP, footer,      payload + 5,
                                io.library_table, 0x806d0, 0x80695, bottom - 15, bottom - 10};
@@ -3290,12 +3291,22 @@ static void test_home_temp_cache_dependencies(void)
     put_word(RSKTOP, 5, footer + 10);
     struct hpclang_rpl_reference_edit edits[4];
     struct hpclang_rpl_reference_guard scan_guards[1024];
-    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .end = 0x84000, .delta = 16};
+    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .delta = 16};
     hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
     hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
     assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
-    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == 0x83466);
-    assert(scan.guards.count && !writes);
+    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == footer + 25);
+    assert(scan.end == footer + 10 && scan.guards.count && !writes);
+    put_word(payload + 5, 5, scan.end);
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
+    assert(!scan.edits.count && !writes);
+    mapping = 1;
+    assert(!hpclang_rpl_reference_guards_validate(&mapped, scan_guards, scan.guards.count));
+    memory[RSKTOP] ^= 1;
+    assert(hpclang_rpl_reference_guards_validate(&mapped, scan_guards, scan.guards.count));
+    memory[RSKTOP] ^= 1;
     put_word(payload + 5, 5, 0x43456);
     put_word(payload + 10, 5, 0x23c21);
     hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);

@@ -26,7 +26,7 @@ enum
 struct live_probe
 {
     struct hpclang_rpl_mutation_io *io;
-    uint32_t first, end;
+    uint32_t first;
     int32_t delta;
     struct hpclang_rpl_reference_edit_builder builder;
     struct hpclang_rpl_reference_edit *edits;
@@ -84,7 +84,7 @@ static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reference
                               unsigned edit_capacity, unsigned guard_capacity)
 {
     struct hpclang_rpl_ram_shift_scan scan = {
-        .first = p->first, .end = p->end, .delta = p->delta, .resolve = resolve_fixture_entry};
+        .first = p->first, .delta = p->delta, .resolve = resolve_fixture_entry};
     hpclang_rpl_reference_edits_begin(&scan.edits, p->edits, edit_capacity);
     hpclang_rpl_reference_guards_begin(&scan.guards, p->guards, guard_capacity);
     int result =
@@ -273,15 +273,11 @@ static int probe_detach(struct hpclang_rpl_mutation_io *io, int reattach)
 static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t position,
                             const uint32_t *targets, uint32_t bank, int remove)
 {
-    uint32_t end;
-    if (probe_read_word(io, 0x806f3, 5, &end))
-        return -1;
     struct live_probe *p = calloc(1, sizeof *p);
     if (!p)
         return -1;
     p->io = io;
     p->first = position + (remove ? 15 : 0);
-    p->end = end;
     p->delta = remove ? -15 : 30;
     int result = probe_collect(p);
     if (!result) {
@@ -396,9 +392,6 @@ done:
 static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int32_t delta,
                                struct hpclang_rpl_catalog_repairs *repairs)
 {
-    struct hpclang_rpl_mutation_io *io = p->io;
-    if (probe_read_word(io, 0x806f3, 5, &p->end))
-        return -1;
     p->first = delta < 0 ? wrapper + (uint32_t)(-delta) : wrapper;
     p->delta = delta;
     if (probe_collect(p))
@@ -510,7 +503,6 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     }
     p->io = &io;
     p->first = insertion.slot;
-    p->end = end;
     p->delta = 16;
     int result = probe_collect(p);
     if (result)
@@ -565,7 +557,6 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                                                         port1 ? eram_switch : 0, number, &removal))
             goto failed_roundtrip;
         p->first = removal.slot + 16;
-        p->end = end + 16;
         p->delta = -16;
         if (probe_collect(p))
             goto failed_roundtrip;
