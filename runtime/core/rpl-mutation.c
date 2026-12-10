@@ -2017,6 +2017,32 @@ int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io
     return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
 }
 
+int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
+                                         unsigned missing_tables)
+{
+    if (!missing_tables || missing_tables > 2)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t dstk, rstk, avmem;
+    int result = read_word(io, RPL_DSKTOP, 5, &dstk);
+    if (!result)
+        result = read_word(io, RPL_RSKTOP, 5, &rstk);
+    if (!result)
+        result = read_word(io, RPL_AVMEM, 5, &avmem);
+    if (result)
+        return result;
+    if (rstk < RPL_MAIN_FIRST || dstk <= rstk || dstk >= RPL_MAIN_END)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    /* The wrappers raise RSKTOP and the HOME record lowers DSKTOP. Both
+     * consume the same free cells, even when each allocation alone fits. */
+    uint32_t gap = dstk - rstk, cost = 15u * missing_tables + 13u;
+    uint32_t floor;
+    if (gap <= cost || !checked_add(io->user_limit, io->stack_reserve_nibbles, &floor) ||
+        dstk - 13u < floor)
+        return HPCLANG_RPL_MUTATION_NOSPACE;
+    uint32_t remaining;
+    return plan_free_cells(avmem, gap / 5u, (gap - cost) / 5u, &remaining);
+}
+
 int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
                                     const struct hpclang_rpl_library_attachment_targets *tables,
                                     uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)

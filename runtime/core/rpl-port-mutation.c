@@ -964,6 +964,9 @@ int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_
         missing[count++] = target;
     }
     if (count) {
+        result = hpclang_rpl_port1_check_attach_space(io, count);
+        if (result)
+            return result;
         struct hpclang_rpl_catalog_repairs repairs = {0};
         result = plan(context, position, 15u * count, &repairs);
         if (result)

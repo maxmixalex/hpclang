@@ -3991,6 +3991,20 @@ static void test_port1_cache_registered_tables(void)
     assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000 &&
            get_word(0x92005, 3) == 0);
     plan.result = HPCLANG_RPL_MUTATION_OK;
+    /* Two wrappers fit in six cells, but HOME also needs its attachment record. */
+    uint32_t avmem = get_word(AVMEM, 5);
+    put_word(AVMEM, 5, 6);
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
+    assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000);
+    put_word(AVMEM, 5, avmem);
+    struct hpclang_rpl_mutation_io tight_home = io;
+    tight_home.user_limit = get_word(DSKTOP, 5) - 12;
+    assert(hpclang_rpl_port1_attach_library_repaired(&tight_home, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
+    assert(plan.calls == 1 && writes == prior);
     /* Enough room for one wrapper, but not both. */
     struct hpclang_rpl_mutation_io limited = io;
     limited.temp_limit = get_word(0x806f3, 5) + 20;
