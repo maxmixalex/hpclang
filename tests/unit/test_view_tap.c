@@ -36,9 +36,36 @@ static void ignored_press_then_dismissal(void)
     assert(!"dialog was not dismissed");
 }
 
+static void seek_focus(int initial)
+{
+    struct hpclang_view_tap s = {0};
+    int focus = initial, held = 0, presses = 0;
+    for (int64_t now = 0; now < 10000000; now += 50000) {
+        int step = hpclang_focus_tap_step(&s, now, focus == 2, 1, 1, held, !held);
+        if (step == HPCLANG_VIEW_DOWN) {
+            assert(!held);
+            held = 1;
+            ++presses;
+            /* The first tap misses, the second skips past the target. */
+            if (presses > 1)
+                focus = (focus + (presses == 2 ? 3 : 1)) % 4;
+        } else if (step == HPCLANG_VIEW_UP) {
+            assert(held);
+            held = 0;
+        } else if (step == HPCLANG_VIEW_DONE) {
+            assert(focus == 2 && !held && presses == (initial == 2 ? 0 : 5));
+            return;
+        } else
+            assert(step == HPCLANG_VIEW_WAIT);
+    }
+    assert(0);
+}
+
 int main(void)
 {
     ignored_press_then_dismissal();
+    seek_focus(0);
+    seek_focus(2);
     struct hpclang_view_tap s = {0};
     /* Neither a blank screen nor another stable view may receive this tap. */
     for (int64_t now = 0; now < 15000000; now += 50000) {

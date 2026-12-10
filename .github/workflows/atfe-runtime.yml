@@ -309,6 +309,8 @@ jobs:
             build/independent-hp48-port0-user/*.json
             build/independent-hp48-port0-user/resume/stock-second-save.pgm
             build/independent-hp48-port0-user/resume/stock-restored*.pgm
+            build/independent-hp48-port0-user/resume/stock-failure.pgm
+            build/independent-hp48-port0-user/resume/stock.json
             build/independent-hp48-port0-user/resume/emulator.log
             build/independent-hp48-port0/*/emulator.log
             build/independent-hp48-user/*.json

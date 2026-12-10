@@ -78,4 +78,21 @@ static inline int hpclang_view_tap_step(struct hpclang_view_tap *s, int64_t now,
     return HPCLANG_VIEW_WAIT;
 }
 
+/* Advance through any number of controls until the requested one holds focus.
+ * Treat every other control as the same non-target view: a missed press or a
+ * repeated arrow does not authorize the next Enter. */
+static inline int hpclang_focus_tap_step(struct hpclang_view_tap *s, int64_t now, int matches,
+                                         int nonblank, int ready, int sampled, int released)
+{
+    uint64_t frame = matches ? 2 : 1;
+    if (!s->phase && matches && nonblank) {
+        hpclang_lcd_observe_sample(&s->view, frame, nonblank, 4);
+        return s->view.stable_observations >= 4 ? HPCLANG_VIEW_DONE : HPCLANG_VIEW_WAIT;
+    }
+    int result = hpclang_view_tap_step(s, now, frame, nonblank, !matches, ready, sampled, released);
+    if (result < 0 && now >= s->deadline)
+        s->failure = "focus-not-found";
+    return result;
+}
+
 #endif

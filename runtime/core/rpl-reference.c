@@ -1231,9 +1231,15 @@ static int backup_chain_overlap(const struct hpclang_rpl_reader *reader,
         const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
         int overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
                                                          search_composite_range, &search);
-        if (overlap < 0)
+        /* The port iterator has validated this backup's extent independently
+         * of the payload walker. Continue at the next record if only the
+         * payload layout is unsupported. */
+        if (overlap == HPCLANG_RPL_SPAN_UNSUPPORTED)
+            search.unresolved = 1;
+        else if (overlap < 0)
             return overlap;
-        hit |= overlap;
+        else
+            hit |= overlap;
     }
     if (result < 0)
         return result;

@@ -96,6 +96,30 @@ static int directory_pointer_nibble(void *context, uint32_t offset, uint8_t *val
     return 1;
 }
 
+/* The array extent is readable even though the reference walker cannot
+ * inspect its compact directory element type. */
+static int directory_array_nibble(void *context, uint32_t offset, uint8_t *value)
+{
+    (void)context;
+    static const uint32_t words[] = {0x29e8, 20, 0x2a96, 1, 0};
+    if (offset >= 25)
+        return 0;
+    *value = (words[offset / 5] >> (4 * (offset % 5))) & 15u;
+    return 1;
+}
+
+static int append_flash_backup(const struct hpclang_rpl_reader *reader, uint32_t span,
+                               const char *name)
+{
+    uint8_t *packed = NULL;
+    uint32_t bytes;
+    int valid = !hpclang_rpl_flash_encode_backup(reader, 0, span, (const uint8_t *)name,
+                                                 strlen(name), &packed, &bytes) &&
+                !hpclang_stock_flash_create_backup(packed, bytes);
+    free(packed);
+    return valid;
+}
+
 /* Seed an actual banked pointer in the emulator's native backup chain. */
 static int append_port1_reference(const uint8_t *name, uint32_t length, unsigned port)
 {
@@ -112,17 +136,14 @@ static int append_port1_reference(const uint8_t *name, uint32_t length, unsigned
             continue;
         uint32_t words[] = {0x2baa, 0x40000 + entry.value_address, 0};
         struct hpclang_rpl_reader pointer = {pointer_nibble, words};
+        if (port == 2) {
+            const struct hpclang_rpl_reader array = {directory_array_nibble, NULL};
+            pointer.read_nibble = directory_pointer_nibble;
+            return append_flash_backup(&array, 25, "HPCARR") &&
+                   append_flash_backup(&pointer, 35, "HPCREF");
+        }
         uint8_t *packed = NULL;
         uint32_t span;
-        if (port == 2) {
-            uint32_t bytes;
-            pointer.read_nibble = directory_pointer_nibble;
-            int valid = !hpclang_rpl_flash_encode_backup(&pointer, 0, 35, (const uint8_t *)"HPCREF",
-                                                         6, &packed, &bytes) &&
-                        !hpclang_stock_flash_create_backup(packed, bytes);
-            free(packed);
-            return valid;
-        }
         int valid = !hpclang_rpl_backup_encode(&pointer, 0, 15, (const uint8_t *)"HPCREF", 6,
                                                &packed, &span) &&
                     !hpclang_rpl_port1_create_backup(&io, limit, packed, span);
@@ -144,6 +165,7 @@ static int check_port1_reference(void)
                 hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
                 hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY &&
                 !hpclang_port_backup_remove(2, (const uint8_t *)"HPCREF", 6) &&
+                !hpclang_port_backup_remove(2, (const uint8_t *)"HPCARR", 6) &&
                 append_port1_reference(name, length, 1) &&
                 hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
                 hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY;

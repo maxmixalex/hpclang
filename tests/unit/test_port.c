@@ -869,6 +869,27 @@ static void test_port1_live_pins(void)
                    errno == EBUSY);
         }
     }
+    /* Put an unsupported compact directory array before the live alias in the
+     * same bank. The public edit must still report the specific busy result. */
+    put_word(0x97200, 0x29e8);
+    put_word(0x97205, 20);
+    put_word(0x9720a, 0x2a96);
+    put_word(0x9720f, 1);
+    put_word(0x97214, 0);
+    uint8_t *prefix;
+    uint32_t bytes;
+    assert(!hpclang_rpl_flash_encode_backup(&reader, 0x97200, 25, NULL, 0, &prefix, &bytes));
+    uint32_t next = 0x20au + bytes * 2u;
+    memmove(flash[5] + next, flash[5] + 0x20au, sizeof flash[5] - next);
+    for (uint32_t n = 0; n < bytes * 2u; ++n)
+        flash[5][0x20au + n] = (prefix[n / 2u] >> (4u * (n & 1u))) & 15u;
+    free(prefix);
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    flash[5][next] = flash[5][next + 1] = 0;
+    assert(hpclang_rpl_flash_backup_overlap(&bank_reader, 0x40000, 0x40010) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     flash[5][0x20au] = flash[5][0x20bu] = 0;
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
     assert(flash_writes == before_flash_writes);

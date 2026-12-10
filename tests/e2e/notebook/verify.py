@@ -16,9 +16,7 @@ def font_rows(source: Path) -> dict:
     return glyphs
 
 
-def check_line(
-    pixels: bytes, glyphs: dict, top: int, text: str, path: Path, *, focused: bool = False
-) -> None:
+def line_pixels(glyphs: dict, text: str, *, focused: bool = False) -> bytearray:
     expected = bytearray([255] * (131 * 6))
     if focused:
         # The third launch initially focuses the editor. Its six-row content
@@ -41,6 +39,13 @@ def check_line(
     if focused and origin < 131:
         for row in range(6):
             expected[row * 131 + origin] = 0
+    return expected
+
+
+def check_line(
+    pixels: bytes, glyphs: dict, top: int, text: str, path: Path, *, focused: bool = False
+) -> None:
+    expected = line_pixels(glyphs, text, focused=focused)
     actual = bytes(
         pixels[row * 131 + column] for row in range(top, top + 6) for column in range(131)
     )
