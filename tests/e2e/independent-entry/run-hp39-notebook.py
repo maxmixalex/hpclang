@@ -66,6 +66,8 @@ def verify_save(data, state, out, samples, after_reset=False, original_note=None
             HERE / "check-hp39-aplet.py",
             data / "independent-aplet/HPGCC000.000",
             state / "sram",
+            "--title",
+            "HPC Notebook",
             "--bitmap-pool",
             data / "independent-entry",
             "--bitmap-image",

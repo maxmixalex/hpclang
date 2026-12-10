@@ -153,10 +153,13 @@ cmake --build build/notebook-hp39gs --target notebook_independent_aplet
 ```
 
 Transfer the four files in `build/notebook-hp39gs/independent-aplet/` together.
-The experimental Aplet appears as **EntryProbe** in the Stock library and
+The experimental Aplet appears as **HPC Notebook** in the Stock library and
 opens with the example note `Seed42`. Use ENTER to open the editor and save
 before exiting. The same target works with the hp39gplus and hp40gs model
 profiles. Its page layout is qualified for this example.
+
+Earlier downloads used the name **EntryProbe**. Open that Aplet to read
+its saved note. The new **HPC Notebook** Aplet saves notes separately.
 
 HP39 Stock provides Aplet-owned persistence, not HOME or Port backups in
 Notebook. HP48gII provides HOME and Port 0 but no Port 1/2 or SD export.

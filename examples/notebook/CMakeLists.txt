@@ -42,6 +42,7 @@ if(HPCLANG_NOTEBOOK_APLET_ASSETS)
             --model "${HPCLANG_BUILD_MODEL}" --hp39-notebook-editor --aplet-writeback
             --bitmap-image "${image}" --output "${stage}/entry"
         COMMAND "${Python3_EXECUTABLE}" -B "${entry}/build-hp39-aplet.py"
+            --title "HPC Notebook"
             --assets "${HPCLANG_NOTEBOOK_APLET_ASSETS}" --bitmap-pool "${stage}/entry/probe.bin"
             --bitmap-image "${image}" --initial-note Seed42 --aplet-writeback --output "${stage}/bundle"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${stage}/bundle" "${bundle}"
