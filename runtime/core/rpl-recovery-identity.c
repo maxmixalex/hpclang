@@ -195,3 +195,49 @@ int hpclang_rpl_recovery_identity_match(const struct hpclang_rpl_reader *reader,
             return 0;
     return 1;
 }
+
+struct template_copy
+{
+    const struct hpclang_rpl_reader *source;
+    uint32_t object;
+    uint8_t *payload;
+};
+
+static int copy_template_nibble(void *context, uint32_t at, uint8_t *value)
+{
+    const struct template_copy *copy = context;
+    if (!copy->source->read_nibble(copy->source->context, at, value) || *value > 15)
+        return 0;
+    uint32_t i = at - copy->object;
+    if (i & 1)
+        copy->payload[i / 2] = (copy->payload[i / 2] & 15u) | (*value << 4);
+    else
+        copy->payload[i / 2] = 0xf0u | *value;
+    return 1;
+}
+
+int hpclang_rpl_recovery_stage_template(const struct hpclang_rpl_reader *reader, uint32_t object,
+                                        const uint8_t expected[48], uint8_t *record, uint32_t bytes)
+{
+    if (!record || !bytes)
+        return -1;
+    record[0] = 0;
+    if (!reader || !reader->read_nibble || !expected)
+        return -1;
+    uint32_t span = little_word(expected + 8);
+    if (span > 0xfffffu || bytes != ((span + 15u) & ~7u) / 2u || bytes * 2u - 2u > 0xfffffu)
+        return -1;
+    struct template_copy copy = {reader, object, record + 4};
+    const struct hpclang_rpl_reader observed = {copy_template_nibble, &copy};
+    int result = hpclang_rpl_recovery_identity_match(&observed, object, expected);
+    if (result != 1)
+        return result;
+    uint32_t used = 4u + (span + 1u) / 2u;
+    memset(record + used, 0xff, bytes - used);
+    uint32_t extent = (bytes * 2u - 2u) | 0x100000u;
+    record[1] = (uint8_t)extent;
+    record[2] = (uint8_t)(extent >> 8);
+    record[3] = (uint8_t)(extent >> 16);
+    record[0] = 0x53;
+    return 1;
+}

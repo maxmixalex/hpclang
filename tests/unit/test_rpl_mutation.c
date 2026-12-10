@@ -3843,14 +3843,21 @@ static void test_port1_registration_commit(void)
                                                  51, 123, &removal));
 }
 
-static int plan_test_cache_growth(void *context, uint32_t position,
+struct test_cache_growth
+{
+    uint32_t position, width;
+    unsigned calls;
+    int result;
+};
+
+static int plan_test_cache_growth(void *context, uint32_t position, uint32_t width,
                                   struct hpclang_rpl_catalog_repairs *repairs)
 {
-    unsigned *calls = context;
-    ++*calls;
-    assert(position == (*calls == 1 ? 0x83000u : 0x8300fu));
+    struct test_cache_growth *plan = context;
+    ++plan->calls;
+    assert(position == plan->position && width == plan->width);
     repairs->main_mapping = 1;
-    return *calls == 2 ? HPCLANG_RPL_MUTATION_NOMEM : HPCLANG_RPL_MUTATION_OK;
+    return plan->result;
 }
 
 static void test_port1_cache_registered_tables(void)
@@ -3922,22 +3929,42 @@ static void test_port1_cache_registered_tables(void)
     assert(!hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
                                                     HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x83000, NULL));
     assert(get_word(0x806e9, 5) == 0x83000 && get_word(0x82016, 5) == 0x4000e);
-    unsigned calls = 0;
+    struct test_cache_growth plan = {0x83000u, 30u, 0, HPCLANG_RPL_MUTATION_NOMEM};
+    prior = writes;
     assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                      plan_test_cache_growth,
-                                                     &calls) == HPCLANG_RPL_MUTATION_NOMEM);
-    assert(calls == 2 && get_word(0x806e9, 5) == 0x8300f && get_word(0x92005, 3) == 0);
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOMEM);
+    assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000 &&
+           get_word(0x92005, 3) == 0);
+    plan.result = HPCLANG_RPL_MUTATION_OK;
+    /* Enough room for one wrapper, but not both. */
+    struct hpclang_rpl_mutation_io limited = io;
+    limited.temp_limit = get_word(0x806f3, 5) + 20;
+    assert(hpclang_rpl_port1_attach_library_repaired(&limited, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
+    assert(plan.calls == 2 && writes == prior);
     assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
-                                                      plan_test_cache_growth, &calls));
+                                                      plan_test_cache_growth, &plan));
     uint32_t home = get_word(USEROB, 5);
-    assert(calls == 3 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
+    assert(plan.calls == 3 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
     assert(get_word(home + 8, 3) == 20 && get_word(home + 11, 5) == 0x83000 &&
            get_word(home + 16, 5) == 0x8300f);
     prior = writes;
     assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                      plan_test_cache_growth,
-                                                     &calls) == HPCLANG_RPL_MUTATION_EXISTS);
-    assert(calls == 3 && writes == prior);
+                                                     &plan) == HPCLANG_RPL_MUTATION_EXISTS);
+    assert(plan.calls == 3 && writes == prior);
+    plan.position = 0x8300fu;
+    plan.width = 15u;
+    assert(!hpclang_rpl_mutation_home_detach(&io, 20));
+    assert(!hpclang_rpl_port1_uncache_library_table(
+        &io, &eram, 67, 0x23c21, 20, HPCLANG_RPL_LIBRARY_MESSAGE_TABLE, 0x8300f, NULL));
+    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                      plan_test_cache_growth, &plan));
+    home = get_word(USEROB, 5);
+    assert(plan.calls == 4 && get_word(0x806e9, 5) == 0x8301e &&
+           get_word(home + 11, 5) == 0x83000 && get_word(home + 16, 5) == 0x8300f);
 }
 
 static void test_catalog_alias_repairs(void)

@@ -50,7 +50,6 @@ def generate(library_path, layout_path, output):
     layout = json.loads(layout_path.read_text())
     _, record, _ = fixture(library, layout)
     data = nibbles(library[8:])
-    span = 5 + int(data[5:10][::-1], 16)
     at = layout["identity_object_nibble"]
     identity = bytes(int(data[i : i + 2][::-1], 16) for i in range(at, at + 96, 2))
     name = layout["reservation"]["name"].encode("ascii")
@@ -64,7 +63,7 @@ def generate(library_path, layout_path, output):
         + "const uint8_t expected_identity[48] = {"
         + ",".join(map(str, identity))
         + "};\n"
-        + f"const uint32_t preparation_bytes = {len(record)}u, template_span = {span}u;\n"
+        + f"const uint32_t preparation_bytes = {len(record)}u;\n"
         + f"const uint32_t template_library_id = {layout['library_id']}u;\n"
         + "const uint8_t template_reservation_name[] = {"
         + ",".join(map(str, name))
@@ -1333,7 +1332,7 @@ def run_template(args, clean, root, *, transfer, emulator, completed, verify_bus
     )
     require(
         values[0] != 0 and values[1] != 1 and values[2] == 0,
-        "Wrong template was not rejected before copying",
+        "Wrong template produced a usable record",
     )
     verify_source(rejected / "state", (build / "expected-library.hp").read_bytes())
     require(verify_busy_reads(args, rejected) == 0, "Rejected template wrote Flash")

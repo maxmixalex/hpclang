@@ -313,8 +313,8 @@ static int probe_detach(struct hpclang_rpl_mutation_io *io, int reattach)
     return !guard.rejected && guard.writes ? 0 : -1;
 }
 
-static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t position, uint32_t target,
-                            uint32_t bank, int remove)
+static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t position,
+                            const uint32_t *targets, uint32_t bank, int remove)
 {
     uint32_t end;
     if (probe_read_word(io, 0x806f3, 5, &end))
@@ -325,15 +325,16 @@ static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t positio
     p->io = io;
     p->first = position + (remove ? 15 : 0);
     p->end = end;
-    p->delta = remove ? -15 : 15;
+    p->delta = remove ? -15 : 30;
     int result = probe_collect(p);
     if (!result) {
         const struct hpclang_rpl_catalog_repairs repairs = {
             1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
             NULL, 0};
-        result =
-            remove ? hpclang_rpl_mutation_cache_acptr_remove(io, position, target, bank, &repairs)
-                   : hpclang_rpl_mutation_cache_acptr_insert(io, position, target, bank, &repairs);
+        result = remove ? hpclang_rpl_mutation_cache_acptr_remove(io, position, targets[0], bank,
+                                                                  &repairs)
+                        : hpclang_rpl_mutation_insert_cache_tables(io, position, targets, 2, bank,
+                                                                   &repairs);
     }
     probe_destroy(p);
     return result;
@@ -387,9 +388,8 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
             goto done;
         snapshot[i / 2u] |= (uint8_t)(value << (4u * (i & 1u)));
     }
-    if (hpclang_rpl_mutation_home_detach(io, 275) ||
-        probe_cache_move(io, bottom, targets[0], banks[0], 0) ||
-        probe_cache_move(io, bottom + 15, targets[1], banks[1], 0) ||
+    if (banks[0] != banks[1] || hpclang_rpl_mutation_home_detach(io, 275) ||
+        probe_cache_move(io, bottom, targets, banks[0], 0) ||
         hpclang_rpl_mutation_home_attach(io, 275, bottom, bottom + 15))
         goto done;
     /* Prove HOME now owns the new wrappers, not the original cached pointers. */
@@ -414,8 +414,8 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
         goto done;
     }
     if (hpclang_rpl_mutation_home_detach(io, 275) ||
-        probe_cache_move(io, bottom + 15, targets[1], banks[1], 1) ||
-        probe_cache_move(io, bottom, targets[0], banks[0], 1) ||
+        probe_cache_move(io, bottom + 15, targets + 1, banks[1], 1) ||
+        probe_cache_move(io, bottom, targets, banks[0], 1) ||
         hpclang_rpl_mutation_home_attach(io, 275, fields[0], fields[1]))
         goto done;
     for (uint32_t i = 0; i < size; ++i) {
@@ -436,14 +436,14 @@ done:
     return result;
 }
 
-static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int remove,
+static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int32_t delta,
                                struct hpclang_rpl_catalog_repairs *repairs)
 {
     struct hpclang_rpl_mutation_io *io = p->io;
     if (probe_read_word(io, 0x806f3, 5, &p->end))
         return -1;
-    p->first = wrapper + (remove ? 15 : 0);
-    p->delta = remove ? -15 : 15;
+    p->first = delta < 0 ? wrapper + (uint32_t)(-delta) : wrapper;
+    p->delta = delta;
     if (probe_collect(p))
         return -1;
     *repairs = (struct hpclang_rpl_catalog_repairs){
@@ -451,10 +451,10 @@ static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int remov
     return 0;
 }
 
-static int probe_cache_growth(void *context, uint32_t position,
+static int probe_cache_growth(void *context, uint32_t position, uint32_t width,
                               struct hpclang_rpl_catalog_repairs *repairs)
 {
-    return probe_cache_repairs(context, position, 0, repairs);
+    return probe_cache_repairs(context, position, (int32_t)width, repairs);
 }
 
 static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_reader *source,
@@ -470,7 +470,7 @@ static int probe_message_cache(struct live_probe *p, const struct hpclang_rpl_re
         cached != remove || wrapper != expected)
         return -1;
     struct hpclang_rpl_catalog_repairs repairs;
-    if (probe_cache_repairs(p, wrapper, remove, &repairs))
+    if (probe_cache_repairs(p, wrapper, remove ? -15 : 15, &repairs))
         return -1;
     if (remove)
         return hpclang_rpl_port1_uncache_library_table(

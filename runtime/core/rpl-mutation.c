@@ -966,7 +966,7 @@ static int check_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t 
 
 static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uint32_t position,
                                    const struct hpclang_rpl_catalog_repairs *repairs, int shrink,
-                                   const uint32_t *acptr)
+                                   const uint32_t *targets, unsigned table_count, uint32_t bank)
 {
     if (!io_ready(io) || io->library_table < RPL_MAIN_FIRST ||
         io->library_table > RPL_MAIN_END - 3u)
@@ -980,16 +980,20 @@ static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uin
         (result = read_word(io, RPL_AVMEM, 5u, &avmem)))
         return result;
     uint32_t records = io->library_table + 3u;
-    uint32_t width = acptr ? 15u : 16u;
+    uint32_t width = targets ? 15u * table_count : 16u;
     if (count > (RPL_MAIN_END - records) / 16u || records + count * 16u > bottom || bottom > top ||
         top > rstk || rstk >= dstk || dstk > RPL_MAIN_END || rstk > io->temp_limit)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    if (acptr) {
-        if (acptr[0] > 0xfffffu || acptr[1] > 0xfffffu || position < records + count * 16u ||
-            position > bottom || (shrink ? bottom - position < width : position != bottom))
+    if (targets) {
+        if (!table_count || table_count > 2 || (shrink && table_count != 1) || bank > 0xfffffu ||
+            position < records + count * 16u || position > bottom ||
+            (shrink ? bottom - position < width : position != bottom))
             return HPCLANG_RPL_MUTATION_MALFORMED;
+        for (unsigned i = 0; i < table_count; ++i)
+            if (targets[i] > 0xfffffu)
+                return HPCLANG_RPL_MUTATION_MALFORMED;
         if (shrink) {
-            result = check_cache_acptr(io, position, acptr[0], acptr[1]);
+            result = check_cache_acptr(io, position, targets[0], bank);
             if (result)
                 return result;
         }
@@ -1179,12 +1183,13 @@ static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uin
             goto done;
     }
     result = move_nibbles(io, shrink ? position : position + width, first, rstk - first);
-    if (!result && acptr && !shrink) {
-        result = write_word(io, position, 5, 0x02baau);
+    for (unsigned i = 0; !result && !shrink && i < table_count; ++i) {
+        uint32_t at = position + 15u * i;
+        result = write_word(io, at, 5, 0x02baau);
         if (!result)
-            result = write_word(io, position + 5, 5, acptr[0]);
+            result = write_word(io, at + 5, 5, targets[i]);
         if (!result)
-            result = write_word(io, position + 10, 5, acptr[1]);
+            result = write_word(io, at + 10, 5, bank);
     }
     for (unsigned i = 0; !result && i < 4; ++i)
         result = write_word(io, boundaries[i].field, 5, boundaries[i].value);
@@ -1197,14 +1202,24 @@ int hpclang_rpl_mutation_catalog_grow_repaired(const struct hpclang_rpl_mutation
                                                uint32_t position,
                                                const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    return catalog_resize_repaired(io, position, repairs, 0, NULL);
+    return catalog_resize_repaired(io, position, repairs, 0, NULL, 0, 0);
 }
 
 int hpclang_rpl_mutation_catalog_shrink_repaired(const struct hpclang_rpl_mutation_io *io,
                                                  uint32_t position,
                                                  const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    return catalog_resize_repaired(io, position, repairs, 1, NULL);
+    return catalog_resize_repaired(io, position, repairs, 1, NULL, 0, 0);
+}
+
+int hpclang_rpl_mutation_insert_cache_tables(const struct hpclang_rpl_mutation_io *io,
+                                             uint32_t position, const uint32_t *targets,
+                                             unsigned count, uint32_t bank,
+                                             const struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!targets)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    return catalog_resize_repaired(io, position, repairs, 0, targets, count, bank);
 }
 
 int hpclang_rpl_mutation_cache_acptr_insert(const struct hpclang_rpl_mutation_io *io,
@@ -1212,8 +1227,7 @@ int hpclang_rpl_mutation_cache_acptr_insert(const struct hpclang_rpl_mutation_io
                                             uint32_t bank_switch,
                                             const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    const uint32_t acptr[] = {target, bank_switch};
-    return catalog_resize_repaired(io, position, repairs, 0, acptr);
+    return catalog_resize_repaired(io, position, repairs, 0, &target, 1, bank_switch);
 }
 
 int hpclang_rpl_mutation_cache_acptr_remove(const struct hpclang_rpl_mutation_io *io,
@@ -1221,8 +1235,7 @@ int hpclang_rpl_mutation_cache_acptr_remove(const struct hpclang_rpl_mutation_io
                                             uint32_t bank_switch,
                                             const struct hpclang_rpl_catalog_repairs *repairs)
 {
-    const uint32_t acptr[] = {target, bank_switch};
-    return catalog_resize_repaired(io, position, repairs, 1, acptr);
+    return catalog_resize_repaired(io, position, repairs, 1, &target, 1, bank_switch);
 }
 
 int hpclang_rpl_mutation_catalog_grow(const struct hpclang_rpl_mutation_io *io, uint32_t position)

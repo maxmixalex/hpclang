@@ -28,4 +28,14 @@ int hpclang_rpl_recovery_identity_seal(uint8_t *object, uint32_t bytes, uint32_t
 int hpclang_rpl_recovery_identity_match(const struct hpclang_rpl_reader *reader, uint32_t object,
                                         const uint8_t expected[48]);
 
+/* Stage the exact nibbles authenticated by identity_match into an erased-padded
+ * native Flash library record in caller-owned RAM. bytes is the exact allocation
+ * size from the trusted build. The descriptor, source mapping and destination
+ * must remain stable and disjoint. Return 1 for a complete record, 0 for an
+ * identity mismatch, -1 for invalid input or a read failure. Discard partial
+ * output on failure (a nonempty output has no library tag). No Flash writes. */
+int hpclang_rpl_recovery_stage_template(const struct hpclang_rpl_reader *reader, uint32_t object,
+                                        const uint8_t expected[48], uint8_t *record,
+                                        uint32_t bytes);
+
 #endif

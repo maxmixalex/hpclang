@@ -172,7 +172,7 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     owned_first = first;
     owned_end = first + 3u * sizeof scratch;
     result =
-        hpclang_rpl_flash_stage_reclaim_sectors(&io, target, 3, scratch, sizeof scratch, slots);
+        hpclang_rpl_flash_stage_reserved_sectors(&io, target, 3, scratch, sizeof scratch, slots);
 #else
     /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
     for (unsigned i = 0; i < 3; ++i)

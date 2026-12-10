@@ -888,7 +888,8 @@ int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_
         return result == 1 ? HPCLANG_RPL_MUTATION_EXISTS : parse_error(result);
 
     const uint32_t targets[] = {tables.hash, tables.messages};
-    uint32_t wrappers[2] = {0};
+    uint32_t wrappers[2] = {0}, missing[2], position = 0;
+    unsigned count = 0;
     for (unsigned i = 0; i < 2; ++i) {
         if (!(tables.present & (1u << i)))
             continue;
@@ -901,11 +902,21 @@ int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_
             continue;
         if (!plan)
             return HPCLANG_RPL_MUTATION_NOT_FOUND;
+        if (count && target == missing[0]) {
+            wrappers[i] = position;
+            continue;
+        }
+        position = wrappers[i]; /* TEMPBOTTOM is stable until commit. */
+        wrappers[i] += 15u * count;
+        missing[count++] = target;
+    }
+    if (count) {
         struct hpclang_rpl_catalog_repairs repairs = {0};
-        result = plan(context, wrappers[i], &repairs);
+        result = plan(context, position, 15u * count, &repairs);
         if (result)
             return result;
-        result = hpclang_rpl_mutation_cache_acptr_insert(io, wrappers[i], target, bank, &repairs);
+        result =
+            hpclang_rpl_mutation_insert_cache_tables(io, position, missing, count, bank, &repairs);
         if (result)
             return result;
     }
