@@ -49,8 +49,8 @@ def check(
     initial_note=None,
     saved_note=None,
     original_note=None,
+    title=b"EntryProbe",
 ):
-    title = b"EntryProbe"
     header = b"HP39BinB" + bytes([len(title)]) + title
     if not aplet.startswith(header):
         raise ValueError("unexpected transfer title")
@@ -199,6 +199,7 @@ def main():
         help="require the editor display, focus movement, application return and restored L1",
     )
     parser.add_argument("--initial-note", help="expect this note in the transfer and editor")
+    parser.add_argument("--title", default="EntryProbe", help="expected Stock library name")
     parser.add_argument(
         "--saved-note", help="expect this edited text in the reopened editor and native directory"
     )
@@ -318,6 +319,7 @@ def main():
         args.initial_note,
         args.saved_note,
         args.original_note,
+        args.title.encode("ascii"),
     )
     if report:
         report["saved_aplet_entry_nibbles"] = extents

@@ -905,13 +905,26 @@ static void reclaim_suffix_test(void)
     reset_counters();
     assert(!hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                        sizeof scratch));
-    assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
-                                                     sizeof scratch));
     assert(programs == 1 && !erases && !flash[slots[1] - FIRST]);
+    reset_counters();
     retiring = -1;
     assert(!hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
                                                    sizeof scratch, &retiring) &&
            retiring);
+    unsigned verified_reads = reads;
+    reset_counters();
+    assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                     sizeof scratch));
+    assert(reads == verified_reads && !programs && !erases);
+    /* Closed journals still have to match their images and their targets. */
+    const uint32_t damaged[] = {slots[1] - FIRST + 24u, 2u * SECTOR - 1u};
+    for (unsigned i = 0; i < sizeof damaged / sizeof *damaged; ++i) {
+        flash[damaged[i]] ^= 1;
+        assert(hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                        sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+        assert(!programs && !erases);
+        flash[damaged[i]] ^= 1;
+    }
 
     publishing = 0;
     publication_slot = SLOT;

@@ -190,6 +190,7 @@ int hpclang_rpl_flash_sector_inspect(uint32_t first, uint32_t end, uint32_t slot
  * the image is a valid native bank, or provides startup recovery. Successful
  * decode returns the target and an image view into the caller's stable buffer.
  * Outputs are unchanged on failure. Source/output overlap is supported. */
+int hpclang_rpl_flash_sector_bounds(uint32_t first, uint32_t end, uint32_t slot, uint32_t target);
 int hpclang_rpl_flash_sector_encode(uint32_t first, uint32_t end, uint32_t slot, uint32_t target,
                                     const uint8_t *image, uint8_t *data, uint32_t capacity);
 int hpclang_rpl_flash_sector_decode(uint32_t first, uint32_t end, uint32_t slot,

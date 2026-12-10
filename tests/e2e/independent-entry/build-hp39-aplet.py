@@ -77,6 +77,9 @@ def arm_entry(blob):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", required=True, type=Path)
+    parser.add_argument(
+        "--title", default="EntryProbe", help="name shown in the Stock Aplet library"
+    )
     parser.add_argument("--output", required=True, type=Path)
     entry = parser.add_mutually_exclusive_group()
     entry.add_argument(
@@ -168,7 +171,7 @@ def main():
     if len(action) % 2 == 0:
         action += word(0x765C)  # NOP keeps the complete data-list item byte aligned.
     action = pack(action + word(0x312B))
-    title = b"EntryProbe"
+    title = writer.label(args.title, 48, "name")
     note = (
         None if args.initial_note is None else b"hpclang-notebook/1\n" + args.initial_note.encode()
     )

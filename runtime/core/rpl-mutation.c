@@ -1384,16 +1384,98 @@ int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io 
 {
     if (!scan || !workspace || !capacity || !budget)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    int result = read_word(io, RPL_RSKTOP, 5, &scan->end);
+    if (result)
+        return result;
     if (scan->first < RPL_MAIN_FIRST || scan->first >= scan->end || scan->end > RPL_MAIN_END ||
         (int64_t)scan->first + scan->delta < RPL_MAIN_FIRST ||
         (int64_t)scan->end + scan->delta > RPL_MAIN_END)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    int result =
+    result =
         hpclang_rpl_mutation_visit_guarded_roots(io, collect_shift_root, guard_shift_read, scan);
     if (result)
         return result;
     return hpclang_rpl_mutation_visit_home_temp_cache(io, workspace, capacity, budget,
                                                       collect_shift_edge, guard_shift_read, scan);
+}
+
+void hpclang_rpl_mutation_free_ram_repairs(struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (repairs) {
+        free((void *)repairs->edits);
+        free((void *)repairs->guards);
+        *repairs = (struct hpclang_rpl_catalog_repairs){0};
+    }
+}
+
+static int read_ram_repair(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
+{
+    const struct hpclang_rpl_mutation_io *io = context;
+    return mapping == 1 && io->read_nibble(io->context, at, value);
+}
+
+int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                          int32_t delta, hpclang_rpl_reference_visit_fn resolve,
+                                          void *context,
+                                          struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!repairs)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    hpclang_rpl_mutation_free_ram_repairs(repairs);
+    if (!io_ready(io))
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    enum
+    {
+        nodes = 512,
+        max_entries = 4096
+    };
+    struct hpclang_rpl_reference_node *workspace = malloc(nodes * sizeof *workspace);
+    if (!workspace)
+        return HPCLANG_RPL_MUTATION_NOMEM;
+    unsigned edit_capacity = 64, guard_capacity = 512;
+    int result;
+    for (;;) {
+        struct hpclang_rpl_reference_edit *edits = malloc(edit_capacity * sizeof *edits);
+        struct hpclang_rpl_reference_guard *guards = malloc(guard_capacity * sizeof *guards);
+        if (!edits || !guards) {
+            free(edits);
+            free(guards);
+            result = HPCLANG_RPL_MUTATION_NOMEM;
+            break;
+        }
+        struct hpclang_rpl_ram_shift_scan scan = {
+            .first = first, .delta = delta, .resolve = resolve, .resolve_context = context};
+        hpclang_rpl_reference_edits_begin(&scan.edits, edits, edit_capacity);
+        hpclang_rpl_reference_guards_begin(&scan.guards, guards, guard_capacity);
+        result = hpclang_rpl_mutation_collect_ram_shift(io, &scan, workspace, nodes, 10000);
+        if (!result) {
+            const struct hpclang_rpl_reference_reader reader = {read_ram_repair, (void *)io};
+            result = hpclang_rpl_reference_edits_validate(&reader, edits, scan.edits.count);
+        }
+        if (!result) {
+            *repairs = (struct hpclang_rpl_catalog_repairs){.main_mapping = 1,
+                                                            .edits = edits,
+                                                            .edit_count = scan.edits.count,
+                                                            .guards = guards,
+                                                            .guard_count = scan.guards.count};
+            break;
+        }
+        free(edits);
+        free(guards);
+        int more_edits = scan.edits.error == HPCLANG_RPL_SPAN_BOUNDS;
+        int more_guards = scan.guards.error == HPCLANG_RPL_SPAN_BOUNDS;
+        if ((!more_edits && !more_guards) || (more_edits && edit_capacity == max_entries) ||
+            (more_guards && guard_capacity == max_entries))
+            break;
+        /* Guards usually dominate. Keep growth small enough to coexist
+         * with the caller's Stock snapshot on a constrained heap. */
+        if (more_edits)
+            edit_capacity *= 2;
+        if (more_guards)
+            guard_capacity += 128;
+    }
+    free(workspace);
+    return result;
 }
 
 static int object_span_result_to_mutation(int result)
@@ -2012,6 +2094,32 @@ int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io
     }
     /* The caller planned repairs for *position. Insert rechecks TEMPBOTTOM. */
     return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
+}
+
+int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
+                                         unsigned missing_tables)
+{
+    if (!missing_tables || missing_tables > 2)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    uint32_t dstk, rstk, avmem;
+    int result = read_word(io, RPL_DSKTOP, 5, &dstk);
+    if (!result)
+        result = read_word(io, RPL_RSKTOP, 5, &rstk);
+    if (!result)
+        result = read_word(io, RPL_AVMEM, 5, &avmem);
+    if (result)
+        return result;
+    if (rstk < RPL_MAIN_FIRST || dstk <= rstk || dstk >= RPL_MAIN_END)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    /* The wrappers raise RSKTOP and the HOME record lowers DSKTOP. Both
+     * consume the same free cells, even when each allocation alone fits. */
+    uint32_t gap = dstk - rstk, cost = 15u * missing_tables + 13u;
+    uint32_t floor;
+    if (gap <= cost || !checked_add(io->user_limit, io->stack_reserve_nibbles, &floor) ||
+        dstk - 13u < floor)
+        return HPCLANG_RPL_MUTATION_NOSPACE;
+    uint32_t remaining;
+    return plan_free_cells(avmem, gap / 5u, (gap - cost) / 5u, &remaining);
 }
 
 int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,

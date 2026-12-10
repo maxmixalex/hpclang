@@ -2195,6 +2195,24 @@ static void test_port1_edit_owned_suffix(void)
     assert(!hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard));
     free(alias);
 
+    /* A backup before the target stays in place, but its ACPTR still blocks
+     * removal of the later record. */
+    io = setup(1);
+    put_word(0x82000, 5, 0x2baa);
+    put_word(0x82005, 5, 0x40040u);
+    put_word(0x8200a, 5, 0);
+    uint32_t prefix_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 15, (const uint8_t *)"LINK", 4, &alias,
+                                      &prefix_span));
+    assert(prefix_span <= 0x40u && 0x40u < prefix_span + small_span);
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, alias, prefix_span));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+    before = writes;
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
+    free(alias);
+
     /* A saved directory has its own chain and no HOME attachment prefix. */
     for (unsigned live = 0; live < 2; ++live) {
         io = setup(1);
@@ -3253,7 +3271,7 @@ static int catalog_object_dependency(void *context, uint32_t address, uint8_t va
 
 static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
 {
-    return mapping == 7 && read_nibble(context, at, value);
+    return mapping == *(const uint32_t *)context && read_nibble(NULL, at, value);
 }
 
 static void test_home_temp_cache_dependencies(void)
@@ -3264,7 +3282,7 @@ static void test_home_temp_cache_dependencies(void)
     put_word(0x806e9, 5, bottom);
     put_word(TEMPTOP, 5, footer + 5);
     put_word(payload, 5, 0x2baa);
-    put_word(payload + 5, 5, 0x83456);
+    put_word(payload + 5, 5, footer + 9);
     put_word(footer, 5, 21);
     io.library_table = bottom - 18;
     put_word(io.library_table, 3, 0);
@@ -3277,7 +3295,8 @@ static void test_home_temp_cache_dependencies(void)
     assert(!hpclang_rpl_mutation_visit_home_temp_cache(&io, workspace, 8, 8, catalog_object_edge,
                                                        catalog_object_dependency, &state));
     assert(state.edges == 3 && !writes);
-    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, NULL};
+    uint32_t mapping = 7;
+    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, &mapping};
     assert(!hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
     uint32_t dependencies[] = {USEROB,           0x806e9, TEMPTOP, footer,      payload + 5,
                                io.library_table, 0x806d0, 0x80695, bottom - 15, bottom - 10};
@@ -3290,19 +3309,46 @@ static void test_home_temp_cache_dependencies(void)
     put_word(RSKTOP, 5, footer + 10);
     struct hpclang_rpl_reference_edit edits[4];
     struct hpclang_rpl_reference_guard scan_guards[1024];
-    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .end = 0x84000, .delta = 16};
+    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .delta = 16};
     hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
     hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
     assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
-    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == 0x83466);
-    assert(scan.guards.count && !writes);
+    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == footer + 25);
+    assert(scan.end == footer + 10 && scan.guards.count && !writes);
+    struct hpclang_rpl_catalog_repairs owned = {0};
+    assert(!hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned));
+    assert(owned.main_mapping == 1 && owned.edit_count == 1 &&
+           owned.guard_count == scan.guards.count);
+    assert(owned.edits[0].field == payload + 5 && owned.edits[0].value == footer + 25 && !writes);
+#ifdef HPCLANG_TEST_WRAP_ALLOC
+    track_allocation = reject_allocation = 1;
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_MUTATION_NOMEM);
+    track_allocation = reject_allocation = 0;
+    assert(!owned.edits && !owned.guards && !owned.edit_count && !owned.guard_count && !writes);
+#endif
+    put_word(payload + 5, 5, scan.end);
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
+    assert(!scan.edits.count && !writes);
+    assert(!hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned));
+    assert(!owned.edit_count && owned.guard_count && !writes);
+    mapping = 1;
+    assert(!hpclang_rpl_reference_guards_validate(&mapped, scan_guards, scan.guards.count));
+    memory[RSKTOP] ^= 1;
+    assert(hpclang_rpl_reference_guards_validate(&mapped, scan_guards, scan.guards.count));
+    memory[RSKTOP] ^= 1;
     put_word(payload + 5, 5, 0x43456);
     put_word(payload + 10, 5, 0x23c21);
     hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
     hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
     assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
-    assert(!writes);
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!owned.edits && !owned.guards && !writes);
+    hpclang_rpl_mutation_free_ram_repairs(&owned);
 }
 
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,
@@ -3980,6 +4026,20 @@ static void test_port1_cache_registered_tables(void)
     assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000 &&
            get_word(0x92005, 3) == 0);
     plan.result = HPCLANG_RPL_MUTATION_OK;
+    /* Two wrappers fit in six cells, but HOME also needs its attachment record. */
+    uint32_t avmem = get_word(AVMEM, 5);
+    put_word(AVMEM, 5, 6);
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
+    assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000);
+    put_word(AVMEM, 5, avmem);
+    struct hpclang_rpl_mutation_io tight_home = io;
+    tight_home.user_limit = get_word(DSKTOP, 5) - 12;
+    assert(hpclang_rpl_port1_attach_library_repaired(&tight_home, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
+    assert(plan.calls == 1 && writes == prior);
     /* Enough room for one wrapper, but not both. */
     struct hpclang_rpl_mutation_io limited = io;
     limited.temp_limit = get_word(0x806f3, 5) + 20;

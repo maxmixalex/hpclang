@@ -9,7 +9,8 @@
 15400 capture typed
 16000 tap down
 16600 tap enter
-18000 capture saved
+18000 tap enter
+19400 capture saved
 20000 tap on
 23000 capture returned
 25000 tap aplet

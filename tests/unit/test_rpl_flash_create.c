@@ -285,8 +285,16 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     memcpy(flash, before, sizeof flash);
     writes = 0;
     fail_write_at = UINT32_MAX;
+    start_reads = reads;
+    for (unsigned i = 0; i < count; ++i)
+        assert(!hpclang_rpl_flash_publish_sector(io, slots[i], journals + i * bytes, bytes));
+    unsigned publication_reads = reads - start_reads;
+    memcpy(flash, before, sizeof flash);
+    writes = 0;
+    start_reads = reads;
     assert(!hpclang_rpl_flash_stage_reserved_sectors(io, base, count, scratch, sizeof scratch,
                                                      staged));
+    assert(reads - start_reads == single_reads + publication_reads);
     assert(!memcmp(slots, staged, sizeof slots));
     for (unsigned i = 0; i < count; ++i)
         assert(!memcmp(flash + (slots[i] - base), journals + i * bytes, bytes));

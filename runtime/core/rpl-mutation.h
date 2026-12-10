@@ -191,7 +191,7 @@ extern "C"
      * updated by the catalog mover. */
     struct hpclang_rpl_ram_shift_scan
     {
-        uint32_t first, end;
+        uint32_t first, end; /* end is read from Stock RSKTOP on each scan. */
         int32_t delta;
         struct hpclang_rpl_reference_edit_builder edits;
         struct hpclang_rpl_reference_guard_builder guards;
@@ -345,6 +345,9 @@ extern "C"
                                          uint32_t first, uint32_t second);
 
     struct hpclang_rpl_library_attachment_targets;
+    /* Check the combined RAM demand before creating missing cache wrappers for HOME. */
+    int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
+                                             unsigned missing_tables);
     /* Attach a registered Port 1 library using its resolved bank-local tables.
      * The caller keeps both mappings and the registration stable, owns each
      * supplied wrapper at a proven cache object boundary (zero discovers a
@@ -418,6 +421,17 @@ extern "C"
         const struct hpclang_rpl_native_edit *native_edits;
         uint32_t native_edit_count;
     };
+
+    /* Build the main-RAM object repairs for a catalog or cache move on a stable
+     * mapping. Pass a zero-initialized output or a previous result of this call.
+     * Replanning releases the old buffers. Any failure leaves the output empty.
+     * Execution and opaque edges require a caller-supplied resolver; the caller
+     * separately qualifies other mappings and execution state before committing. */
+    int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io,
+                                              uint32_t first, int32_t delta,
+                                              hpclang_rpl_reference_visit_fn resolve, void *context,
+                                              struct hpclang_rpl_catalog_repairs *repairs);
+    void hpclang_rpl_mutation_free_ram_repairs(struct hpclang_rpl_catalog_repairs *repairs);
 
     /* Same geometry/ownership contract as catalog_grow. Merge caller-proven
      * object/code repairs with an immutable snapshot of native root repairs.

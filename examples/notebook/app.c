@@ -89,8 +89,11 @@ static void load(struct notebook *note)
         strcpy(note->status, "No saved note; edit retained");
     else if (errno == EILSEQ)
         strcpy(note->status, "Foreign data; save refused");
-    else
-        snprintf(note->status, sizeof(note->status), "Load error %d; edit retained", errno);
+    else {
+        storage_error(note, "Load", errno);
+        size_t used = strlen(note->status);
+        snprintf(note->status + used, sizeof(note->status) - used, "; edit retained");
+    }
 }
 
 int notebook_view(struct hpclang_ui *ui, struct hpclang_ui_surface *renderer,

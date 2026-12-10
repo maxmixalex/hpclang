@@ -610,7 +610,7 @@ default Stock launcher.
 
 | Calculator | Notebook build target | Installation and note storage |
 | --- | --- | --- |
-| HP39g+, HP39gs, HP40gs | `notebook_independent_aplet` | Set `HPCLANG_NOTEBOOK_APLET_ASSETS` to the prepared HPGCC39 data directory. Transfer the four files in `independent-aplet/` together. Open **EntryProbe** in the Aplet library. Each copy saves its own note. |
+| HP39g+, HP39gs, HP40gs | `notebook_independent_aplet` | Set `HPCLANG_NOTEBOOK_APLET_ASSETS` to the prepared HPGCC39 data directory. Transfer the four files in `independent-aplet/` together. Open **HPC Notebook** in the Aplet library. Each copy saves its own note. |
 | HP48gII | `notebook_independent_port0_program` | Transfer `notebook-independent-port0.hp` to HOME, store it in Port 0, then recall it onto the RPN stack and press EVAL. This version saves and reopens the HOME note. |
 | HP48gII | `notebook_independent_program` | Transfer `notebook-independent.hp` to HOME and run it with EVAL. The editor can read the existing HOME note. Saving requires the Port 0 target above or the production launcher. |
 | HP49g+, HP50g | `notebook_independent_program` | Use the three files in `notebook-independent/`. The code resides in Port 1 and notes are saved in HOME. For an occupied Port 1, configure `HPCLANG_NOTEBOOK_PORT1_OFFSET` with the exact offset in nibbles returned by `hpclang_port1_append_offset()` on the calculator before building. |
@@ -661,6 +661,27 @@ Read and mutation capabilities are separate. Availability does not reserve
 memory, insert an SD card, validate objects or acquire a display session.
 Check each operation's result and follow its documented ownership/cleanup
 contract. Model geometry does not expose framebuffer addresses or pixel packing.
+
+### Play a calculator tone
+
+All six models, including HP39g+, HP39gs and HP40gs, support square-wave tones.
+For a confirmation beep, play 880 Hz for 100 milliseconds. The call returns
+after the tone ends and restores the timer and output pin.
+
+```c
+#include <hpclang/sound.h>
+#include <stddef.h>
+
+int main(void)
+{
+    return hpclang_sound_play(880, 100, NULL, NULL) == 0 ? 0 : 1;
+}
+```
+
+To keep the foreground application responsive, use `hpclang_sound_start` and
+collect the finished tone with `hpclang_sound_status`. The SDK takes a
+frequency and duration. Sampled audio such as PCM or WAV would require a
+separate playback implementation.
 
 ## SDK validation
 

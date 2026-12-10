@@ -1,20 +1,19 @@
 # hpclang roadmap
 
-**M8.1–M8.5 accepted. M8.0 and M8.6 remain open.**
+**M8.1–M8.5 are accepted. M8.0 and M8.6 remain open.**
 
-| Stage | On main | Remaining acceptance |
+| Stage | Accepted on main | What remains |
 | --- | --- | --- |
-| M8.0 native ports | Port 0/2 support inactive data-library edits. The SDK can inspect RAM registrations and attach/detach a Port 0 library or a Port 1 library with cached tables (#146). The runtime can create and reclaim Port 1 table caches. | Finish public RAM library management and general Port 1 edits, trusted Port 2 installation, automatic reclamation and multi-sector startup recovery. |
-| M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Maintain installed-SDK and application regressions. |
-| M8.6 applications and release | Notebook supports occupied Port 1 layouts (#142), preserves a draft when backup fails and restores a Port 0 backup to HOME. | Repeat six-model qualification on the final integrated revision. |
+| M8.0 · RAM ports | Port 0 supports inactive data-library edits. The SDK inspects RAM registrations, attaches and detaches Port 0 libraries, and attaches and detaches Port 1 libraries with cached tables. The runtime can create and reclaim table caches and resolves paired Port 1 tables at cache object boundaries. | Qualify live execution and opaque-object references for public registration, cold attachment and general Port 1 edits. |
+| M8.0 · Flash (Port 2) | Inactive data-library edits, explicit single-sector recovery, interrupted append recovery during enumeration, authenticated template staging and consecutive-sector planning. | Establish trusted recovery installation and authority lifecycle. Finish automatic reclamation and multi-sector startup recovery. |
+| M8.1–M8.5 | Installable SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration. | Maintain regression coverage. The installed tone example (local b944de32) builds for all six models. HP39g+, HP39gs and HP40gs passed the Stock tone tests in #151. |
+| M8.6 · Applications and release | Six Notebook ROM jobs passed and all 20 downloaded files matched the SDK manifests on [main at 932376cc](https://github.com/maxmixalex/hpclang/pull/151). Occupied Port 1 layouts, draft preservation after backup failure and restoration from Port 0 to HOME are covered. | Repeat six-model application and release qualification on the final integrated revision. |
 
-[#145](https://github.com/maxmixalex/hpclang/pull/145), [#149](https://github.com/maxmixalex/hpclang/pull/149) and [#150](https://github.com/maxmixalex/hpclang/pull/150) are on main at d10ddc6b. Each had 194 successful checks and two skipped.
+**Pending integration**
 
-**Notebook release (M8.6).** All six Stock ROM Notebook jobs passed in [the SDK run](https://github.com/maxmixalex/hpclang/actions/runs/47613078143). Main publishes six model downloads and covers all 4,134 installed inputs in its workflow filters. Follow-up 6a1a606d verifies HP39 Aplet downloads against the build checksums. Local qualification matched 613 release outputs across two builds and all 20 files from the six CI downloads. Modifying one HP39gs file caused verification to fail. Final integrated mainline qualification remains open.
-
-**Native RAM ports (M8.0).** Main includes the Port 1 table cache changes and the live registration and removal planners for Port 0 and Port 1. Both ports passed register/remove round trips on HP49g+ and HP50g Stock ROM fixtures. Follow-up 9bbfaa1f resolves both tables in one cache walk and rejects a supplied address inside another object before writing HOME. All 180 host tests passed locally. Public registration and cold Port 1 attachment still need execution and opaque-object handling.
-
-**Port 2 (M8.0).** Main supports single-sector recovery with an installed guard, interrupted append recovery during enumeration, authenticated template staging and single-scan planning for consecutive sectors. HP49g+ and HP50g Stock ROM fixtures each recovered three sectors after separate cuts during journal publication, sector erase and journal retirement. The fixtures supply the reservations. Production installation authority, automatic reclamation and multi-sector startup recovery remain open.
+- [#152](https://github.com/maxmixalex/hpclang/pull/152) targets main with RAM edit planning, compact port snapshots, Flash recovery and Notebook Save/Reload changes. Local qualification covers all 180 host tests, HP48/49/50 Stock port operations, six-model Notebook saves and reproducible SDK builds.
+- At 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). Three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed.
+- At 7796046f, the independent HP39/40 download appears as **HPC Notebook**. All three Stock ROMs passed import, Save, reopen, Reset and independent-copy checks. HP40gs also reopened a full 191-byte copy. Full PR CI is required before merge.
 
 ## Scope and retained requirements
 

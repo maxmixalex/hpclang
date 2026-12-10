@@ -152,9 +152,15 @@ static void run(unsigned height, unsigned ports, int files, unsigned expected_no
         save_error = errors[i];
         assert(!activate(&note, ui, SAVE) && strstr(note.status, reasons[i]));
         assert(!strcmp(note.text, "restored!") && !strcmp(saved, "restored"));
+        load_error = errors[i];
+        assert(!activate(&note, ui, LOAD));
+        if (load_error == EILSEQ)
+            assert(!strcmp(note.status, "Foreign data; save refused"));
+        else
+            assert(strstr(note.status, reasons[i]) && strstr(note.status, "edit retained"));
+        assert(!strcmp(note.text, "restored!") && !strcmp(saved, "restored"));
         if (ports) {
             assert(!activate(&note, ui, BACKUP) && strstr(note.status, reasons[i]));
-            load_error = errors[i];
             assert(!activate(&note, ui, RESTORE) && strstr(note.status, reasons[i]));
             assert(!strcmp(note.text, "restored!") && !strcmp(saved, "restored"));
         }
@@ -166,6 +172,9 @@ static void run(unsigned height, unsigned ports, int files, unsigned expected_no
         assert(!notebook_view(ui, renderer, &note, 131, (int)height));
         assert(hpclang_ui_surface_render(renderer, ui) >= 0);
     }
+    load_error = 12345;
+    assert(!activate(&note, ui, LOAD) && !strcmp(note.status, "Load error 12345; edit retained"));
+    assert(!strcmp(note.text, "restored!"));
     save_error = 12345;
     assert(!activate(&note, ui, SAVE) && !strcmp(note.status, "Save error 12345"));
     if (ports) {

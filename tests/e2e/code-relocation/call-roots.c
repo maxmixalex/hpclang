@@ -19,31 +19,17 @@ static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, in
 /* Controlled Stock fixture only: the clean test catalog and fixture programs
  * supply the input provenance. Opaque execution coverage stays unresolved;
  * this is not a public registration or recovery implementation. */
-enum
-{
-    PROBE_WORK_NODES = 512
-};
 struct live_probe
 {
     struct hpclang_rpl_mutation_io *io;
-    uint32_t first, end;
+    uint32_t first;
     int32_t delta;
-    struct hpclang_rpl_reference_edit_builder builder;
-    struct hpclang_rpl_reference_edit *edits;
-    struct hpclang_rpl_reference_guard_builder guard_builder;
-    struct hpclang_rpl_reference_guard *guards;
+    struct hpclang_rpl_catalog_repairs repairs;
 };
-static void probe_buffers_free(struct live_probe *p)
-{
-    free(p->edits);
-    free(p->guards);
-    p->edits = NULL;
-    p->guards = NULL;
-}
 static void probe_destroy(struct live_probe *p)
 {
     if (p) {
-        probe_buffers_free(p);
+        hpclang_rpl_mutation_free_ram_repairs(&p->repairs);
         free(p);
     }
 }
@@ -75,69 +61,10 @@ static int resolve_fixture_entry(void *context, const struct hpclang_rpl_referen
     return 0;
 }
 
-static int probe_mapped_read(void *ctx, uint32_t map, uint32_t at, uint8_t *out)
-{
-    struct hpclang_rpl_mutation_io *io = ctx;
-    return map == 1 && io->read_nibble(io->context, at, out);
-}
-static int probe_collect_once(struct live_probe *p, struct hpclang_rpl_reference_node *workspace,
-                              unsigned edit_capacity, unsigned guard_capacity)
-{
-    struct hpclang_rpl_ram_shift_scan scan = {
-        .first = p->first, .end = p->end, .delta = p->delta, .resolve = resolve_fixture_entry};
-    hpclang_rpl_reference_edits_begin(&scan.edits, p->edits, edit_capacity);
-    hpclang_rpl_reference_guards_begin(&scan.guards, p->guards, guard_capacity);
-    int result =
-        hpclang_rpl_mutation_collect_ram_shift(p->io, &scan, workspace, PROBE_WORK_NODES, 10000);
-    p->builder = scan.edits;
-    p->guard_builder = scan.guards;
-    if (result)
-        return 7;
-    const struct hpclang_rpl_reference_reader mapped = {probe_mapped_read, p->io};
-    return hpclang_rpl_reference_edits_validate(&mapped, p->edits, p->builder.count) ? 8 : 0;
-}
 static int probe_collect(struct live_probe *p)
 {
-    int result = 5;
-    /* Keep the full capacity ceiling without reserving two maximum-size tables
-     * for every case. Discovery is read-only; a capacity retry starts afresh. */
-    /* Most registrations only observe dependencies and need few changed fields.
-     * Start edits small so unused slots do not crowd out the guard table on
-     * Stock's bounded heap. Exhaustion still grows the table to 4096 below. */
-    unsigned edit_capacity = 64, guard_capacity = 512;
-    probe_buffers_free(p);
-    struct hpclang_rpl_reference_node *workspace = malloc(PROBE_WORK_NODES * sizeof *workspace);
-    if (!workspace)
-        return 5;
-    for (;;) {
-        p->edits = malloc(edit_capacity * sizeof *p->edits);
-        p->guards = malloc(guard_capacity * sizeof *p->guards);
-        if (!p->edits || !p->guards) {
-            result = 5;
-            break;
-        }
-        result = probe_collect_once(p, workspace, edit_capacity, guard_capacity);
-        if (!result)
-            break;
-        int edits_full = p->builder.error == HPCLANG_RPL_SPAN_BOUNDS;
-        int guards_full = p->guard_builder.error == HPCLANG_RPL_SPAN_BOUNDS;
-        if ((!edits_full && !guards_full) || (edits_full && edit_capacity == 4096) ||
-            (guards_full && guard_capacity == 4096))
-            break;
-        /* Read dependencies can outnumber changed fields substantially. Grow
-         * only the exhausted table; preserve both original capacity ceilings. */
-        if (edits_full)
-            edit_capacity *= 2;
-        if (guards_full)
-            /* The full 4096-entry table can exceed the Stock heap even when
-             * the actual dependency set fits alongside a round-trip snapshot.
-             * Retry in 128-entry increments to leave room for that snapshot
-             * and allocator overhead; retain every guard and the 4096 ceiling. */
-            guard_capacity += 128;
-        probe_buffers_free(p);
-    }
-    free(workspace);
-    return result;
+    return hpclang_rpl_mutation_plan_ram_repairs(p->io, p->first, p->delta, resolve_fixture_entry,
+                                                 NULL, &p->repairs);
 }
 
 struct rejected_removal
@@ -273,21 +200,15 @@ static int probe_detach(struct hpclang_rpl_mutation_io *io, int reattach)
 static int probe_cache_move(struct hpclang_rpl_mutation_io *io, uint32_t position,
                             const uint32_t *targets, uint32_t bank, int remove)
 {
-    uint32_t end;
-    if (probe_read_word(io, 0x806f3, 5, &end))
-        return -1;
     struct live_probe *p = calloc(1, sizeof *p);
     if (!p)
         return -1;
     p->io = io;
     p->first = position + (remove ? 15 : 0);
-    p->end = end;
     p->delta = remove ? -15 : 30;
     int result = probe_collect(p);
     if (!result) {
-        const struct hpclang_rpl_catalog_repairs repairs = {
-            1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
-            NULL, 0};
+        const struct hpclang_rpl_catalog_repairs repairs = p->repairs;
         result = remove ? hpclang_rpl_mutation_cache_acptr_remove(io, position, targets[0], bank,
                                                                   &repairs)
                         : hpclang_rpl_mutation_insert_cache_tables(io, position, targets, 2, bank,
@@ -396,15 +317,11 @@ done:
 static int probe_cache_repairs(struct live_probe *p, uint32_t wrapper, int32_t delta,
                                struct hpclang_rpl_catalog_repairs *repairs)
 {
-    struct hpclang_rpl_mutation_io *io = p->io;
-    if (probe_read_word(io, 0x806f3, 5, &p->end))
-        return -1;
     p->first = delta < 0 ? wrapper + (uint32_t)(-delta) : wrapper;
     p->delta = delta;
     if (probe_collect(p))
         return -1;
-    *repairs = (struct hpclang_rpl_catalog_repairs){
-        1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
+    *repairs = p->repairs;
     return 0;
 }
 
@@ -510,13 +427,11 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     }
     p->io = &io;
     p->first = insertion.slot;
-    p->end = end;
     p->delta = 16;
     int result = probe_collect(p);
     if (result)
         goto done;
-    const struct hpclang_rpl_catalog_repairs repairs = {
-        1, p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL, NULL, 0};
+    const struct hpclang_rpl_catalog_repairs repairs = p->repairs;
     /* After this boundary an error must halt the test, never return Stock. */
     if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, eram_switch,
                                                             number, &registration, &repairs)
@@ -534,7 +449,11 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
          hpclang_port_library_attach(0, number)))
         goto failed_roundtrip;
     if (attach && port1) {
-        uint32_t wrapper, bottom_after, table;
+        uint32_t wrapper, bottom_after, table, dstk;
+        struct hpclang_rpl_mutation_io tight_home = io;
+        if (probe_read_word(&io, 0x806f8, 5, &dstk) || dstk < 13)
+            goto failed_roundtrip;
+        tight_home.user_limit = dstk - 12;
         if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
@@ -549,6 +468,10 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
+            hpclang_rpl_port1_attach_library_repaired(&tight_home, &source, limit, eram_switch,
+                                                      number, probe_cache_growth,
+                                                      p) != HPCLANG_RPL_MUTATION_NOSPACE ||
+            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_rpl_port1_attach_library_repaired(&io, &source, limit, eram_switch, number,
                                                       probe_cache_growth, p) ||
             hpclang_port_library_detach(1, number) || hpclang_port_library_attach(1, number) ||
@@ -558,20 +481,17 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     }
     if (remove) {
         struct hpclang_rpl_catalog_removal removal;
-        probe_buffers_free(p);
+        hpclang_rpl_mutation_free_ram_repairs(&p->repairs);
         memset(p, 0, sizeof *p);
         p->io = &io;
         if (hpclang_rpl_ram_library_plan_unregistration(&io, port1 ? &source : NULL, limit,
                                                         port1 ? eram_switch : 0, number, &removal))
             goto failed_roundtrip;
         p->first = removal.slot + 16;
-        p->end = end + 16;
         p->delta = -16;
         if (probe_collect(p))
             goto failed_roundtrip;
-        const struct hpclang_rpl_catalog_repairs undo = {
-            1,    p->edits, p->builder.count, p->guards, p->guard_builder.count, NULL, 0, NULL,
-            NULL, 0};
+        const struct hpclang_rpl_catalog_repairs undo = p->repairs;
         if (hpclang_rpl_ram_library_unregister_repaired(&io, port1 ? &source : NULL, limit,
                                                         port1 ? eram_switch : 0, number, &removal,
                                                         &undo))
