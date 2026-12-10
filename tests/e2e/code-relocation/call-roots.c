@@ -526,7 +526,11 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
          hpclang_port_library_attach(0, number)))
         goto failed_roundtrip;
     if (attach && port1) {
-        uint32_t wrapper, bottom_after, table;
+        uint32_t wrapper, bottom_after, table, dstk;
+        struct hpclang_rpl_mutation_io tight_home = io;
+        if (probe_read_word(&io, 0x806f8, 5, &dstk) || dstk < 13)
+            goto failed_roundtrip;
+        tight_home.user_limit = dstk - 12;
         if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
@@ -541,6 +545,10 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
+            hpclang_rpl_port1_attach_library_repaired(&tight_home, &source, limit, eram_switch,
+                                                      number, probe_cache_growth,
+                                                      p) != HPCLANG_RPL_MUTATION_NOSPACE ||
+            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_rpl_port1_attach_library_repaired(&io, &source, limit, eram_switch, number,
                                                       probe_cache_growth, p) ||
             hpclang_port_library_detach(1, number) || hpclang_port_library_attach(1, number) ||
