@@ -11,6 +11,8 @@
 
 **Pending integration**
 
+- Local M8.0 candidate fffb34ab detects Port 1 records referenced by a live Flash library configuration program. Both public edits returned EBUSY for the referenced record, and an address outside the record did not match. All 180 host tests passed and the HP49g+/50g application cross-built. Stock ROM qualification and CI for this change are pending.
+
 - Follow-up branch `m8-hp48-restore-flash-retirement` targets #153 for CI. The HP48gII restore driver now locates the focused button after scrolling before pressing Enter. A fresh original-ROM launch and three replays from the previously failing state passed both the LCD and final HOME checks with the exact #153 Port 0 download. The old failure still fails both checks.
 - Submitted in [#153](https://github.com/maxmixalex/hpclang/pull/153) targeting main, Port 1 edits detect references in live Port 2 backups, including saved directories. Both HP49g+ and HP50g Stock refused replacement and removal of the referenced record. Local follow-up f5c41aa3 passed all 180 host tests. On both HP49g+ and HP50g Stock ROMs, an unsupported Flash backup followed immediately by a backup referencing Port 1 still produced EBUSY on replace and remove, preserved the original value, and passed all four launches.
 - At 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). Local batch retirement now avoids rereading verified sectors. The two-sector interrupted fixture used 8,226 halfword reads instead of 14,400; all 180 host tests, two sanitizer suites and three-sector interruption/restart on HP49g+ and HP50g passed. The follow-up branch includes this change.
