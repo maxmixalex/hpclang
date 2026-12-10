@@ -13,6 +13,7 @@
 
 - [#151](https://github.com/maxmixalex/hpclang/pull/151) verifies HP39 downloads and resolves paired Port 1 tables at cache object boundaries. All six Notebook ROM jobs passed and all 20 downloaded files matched the SDK manifests. Full PR CI is pending. [SDK run](https://github.com/maxmixalex/hpclang/actions/runs/48550251778)
 - [#152](https://github.com/maxmixalex/hpclang/pull/152) includes RAM repair planning and attachment space checks, Flash batch recovery, and Notebook repeat Save and Reload handling. Local ROM tests cover the RAM and Flash changes on HP49g+/HP50g and Notebook saves across six models. Two builds from the SDK at ae8329c3 matched all 20 transfer files. Full PR CI is pending.
+- Locally verified at 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). All 180 host tests, three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed. The installed SDK reproduced 613 release outputs and all six model-specific Notebook builds.
 - In #152, cd253677 reduces port directory snapshot storage to four bytes per entry plus its name. All 180 host tests passed. HP48gII, HP49g+ and HP50g Stock ROMs verified their supported ports through two relaunches each.
 
 ## Scope and retained requirements
