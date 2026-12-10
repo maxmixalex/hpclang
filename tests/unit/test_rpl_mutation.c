@@ -2195,6 +2195,24 @@ static void test_port1_edit_owned_suffix(void)
     assert(!hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard));
     free(alias);
 
+    /* A backup before the target stays in place, but its ACPTR still blocks
+     * removal of the later record. */
+    io = setup(1);
+    put_word(0x82000, 5, 0x2baa);
+    put_word(0x82005, 5, 0x40040u);
+    put_word(0x8200a, 5, 0);
+    uint32_t prefix_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 15, (const uint8_t *)"LINK", 4, &alias,
+                                      &prefix_span));
+    assert(prefix_span <= 0x40u && 0x40u < prefix_span + small_span);
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, alias, prefix_span));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+    before = writes;
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
+    free(alias);
+
     /* A saved directory has its own chain and no HOME attachment prefix. */
     for (unsigned live = 0; live < 2; ++live) {
         io = setup(1);

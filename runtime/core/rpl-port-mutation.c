@@ -217,6 +217,7 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
     struct hpclang_rpl_port_cursor cursor = {0, 0x40000u, 0};
     struct hpclang_rpl_port_entry entry, target = {0};
+    struct hpclang_rpl_port_cursor backups = {0};
     int fixed_library = 0;
     int result;
     while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
@@ -236,6 +237,10 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
             if (target.span)
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             target = entry;
+        } else if (!library) {
+            if (!backups.end)
+                backups.address = entry.address;
+            backups.end = cursor.address;
         }
     }
     if (result < 0)
@@ -283,8 +288,12 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     int coverage = guard->check(guard->context, target.address, invalid_end);
     if (coverage && coverage != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return coverage;
-    cursor = (struct hpclang_rpl_port_cursor){0, 0x40000u, 0};
-    while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
+    /* The first pass validated the whole chain. Only surviving backups need
+     * the second pass once the invalidated address range is known. */
+    while (backups.address < backups.end) {
+        result = hpclang_rpl_port_next(&reader, &backups, &entry);
+        if (result != 1)
+            return result < 0 ? parse_error(result) : HPCLANG_RPL_MUTATION_MALFORMED;
         if (entry.prologue == 0x2b62u && entry.address != target.address) {
             int edges = check_backup_edges(&reader, entry.address, entry.address, entry.span,
                                            target.address, invalid_end);
@@ -294,8 +303,6 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
                 return edges;
         }
     }
-    if (result < 0)
-        return parse_error(result);
     if (packed && !library_id) {
         result = check_backup_edges(&input, 0, target.address, span, target.address, invalid_end);
         if (result)
