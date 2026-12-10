@@ -244,6 +244,21 @@ struct hpclang_rpl_flash_recovery_space
     uint32_t library_slot, journal_slot, authority_slot;
 };
 
+struct hpclang_rpl_flash_tail
+{
+    uint32_t slot, bytes;
+};
+
+/* Use tails from a successful scan of the same stable Flash view and record. */
+int hpclang_rpl_flash_scan_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, uint32_t *slot,
+                                   struct hpclang_rpl_flash_tail tails[6]);
+int hpclang_rpl_flash_place_recovery(const struct hpclang_rpl_flash_io *io,
+                                     const struct hpclang_rpl_flash_tail tails[6], uint32_t bytes,
+                                     uint32_t target,
+                                     struct hpclang_rpl_flash_recovery_space *space,
+                                     uint32_t *claim_slot);
+
 /* Read-only placement of a fresh native-aligned library and one recovery pair.
  * Validate all banks and ID absence, then allocate each extent from an erased
  * tail, without holes or overlap with target's 4 KiB sector. Search all bank

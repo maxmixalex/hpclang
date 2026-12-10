@@ -10,11 +10,10 @@ static int installation_span_result(int result)
                                                   : HPCLANG_RPL_FLASH_DIRTY;
 }
 
-int hpclang_rpl_recovery_installation_plan(const struct hpclang_rpl_flash_io *io,
-                                           const uint8_t *record, uint32_t bytes,
-                                           const struct hpclang_rpl_recovery_port_view ports[2],
-                                           const struct hpclang_rpl_flash_catalog *catalog,
-                                           uint32_t *slot)
+static int scan_installation(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                             uint32_t bytes, const struct hpclang_rpl_recovery_port_view ports[2],
+                             const struct hpclang_rpl_flash_catalog *catalog, uint32_t *slot,
+                             struct hpclang_rpl_flash_tail tails[6])
 {
     if (!slot || !ports || !catalog || !catalog->reader || !catalog->reader->read_nibble)
         return HPCLANG_RPL_FLASH_INVALID;
@@ -22,7 +21,7 @@ int hpclang_rpl_recovery_installation_plan(const struct hpclang_rpl_flash_io *io
         if (!ports[port].reader || !ports[port].reader->read_nibble)
             return HPCLANG_RPL_FLASH_INVALID;
     uint32_t selected;
-    int result = hpclang_rpl_flash_plan_library(io, record, bytes, &selected);
+    int result = hpclang_rpl_flash_scan_library(io, record, bytes, &selected, tails);
     if (result)
         return result;
     /* plan_library validated the complete native envelope, title and CRC.
@@ -50,19 +49,38 @@ int hpclang_rpl_recovery_installation_plan(const struct hpclang_rpl_flash_io *io
     return 0;
 }
 
+int hpclang_rpl_recovery_installation_plan(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           const struct hpclang_rpl_recovery_port_view ports[2],
+                                           const struct hpclang_rpl_flash_catalog *catalog,
+                                           uint32_t *slot)
+{
+    return scan_installation(io, record, bytes, ports, catalog, slot, NULL);
+}
+
+static int plan_installation_space(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes,
+                                   const struct hpclang_rpl_recovery_port_view ports[2],
+                                   const struct hpclang_rpl_flash_catalog *catalog, uint32_t target,
+                                   struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim)
+{
+    if (!space)
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint32_t unused;
+    struct hpclang_rpl_flash_tail tails[6];
+    int result = scan_installation(io, record, bytes, ports, catalog, &unused, tails);
+    if (result)
+        return result;
+    return hpclang_rpl_flash_place_recovery(io, tails, bytes, target, space, claim);
+}
+
 int hpclang_rpl_recovery_installation_plan_space(
     const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
     const struct hpclang_rpl_recovery_port_view ports[2],
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target,
     struct hpclang_rpl_flash_recovery_space *space)
 {
-    if (!space)
-        return HPCLANG_RPL_FLASH_INVALID;
-    uint32_t unused;
-    int result = hpclang_rpl_recovery_installation_plan(io, record, bytes, ports, catalog, &unused);
-    if (result)
-        return result;
-    return hpclang_rpl_flash_plan_recovery_space(io, record, bytes, target, space);
+    return plan_installation_space(io, record, bytes, ports, catalog, target, space, NULL);
 }
 
 struct template_reader
@@ -105,13 +123,7 @@ static int prepare_space(const struct hpclang_rpl_flash_io *io, const uint8_t *r
 {
     if (masked_root)
         return hpclang_rpl_flash_plan_creation_space(io, record, bytes, target, space, claim);
-    if (!claim)
-        return hpclang_rpl_recovery_installation_plan_space(io, record, bytes, ports, catalog,
-                                                            target, space);
-    uint32_t unused;
-    int result = hpclang_rpl_recovery_installation_plan(io, record, bytes, ports, catalog, &unused);
-    return result ? result
-                  : hpclang_rpl_flash_plan_creation_space(io, record, bytes, target, space, claim);
+    return plan_installation_space(io, record, bytes, ports, catalog, target, space, claim);
 }
 
 static int prepare_installation(

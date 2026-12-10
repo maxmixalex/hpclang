@@ -1033,15 +1033,11 @@ struct record_selection
     int match_starts_on_byte;
 };
 
-struct erased_tail
-{
-    uint32_t slot, bytes;
-};
-
 static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
                         uint32_t name_length, uint32_t prologue, uint32_t library_number,
                         uint32_t bytes, struct record_selection *selection,
-                        struct erased_tail *tails, struct hpclang_rpl_flash_append_space *reclaim)
+                        struct hpclang_rpl_flash_tail *tails,
+                        struct hpclang_rpl_flash_append_space *reclaim)
 {
     if (!io || !io->read16 || ((io->first | io->end) & 1u) || io->first > io->end ||
         io->end - io->first != 6u * 0x20000u || (!name && name_length) || name_length > 255u)
@@ -1098,7 +1094,7 @@ static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *na
             reclaim[index] = (struct hpclang_rpl_flash_append_space){bank + start, sectors};
         }
         if (tails)
-            tails[index] = (struct erased_tail){tail, available};
+            tails[index] = (struct hpclang_rpl_flash_tail){tail, available};
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
@@ -1110,7 +1106,7 @@ static int plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t byt
     if (!io || (io->first & 0x1ffffu) || !space || !bytes || (bytes & 1u))
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_append_space candidates[6] = {0};
-    struct erased_tail tails[6];
+    struct hpclang_rpl_flash_tail tails[6];
     struct record_selection selection;
     int result = scan_records(io, entry ? entry->name : NULL, entry ? entry->name_length : 0,
                               entry ? entry->prologue : 0, entry ? entry->library_number : 0, bytes,
@@ -1214,7 +1210,7 @@ static int prepare_reclaim_records(const struct hpclang_rpl_flash_io *io, uint32
     if (!io || !count || count > (0x20000u - (target & 0x1ffffu)) / sector ||
         (io->first & 0x1ffffu) || target < io->first || target >= io->end || target % sector)
         return HPCLANG_RPL_FLASH_INVALID;
-    struct erased_tail tails[6];
+    struct hpclang_rpl_flash_tail tails[6];
     struct record_selection selection;
     int result = scan_records(io, NULL, 0, 0, 0, bytes, &selection, tails, NULL);
     if (result)
@@ -1389,7 +1385,7 @@ int hpclang_rpl_flash_prepare_reclaim_sector(const struct hpclang_rpl_flash_io *
 static int select_record(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
                          uint32_t name_length, uint32_t prologue, uint32_t library_number,
                          uint32_t bytes, struct record_selection *selection,
-                         struct erased_tail *tails)
+                         struct hpclang_rpl_flash_tail *tails)
 {
     if (!io || !io->program16)
         return HPCLANG_RPL_FLASH_INVALID;
@@ -1534,7 +1530,7 @@ int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io *io,
 }
 
 static int plan_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
-                       uint32_t prologue, uint32_t *slot, struct erased_tail *tails)
+                       uint32_t prologue, uint32_t *slot, struct hpclang_rpl_flash_tail *tails)
 {
     struct hpclang_rpl_port_entry wanted;
     if (!slot || !decode_record(record, bytes, &wanted) || wanted.prologue != prologue)
@@ -1556,10 +1552,17 @@ static int plan_record(const struct hpclang_rpl_flash_io *io, const uint8_t *rec
 int hpclang_rpl_flash_plan_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                    uint32_t bytes, uint32_t *slot)
 {
-    return plan_record(io, record, bytes, 0x02b40u, slot, NULL);
+    return hpclang_rpl_flash_scan_library(io, record, bytes, slot, NULL);
 }
 
-static int take_recovery_tail(struct erased_tail *tail, uint32_t bytes, uint32_t target,
+int hpclang_rpl_flash_scan_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, uint32_t *slot,
+                                   struct hpclang_rpl_flash_tail tails[6])
+{
+    return plan_record(io, record, bytes, 0x02b40u, slot, tails);
+}
+
+static int take_recovery_tail(struct hpclang_rpl_flash_tail *tail, uint32_t bytes, uint32_t target,
                               uint32_t *slot)
 {
     if ((tail->slot & 3u) != 1u || tail->bytes < bytes ||
@@ -1571,24 +1574,27 @@ static int take_recovery_tail(struct erased_tail *tail, uint32_t bytes, uint32_t
     return 1;
 }
 
-static int plan_recovery_space(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                               uint32_t bytes, uint32_t target,
-                               struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
+static int valid_recovery_target(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
+                                 uint32_t target)
 {
-    if (!space || !io || (io->first & 0x1ffffu) || io->first > io->end ||
-        io->end - io->first != 6u * 0x20000u || target < io->first ||
-        target > io->end - HPCLANG_RPL_FLASH_SECTOR_BYTES ||
-        (target & (HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u)) || (bytes & 3u))
+    return io && !(io->first & 0x1ffffu) && io->first <= io->end &&
+           io->end - io->first == 6u * 0x20000u && target >= io->first &&
+           target <= io->end - HPCLANG_RPL_FLASH_SECTOR_BYTES &&
+           !(target & (HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u)) && !(bytes & 3u);
+}
+
+int hpclang_rpl_flash_place_recovery(const struct hpclang_rpl_flash_io *io,
+                                     const struct hpclang_rpl_flash_tail tails[6], uint32_t bytes,
+                                     uint32_t target,
+                                     struct hpclang_rpl_flash_recovery_space *space,
+                                     uint32_t *claim_slot)
+{
+    if (!space || !valid_recovery_target(io, bytes, target))
         return HPCLANG_RPL_FLASH_INVALID;
-    struct erased_tail tails[6];
-    uint32_t unused;
-    int result = plan_record(io, record, bytes, 0x02b40u, &unused, tails);
-    if (result)
-        return result;
     for (unsigned library = 0; library < 6; ++library)
         for (unsigned journal = 0; journal < 6; ++journal)
             for (unsigned authority = 0; authority < 6; ++authority) {
-                struct erased_tail available[6];
+                struct hpclang_rpl_flash_tail available[6];
                 memcpy(available, tails, sizeof available);
                 struct hpclang_rpl_flash_recovery_space selected;
                 if (take_recovery_tail(&available[library], bytes, target,
@@ -1614,6 +1620,20 @@ static int plan_recovery_space(const struct hpclang_rpl_flash_io *io, const uint
                 }
             }
     return HPCLANG_RPL_FLASH_NOSPACE;
+}
+
+static int plan_recovery_space(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                               uint32_t bytes, uint32_t target,
+                               struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
+{
+    if (!space || !valid_recovery_target(io, bytes, target))
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_tail tails[6];
+    uint32_t unused;
+    int result = plan_record(io, record, bytes, 0x02b40u, &unused, tails);
+    if (result)
+        return result;
+    return hpclang_rpl_flash_place_recovery(io, tails, bytes, target, space, claim_slot);
 }
 
 int hpclang_rpl_flash_plan_recovery_space(const struct hpclang_rpl_flash_io *io,
@@ -1668,7 +1688,7 @@ static int create_record_at(const struct hpclang_rpl_flash_io *io, const uint8_t
 {
     if (!io || !io->program16 || slot < io->first || slot >= io->end)
         return HPCLANG_RPL_FLASH_INVALID;
-    struct erased_tail tails[6];
+    struct hpclang_rpl_flash_tail tails[6];
     uint32_t unused;
     int result = plan_record(io, record, bytes, prologue, &unused, tails);
     if (result)
@@ -1727,7 +1747,7 @@ static int plan_replace_record(const struct hpclang_rpl_flash_io *io, const uint
     if (hpclang_rpl_port_next(&source, &cursor, &wanted) != 1 || wanted.prologue != prologue)
         return HPCLANG_RPL_FLASH_INVALID;
     struct record_selection selection;
-    struct erased_tail tails[6];
+    struct hpclang_rpl_flash_tail tails[6];
     int result = scan_records(io, wanted.name, wanted.name_length, prologue, wanted.library_number,
                               bytes, &selection, tails, NULL);
     if (result)

@@ -10,7 +10,7 @@ enum
     END = 0x200000
 };
 static uint8_t flash[END - FIRST], before[END - FIRST], catalog_data[160];
-static uint32_t fail_address;
+static uint32_t fail_address, flash_reads;
 static const uint8_t *fail_after_staging;
 static uint8_t fail_after_staging_expected = 0xa5;
 static unsigned programs, fail_program;
@@ -34,6 +34,7 @@ static int program_flash(void *context, uint32_t at, uint16_t value)
 static int read_flash(void *context, uint32_t at, uint16_t *value)
 {
     assert(context == flash && !(at & 1) && at >= FIRST && at + 1 < END);
+    ++flash_reads;
     if (at == fail_address ||
         (fail_after_staging && *fail_after_staging != fail_after_staging_expected))
         return 0;
@@ -242,13 +243,17 @@ static void placement_tests(const struct hpclang_rpl_flash_io *io,
         memcpy(original, ram, sizeof ram);
         memcpy(old_catalog, catalog_data, sizeof catalog_data);
         uint32_t slot = UINT32_MAX;
+        flash_reads = 0;
         int result =
             hpclang_rpl_recovery_installation_plan(io, record, bytes, ports, catalog, &slot);
+        uint32_t library_reads = flash_reads;
+        flash_reads = 0;
         const struct hpclang_rpl_flash_recovery_space sentinel = {1, 2, 3};
         struct hpclang_rpl_flash_recovery_space space = sentinel;
         int planned = hpclang_rpl_recovery_installation_plan_space(io, record, bytes, ports,
                                                                    catalog, FIRST, &space);
         if (!scenario) {
+            assert(library_reads && flash_reads == library_reads);
             assert(!result && slot == FIRST + 0x105);
             assert(!planned && space.library_slot == FIRST + 0x20105 &&
                    space.journal_slot == space.library_slot + bytes &&
