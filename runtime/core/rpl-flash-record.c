@@ -214,7 +214,7 @@ int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
     return HPCLANG_RPL_SPAN_OK;
 }
 
-static int sector_bounds(uint32_t first, uint32_t end, uint32_t slot, uint32_t target)
+int hpclang_rpl_flash_sector_bounds(uint32_t first, uint32_t end, uint32_t slot, uint32_t target)
 {
     return !(first & 0x1ffffu) && first <= end && end - first == 6u * 0x20000u && target >= first &&
            target <= end - HPCLANG_RPL_FLASH_SECTOR_BYTES &&
@@ -236,7 +236,7 @@ int hpclang_rpl_flash_sector_encode(uint32_t first, uint32_t end, uint32_t slot,
                                     const uint8_t *image, uint8_t *data, uint32_t capacity)
 {
     if (!image || !data || capacity < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES ||
-        !sector_bounds(first, end, slot, target))
+        !hpclang_rpl_flash_sector_bounds(first, end, slot, target))
         return HPCLANG_RPL_SPAN_MALFORMED;
     memmove(data + 24u, image, HPCLANG_RPL_FLASH_SECTOR_BYTES);
     uint32_t extent = 2u * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES - 2u;
@@ -259,7 +259,7 @@ static int valid_sector_header(uint32_t first, uint32_t end, uint32_t slot, cons
            data[2] == (uint8_t)(extent >> 8u) && data[3] == (uint8_t)((extent >> 16u) | 0x30u) &&
            !memcmp(data + 4u, "HPCSECT1", 8u) && read_le32(data + 12u) == slot &&
            read_le32(data + 20u) == HPCLANG_RPL_FLASH_SECTOR_BYTES &&
-           sector_bounds(first, end, slot, read_le32(data + 16u));
+           hpclang_rpl_flash_sector_bounds(first, end, slot, read_le32(data + 16u));
 }
 
 static enum hpclang_rpl_flash_sector_phase sector_phase(uint8_t status)
@@ -393,7 +393,7 @@ int hpclang_rpl_flash_authority_inspect_descriptor(
 {
     if (!data || !phase || !journal || journal->phase < HPCLANG_RPL_FLASH_SECTOR_READY ||
         journal->phase > HPCLANG_RPL_FLASH_SECTOR_RETIRED ||
-        !sector_bounds(first, end, journal_slot, journal->target) ||
+        !hpclang_rpl_flash_sector_bounds(first, end, journal_slot, journal->target) ||
         bytes != HPCLANG_RPL_FLASH_AUTHORITY_BYTES || data[1] != 0x3eu || data[2] ||
         data[3] != 0x40u || memcmp(data + 4u, "HPCAUTH1", 8u) || read_le32(data + 12u) != slot ||
         read_le32(data + 16u) != journal_slot || read_le32(data + 28u) != authority_crc(data) ||
