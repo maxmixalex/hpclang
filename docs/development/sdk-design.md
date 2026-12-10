@@ -1046,8 +1046,11 @@ the complete catalog and a verified final no-op recovery image. No second host
 reset may be needed to obtain the complete catalog. A later independent reset
 then checks unchanged Flash/catalog and no repeated recovery. A HOME string
 must survive every phase, distinguishing reinitialization from loss of user RAM.
-Both HP49g+ and HP50g pass this maintained path locally, including the HOME value,
-complete catalog, exact Flash transition and final no-op image verification.
+On HP49g+ and HP50g, the fixture stores a user `STARTUP` program before installing
+the Flash library. Its HOME string stays at `user` during installation and gains
+one `S` per retained-RAM warmstart, including bank-header repair, callback-body
+repair, low-memory recovery and the subsequent clean restarts. The same runs
+verify the complete catalog, exact Flash transition and final no-op image.
 The workflow builds this configuration mode alongside normal, interrupted and
 returning-retirement witnesses. The library ID and temporary names
 are fixture-local, not a production reservation or existing-user installation.
