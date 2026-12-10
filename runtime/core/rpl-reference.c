@@ -1259,11 +1259,36 @@ int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, ui
                                 first, end);
 }
 
+int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *value)
+{
+    const struct hpclang_rpl_banked_backup_view *view = context;
+    /* Directory cursors validate USEROB and its DORRP prologue. Supply an
+     * empty HOME identity outside the backup; every directory stored in a backup
+     * is a subdirectory. Neither metadata field aliases the bank window. */
+    if (address < 5u) {
+        *value = (0x2a96u >> (4u * address)) & 15u;
+        return 1;
+    }
+    if (address >= 0x80711u && address < 0x80716u) {
+        *value = 0;
+        return 1;
+    }
+    if (address < view->native || address - view->native >= view->span)
+        return 0;
+    return view->reader->read_nibble(view->reader->context, view->source + (address - view->native),
+                                     value);
+}
+
 int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end)
 {
-    return backup_chain_overlap(reader, (struct hpclang_rpl_port_cursor){0x20au, 0x40000u, 0}, 1,
-                                first, end);
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    const uint32_t start = 0x20au, limit = 0x40000u;
+    struct hpclang_rpl_banked_backup_view view = {reader, start, start, limit - start};
+    const struct hpclang_rpl_reader bank = {hpclang_rpl_banked_backup_read, &view};
+    return backup_chain_overlap(&bank, (struct hpclang_rpl_port_cursor){start, limit, 0}, 1, first,
+                                end);
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,

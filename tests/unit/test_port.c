@@ -837,18 +837,38 @@ static void test_port1_live_pins(void)
     put_word(0x97000, 0x2baa);
     put_word(0x97005, 0x40005);
     put_word(0x9700a, 0x23c21);
-    uint8_t *backup, *record;
-    uint32_t span, bytes;
-    assert(!hpclang_rpl_backup_encode(&reader, 0x97000, 15, NULL, 0, &backup, &span));
-    const struct hpclang_rpl_reader encoded = {packed_flash_nibble, backup};
-    assert(!hpclang_rpl_flash_backup_record(&encoded, 0, span, &record, &bytes));
-    free(backup);
-    for (uint32_t i = 0; i < bytes * 2u; ++i)
-        flash[5][0x20au + i] = (record[i / 2u] >> (4u * (i & 1u))) & 15u;
-    free(record);
-    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
-    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
-           errno == EBUSY);
+    /* A saved directory containing an ACPTR as its sole entry. */
+    put_word(0x97100, 0x2a96);
+    put_word(0x97105, 0x7ff);
+    put_word(0x97108, 10);
+    put_word(0x9710d, 0);
+    put_word(0x97112, 0);
+    put_word(0x97114, 0x2baa);
+    put_word(0x9711e, 0x23c21);
+    struct hpclang_rpl_reader bank_reader;
+    assert(hpclang_rpl_stock_port2_reader(5, &bank_reader));
+    const struct
+    {
+        uint32_t address, span, target;
+        int pins;
+    } cases[] = {{0x97000, 15, 0x40005, 1}, {0x97100, 35, 0x90000, 0}, {0x97100, 35, 0x40005, 1}};
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        put_word(0x97119, cases[i].target);
+        uint8_t *record;
+        uint32_t bytes;
+        assert(!hpclang_rpl_flash_encode_backup(&reader, cases[i].address, cases[i].span, NULL, 0,
+                                                &record, &bytes));
+        for (uint32_t n = 0; n < bytes * 2u; ++n)
+            flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
+        free(record);
+        assert(hpclang_rpl_flash_backup_overlap(&bank_reader, 0x40000, 0x40010) == cases[i].pins);
+        if (cases[i].pins) {
+            assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 &&
+                   errno == EBUSY);
+            assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+                   errno == EBUSY);
+        }
+    }
     flash[5][0x20au] = flash[5][0x20bu] = 0;
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
     assert(flash_writes == before_flash_writes);

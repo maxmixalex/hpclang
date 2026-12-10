@@ -85,6 +85,17 @@ static int pointer_nibble(void *context, uint32_t offset, uint8_t *value)
     return 1;
 }
 
+/* A saved subdirectory with one unnamed child. Its chain points ten nibbles
+ * past the offset field to the name; the ACPTR value starts at nibble 20. */
+static int directory_pointer_nibble(void *context, uint32_t offset, uint8_t *value)
+{
+    static const uint32_t header[] = {0x2a96, 0x7ffu | (10u << 12), 0, 0};
+    if (offset >= 20)
+        return pointer_nibble(context, offset - 20, value);
+    *value = (header[offset / 5] >> (4 * (offset % 5))) & 15u;
+    return 1;
+}
+
 /* Seed an actual banked pointer in the emulator's native backup chain. */
 static int append_port1_reference(const uint8_t *name, uint32_t length, unsigned port)
 {
@@ -105,7 +116,8 @@ static int append_port1_reference(const uint8_t *name, uint32_t length, unsigned
         uint32_t span;
         if (port == 2) {
             uint32_t bytes;
-            int valid = !hpclang_rpl_flash_encode_backup(&pointer, 0, 15, (const uint8_t *)"HPCREF",
+            pointer.read_nibble = directory_pointer_nibble;
+            int valid = !hpclang_rpl_flash_encode_backup(&pointer, 0, 35, (const uint8_t *)"HPCREF",
                                                          6, &packed, &bytes) &&
                         !hpclang_stock_flash_create_backup(packed, bytes);
             free(packed);
