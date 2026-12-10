@@ -627,6 +627,14 @@ static void test_flash(void)
     flash[5][0x202] ^= 1;
     assert(!hpclang_port_backup_remove(2, (const uint8_t *)"PORTZERO", 8));
     assert(!hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8) && errno == ENOENT);
+    uint8_t long_name[255];
+    for (unsigned i = 0; i < sizeof long_name; ++i)
+        long_name[i] = (uint8_t)(255 - i);
+    long_name[127] = 0;
+    assert(!hpclang_port_backup_create(2, long_name, sizeof long_name, value));
+    assert(!hpclang_port_backup_create(2, NULL, 0, value));
+    struct hpclang_port_iterator *mixed = hpclang_port_iterator_open(2);
+    assert(mixed);
     port2_available = 0;
     memset(flash, 0, sizeof(flash));
     int64_t integer;
@@ -636,6 +644,25 @@ static void test_flash(void)
     assert(hpclang_port_iterator_read(iterator, &entry) == 1 && entry.library_number == 123);
     assert(hpclang_port_iterator_read(iterator, &entry) == 1 && entry.kind == HPCLANG_PORT_BACKUP);
     assert(hpclang_port_iterator_read(iterator, &entry) == 0);
+    unsigned seen = 0;
+    int next;
+    while ((next = hpclang_port_iterator_read(mixed, &entry)) == 1) {
+        if (entry.kind == HPCLANG_PORT_LIBRARY) {
+            assert(entry.library_number == 123 && entry.name_length == 1 && entry.name[0] == 'X');
+            seen |= 1;
+        } else if (entry.name_length == sizeof long_name) {
+            assert(!memcmp(entry.name, long_name, sizeof long_name));
+            seen |= 2;
+        } else if (entry.name_length == 0) {
+            seen |= 4;
+        } else {
+            assert(entry.name_length == 8 && !memcmp(entry.name, "NEWFLASH", 8));
+            seen |= 8;
+        }
+        assert(entry.name[entry.name_length] == 0);
+    }
+    assert(next == 0 && seen == 15);
+    hpclang_port_iterator_close(mixed);
     hpclang_port_iterator_close(iterator);
     hpclang_object_release(value);
     hpclang_object_release(library);

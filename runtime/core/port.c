@@ -66,11 +66,18 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
     return 0;
 }
 
+struct port_entry_metadata
+{
+    uint16_t library_number;
+    uint8_t kind, name_length;
+};
+
 struct hpclang_port_iterator
 {
     uint32_t count;
     uint32_t index;
-    struct hpclang_port_entry entries[];
+    const uint8_t *next_name;
+    struct port_entry_metadata entries[];
 };
 
 static int read_nibble(void *context, uint32_t address, uint8_t *value)
@@ -364,22 +371,29 @@ struct hpclang_port_iterator *hpclang_port_iterator_open(uint32_t port)
     if (open_cursor(port, &reader, &cursor))
         return NULL;
     struct hpclang_rpl_port_entry native;
-    size_t count = 0;
+    size_t count = 0, name_bytes = 0;
     uint32_t bank = 0;
     int result;
-    while ((result = next_entry(port, &bank, &reader, &cursor, &native)) > 0)
+    while ((result = next_entry(port, &bank, &reader, &cursor, &native)) > 0) {
+        if (native.name_length > SIZE_MAX - name_bytes) {
+            errno = ENOMEM;
+            return NULL;
+        }
+        name_bytes += native.name_length;
         ++count;
+    }
     if (result < 0) {
         port_error(result);
         return NULL;
     }
-    if (count >
-        (SIZE_MAX - sizeof(struct hpclang_port_iterator)) / sizeof(struct hpclang_port_entry)) {
+    if (name_bytes > SIZE_MAX - sizeof(struct hpclang_port_iterator) ||
+        count > (SIZE_MAX - sizeof(struct hpclang_port_iterator) - name_bytes) /
+                    sizeof(struct port_entry_metadata)) {
         errno = ENOMEM;
         return NULL;
     }
     struct hpclang_port_iterator *iterator =
-        malloc(sizeof(*iterator) + count * sizeof(iterator->entries[0]));
+        malloc(sizeof(*iterator) + count * sizeof(iterator->entries[0]) + name_bytes);
     if (!iterator) {
         errno = ENOMEM;
         return NULL;
@@ -392,19 +406,21 @@ struct hpclang_port_iterator *hpclang_port_iterator_open(uint32_t port)
         return NULL;
     }
     uint32_t index = 0;
+    /* The raw names follow the fixed-size metadata in iteration order. */
+    uint8_t *name = (uint8_t *)(iterator->entries + count);
+    iterator->next_name = name;
     while ((result = next_entry(port, &bank, &reader, &cursor, &native)) > 0) {
-        if (index == count)
+        if (index == count || native.name_length > name_bytes)
             break;
-        struct hpclang_port_entry *entry = &iterator->entries[index++];
-        *entry = (struct hpclang_port_entry){
-            .size = sizeof(*entry),
-            .version = HPCLANG_PORT_ENTRY_VERSION,
+        iterator->entries[index++] = (struct port_entry_metadata){
             .kind = native.prologue == 0x02b62 ? HPCLANG_PORT_BACKUP : HPCLANG_PORT_LIBRARY,
             .library_number = native.library_number,
             .name_length = native.name_length};
-        memcpy(entry->name, native.name, native.name_length);
+        memcpy(name, native.name, native.name_length);
+        name += native.name_length;
+        name_bytes -= native.name_length;
     }
-    if (result != 0 || index != count) {
+    if (result != 0 || index != count || name_bytes) {
         free(iterator);
         if (result < 0)
             port_error(result);
@@ -425,9 +441,14 @@ int hpclang_port_iterator_read(struct hpclang_port_iterator *iterator,
     }
     if (iterator->index == iterator->count)
         return 0;
-    uint32_t size = entry->size;
-    *entry = iterator->entries[iterator->index++];
-    entry->size = size;
+    const struct port_entry_metadata *metadata = &iterator->entries[iterator->index++];
+    *entry = (struct hpclang_port_entry){.size = entry->size,
+                                         .version = HPCLANG_PORT_ENTRY_VERSION,
+                                         .kind = metadata->kind,
+                                         .library_number = metadata->library_number,
+                                         .name_length = metadata->name_length};
+    memcpy(entry->name, iterator->next_name, metadata->name_length);
+    iterator->next_name += metadata->name_length;
     return 1;
 }
 
