@@ -662,6 +662,27 @@ memory, insert an SD card, validate objects or acquire a display session.
 Check each operation's result and follow its documented ownership/cleanup
 contract. Model geometry does not expose framebuffer addresses or pixel packing.
 
+### Play a calculator tone
+
+All six models, including HP39g+, HP39gs and HP40gs, support square-wave tones.
+For a confirmation beep, play 880 Hz for 100 milliseconds. The call returns
+after the tone ends and restores the timer and output pin.
+
+```c
+#include <hpclang/sound.h>
+#include <stddef.h>
+
+int main(void)
+{
+    return hpclang_sound_play(880, 100, NULL, NULL) == 0 ? 0 : 1;
+}
+```
+
+To keep the foreground application responsive, use `hpclang_sound_start` and
+collect the finished tone with `hpclang_sound_status`. The SDK takes a
+frequency and duration. Sampled audio such as PCM or WAV would require a
+separate playback implementation.
+
 ## SDK validation
 
 The Core CI gate installs to a temporary prefix, relocates it, copies out the
