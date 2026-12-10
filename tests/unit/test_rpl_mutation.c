@@ -3286,6 +3286,23 @@ static void test_home_temp_cache_dependencies(void)
         assert(hpclang_rpl_reference_guards_validate(&mapped, guards, state.builder.count));
         memory[dependencies[i]] ^= 1;
     }
+
+    put_word(RSKTOP, 5, footer + 10);
+    struct hpclang_rpl_reference_edit edits[4];
+    struct hpclang_rpl_reference_guard scan_guards[1024];
+    struct hpclang_rpl_ram_shift_scan scan = {.first = bottom, .end = 0x84000, .delta = 16};
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
+    assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == 0x83466);
+    assert(scan.guards.count && !writes);
+    put_word(payload + 5, 5, 0x43456);
+    put_word(payload + 10, 5, 0x23c21);
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!writes);
 }
 
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,
@@ -3729,6 +3746,8 @@ static void test_port0_registration_commit(void)
         else if (scenario >= 8) {
             /* Even when the source is outside the old arena, catalog growth
              * must not reach it. Use the exact-fit case as a positive control. */
+            if (scenario == 8)
+                expected = HPCLANG_RPL_MUTATION_NOSPACE;
             uint32_t port = 0x8300f + (scenario == 8 ? 15u : 16u);
             memcpy(memory + port, memory + 0x93000, 48);
             put_word(0x80716, 5, port);
@@ -3750,6 +3769,21 @@ static void test_port0_registration_commit(void)
             assert(hpclang_rpl_ram_library_removal_plan(&reader, plan.source.address, 0x100000, 0,
                                                         &reader, io.library_table, 51, 123,
                                                         &removal) == 1);
+            assert(!hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &removal));
+            put_word(0x80716, 5, plan.source.address + 43);
+            assert(hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &removal) ==
+                   HPCLANG_RPL_MUTATION_NOT_FOUND);
+            put_word(0x80716, 5, plan.source.address);
+            uint32_t home = get_word(USEROB, 5);
+            put_word(home + 5, 3, 1);
+            put_word(home + 8, 3, 123);
+            struct hpclang_rpl_catalog_removal refused = {.slot = 7};
+            unsigned before_refusal = writes;
+            assert(hpclang_rpl_ram_library_plan_unregistration(&io, NULL, 0, 0, 123, &refused) ==
+                   HPCLANG_RPL_MUTATION_BUSY);
+            assert(refused.slot == 7 && writes == before_refusal);
+            put_word(home + 5, 3, 0);
+            put_word(home + 8, 3, 0);
             assert(removal.binding.address == plan.header);
             assert(!memcmp(before + plan.source.address, memory + plan.source.address, 48));
             assert(write_trace[writes - 1] == io.library_table + 2);
@@ -3801,6 +3835,12 @@ static void test_port1_registration_commit(void)
     assert(binding.address == 0x40010u && binding.bank_switch == 0x23c21 && !binding.flags);
     assert(!memcmp(source, bank, sizeof source));
     unsigned published = writes;
+    /* With no space for another entry, the installed library is still discoverable. */
+    put_word(0x80716, 5, get_word(0x806f3, 5));
+    struct hpclang_rpl_library_registration unchanged = {.header = 7};
+    assert(hpclang_rpl_ram_library_plan_registration(&io, &eram, 48, 123, &unchanged) ==
+           HPCLANG_RPL_MUTATION_EXISTS);
+    assert(unchanged.header == 7 && writes == published);
     assert(hpclang_rpl_port1_register_library_repaired(&io, &eram, 48, 0x23c21, 123, &plan, NULL) ==
            HPCLANG_RPL_MUTATION_EXISTS);
     struct hpclang_rpl_catalog_removal removal = {.slot = 7};
@@ -3832,12 +3872,12 @@ static void test_port1_registration_commit(void)
                                                 51, 123, &removal) == 1);
     assert(writes == published && removal.slot == plan.insertion.slot);
     bank[42] ^= 1; /* The source CRC changed after planning. */
-    assert(hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
+    assert(hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 48, 0x23c21, 123, &removal,
                                                        NULL) < 0);
     assert(writes == published);
     bank[42] ^= 1;
-    assert(!hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 0, 48, 0x23c21, 123, &removal,
-                                                        NULL));
+    assert(
+        !hpclang_rpl_ram_library_unregister_repaired(&io, &eram, 48, 0x23c21, 123, &removal, NULL));
     assert(!memcmp(source, bank, sizeof source));
     assert(!hpclang_rpl_ram_library_removal_plan(&eram, 0, 48, 0x23c21, &reader, io.library_table,
                                                  51, 123, &removal));

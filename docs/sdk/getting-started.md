@@ -584,10 +584,29 @@ fixtures such as `ZZE2E` are not needed for a user installation.
 
 ## Run Notebook without library 275
 
-For regular application builds, use the SDK's default Stock launcher. The
-installed Notebook example has separate experimental CMake targets for running
-this editor without library 275. Choose the target for your calculator and
-where you want to save the note.
+To try Notebook directly, open a successful [CI / Core runtime run](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml).
+Select your model's Notebook download and installation instructions in the run
+summary. You can also download the archive by name from the run's **Artifacts**
+section.
+
+| Model | Notebook archive |
+| --- | --- |
+| HP39g+ | `notebook-hp39gplus-independent` |
+| HP39gs | `notebook-hp39gs-independent` |
+| HP40gs | `notebook-hp40gs-independent` |
+| HP48gII | `notebook-hp48gii-independent` (HOME and Port 0 launchers) |
+| HP49g+ | `notebook-hp49gplus-empty-port1` (requires an empty Port 1) |
+| HP50g | `notebook-hp50g-empty-port1` (requires an empty Port 1) |
+
+For example, substitute the run ID to fetch the HP48gII files with GitHub CLI:
+
+```sh
+gh run download RUN_ID --repo maxmixalex/hpclang --name notebook-hp48gii-independent --dir notebook-hp48gii
+```
+
+To build these experimental launchers yourself, use the installed Notebook
+example and select the target below. Regular applications use the SDK's
+default Stock launcher.
 
 | Calculator | Notebook build target | Installation and note storage |
 | --- | --- | --- |

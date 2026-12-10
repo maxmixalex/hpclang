@@ -128,7 +128,8 @@ extern "C"
 
     /* Attach a registered RAM library to HOME. Port 1 reuses existing wrappers
      * for the hash and message tables. ENOENT indicates a missing binding or
-     * required wrapper. EEXIST indicates an existing HOME attachment. */
+     * required wrapper. For a registered Port 1 library already attached to
+     * HOME, returns EEXIST before looking up either wrapper. */
     int hpclang_port_library_attach(uint32_t port, uint32_t library_number);
 
     /* Detach a registered Port 0 or Port 1 library from HOME, preserving its catalog

@@ -107,6 +107,12 @@ int hpclang_rpl_port0_remove_library(const struct hpclang_rpl_mutation_io *io, u
 struct hpclang_rpl_catalog_insertion;
 struct hpclang_rpl_library_binding;
 struct hpclang_rpl_library_registration;
+/* Locate the current source and catalog slot before collecting relocation repairs.
+ * NULL eram selects Port 0. Leave plan unchanged on failure. */
+int hpclang_rpl_ram_library_plan_registration(const struct hpclang_rpl_mutation_io *io,
+                                              const struct hpclang_rpl_reader *eram,
+                                              uint32_t eram_limit, uint32_t number,
+                                              struct hpclang_rpl_library_registration *plan);
 /* Bind an existing Port 0 library to its catalog entry without executing its
  * configuration or attaching it to HOME. Re-read the actual Port 0 root and
  * complete source/catalog chains, then match the expected source geometry.
@@ -201,13 +207,19 @@ int hpclang_rpl_catalog_insert_repaired(const struct hpclang_rpl_mutation_io *io
                                         const struct hpclang_rpl_catalog_repairs *repairs);
 
 struct hpclang_rpl_catalog_removal;
+/* Plan against the current Port 0 root (NULL eram, bank zero) or the supplied
+ * ERAM mapping. Check HOME before collecting repairs; publish only on success. */
+int hpclang_rpl_ram_library_plan_unregistration(const struct hpclang_rpl_mutation_io *io,
+                                                const struct hpclang_rpl_reader *eram,
+                                                uint32_t limit, uint32_t bank, uint32_t number,
+                                                struct hpclang_rpl_catalog_removal *plan);
 /* Recheck the stored Port 0/1 library and its catalog binding at commit.
  * Caller retains both mappings, proves the source bounds, and supplies the
  * same ownership, liveness and repair guarantees as catalog_remove_repaired. */
 int hpclang_rpl_ram_library_unregister_repaired(const struct hpclang_rpl_mutation_io *io,
-                                                const struct hpclang_rpl_reader *source,
-                                                uint32_t first, uint32_t limit,
-                                                uint32_t bank_switch, uint32_t number,
+                                                const struct hpclang_rpl_reader *eram,
+                                                uint32_t limit, uint32_t bank_switch,
+                                                uint32_t number,
                                                 const struct hpclang_rpl_catalog_removal *expected,
                                                 const struct hpclang_rpl_catalog_repairs *repairs);
 /* Internal unregister commit. Caller proves the library is detached and unused

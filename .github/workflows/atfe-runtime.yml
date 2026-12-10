@@ -9,12 +9,14 @@ on:
       - "examples/**"
       - ".gitattributes"
       - "tests/sdk/**"
-      - "runtime/core/**"
-      - "runtime/libc/**"
-      - "runtime/bootstrap/**"
-      - "runtime/fonts/generated/**"
-      - "platform/armtoolbox/**"
+      - "runtime/**"
+      - "platform/**"
+      - "third_party/fatfs/**"
       - "third_party/tinf/**"
+      - "LICENSE"
+      - "docs/sdk/**"
+      - "docs/development/licensing.md"
+      - "tools/check-migration.py"
       - "include/**"
       - "cmake/**"
       - "tests/unit/**"
@@ -72,12 +74,14 @@ on:
       - "examples/**"
       - ".gitattributes"
       - "tests/sdk/**"
-      - "runtime/core/**"
-      - "runtime/libc/**"
-      - "runtime/bootstrap/**"
-      - "runtime/fonts/generated/**"
-      - "platform/armtoolbox/**"
+      - "runtime/**"
+      - "platform/**"
+      - "third_party/fatfs/**"
       - "third_party/tinf/**"
+      - "LICENSE"
+      - "docs/sdk/**"
+      - "docs/development/licensing.md"
+      - "tools/check-migration.py"
       - "include/**"
       - "cmake/**"
       - "tests/unit/**"
@@ -182,16 +186,13 @@ jobs:
           name: notebook-${{ matrix.model }}-independent
           if-no-files-found: error
           path: build/independent-notebook-inputs/${{ matrix.model }}/independent-aplet/
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 4
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: ${{ matrix.model }}
+        run: bash tests/sdk/download-notebook.sh 4
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -285,16 +286,13 @@ jobs:
           path: |
             ${{ runner.temp }}/hp48-notebook/notebook-independent.hp
             ${{ runner.temp }}/hp48-notebook/notebook-independent-port0.hp
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 2
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: hp48gii
+        run: bash tests/sdk/download-notebook.sh 2
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -369,16 +367,13 @@ jobs:
             build/empty-port-notebook/DATA.HP
             build/empty-port-notebook/USER.HP
             build/empty-port-notebook/COPY.HP
-      - name: Download the uploaded Notebook archive by ID
+      - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
-        run: bash tests/sdk/download-notebook.sh
-      - name: Verify downloaded files against the ROM-tested package
-        working-directory: ${{ runner.temp }}/notebook-download
-        run: |
-          test "$(find . -mindepth 1 | wc -l)" -eq 3
-          sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256"
+          ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
+          MODEL: ${{ matrix.model }}
+        run: bash tests/sdk/download-notebook.sh 3
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -474,6 +469,26 @@ jobs:
           checkout="$host_tool/autocrlf"
           git -c core.autocrlf=true worktree add --detach "$checkout" HEAD
           trap 'git worktree remove --force "$checkout"; rm -rf "$host_tool"' EXIT
+          # Confirm that the second checkout actually converted tracked text.
+          python3 - "$checkout" <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          other = Path(sys.argv[1])
+          entries = subprocess.check_output(["git", "-C", str(other), "ls-files", "--eol", "-z"])
+          for item in entries.split(b"\0"):
+              attrs, _, name = item.partition(b"\t")
+              if b"w/crlf" in attrs.split():
+                  path = Path(name.decode())
+                  lf = path.read_bytes()
+                  crlf = (other / path).read_bytes()
+                  if b"\n" in lf and b"\r" not in lf and crlf == lf.replace(b"\n", b"\r\n"):
+                      print(f"Verified LF/CRLF checkout pair using {path}")
+                      break
+          else:
+              raise SystemExit("Missing a verified LF/CRLF pair in the SDK comparison checkouts")
+          PY
           clang -O2 .cache/hp39-aplet/sdk/src/hp2aplet.c -o "$host_tool/hp2aplet"
           python3 tests/sdk/check.py --compare-source "$checkout" --aplet-tool "$host_tool/hp2aplet" \
             --aplet-assets .cache/hp39-aplet/sdk/data \

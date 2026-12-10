@@ -148,6 +148,63 @@ static int edit_metadata(const struct hpclang_rpl_reference_edit *edit)
     return 0;
 }
 
+int hpclang_rpl_reference_collect_ram_shift(struct hpclang_rpl_reference_edit_builder *builder,
+                                            const struct hpclang_rpl_reference *edge,
+                                            uint32_t first, uint32_t end, int32_t delta)
+{
+    if (!builder)
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    if (builder->error)
+        return builder->error;
+    if (!edge)
+        return edit_builder_error(builder, HPCLANG_RPL_SPAN_MALFORMED);
+    int64_t destination = (int64_t)first + delta;
+    if (first < 0x80000u || first >= end || end > 0x100000u || destination < 0x80000 ||
+        (int64_t)end + delta > 0x100000)
+        return edit_builder_error(builder, HPCLANG_RPL_SPAN_BOUNDS);
+    switch (edge->kind) {
+    case HPCLANG_RPL_REFERENCE_INLINE:
+    case HPCLANG_RPL_REFERENCE_COMPACT:
+    case HPCLANG_RPL_REFERENCE_ROMP:
+    case HPCLANG_RPL_REFERENCE_FLASHP:
+        return 0;
+    case HPCLANG_RPL_REFERENCE_OPAQUE:
+    case HPCLANG_RPL_REFERENCE_EXECUTION:
+    case HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY:
+        return edit_builder_error(builder, HPCLANG_RPL_SPAN_UNSUPPORTED);
+    case HPCLANG_RPL_REFERENCE_ACPTR:
+        if (edge->auxiliary && (edge->target < 0x40000u || edge->target >= 0x80000u))
+            return edit_builder_error(builder, HPCLANG_RPL_SPAN_UNSUPPORTED);
+        break;
+    case HPCLANG_RPL_REFERENCE_ATTACHMENT:
+    case HPCLANG_RPL_REFERENCE_DIRECT:
+        break;
+    default:
+        return edit_builder_error(builder, HPCLANG_RPL_SPAN_MALFORMED);
+    }
+    if (edge->field < 0x80000u || edge->field > 0xffffbu || edge->target > 0xfffffu)
+        return edit_builder_error(builder, HPCLANG_RPL_SPAN_BOUNDS);
+    if (delta < 0) {
+        uint32_t removed = (uint32_t)destination;
+        if (edge->field < first && edge->field + 5u > removed) {
+            if (edge->field >= removed && edge->field + 5u <= first)
+                return 0; /* This entire field disappears with its record. */
+            return edit_builder_error(builder, HPCLANG_RPL_SPAN_BOUNDS);
+        }
+        if (edge->target >= removed && edge->target < first)
+            return edit_builder_error(builder, HPCLANG_RPL_SPAN_UNSUPPORTED);
+    }
+    const struct hpclang_rpl_reference_mappings maps = {1, edge->target >= 0x80000u, 1};
+    struct hpclang_rpl_reference_patch patch;
+    int result = hpclang_rpl_reference_plan_qualified_shift(edge, &maps, first, end, delta, &patch);
+    if (result < 0)
+        return edit_builder_error(builder, result);
+    if (!result)
+        return 0;
+    const struct hpclang_rpl_reference_edit edit = {1, patch.field, patch.expected, patch.value, 5};
+    return hpclang_rpl_reference_edits_add(builder, &edit);
+}
+
 int hpclang_rpl_reference_edits_begin(struct hpclang_rpl_reference_edit_builder *builder,
                                       struct hpclang_rpl_reference_edit *edits, uint32_t capacity)
 {

@@ -1347,6 +1347,55 @@ int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation
     return guard.error ? guard.error : result;
 }
 
+static int collect_shift_root(void *context, enum hpclang_rpl_root_source source, uint32_t slot,
+                              uint32_t value)
+{
+    /* Guard every traversal read. The commit pass already enumerates the roots
+     * and merges any identical object edit before writing its field once. */
+    (void)context;
+    (void)source;
+    (void)slot;
+    (void)value;
+    return 0;
+}
+
+static int collect_shift_edge(void *context, const struct hpclang_rpl_reference *edge)
+{
+    struct hpclang_rpl_ram_shift_scan *scan = context;
+    if (edge->kind == HPCLANG_RPL_REFERENCE_OPAQUE ||
+        edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION ||
+        edge->kind == HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY)
+        return scan->resolve ? scan->resolve(scan->resolve_context, edge)
+                             : HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return hpclang_rpl_reference_collect_ram_shift(&scan->edits, edge, scan->first, scan->end,
+                                                   scan->delta);
+}
+
+static int guard_shift_read(void *context, uint32_t address, uint8_t value)
+{
+    struct hpclang_rpl_ram_shift_scan *scan = context;
+    return hpclang_rpl_reference_guards_observe(&scan->guards, 1, address, value);
+}
+
+int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
+                                           struct hpclang_rpl_ram_shift_scan *scan,
+                                           struct hpclang_rpl_reference_node *workspace,
+                                           uint32_t capacity, uint32_t budget)
+{
+    if (!scan || !workspace || !capacity || !budget)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (scan->first < RPL_MAIN_FIRST || scan->first >= scan->end || scan->end > RPL_MAIN_END ||
+        (int64_t)scan->first + scan->delta < RPL_MAIN_FIRST ||
+        (int64_t)scan->end + scan->delta > RPL_MAIN_END)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    int result =
+        hpclang_rpl_mutation_visit_guarded_roots(io, collect_shift_root, guard_shift_read, scan);
+    if (result)
+        return result;
+    return hpclang_rpl_mutation_visit_home_temp_cache(io, workspace, capacity, budget,
+                                                      collect_shift_edge, guard_shift_read, scan);
+}
+
 static int object_span_result_to_mutation(int result)
 {
     switch (result) {

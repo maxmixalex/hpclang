@@ -272,6 +272,13 @@ int hpclang_rpl_flash_deleted_suffix(const struct hpclang_rpl_reader *reader, ui
 int hpclang_rpl_flash_reclaim_sector_image(const struct hpclang_rpl_reader *reader,
                                            uint32_t sector_offset, uint8_t *image, uint32_t bytes);
 
+/* As above, but require every sector of the contiguous range to intersect
+ * the same deleted suffix. On success image describes the first sector;
+ * all later desired images consist entirely of erased bytes. */
+int hpclang_rpl_flash_reclaim_range_image(const struct hpclang_rpl_reader *reader,
+                                          uint32_t sector_offset, uint32_t count, uint8_t *image,
+                                          uint32_t bytes);
+
 struct hpclang_rpl_flash_discard
 {
     uint32_t address;

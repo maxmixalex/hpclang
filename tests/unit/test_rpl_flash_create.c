@@ -222,8 +222,16 @@ static void prepare_reclaim_bank(const struct hpclang_rpl_flash_io *io)
     uint32_t staged[count];
     struct hpclang_rpl_flash_io readonly = *io;
     readonly.program16 = NULL;
+    /* The first image preserves the live prefix. Every later image is erased,
+     * so planning the full bank needs no more Flash reads than the first sector. */
+    unsigned start_reads = reads;
+    assert(
+        !hpclang_rpl_flash_plan_reclaim_slots(&readonly, base, 1, scratch, sizeof scratch, staged));
+    unsigned single_reads = reads - start_reads;
+    start_reads = reads;
     assert(!hpclang_rpl_flash_plan_reclaim_slots(&readonly, base, count, scratch, sizeof scratch,
                                                  staged));
+    assert(reads - start_reads == single_reads);
     assert(!memcmp(slots, staged, sizeof slots));
     assert(!writes && original == fingerprint(sizeof flash));
     uint8_t *before = malloc(sizeof flash);

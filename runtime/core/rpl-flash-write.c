@@ -1150,8 +1150,8 @@ int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io *io,
     return plan_named_append(io, record, bytes, 0x02b62u, space);
 }
 
-int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                         uint8_t *image, uint32_t capacity)
+static int read_reclaim_range(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                              uint32_t count, uint8_t *image, uint32_t capacity)
 {
     if (!io || !io->read16 || !image || capacity < HPCLANG_RPL_FLASH_SECTOR_BYTES ||
         (io->first & 0x1ffffu) || io->end < io->first || io->end - io->first != 6u * 0x20000u ||
@@ -1160,14 +1160,20 @@ int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, 
     uint32_t bank = target & ~0x1ffffu;
     struct recovery_reader mapped = {io, bank};
     const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
-    int result = hpclang_rpl_flash_reclaim_sector_image(&reader, target - bank, image,
-                                                        HPCLANG_RPL_FLASH_SECTOR_BYTES);
+    int result = hpclang_rpl_flash_reclaim_range_image(&reader, target - bank, count, image,
+                                                       HPCLANG_RPL_FLASH_SECTOR_BYTES);
     if (!result)
         return HPCLANG_RPL_FLASH_NOT_FOUND;
     if (result < 0)
         return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_FLASH_FAILED
                                                       : HPCLANG_RPL_FLASH_DIRTY;
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
+                                         uint8_t *image, uint32_t capacity)
+{
+    return read_reclaim_range(io, target, 1, image, capacity);
 }
 
 static int prepare_reclaim_records(const struct hpclang_rpl_flash_io *io, uint32_t target,
@@ -1184,14 +1190,16 @@ static int prepare_reclaim_records(const struct hpclang_rpl_flash_io *io, uint32
     int result = scan_records(io, NULL, 0, 0, 0, bytes, &selection, tails, NULL);
     if (result)
         return result;
+    result = read_reclaim_range(io, target, count, records, bytes);
+    if (result)
+        return result;
     unsigned donor = 0;
     const unsigned target_bank = (target - io->first) / 0x20000u;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t address = target + i * sector;
         uint8_t *record = records + i * stride;
-        result = hpclang_rpl_flash_read_reclaim_image(io, address, record, bytes);
-        if (result)
-            return result;
+        if (i)
+            memset(record, 0xff, sector);
         while (donor < 6 && (donor == target_bank || tails[donor].bytes < bytes))
             ++donor;
         if (donor == 6)
@@ -1238,12 +1246,17 @@ int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, 
 }
 
 static int encode_reclaim_journal(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                  uint32_t slot, uint8_t *scratch)
+                                  uint32_t count, uint32_t index, uint32_t slot, uint8_t *scratch)
 {
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-    int result = hpclang_rpl_flash_read_reclaim_image(io, target, scratch, bytes);
-    if (!result &&
-        hpclang_rpl_flash_sector_encode(io->first, io->end, slot, target, scratch, scratch, bytes))
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    int result = 0;
+    if (!index)
+        result = read_reclaim_range(io, target, count, scratch, bytes);
+    else
+        memset(scratch, 0xff, sector);
+    if (!result && hpclang_rpl_flash_sector_encode(
+                       io->first, io->end, slot, target + index * sector, scratch, scratch, bytes))
         return HPCLANG_RPL_FLASH_INVALID;
     return result;
 }
@@ -1253,7 +1266,6 @@ static int stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t
                                  const uint32_t *reserved, uint32_t *slots)
 {
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
     uint32_t planned[0x20000u / HPCLANG_RPL_FLASH_SECTOR_BYTES];
     if (!io || !io->program16 || !scratch || capacity < bytes || (!reserved && !slots))
         return HPCLANG_RPL_FLASH_INVALID;
@@ -1267,8 +1279,7 @@ static int stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t
     if (slots)
         memcpy(slots, planned, count * sizeof *slots);
     for (uint32_t i = 0; i < count; ++i) {
-        uint32_t address = target + i * sector;
-        result = encode_reclaim_journal(io, address, planned[i], scratch);
+        result = encode_reclaim_journal(io, target, count, i, planned[i], scratch);
         if (!result)
             result = hpclang_rpl_flash_publish_sector(io, planned[i], scratch, bytes);
         if (result)
@@ -1305,7 +1316,7 @@ int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *
         uint32_t slot = slots[i];
         if ((slot >> 17) == (target >> 17) || (i && slot < slots[i - 1] + bytes))
             return HPCLANG_RPL_FLASH_INVALID;
-        int result = encode_reclaim_journal(io, target + i * sector, slot, scratch);
+        int result = encode_reclaim_journal(io, target, count, i, slot, scratch);
         if (result)
             return result;
         if (i > ready) {
@@ -1325,7 +1336,7 @@ int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *
             return result;
     }
     for (uint32_t i = ready; i < count; ++i) {
-        int result = encode_reclaim_journal(io, target + i * sector, slots[i], scratch);
+        int result = encode_reclaim_journal(io, target, count, i, slots[i], scratch);
         if (result || finish_hidden_record(io, slots[i], scratch, bytes))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
