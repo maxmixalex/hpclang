@@ -11,13 +11,13 @@
 
 **Pending integration**
 
-Each PR targets the row above it. #154 targets main. Full CI is pending.
+Each PR targets the row above it. #154 targets main. Six of its seven workflows passed. E2E / Runtime remains pending.
 
 | PR | Change | Verified locally | Verified in CI or from its downloads |
 | --- | --- | --- | --- |
 | [#154](https://github.com/maxmixalex/hpclang/pull/154) | Port 1 reference detection, Port 2 journal retirement and HP48gII Notebook restore | 180 host tests, two sanitizer suites, Stock restore and interrupted replay | Six Notebook ROM jobs passed. All 20 downloads matched. Configured recovery on both HP49g+ and HP50g reclaimed 40 bytes and stored and recalled a 60,000-byte object. On both models, three-sector recovery resumed after interruptions during staging, erase and journal retirement. |
-| [#155](https://github.com/maxmixalex/hpclang/pull/155) | Detect Port 1 records referenced by a Flash library configuration | 180 host tests and four Stock launches per affected model. Both edits preserved the referenced value. | SDK matched the local archive. HP39g+, HP40gs, HP49g+ and HP50g passed Notebook relaunch. Their 14 transfers matched the manifests. |
-| [#156](https://github.com/maxmixalex/hpclang/pull/156) | Prepare Notebook downloads using Stock BYTES readings | On HP49g+ and HP50g, both prepared layouts passed install, Save and reopen. | SDK matched the local archive. All 20 transfer hashes matched #155. HP39g+, HP39gs and HP48gII passed ROM tests and their 10 downloads matched the manifests. |
+| [#155](https://github.com/maxmixalex/hpclang/pull/155) | Detect Port 1 records referenced by a Flash library configuration | 180 host tests and four Stock launches per affected model. Both edits preserved the referenced value. | SDK matched the local archive. Five models passed Notebook relaunch and their 18 transfers matched the manifests. HP48gII remains pending. |
+| [#156](https://github.com/maxmixalex/hpclang/pull/156) | Prepare Notebook downloads using Stock BYTES readings | On HP49g+ and HP50g, both prepared layouts passed install, Save and reopen. | SDK matched the local archive. All 20 transfer hashes matched #155. Three models passed ROM tests (HP39g+, HP39gs and HP48gII). Verified 16 transfers across five downloads, including both HP49g+/HP50g helpers producing identical files from measured and exact offsets. |
 | [#157](https://github.com/maxmixalex/hpclang/pull/157) | Reduce Port 2 clean-scan reads from 1,569,816 to 392,462 on the reference fixture | 180 host tests, both Stock port suites and six reproducible builds passed. All six changed transfers passed ROM tests, including HP48gII Port 0 restore. HP50g fit in 22 pages. | Submitted. |
 | [#158](https://github.com/maxmixalex/hpclang/pull/158) | Protect an existing NBLSE backup during Notebook preparation and detect references from Port 0 library configurations before Port 1 edits | 180 host tests and six-model SDK reproducibility passed. Compared with #157, four of 20 transfers changed. HP49g+ and HP50g passed occupied-Port installation, Save and reopen with those files. Port 0 reference tests passed four launches on each model and detected the disabled check on HP50g. | Submitted. |
 
