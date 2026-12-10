@@ -342,9 +342,9 @@ static void dialog_failure(void *context, const char *reason)
     fail(context, reason);
 }
 
-static int sequence_dismiss(struct state *s, int key, int64_t us, const char *pattern)
+static int sequence_view_tap(struct state *s, int key, int64_t us, const char *pattern, int seek)
 {
-    return hpclang_dialog_add(&s->sequence.events, s->hdw, s->lcd_height, key, us, pattern,
+    return hpclang_dialog_add(&s->sequence.events, s->hdw, s->lcd_height, key, us, pattern, seek,
                               dialog_failure, s);
 }
 
@@ -1130,14 +1130,17 @@ static int schedule_sequence(struct state *s, const char *path)
                 free(event);
                 goto invalid_action;
             }
-        } else if (strcmp(op, "dismiss") == 0 && fields == 4) {
+        } else if ((!strcmp(op, "dismiss") || !strcmp(op, "seek-focus")) && fields == 4) {
+            int seek = !strcmp(op, "seek-focus");
+            if (seek && strcmp(first, "up") && strcmp(first, "down"))
+                goto invalid_action;
             const struct key_pair_ref *key = find_key_pair(first);
             char pattern[1024];
             const char *slash = strrchr(path, '/');
             int length = snprintf(pattern, sizeof pattern, "%.*s/%s",
                                   slash ? (int)(slash - path) : 1, slash ? path : ".", second);
             if (!key || length < 0 || length >= (int)sizeof pattern ||
-                !sequence_dismiss(s, key->down->key, us, pattern))
+                !sequence_view_tap(s, key->down->key, us, pattern, seek))
                 goto invalid_action;
         } else if (strcmp(op, "retry") == 0 && fields == 3) {
             const struct key_pair_ref *key = find_key_pair(first);

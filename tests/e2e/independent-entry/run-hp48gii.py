@@ -45,19 +45,50 @@ def check_editor(phase, initial, *, repeat_save=False, restore_backup=False, rea
         ):
             raise ValueError(f"unexpected HP48gII display capture: {path}")
         pixels = b"".join(pixels[row * width : row * width + 131] for row in range(height))
-        # Visiting Restore scrolls the title off the 64-pixel display.
-        editor_y = 10 if name in ("restored", "restored-save") else 24
-        if editor_y == 24:
-            ui["check_line"](pixels, font, 0, "Notebook", path)
-        ui["check_line"](pixels, font, editor_y, text, path, focused=focused)
-        if not focused:
+        if name in ("restored", "restored-save"):
+            # The scroll offset depends on the focus path. Both complete lines
+            # must be adjacent in the same frame, wherever the editor settled.
             status = "Restored; Save to keep here" if name == "restored" else "Saved; exit normally"
-            if name == "read-only-save":
-                status = "Save: not supported here"
-            ui["check_line"](pixels, font, editor_y + 8, status, path)
+            note_line = ui["line_pixels"](font, text)
+            status_line = ui["line_pixels"](font, status)
+            if not any(
+                pixels[y * 131 : (y + 6) * 131] == note_line
+                and pixels[(y + 8) * 131 : (y + 14) * 131] == status_line
+                for y in range(height - 13)
+            ):
+                raise ValueError(f"{path}: missing note {text!r} with status {status!r}")
+        else:
+            ui["check_line"](pixels, font, 0, "Notebook", path)
+            ui["check_line"](pixels, font, 24, text, path, focused=focused)
+            if not focused:
+                status = (
+                    "Save: not supported here"
+                    if name == "read-only-save"
+                    else "Saved; exit normally"
+                )
+                ui["check_line"](pixels, font, 32, status, path)
     returned = (phase / "stock-returned.pgm").read_bytes()
     if returned != (phase / "stock-checkpoint.pgm").read_bytes():
         raise ValueError("Stock display did not settle after Notebook exit")
+
+
+def restore_actions(out):
+    ui = runpy.run_path(str(E2E / "notebook/verify.py"))
+    font = ui["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
+    # Seek the actual focused control before confirming. An arrow key that
+    # repeats during redraw must never turn the following Enter into Exit.
+    for filename, label in (("restore", "Port 0 restore"), ("save", "Save")):
+        button = ui["line_pixels"](font, label)
+        for row in range(6):
+            button[row * 131] = button[(row + 1) * 131 - 1] = 0
+        button[:131] = button[-131:] = bytes(131)
+        (out / f"focus-{filename}.pgm").write_bytes(b"P5\n131 6\n255\n" + button)
+    return (
+        "15500 seek-focus down ../focus-restore.pgm\n17600 tap-visible enter\n"
+        "19000 capture restored\n20000 seek-focus up ../focus-save.pgm\n"
+        "22100 tap-visible enter\n24000 capture restored-save\n"
+        "25000 tap on\n29000 capture returned\n"
+    )
 
 
 def check_home_note(state, expected):
@@ -229,13 +260,7 @@ def main(samples):
                 resume_command = "-95 CF HOME 'HPCNOTE' RCL :0:HPCNOTE STO :0:NOTES RCL"
                 # A resident launcher disables Backup. From Save the enabled
                 # controls are Reload, Clock and Port 0 restore.
-                resume_actions += (
-                    "15500 tap-visible down\n16200 tap-visible down\n16900 tap-visible down\n"
-                    "17600 tap-visible enter\n19000 capture restored\n"
-                    "20000 tap-visible up\n20700 tap-visible up\n21400 tap-visible up\n"
-                    "22100 tap-visible enter\n"
-                    "24000 capture restored-save\n25000 tap on\n29000 capture returned\n"
-                )
+                resume_actions += restore_actions(out)
             else:
                 resume_actions += "15500 tap on\n19500 capture returned\n"
         else:
