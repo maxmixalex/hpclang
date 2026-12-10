@@ -1211,6 +1211,36 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
     return result;
 }
 
+struct port_program_search
+{
+    const struct hpclang_rpl_reader *reader;
+    struct hpclang_rpl_reference_node *workspace;
+    struct composite_range_search *search;
+};
+
+static int search_library_program(void *context, enum hpclang_rpl_library_reference_kind kind,
+                                  uint32_t field, uint32_t target, uint32_t limit)
+{
+    (void)kind;
+    (void)field;
+    struct port_program_search *program = context;
+    uint32_t prologue;
+    if (limit < 5)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    int result = word(program->reader, target, 5, &prologue);
+    if (result)
+        return result;
+    if (prologue == 0x2d9du) {
+        const struct hpclang_rpl_reference_node root = {target, limit, 0};
+        result = hpclang_rpl_reference_visit_nested(program->reader, &root, program->workspace, 32,
+                                                    128, search_composite_range, program->search);
+        if (result != HPCLANG_RPL_SPAN_UNSUPPORTED)
+            return result;
+    }
+    program->search->unresolved = 1;
+    return 0;
+}
+
 static int port_chain_overlap(const struct hpclang_rpl_reader *reader,
                               struct hpclang_rpl_port_cursor cursor, int flash, uint32_t first,
                               uint32_t end, uint32_t skip)
@@ -1228,16 +1258,17 @@ static int port_chain_overlap(const struct hpclang_rpl_reader *reader,
                            : hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
         if (entry.address == skip)
             continue;
-        struct hpclang_rpl_reference_node root = {0};
         int overlap = 0;
-        if (entry.prologue == 0x2b62u)
-            root = (struct hpclang_rpl_reference_node){entry.value_address, entry.value_span, 0};
-        else if (entry.prologue == 0x2b40u)
-            overlap =
-                hpclang_rpl_library_config_program(reader, &entry, &root.address, &root.limit);
-        if (!overlap && root.limit)
+        if (entry.prologue == 0x2b62u) {
+            const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span,
+                                                            0};
             overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
                                                          search_composite_range, &search);
+        } else if (entry.prologue == 0x2b40u) {
+            struct port_program_search program = {reader, workspace, &search};
+            overlap = hpclang_rpl_library_visit_programs(reader, &entry, search_library_program,
+                                                         &program);
+        }
         /* A validated record extent lets us continue past an unknown payload. */
         if (overlap == HPCLANG_RPL_SPAN_UNSUPPORTED)
             search.unresolved = 1;

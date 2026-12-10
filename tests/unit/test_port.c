@@ -925,6 +925,25 @@ static void test_port1_live_pins(void)
     assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    /* Export the same DOCOL through a backwards link instead of configuring it
+     * as a startup program. The link table replaces the original CRC. */
+    put_word(port0 + 5, 78);
+    put_word(port0 + 29, 64 - 29);
+    put_word(port0 + 34, 0);
+    put_word(port0 + 64, 0x2a4e);
+    put_word(port0 + 69, 10);
+    put_word(port0 + 74, (39u - 74u) & 0xfffff);
+    uint32_t crc = 0;
+    for (unsigned n = 5; n < 79; ++n)
+        crc = (crc >> 4) ^ (((crc ^ memory[port0 + n]) & 15u) * 0x1081u);
+    for (unsigned n = 0; n < 4; ++n)
+        memory[port0 + 79 + n] = (crc >> (4 * n)) & 15u;
+    put_word(port0 + 83, 0);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x40000, 0x40010) == 1);
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010));
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     assert(flash_writes == before_flash_writes);
     port2_available = 0;
     assert(reject_next_write);

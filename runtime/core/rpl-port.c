@@ -1164,29 +1164,65 @@ static int library_target(const struct hpclang_rpl_reader *reader, uint32_t fiel
     return 0;
 }
 
-int hpclang_rpl_library_config_program(const struct hpclang_rpl_reader *reader,
-                                       const struct hpclang_rpl_port_entry *entry,
-                                       uint32_t *address, uint32_t *limit)
+static int library_links_end(const struct hpclang_rpl_reader *reader, uint32_t links, uint32_t end,
+                             uint32_t *links_end)
 {
-    uint32_t fields = entry->address + 17 + 2 * entry->name_length;
-    uint32_t end = entry->address + entry->span - 4;
-    uint32_t target;
-    int result = library_target(reader, fields + 15, fields + 20, end, &target);
-    if (result)
-        return result;
-    if (target) {
-        if (end - target < 5)
+    *links_end = 0;
+    if (links) {
+        uint32_t type, span;
+        if (end - links < 10)
             return HPCLANG_RPL_SPAN_BOUNDS;
-        uint32_t prologue;
-        result = word(reader, target, 5, &prologue);
+        int result = word(reader, links, 5, &type);
         if (result)
             return result;
-        if (prologue != 0x2d9du)
+        if (type != 0x2a4eu)
             return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        result = hpclang_rpl_object_span(reader, links, end - links, &span);
+        if (result)
+            return result;
+        if ((span - 10) % 5)
+            return HPCLANG_RPL_SPAN_MALFORMED;
+        *links_end = links + span;
     }
-    *address = target;
-    *limit = target ? end - target : 0;
     return 0;
+}
+
+static int visit_library_functions(const struct hpclang_rpl_reader *reader, uint32_t links,
+                                   uint32_t links_end, uint32_t first, uint32_t end,
+                                   hpclang_rpl_library_visit_fn visit, void *context)
+{
+    for (uint32_t field = links ? links + 10 : 0; field < links_end; field += 5) {
+        uint32_t target;
+        int result = library_target(reader, field, first, end, &target);
+        if (result)
+            return result;
+        if (target) {
+            result = visit(context, HPCLANG_RPL_LIBRARY_FUNCTION, field, target, end - target);
+            if (result)
+                return result;
+        }
+    }
+    return 0;
+}
+
+int hpclang_rpl_library_visit_programs(const struct hpclang_rpl_reader *reader,
+                                       const struct hpclang_rpl_port_entry *entry,
+                                       hpclang_rpl_library_visit_fn visit, void *context)
+{
+    uint32_t fields = entry->address + 17 + 2 * entry->name_length;
+    uint32_t first = fields + 20, end = entry->address + entry->span - 4;
+    uint32_t config, links, links_end;
+    int result = library_target(reader, fields + 15, first, end, &config);
+    if (!result && config)
+        result = visit(context, HPCLANG_RPL_LIBRARY_CONFIG, fields + 15, config, end - config);
+    if (result)
+        return result;
+    result = library_target(reader, fields + 10, first, end, &links);
+    if (!result && links)
+        result = library_links_end(reader, links, end, &links_end);
+    if (result || !links)
+        return result;
+    return visit_library_functions(reader, links, links_end, first, end, visit, context);
 }
 
 int hpclang_rpl_library_visit(const struct hpclang_rpl_reader *reader, uint32_t address,
@@ -1215,23 +1251,10 @@ int hpclang_rpl_library_visit(const struct hpclang_rpl_reader *reader, uint32_t 
         if (result)
             return result;
     }
-    uint32_t links_end = 0;
-    if (targets[2]) {
-        uint32_t type, span;
-        if (end - targets[2] < 10)
-            return HPCLANG_RPL_SPAN_BOUNDS;
-        result = word(reader, targets[2], 5, &type);
-        if (result)
-            return result;
-        if (type != 0x2a4eu)
-            return HPCLANG_RPL_SPAN_UNSUPPORTED;
-        result = hpclang_rpl_object_span(reader, targets[2], end - targets[2], &span);
-        if (result)
-            return result;
-        if ((span - 10) % 5)
-            return HPCLANG_RPL_SPAN_MALFORMED;
-        links_end = targets[2] + span;
-    }
+    uint32_t links_end;
+    result = library_links_end(reader, targets[2], end, &links_end);
+    if (result)
+        return result;
     for (unsigned i = 0; i < 4; ++i) {
         if (targets[i]) {
             result = visit(context, (enum hpclang_rpl_library_reference_kind)i, fields + i * 5,
@@ -1240,18 +1263,7 @@ int hpclang_rpl_library_visit(const struct hpclang_rpl_reader *reader, uint32_t 
                 return result;
         }
     }
-    for (uint32_t field = targets[2] ? targets[2] + 10 : 0; field < links_end; field += 5) {
-        uint32_t target;
-        result = library_target(reader, field, first, end, &target);
-        if (result)
-            return result;
-        if (target) {
-            result = visit(context, HPCLANG_RPL_LIBRARY_FUNCTION, field, target, end - target);
-            if (result)
-                return result;
-        }
-    }
-    return 0;
+    return visit_library_functions(reader, targets[2], links_end, first, end, visit, context);
 }
 
 int hpclang_rpl_port_next(const struct hpclang_rpl_reader *reader,
