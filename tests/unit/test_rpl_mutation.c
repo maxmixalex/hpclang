@@ -2230,6 +2230,23 @@ static void test_port1_edit_owned_suffix(void)
     assert(writes == before);
     free(alias);
 
+    /* The 68-nibble library's configuration points to the following DATA
+     * record at native address 0x40044. The external guard permits the edit. */
+    static const uint8_t config[] = {0x40, 0x2b, 0xf0, 0x03, 0x00, 0x01, 0x58, 0x01, 0x7b,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+                                     0x00, 0xd0, 0xd9, 0x02, 0xaa, 0x2b, 0x40, 0x04, 0x40,
+                                     0x21, 0x3c, 0xb2, 0x12, 0x03, 0xb7, 0x16};
+    io = setup(1);
+    fixture.result = HPCLANG_RPL_MUTATION_OK;
+    assert(!hpclang_rpl_port1_create_library(&io, 256, config, 68));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+    before = writes;
+    assert(hpclang_rpl_port1_replace_backup(&io, 256, same, same_span, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
+
     /* A saved directory has its own chain and no HOME attachment prefix. */
     for (unsigned live = 0; live < 2; ++live) {
         io = setup(1);

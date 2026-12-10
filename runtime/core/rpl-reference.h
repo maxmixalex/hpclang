@@ -210,6 +210,11 @@ int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *val
 int hpclang_rpl_port0_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 
+/* Scan surviving Port 1 records for references into the ERAM-relative range.
+ * The old record starting at first is discarded by the caller's planned edit. */
+int hpclang_rpl_port1_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end);
+
 /* Check live backups and library configuration programs in one mapped Port 2
  * bank. Other library contents and deleted records are outside this check. A clear result cannot
  * authorize a move. */

@@ -37,8 +37,8 @@ int hpclang_rpl_port1_check_temp_cache(const struct hpclang_rpl_mutation_io *mai
  * A nibble-identical backup replacement leaves every reference valid and returns
  * without calling the guard or writing, even with a zero writable prefix.
  * An equal-size change requires ownership through the end of the target.
- * For changes, surviving backups and the
- * proposed replacement are checked for references into
+ * For changes, surviving backups, library configuration programs and the
+ * proposed replacement backup are checked for references into
  * the invalidated range before writing. These routines do not relocate banked references. Libraries
  * after the target can move only when they consist of a header and CRC, optionally with an inline
  * array of message strings, and the guard covers the whole shifted tail (including catalog/HOME

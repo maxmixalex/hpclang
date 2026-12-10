@@ -126,8 +126,9 @@ static int append_config(unsigned port, uint32_t target)
     uint8_t config[] = {0x40, 0x2b, 0xf0, 0x03, 0x00, 0x01, 0x58, 0x01, 0xee, 0x06, 0x00, 0x00,
                         0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0, 0xd9, 0x02, 0xaa, 0x2b,
                         0x00, 0x00, 0x00, 0x00, 0x00, 0xb0, 0x12, 0x03, 0x00, 0x00};
-    if (port == 0)
-        config[8] = 0xef; /* Distinct library ID from the Flash fixture. */
+    /* Keep each fixture independently identifiable in the native catalogs. */
+    static const uint8_t ids[] = {0xef, 0xeb, 0xee};
+    config[8] = ids[port];
     for (unsigned i = 0; i < 5; ++i) {
         unsigned n = 49 + i;
         config[n / 2] |= ((target >> (4 * i)) & 15) << (4 * (n % 2));
@@ -150,7 +151,8 @@ enum reference_fixture
     ERAM_BACKUP,
     FLASH_BACKUP,
     FLASH_CONFIG,
-    PORT0_CONFIG
+    PORT0_CONFIG,
+    PORT1_CONFIG
 };
 
 /* Seed an actual banked pointer in the emulator's native backup chain. */
@@ -216,12 +218,21 @@ static int check_port1_reference(void)
 
 static int check_config_reference(enum reference_fixture fixture)
 {
-    const uint8_t *name = (const uint8_t *)(fixture == FLASH_CONFIG ? "HPCCFG" : "HPCCF0");
+    const uint8_t *name = (const uint8_t *)(fixture == FLASH_CONFIG   ? "HPCCFG"
+                                            : fixture == PORT0_CONFIG ? "HPCCF0"
+                                                                      : "HPCCF1");
+    if (fixture == PORT1_CONFIG) {
+        /* Install the 68-nibble library first so the later backup can be
+         * removed without relocating the configuration program itself. */
+        int at = hpclang_port1_append_offset();
+        if (at < 0 || !append_config(1, 0x40000u + (unsigned)at + 68u))
+            return 0;
+    }
     struct hpclang_object *old = NULL, *changed = NULL;
     int valid = !hpclang_object_create_character('A', &old) &&
                 !hpclang_object_create_character('B', &changed) &&
                 !hpclang_port_backup_create(1, name, 6, old) &&
-                append_port1_reference(name, 6, fixture) &&
+                (fixture == PORT1_CONFIG || append_port1_reference(name, 6, fixture)) &&
                 hpclang_port_backup_replace(1, name, 6, changed) == -1 && errno == EBUSY &&
                 hpclang_port_backup_remove(1, name, 6) == -1 && errno == EBUSY;
     struct hpclang_object *saved = hpclang_port_backup_get(1, name, 6);
@@ -395,7 +406,7 @@ int main(void)
         }
         if (phase == 3 && port == 1) {
             failure = 0x49;
-            if (!check_config_reference(PORT0_CONFIG))
+            if (!check_config_reference(PORT0_CONFIG) || !check_config_reference(PORT1_CONFIG))
                 goto done;
         }
         if (phase == 2 && port != 1) {
