@@ -193,12 +193,26 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
 int hpclang_rpl_reference_payload_overlap(const struct hpclang_rpl_reader *reader, uint32_t address,
                                           uint32_t length, uint32_t first, uint32_t end);
 
+/* Present banked backup bytes at their Saturn addresses. Directory traversal
+ * also needs USEROB and a HOME prologue outside the mapped backup range. */
+struct hpclang_rpl_banked_backup_view
+{
+    const struct hpclang_rpl_reader *reader;
+    uint32_t native, source, span;
+};
+int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *value);
+
 /* Check each backup in the Stock Port 0 chain for references into the half-open
  * native address range. Validate the full chain, including records after a hit.
  * A known reference pins the range even when another edge is unresolved.
  * Without a hit, an unresolved edge returns UNSUPPORTED. Libraries are
  * validated as records but their contents need separate checks. */
 int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end);
+
+/* Check the live backups in one mapped Port 2 bank. Deleted records and
+ * libraries are outside this check. A clear result cannot authorize a move. */
+int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 
 /* Inspect Stock HOME values for references to an ERAM-relative half-open range.

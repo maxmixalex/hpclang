@@ -44,6 +44,17 @@ EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
 LOW_MEMORY_RW_BYTES = 20480
 
 
+def stage_bundle(source, dest, *, tool=None, at=0):
+    for name in ("USER.HP", "COPY.HP", "DATA.HP"):
+        if name == "DATA.HP" and tool is not None:
+            subprocess.run(
+                [sys.executable, tool, source / name, dest / name, "--offset", str(at)],
+                check=True,
+            )
+        else:
+            shutil.copyfile(source / name, dest / name)
+
+
 def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=False):
     env = dict(os.environ, PATH=str(toolchain) + os.pathsep + os.environ["PATH"])
     if sdk is None:
@@ -78,7 +89,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
             "-DCMAKE_TOOLCHAIN_FILE="
             + str(sdk / "share/hpclang/cmake/toolchains/hpclang-armv4t.cmake"),
             "-DHPCLANG_BUILD_MODEL=" + profile["target"],
-            f"-DHPCLANG_NOTEBOOK_PORT1_OFFSET={at}",
+            f"-DHPCLANG_NOTEBOOK_PORT1_OFFSET={at if live_editor else 0}",
         ],
         [
             "cmake",
@@ -95,8 +106,12 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
     # The normal regression also builds LOWMEM.HP using a smaller mapping.
     rw_bytes = EDITOR_RW_BYTES if live_editor or user_only else LOW_MEMORY_RW_BYTES
     image, checksum, offset = builder["read_image"](hpc, rw_bytes)
-    for name in ("USER.HP", "COPY.HP", "DATA.HP"):
-        shutil.copyfile(dest / "app/notebook-independent" / name, dest / name)
+    stage_bundle(
+        dest / "app/notebook-independent",
+        dest,
+        tool=example / "prepare-port1.py" if at and not live_editor else None,
+        at=at,
+    )
     if user_only:
         return image
     if live_editor:
@@ -463,7 +478,10 @@ def prepare_occupied_port(spec, dest, baseline):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--toolchain", type=Path, required=True)
+    parser.add_argument("--toolchain", type=Path)
+    parser.add_argument(
+        "--bundle", type=Path, help="qualify Save and reopen with an extracted model download"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--model", choices=("hp49gplus", "hp50g"), default="hp50g")
@@ -475,6 +493,8 @@ def main():
         "--baseline", type=Path, help="optional no-275 Stock snapshot for the selected model"
     )
     args = parser.parse_args()
+    if not args.bundle and not args.toolchain:
+        parser.error("--toolchain is required when building from source")
     dest = args.output.resolve()
     dest.mkdir(parents=True)
     profile = json.loads((E2E / "targets" / f"{args.model}.json").read_text())
@@ -523,7 +543,19 @@ def main():
     assert offset % 2 == int(not args.empty_port and args.model == "hp50g")
     page = ((offset + 8191) // 8192) * 4096
     assert page == 4096 if args.empty_port else page >= 8192
-    image = build(dest, args.toolchain.resolve(), profile, args.sdk, at, user_only=args.empty_port)
+    if args.bundle:
+        helper = args.bundle / "prepare-port1.py"
+        if not helper.exists():
+            # Earlier three-object downloads shipped the preparation tool in the SDK.
+            helper = ROOT / "examples/notebook/prepare-port1.py"
+        stage_bundle(args.bundle, dest, tool=helper if at else None, at=at)
+        # Compare every image page with the original download after its
+        # 13-byte transfer header and the empty-port alignment padding.
+        image = (args.bundle / "DATA.HP").read_bytes()[13 + (8192 - 34) // 2 :]
+    else:
+        image = build(
+            dest, args.toolchain.resolve(), profile, args.sdk, at, user_only=args.empty_port
+        )
     transfer(
         spec,
         dest / "setup",
@@ -584,7 +616,8 @@ def main():
                 dest / name, editor, flash, staged[0x20000:0x40000], font, None
             ),
         }
-    if args.empty_port:
+    if args.bundle or args.empty_port:
+        hashes["port1_append_offset_nibbles"] = at
         (dest / "report.json").write_text(json.dumps(hashes, indent=2) + "\n")
         return
     card = dest / "notebook.img"

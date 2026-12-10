@@ -1211,25 +1211,21 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
     return result;
 }
 
-int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
-                                     uint32_t end)
+static int backup_chain_overlap(const struct hpclang_rpl_reader *reader,
+                                struct hpclang_rpl_port_cursor cursor, int flash, uint32_t first,
+                                uint32_t end)
 {
     if (!reader || !reader->read_nibble)
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
     if (first >= end || end > 0x100000u)
         return HPCLANG_RPL_SPAN_BOUNDS;
-    uint32_t start;
-    int result = word(reader, 0x80716u, 5, &start);
-    if (result)
-        return result;
-    if (start < 0x80000u || start > 0xffffbu)
-        return HPCLANG_RPL_SPAN_BOUNDS;
-    struct hpclang_rpl_port_cursor cursor = {start, 0x100000u, 0};
+    int result;
     struct hpclang_rpl_port_entry entry;
     struct hpclang_rpl_reference_node workspace[32];
     struct composite_range_search search = {{first, end}, 0};
     int hit = 0;
-    while ((result = hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
+    while ((result = flash ? hpclang_rpl_flash_next(reader, &cursor, &entry)
+                           : hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
         if (entry.prologue != 0x2b62u)
             continue;
         const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
@@ -1244,6 +1240,55 @@ int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, ui
     if (!hit && search.unresolved)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     return hit;
+}
+
+int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end)
+{
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first >= end || end > 0x100000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    uint32_t start;
+    int result = word(reader, 0x80716u, 5, &start);
+    if (result)
+        return result;
+    if (start < 0x80000u || start > 0xffffbu)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    return backup_chain_overlap(reader, (struct hpclang_rpl_port_cursor){start, 0x100000u, 0}, 0,
+                                first, end);
+}
+
+int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *value)
+{
+    const struct hpclang_rpl_banked_backup_view *view = context;
+    /* Directory cursors validate USEROB and its DORRP prologue. Supply an
+     * empty HOME identity outside the backup; every directory stored in a backup
+     * is a subdirectory. Neither metadata field aliases the bank window. */
+    if (address < 5u) {
+        *value = (0x2a96u >> (4u * address)) & 15u;
+        return 1;
+    }
+    if (address >= 0x80711u && address < 0x80716u) {
+        *value = 0;
+        return 1;
+    }
+    if (address < view->native || address - view->native >= view->span)
+        return 0;
+    return view->reader->read_nibble(view->reader->context, view->source + (address - view->native),
+                                     value);
+}
+
+int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end)
+{
+    if (!reader || !reader->read_nibble)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    const uint32_t start = 0x20au, limit = 0x40000u;
+    struct hpclang_rpl_banked_backup_view view = {reader, start, start, limit - start};
+    const struct hpclang_rpl_reader bank = {hpclang_rpl_banked_backup_read, &view};
+    return backup_chain_overlap(&bank, (struct hpclang_rpl_port_cursor){start, limit, 0}, 1, first,
+                                end);
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,

@@ -6,9 +6,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include "rpl-backup.h"
+#include "rpl-flash-record.h"
 #include "rpl-port.h"
 #include "rpl-port-mutation.h"
 #include "rpl-stock-memory.h"
+#include "stock-flash.h"
 
 volatile uint32_t hpclang_e2e_result;
 
@@ -83,8 +85,19 @@ static int pointer_nibble(void *context, uint32_t offset, uint8_t *value)
     return 1;
 }
 
+/* A saved subdirectory with one unnamed child. Its chain points ten nibbles
+ * past the offset field to the name; the ACPTR value starts at nibble 20. */
+static int directory_pointer_nibble(void *context, uint32_t offset, uint8_t *value)
+{
+    static const uint32_t header[] = {0x2a96, 0x7ffu | (10u << 12), 0, 0};
+    if (offset >= 20)
+        return pointer_nibble(context, offset - 20, value);
+    *value = (header[offset / 5] >> (4 * (offset % 5))) & 15u;
+    return 1;
+}
+
 /* Seed an actual banked pointer in the emulator's native backup chain. */
-static int append_port1_reference(const uint8_t *name, uint32_t length)
+static int append_port1_reference(const uint8_t *name, uint32_t length, unsigned port)
 {
     struct hpclang_rpl_mutation_io io;
     uint32_t limit;
@@ -101,6 +114,15 @@ static int append_port1_reference(const uint8_t *name, uint32_t length)
         struct hpclang_rpl_reader pointer = {pointer_nibble, words};
         uint8_t *packed = NULL;
         uint32_t span;
+        if (port == 2) {
+            uint32_t bytes;
+            pointer.read_nibble = directory_pointer_nibble;
+            int valid = !hpclang_rpl_flash_encode_backup(&pointer, 0, 35, (const uint8_t *)"HPCREF",
+                                                         6, &packed, &bytes) &&
+                        !hpclang_stock_flash_create_backup(packed, bytes);
+            free(packed);
+            return valid;
+        }
         int valid = !hpclang_rpl_backup_encode(&pointer, 0, 15, (const uint8_t *)"HPCREF", 6,
                                                &packed, &span) &&
                     !hpclang_rpl_port1_create_backup(&io, limit, packed, span);
@@ -118,7 +140,11 @@ static int check_port1_reference(void)
     int valid = !hpclang_object_create_character('A', &old) &&
                 !hpclang_object_create_character('B', &changed) &&
                 !hpclang_port_backup_create(1, name, length, old) &&
-                append_port1_reference(name, length) &&
+                append_port1_reference(name, length, 2) &&
+                hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
+                hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY &&
+                !hpclang_port_backup_remove(2, (const uint8_t *)"HPCREF", 6) &&
+                append_port1_reference(name, length, 1) &&
                 hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
                 hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY;
     hpclang_object_release(old);

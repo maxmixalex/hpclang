@@ -169,10 +169,37 @@ USB transfer does not establish media availability or data persistence.
 
 ### Independent HP49g+ and HP50g Notebook
 
-For an empty Port 1 on Stock 2.15, download the matching
+On Stock 2.15, download the matching
 `notebook-hp49gplus-empty-port1` or `notebook-hp50g-empty-port1` artifact
-from a successful **CI / Core runtime** run and extract all three objects.
-Follow the transfer steps below.
+from a successful **CI / Core runtime** run and extract the three calculator objects and the accompanying PC tool,
+`prepare-port1.py`.
+For an empty Port 1, use the three files as downloaded. For an occupied Port 1,
+obtain the append offset in nibbles with `hpclang_port1_append_offset()` and
+use the [Python preparation tool](prepare-port1.py) with the original download.
+On Stock 2.15, `1 PVARS` lists the port contents, but its free-space figure
+is rounded. Do not use that figure to calculate the offset.
+
+If Port 1 contains only ordinary named backups of strings or lists of strings
+and characters, you can measure the offset in RPN mode. For each name listed
+by `1 PVARS`, recall its stored value and run `BYTES`. For example,
+`:1:NBPAD RCL BYTES` leaves the size in bytes on level 1 and a checksum on
+level 2. Keep any half byte. Multiply the byte count by two and add 24 plus
+twice the number of characters in the backup name. Sum these nibble counts
+for **all** entries. A 4505-byte string named `NBPAD` occupied 9044 nibbles
+on HP49g+. A 4513.5-byte list under the same name occupied 9061 nibbles on
+HP50g. If the port includes libraries or other objects, use the SDK query.
+
+For example, if the measured offset is 8321:
+
+```sh
+python prepare-port1.py DATA.HP OCCUPIED.HP --offset 8321
+```
+
+In step 1 transfer `OCCUPIED.HP` as `LEASRC`. Use the downloaded `USER.HP`
+and `COPY.HP` in step 2. Keep the Port 1 layout unchanged between measuring
+and installing. If the layout changes, measure again and prepare a fresh file.
+The installer needs space for the padded image and a Port without an existing
+`NBLSE` record.
 
 To build the objects yourself, configure the installed example for `hp49gplus` or `hp50g` and build
 `--target notebook_independent_program`. The experimental target produces
@@ -182,8 +209,6 @@ Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
 terminator from the start of Port 1. An SDK application can read this value
 with `hpclang_port1_append_offset()` from `<hpclang/port.h>`. Supply the exact
 offset, including an odd value. The packager pads the image to the next page.
-Keep the measured layout until installation and use a Port without an existing
-`NBLSE`.
 
 1. Transfer `DATA.HP` in binary mode to HOME as `LEASRC`. In RPN mode run
    `HOME LEASRC :1:NBLSE STO`. After a successful store, run `'LEASRC' PURGE`

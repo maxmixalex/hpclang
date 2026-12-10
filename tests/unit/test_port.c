@@ -830,6 +830,49 @@ static void test_port1_live_pins(void)
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     port1_cpu_address = 0;
+    /* A live backup in the last Flash bank can also refer to this ERAM record. */
+    unsigned before_flash_writes = flash_writes;
+    port2_available = 1;
+    memset(flash, 15, sizeof flash);
+    put_word(0x97000, 0x2baa);
+    put_word(0x97005, 0x40005);
+    put_word(0x9700a, 0x23c21);
+    /* A saved directory containing an ACPTR as its sole entry. */
+    put_word(0x97100, 0x2a96);
+    put_word(0x97105, 0x7ff);
+    put_word(0x97108, 10);
+    put_word(0x9710d, 0);
+    put_word(0x97112, 0);
+    put_word(0x97114, 0x2baa);
+    put_word(0x9711e, 0x23c21);
+    struct hpclang_rpl_reader bank_reader;
+    assert(hpclang_rpl_stock_port2_reader(5, &bank_reader));
+    const struct
+    {
+        uint32_t address, span, target;
+        int pins;
+    } cases[] = {{0x97000, 15, 0x40005, 1}, {0x97100, 35, 0x90000, 0}, {0x97100, 35, 0x40005, 1}};
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        put_word(0x97119, cases[i].target);
+        uint8_t *record;
+        uint32_t bytes;
+        assert(!hpclang_rpl_flash_encode_backup(&reader, cases[i].address, cases[i].span, NULL, 0,
+                                                &record, &bytes));
+        for (uint32_t n = 0; n < bytes * 2u; ++n)
+            flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
+        free(record);
+        assert(hpclang_rpl_flash_backup_overlap(&bank_reader, 0x40000, 0x40010) == cases[i].pins);
+        if (cases[i].pins) {
+            assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 &&
+                   errno == EBUSY);
+            assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+                   errno == EBUSY);
+        }
+    }
+    flash[5][0x20au] = flash[5][0x20bu] = 0;
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    assert(flash_writes == before_flash_writes);
+    port2_available = 0;
     assert(reject_next_write);
     reject_next_write = 0;
     hpclang_object_release(value);

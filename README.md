@@ -10,7 +10,7 @@ The implementation is organized into three platform families:
 
 Applications are packaged as model-independent HPC1 images. Calculator-specific code handles the native package format, memory setup, stock-system launcher, and return path.
 
-Experimental Notebook downloads are available in successful **CI / Core runtime** runs. HP 39g+, HP 39gs and HP 40gs each have a four-file Aplet. The HP 48gII archive contains HOME and Port 0 launchers. The HP 49g+ and HP 50g packages require an empty Port 1 on Stock 2.15. See the [model-specific download and transfer instructions](examples/notebook/README.md).
+Experimental Notebook downloads are available in successful **CI / Core runtime** runs. HP 39g+, HP 39gs and HP 40gs each have a four-file Aplet. The HP 48gII archive contains HOME and Port 0 launchers. On HP 49g+ and HP 50g Stock 2.15, use the download directly with an empty Port 1 or prepare its data file for a known occupied layout. See the [model-specific download and transfer instructions](examples/notebook/README.md).
 
 ## Validation
 
