@@ -11,7 +11,7 @@
 
 **Pending integration**
 
-Each PR targets the row above it. #154 targets main. Full CI is pending for all four.
+Each PR targets the row above it. #154 targets main. Full CI is pending for all four. Locally, the Notebook preparation tool now refuses an existing named `NBLSE` backup (c5048a26). Both affected downloads and the six-model SDK suite passed. This change awaits the next batch.
 
 | PR | Change | Verified locally | Verified in CI or from its downloads |
 | --- | --- | --- | --- |
