@@ -14,7 +14,7 @@
 - [#152](https://github.com/maxmixalex/hpclang/pull/152) targets main with RAM edit planning, compact port snapshots, Flash recovery and Notebook Save/Reload changes. Local qualification covers all 180 host tests, HP48/49/50 Stock port operations, six-model Notebook saves and reproducible SDK builds.
 - Submitted in [#153](https://github.com/maxmixalex/hpclang/pull/153) on top of #152, Port 1 edits now detect references held by live Port 2 backups. HP49g+ and HP50g Stock refused both replacement and removal and retained the original value. All 180 host tests and the six-model installed SDK builds passed.
 - At 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). Three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed.
-- At 7796046f, the independent HP39/40 download appears as **HPC Notebook**. All three Stock ROMs passed import, Save, reopen, Reset and independent-copy checks. HP40gs also reopened a full 191-byte copy. Full PR CI is required before merge.
+- At 7796046f, the independent HP39/40 download appears as **HPC Notebook**. All three Stock ROMs passed import, Save, reopen, Reset and independent-copy checks. HP40gs also reopened a full 191-byte copy. Locally at f63c75c0, the HP49g+/HP50g downloads can be prepared for a known occupied Port 1 layout with Python. Both three-file transfer sets matched model-specific SDK rebuilds at even and odd offsets. Full PR CI is required before merge.
 
 ## Scope and retained requirements
 
