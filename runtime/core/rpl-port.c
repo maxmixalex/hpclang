@@ -1164,6 +1164,31 @@ static int library_target(const struct hpclang_rpl_reader *reader, uint32_t fiel
     return 0;
 }
 
+int hpclang_rpl_library_config_program(const struct hpclang_rpl_reader *reader,
+                                       const struct hpclang_rpl_port_entry *entry,
+                                       uint32_t *address, uint32_t *limit)
+{
+    uint32_t fields = entry->address + 17 + 2 * entry->name_length;
+    uint32_t end = entry->address + entry->span - 4;
+    uint32_t target;
+    int result = library_target(reader, fields + 15, fields + 20, end, &target);
+    if (result)
+        return result;
+    if (target) {
+        if (end - target < 5)
+            return HPCLANG_RPL_SPAN_BOUNDS;
+        uint32_t prologue;
+        result = word(reader, target, 5, &prologue);
+        if (result)
+            return result;
+        if (prologue != 0x2d9du)
+            return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    }
+    *address = target;
+    *limit = target ? end - target : 0;
+    return 0;
+}
+
 int hpclang_rpl_library_visit(const struct hpclang_rpl_reader *reader, uint32_t address,
                               uint32_t limit, hpclang_rpl_library_visit_fn visit, void *context)
 {
