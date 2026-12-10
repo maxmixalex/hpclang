@@ -610,9 +610,6 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
-    batch_writes, batch_replay = verify_batch_staging(
-        args, before, root, transfer, verify_busy_reads
-    )
     staged = verify_reclaim_plan(args, before, root, slot, transfer)
     require(staged > 0, "Empty reclaim publication")
     if args.flash_busy_reads:
@@ -730,12 +727,6 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
                 transactions=transactions,
                 reclaim_replay=True,
                 reclaim_flash_operations=reclaim_operations,
-                batch_staging_flash_operations=batch_writes,
-                batch_replay_flash_operations=batch_replay,
-                batch_retirement_flash_operations=3,
-                batch_staging_restart=args.flash_busy_reads >= 2,
-                batch_middle_erase_restart=args.flash_busy_reads >= 2,
-                batch_retirement_restart=args.flash_busy_reads >= 2,
                 startup_inventory={
                     "missing": startup_missing,
                     "matched": startup_matched,
@@ -765,6 +756,9 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
     before, slot, size = installed_baseline(
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
+    batch_writes, batch_replay = verify_batch_staging(
+        args, before, root, transfer, verify_busy_reads
+    )
     run_publication(
         args,
         before,
@@ -780,6 +774,12 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
                 status="pass",
                 model=args.model,
                 suite="publication",
+                batch_staging_flash_operations=batch_writes,
+                batch_replay_flash_operations=batch_replay,
+                batch_retirement_flash_operations=3,
+                batch_staging_restart=args.flash_busy_reads >= 2,
+                batch_middle_erase_restart=args.flash_busy_reads >= 2,
+                batch_retirement_restart=args.flash_busy_reads >= 2,
                 slot=slot,
                 bytes=size,
                 reservation_creation=["existing-different", "existing-identical", "lost-write-ack"],
