@@ -1211,9 +1211,9 @@ int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *rea
     return result;
 }
 
-static int backup_chain_overlap(const struct hpclang_rpl_reader *reader,
-                                struct hpclang_rpl_port_cursor cursor, int flash, uint32_t first,
-                                uint32_t end)
+static int port_chain_overlap(const struct hpclang_rpl_reader *reader,
+                              struct hpclang_rpl_port_cursor cursor, int flash, uint32_t first,
+                              uint32_t end)
 {
     if (!reader || !reader->read_nibble)
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
@@ -1226,14 +1226,17 @@ static int backup_chain_overlap(const struct hpclang_rpl_reader *reader,
     int hit = 0;
     while ((result = flash ? hpclang_rpl_flash_next(reader, &cursor, &entry)
                            : hpclang_rpl_port_next(reader, &cursor, &entry)) > 0) {
-        if (entry.prologue != 0x2b62u)
-            continue;
-        const struct hpclang_rpl_reference_node root = {entry.value_address, entry.value_span, 0};
-        int overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
+        struct hpclang_rpl_reference_node root = {0};
+        int overlap = 0;
+        if (entry.prologue == 0x2b62u)
+            root = (struct hpclang_rpl_reference_node){entry.value_address, entry.value_span, 0};
+        else if (flash && entry.prologue == 0x2b40u)
+            overlap =
+                hpclang_rpl_library_config_program(reader, &entry, &root.address, &root.limit);
+        if (!overlap && root.limit)
+            overlap = hpclang_rpl_reference_visit_nested(reader, &root, workspace, 32, 128,
                                                          search_composite_range, &search);
-        /* The port iterator has validated this backup's extent independently
-         * of the payload walker. Continue at the next record if only the
-         * payload layout is unsupported. */
+        /* A validated record extent lets us continue past an unknown payload. */
         if (overlap == HPCLANG_RPL_SPAN_UNSUPPORTED)
             search.unresolved = 1;
         else if (overlap < 0)
@@ -1261,8 +1264,8 @@ int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, ui
         return result;
     if (start < 0x80000u || start > 0xffffbu)
         return HPCLANG_RPL_SPAN_BOUNDS;
-    return backup_chain_overlap(reader, (struct hpclang_rpl_port_cursor){start, 0x100000u, 0}, 0,
-                                first, end);
+    return port_chain_overlap(reader, (struct hpclang_rpl_port_cursor){start, 0x100000u, 0}, 0,
+                              first, end);
 }
 
 int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *value)
@@ -1285,7 +1288,7 @@ int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *val
                                      value);
 }
 
-int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+int hpclang_rpl_flash_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end)
 {
     if (!reader || !reader->read_nibble)
@@ -1293,8 +1296,8 @@ int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, ui
     const uint32_t start = 0x20au, limit = 0x40000u;
     struct hpclang_rpl_banked_backup_view view = {reader, start, start, limit - start};
     const struct hpclang_rpl_reader bank = {hpclang_rpl_banked_backup_read, &view};
-    return backup_chain_overlap(&bank, (struct hpclang_rpl_port_cursor){start, limit, 0}, 1, first,
-                                end);
+    return port_chain_overlap(&bank, (struct hpclang_rpl_port_cursor){start, limit, 0}, 1, first,
+                              end);
 }
 
 static int visit_nested_root(const struct hpclang_rpl_reader *reader,

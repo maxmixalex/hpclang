@@ -118,17 +118,17 @@ static int check_direct_root(void *context, uint32_t slot, uint32_t value)
                                                        : HPCLANG_RPL_MUTATION_OK;
 }
 
-static int check_flash_backup_references(const struct port1_address_range *range)
+static int check_flash_record_references(const struct port1_address_range *range)
 {
     for (uint32_t bank = 0; bank < HPCLANG_RPL_PORT2_BANKS; ++bank) {
         struct hpclang_rpl_reader reader;
         if (!hpclang_rpl_stock_port2_reader(bank, &reader))
             return HPCLANG_RPL_SPAN_UNAVAILABLE;
-        int result = hpclang_rpl_flash_backup_overlap(&reader, range->first, range->end);
+        int result = hpclang_rpl_flash_record_overlap(&reader, range->first, range->end);
         if (result && result != HPCLANG_RPL_SPAN_UNSUPPORTED)
             return result;
     }
-    /* Library bodies and retained deleted slots still need separate coverage. */
+    /* Other library contents and retained deleted slots still need separate coverage. */
     return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
 
@@ -169,7 +169,7 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
         if (cpu > 0)
             return HPCLANG_RPL_MUTATION_BUSY;
     }
-    int flash = check_flash_backup_references(&range);
+    int flash = check_flash_record_references(&range);
     if (flash > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
     if (payloads && payloads != HPCLANG_RPL_MUTATION_UNSUPPORTED)

@@ -861,7 +861,7 @@ static void test_port1_live_pins(void)
         for (uint32_t n = 0; n < bytes * 2u; ++n)
             flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
         free(record);
-        assert(hpclang_rpl_flash_backup_overlap(&bank_reader, 0x40000, 0x40010) == cases[i].pins);
+        assert(hpclang_rpl_flash_record_overlap(&bank_reader, 0x40000, 0x40010) == cases[i].pins);
         if (cases[i].pins) {
             assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 &&
                    errno == EBUSY);
@@ -888,10 +888,31 @@ static void test_port1_live_pins(void)
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     flash[5][next] = flash[5][next + 1] = 0;
-    assert(hpclang_rpl_flash_backup_overlap(&bank_reader, 0x40000, 0x40010) ==
+    assert(hpclang_rpl_flash_record_overlap(&bank_reader, 0x40000, 0x40010) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     flash[5][0x20au] = flash[5][0x20bu] = 0;
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    /* X's config is a DOCOL containing one ACPTR. Only the second library
+     * points inside ERAM. The two objects have independent native CRCs. */
+    const char *configs[] = {
+        "04b20f3000108510b7000000000000000050000d9d20aab200000912c32b21303f95",
+        "04b20f3000108510b7000000000000000050000d9d20aab205000412c32b21309b22",
+    };
+    uint8_t header[4];
+    hpclang_rpl_flash_record_header(header, hpclang_rpl_flash_record_bytes(68));
+    memset(flash[5], 15, sizeof flash[5]);
+    for (unsigned n = 0; n < 8; ++n)
+        flash[5][0x20a + n] = (header[n / 2] >> (4 * (n % 2))) & 15;
+    for (int i = 0; i < 2; ++i) {
+        for (unsigned n = 0; n < 68; ++n) {
+            char digit = configs[i][n];
+            flash[5][0x212 + n] = digit <= '9' ? digit - '0' : digit - 'a' + 10;
+        }
+        assert(hpclang_rpl_flash_record_overlap(&bank_reader, 0x40000, 0x40010) == i);
+    }
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     assert(flash_writes == before_flash_writes);
     port2_available = 0;
     assert(reject_next_write);

@@ -37,6 +37,12 @@ int hpclang_rpl_port_next(const struct hpclang_rpl_reader *reader,
 int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
                                      const struct hpclang_rpl_port_entry *entry);
 
+/* Resolve the configuration program in a CRC-validated library entry.
+ * The limit excludes the library CRC. An absent configuration returns two zeros. */
+int hpclang_rpl_library_config_program(const struct hpclang_rpl_reader *reader,
+                                       const struct hpclang_rpl_port_entry *entry,
+                                       uint32_t *address, uint32_t *limit);
+
 /* Find the RAM-port record containing an interior target, including its header
  * and CRC. Validate the complete chain through its zero terminator before
  * publishing a match. The terminator and free tail are not objects. Mapping
