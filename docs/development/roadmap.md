@@ -13,6 +13,8 @@
 
 #155 targets main. Each subsequent PR targets the branch immediately above it.
 
+Local follow-up 5d6648e0 passed on HP49g+ and HP50g. A pre-existing user `STARTUP` ran once per retained-RAM warmstart through recovery and subsequent clean restarts, including under low memory. Remote CI for this follow-up is pending submission.
+
 | PR | Change | Verified locally | Verified in CI or from its downloads |
 | --- | --- | --- | --- |
 | [#155](https://github.com/maxmixalex/hpclang/pull/155) | Detect Port 1 records referenced by a Flash library configuration | 180 host tests and four Stock launches per affected model. Both edits preserved the referenced value. | SDK matched the local archive. All six Notebook ROM jobs passed. All 20 transfer files matched the manifests. |
