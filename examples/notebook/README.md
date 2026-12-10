@@ -169,10 +169,23 @@ USB transfer does not establish media availability or data persistence.
 
 ### Independent HP49g+ and HP50g Notebook
 
-For an empty Port 1 on Stock 2.15, download the matching
+On Stock 2.15, download the matching
 `notebook-hp49gplus-empty-port1` or `notebook-hp50g-empty-port1` artifact
 from a successful **CI / Core runtime** run and extract all three objects.
-Follow the transfer steps below.
+For an empty Port 1, use the three files as downloaded. For an occupied Port 1,
+obtain the append offset in nibbles with `hpclang_port1_append_offset()` and
+use the [Python preparation tool](prepare-port1.py) with the original download.
+For example, if the measured offset is 8321:
+
+```sh
+python prepare-port1.py DATA.HP OCCUPIED.HP --offset 8321
+```
+
+In step 1 transfer `OCCUPIED.HP` as `LEASRC`. Use the downloaded `USER.HP`
+and `COPY.HP` in step 2. Keep the Port 1 layout unchanged between measuring
+and installing. If the layout changes, measure again and prepare a fresh file.
+The installer needs space for the padded image and a Port without an existing
+`NBLSE` record.
 
 To build the objects yourself, configure the installed example for `hp49gplus` or `hp50g` and build
 `--target notebook_independent_program`. The experimental target produces
@@ -182,8 +195,6 @@ Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
 terminator from the start of Port 1. An SDK application can read this value
 with `hpclang_port1_append_offset()` from `<hpclang/port.h>`. Supply the exact
 offset, including an odd value. The packager pads the image to the next page.
-Keep the measured layout until installation and use a Port without an existing
-`NBLSE`.
 
 1. Transfer `DATA.HP` in binary mode to HOME as `LEASRC`. In RPN mode run
    `HOME LEASRC :1:NBLSE STO`. After a successful store, run `'LEASRC' PURGE`

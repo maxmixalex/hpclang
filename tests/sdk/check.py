@@ -914,6 +914,21 @@ endforeach()
                     env=env,
                 )
                 check_notebook_port1_data(selected, offset)
+                transfer = Path("notebook-independent")
+                adjusted = work / f"{model}-occupied.HP"
+                run(
+                    sys.executable,
+                    str(package / "examples/notebook/prepare-port1.py"),
+                    str(repeated / transfer / "DATA.HP"),
+                    str(adjusted),
+                    "--offset",
+                    str(offset),
+                    env=env,
+                )
+                for name in ("DATA.HP", "USER.HP", "COPY.HP"):
+                    prepared = adjusted if name == "DATA.HP" else repeated / transfer / name
+                    if prepared.read_bytes() != (selected / transfer / name).read_bytes():
+                        raise AssertionError(f"{model}: prepared download differs in {name}")
                 # A page-aligned image ending at the bank boundary leaves no trailer space.
                 image_path = selected / "notebook.hpc"
                 pages = (image_path.stat().st_size - 16 + 4095) // 4096
