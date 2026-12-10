@@ -120,12 +120,14 @@ static int append_flash_backup(const struct hpclang_rpl_reader *reader, uint32_t
     return valid;
 }
 
-/* Library 0x6ee: DOCOL, ACPTR to the current ERAM record, SEMI. */
-static int append_flash_config(uint32_t target)
+/* DOCOL, ACPTR to the current ERAM record, SEMI. */
+static int append_config(unsigned port, uint32_t target)
 {
     uint8_t config[] = {0x40, 0x2b, 0xf0, 0x03, 0x00, 0x01, 0x58, 0x01, 0xee, 0x06, 0x00, 0x00,
                         0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0, 0xd9, 0x02, 0xaa, 0x2b,
                         0x00, 0x00, 0x00, 0x00, 0x00, 0xb0, 0x12, 0x03, 0x00, 0x00};
+    if (port == 0)
+        config[8] = 0xef; /* Distinct library ID from the Flash fixture. */
     for (unsigned i = 0; i < 5; ++i) {
         unsigned n = 49 + i;
         config[n / 2] |= ((target >> (4 * i)) & 15) << (4 * (n % 2));
@@ -138,7 +140,7 @@ static int append_flash_config(uint32_t target)
     config[32] = (uint8_t)crc;
     config[33] = (uint8_t)(crc >> 8);
     struct hpclang_object *library = hpclang_port_library_import(config, 68);
-    int valid = library && !hpclang_port_library_create(2, library);
+    int valid = library && !hpclang_port_library_create(port, library);
     hpclang_object_release(library);
     return valid;
 }
@@ -147,7 +149,8 @@ enum reference_fixture
 {
     ERAM_BACKUP,
     FLASH_BACKUP,
-    FLASH_CONFIG
+    FLASH_CONFIG,
+    PORT0_CONFIG
 };
 
 /* Seed an actual banked pointer in the emulator's native backup chain. */
@@ -167,8 +170,8 @@ static int append_port1_reference(const uint8_t *name, uint32_t length,
             continue;
         uint32_t words[] = {0x2baa, 0x40000 + entry.value_address, 0};
         struct hpclang_rpl_reader pointer = {pointer_nibble, words};
-        if (fixture == FLASH_CONFIG)
-            return append_flash_config(words[1]);
+        if (fixture == FLASH_CONFIG || fixture == PORT0_CONFIG)
+            return append_config(fixture == FLASH_CONFIG ? 2 : 0, words[1]);
         if (fixture == FLASH_BACKUP) {
             const struct hpclang_rpl_reader array = {directory_array_nibble, NULL};
             pointer.read_nibble = directory_pointer_nibble;
@@ -202,22 +205,31 @@ static int check_port1_reference(void)
                 append_port1_reference(name, length, ERAM_BACKUP) &&
                 hpclang_port_backup_replace(1, name, length, changed) == -1 && errno == EBUSY &&
                 hpclang_port_backup_remove(1, name, length) == -1 && errno == EBUSY;
-    static const uint8_t config_target[] = "HPCCFG";
-    const uint32_t config_length = sizeof config_target - 1;
-    valid = valid && !hpclang_port_backup_create(1, config_target, config_length, old) &&
-            append_port1_reference(config_target, config_length, FLASH_CONFIG) &&
-            hpclang_port_backup_replace(1, config_target, config_length, changed) == -1 &&
-            errno == EBUSY && hpclang_port_backup_remove(1, config_target, config_length) == -1 &&
-            errno == EBUSY;
     hpclang_object_release(old);
     hpclang_object_release(changed);
     struct hpclang_object *saved = hpclang_port_backup_get(1, name, length);
     uint8_t value;
     valid = valid && saved && !hpclang_object_character_value(saved, &value) && value == 'A';
     hpclang_object_release(saved);
-    saved = hpclang_port_backup_get(1, config_target, config_length);
+    return valid;
+}
+
+static int check_config_reference(enum reference_fixture fixture)
+{
+    const uint8_t *name = (const uint8_t *)(fixture == FLASH_CONFIG ? "HPCCFG" : "HPCCF0");
+    struct hpclang_object *old = NULL, *changed = NULL;
+    int valid = !hpclang_object_create_character('A', &old) &&
+                !hpclang_object_create_character('B', &changed) &&
+                !hpclang_port_backup_create(1, name, 6, old) &&
+                append_port1_reference(name, 6, fixture) &&
+                hpclang_port_backup_replace(1, name, 6, changed) == -1 && errno == EBUSY &&
+                hpclang_port_backup_remove(1, name, 6) == -1 && errno == EBUSY;
+    struct hpclang_object *saved = hpclang_port_backup_get(1, name, 6);
+    uint8_t value;
     valid = valid && saved && !hpclang_object_character_value(saved, &value) && value == 'A';
     hpclang_object_release(saved);
+    hpclang_object_release(changed);
+    hpclang_object_release(old);
     return valid;
 }
 
@@ -357,7 +369,7 @@ int main(void)
             goto done;
         if (phase == 1 && port == 1) {
             failure = 0x48;
-            if (!check_port1_reference())
+            if (!check_port1_reference() || !check_config_reference(FLASH_CONFIG))
                 goto done;
             failure = 5 + 16 * port;
             if (hpclang_port_library_replace(1, source) ||
@@ -379,6 +391,11 @@ int main(void)
             copy = replaced ? hpclang_port_library_get(port, 123) : NULL;
             replaced = replaced && matches_encoding(copy, 1);
             if (!replaced)
+                goto done;
+        }
+        if (phase == 3 && port == 1) {
+            failure = 0x49;
+            if (!check_config_reference(PORT0_CONFIG))
                 goto done;
         }
         if (phase == 2 && port != 1) {
