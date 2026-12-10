@@ -22,7 +22,7 @@ successful read. Exit or ON returns normally without saving further edits.
 Saving the same note again leaves the existing Aplet or HOME record in place.
 The displayed clock is sampled on entry and by Refresh clock, not continuously.
 
-Save, Backup, Restore and Export explain common failures such as full storage,
+Save, Reload, Backup, Restore and Export explain common failures such as full storage,
 read-only storage, insufficient memory and unavailable services. Failed operations
 retain the current edit buffer. Resolve the reported condition and retry; an
 unknown failure includes its numeric error code. Export can leave a partial file
