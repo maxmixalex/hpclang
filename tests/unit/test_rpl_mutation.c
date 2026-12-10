@@ -1656,6 +1656,23 @@ static void test_port0_backup_overlap(void)
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
+    /* A compact directory array has a known extent but no supported walker.
+     * Its backup precedes both the index and the backup that pins ERAM. */
+    put_word(0x82000, 5, 0x29e8);
+    put_word(0x82005, 5, 20);
+    put_word(0x8200a, 5, 0x2a96);
+    put_word(0x8200f, 5, 1);
+    put_word(0x82014, 5, 0);
+    uint32_t array_span;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x82000, 25, NULL, 0, &packed, &array_span));
+    uint32_t array = indexed - array_span;
+    for (uint32_t n = 0; n < array_span; ++n)
+        memory[array + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
+    free(packed);
+    put_word(0x80716, 5, array);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(0x92000 + span, 5, 0xfffff);
     assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
     put_word(0x80716, 5, 0x40000);
