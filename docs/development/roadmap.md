@@ -11,7 +11,7 @@
 
 **Pending integration**
 
-Each PR targets the row above it. #154 targets main. Full CI is pending for all four. Locally, the Notebook preparation tool now refuses an existing named `NBLSE` backup (c5048a26). Both affected downloads and the six-model SDK suite passed. This change awaits the next batch.
+Each PR targets the row above it. #154 targets main. Full CI is pending.
 
 | PR | Change | Verified locally | Verified in CI or from its downloads |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Each PR targets the row above it. #154 targets main. Full CI is pending for all 
 | [#155](https://github.com/maxmixalex/hpclang/pull/155) | Detect Port 1 records referenced by a Flash library configuration | 180 host tests and four Stock launches per affected model. Both edits preserved the referenced value. | SDK matched the local archive. HP39g+, HP40gs and HP50g passed Notebook relaunch. All 14 transfers checked across those models and HP49g+ matched the manifests. |
 | [#156](https://github.com/maxmixalex/hpclang/pull/156) | Prepare Notebook downloads using Stock BYTES readings | On HP49g+ and HP50g, both prepared layouts passed install, Save and reopen. | SDK matched the local archive. Compared with #155, all 20 calculator transfer hashes matched. Only the PC tool and its guide changed in the SDK. |
 | [#157](https://github.com/maxmixalex/hpclang/pull/157) | Reduce Port 2 clean-scan reads from 1,569,816 to 392,462 on the reference fixture | 180 host tests, both Stock port suites and six reproducible builds passed. All six changed transfers passed ROM tests, including HP48gII Port 0 restore. HP50g fit in 22 pages. | Submitted. |
+| `m8-notebook-existing-backup` | Protect an existing NBLSE backup during Notebook preparation and detect references from Port 0 library configurations before Port 1 edits | Both affected downloads, six-model SDK suite and 180 host tests passed. | Awaiting CI. |
 
 ## Scope and retained requirements
 
