@@ -12,6 +12,7 @@ static uint8_t flash[6u * 0x20000u], before[sizeof flash];
 static const uint32_t base = 0x140000u;
 static uint32_t fail_address = UINT32_MAX;
 static unsigned fail_crc_read;
+static unsigned last_halfword_reads;
 static int allow_program;
 static unsigned write_calls, fail_program, cut_program, fail_readback;
 static uint16_t partial_mask;
@@ -31,6 +32,8 @@ static int read16(void *context, uint32_t address, uint16_t *value)
     if (fail_crc_read && address == base + sizeof flash - 2u)
         fail_crc_read = 2;
     uint32_t at = address - base;
+    if (at == sizeof flash - 2u)
+        ++last_halfword_reads;
     *value = (uint16_t)(flash[at] | (uint16_t)flash[at + 1u] << 8u);
     return 1;
 }
@@ -687,6 +690,11 @@ int main(void)
 {
     library_replacement_plan();
     const struct hpclang_rpl_flash_io io = {flash, read16, program16, base, base + sizeof flash};
+    init();
+    last_halfword_reads = 0;
+    assert(!hpclang_rpl_flash_recover_tails(&io));
+    /* The four nibbles in the last halfword need only one validation pass. */
+    assert(last_halfword_reads > 0 && last_halfword_reads <= 4);
     library_replacement_recovery(&io);
     struct hpclang_rpl_flash_replace_plan plan;
     init();
