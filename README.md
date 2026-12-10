@@ -29,10 +29,10 @@ USB transport implementation is complete;
 repeated-run performance benchmarking is tracked independently in
 [Stock USB transport](docs/development/stock-usb-transport.md).
 
-The ALG/RPN setup and keyboard readiness corrections, together with the full
-Quality gates, passed the historical acceptance on `fdcd38b7`. Current main
-acceptance is `d1dd4688`, including M7.3f; see
-[Validation](docs/development/validation.md).
+The ALG/RPN setup and keyboard readiness fixes passed the Quality gates at
+`fdcd38b7`. Main completed M7.3f at `d1dd4688`. For the current M8 status,
+including native port services and application release qualification, see the
+[development roadmap](docs/development/roadmap.md).
 
 ## Development documentation
 
