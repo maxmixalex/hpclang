@@ -422,6 +422,17 @@ extern "C"
         uint32_t native_edit_count;
     };
 
+    /* Build the main-RAM object repairs for a catalog or cache move on a stable
+     * mapping. Pass a zero-initialized output or a previous result of this call.
+     * Replanning releases the old buffers. Any failure leaves the output empty.
+     * Execution and opaque edges require a caller-supplied resolver; the caller
+     * separately qualifies other mappings and execution state before committing. */
+    int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io,
+                                              uint32_t first, int32_t delta,
+                                              hpclang_rpl_reference_visit_fn resolve, void *context,
+                                              struct hpclang_rpl_catalog_repairs *repairs);
+    void hpclang_rpl_mutation_free_ram_repairs(struct hpclang_rpl_catalog_repairs *repairs);
+
     /* Same geometry/ownership contract as catalog_grow. Merge caller-proven
      * object/code repairs with an immutable snapshot of native root repairs.
      * Exact duplicates and agreeing edits wholly contained in an earlier field

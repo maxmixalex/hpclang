@@ -3297,11 +3297,25 @@ static void test_home_temp_cache_dependencies(void)
     assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
     assert(scan.edits.count == 1 && edits[0].field == payload + 5 && edits[0].value == footer + 25);
     assert(scan.end == footer + 10 && scan.guards.count && !writes);
+    struct hpclang_rpl_catalog_repairs owned = {0};
+    assert(!hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned));
+    assert(owned.main_mapping == 1 && owned.edit_count == 1 &&
+           owned.guard_count == scan.guards.count);
+    assert(owned.edits[0].field == payload + 5 && owned.edits[0].value == footer + 25 && !writes);
+#ifdef HPCLANG_TEST_WRAP_ALLOC
+    track_allocation = reject_allocation = 1;
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_MUTATION_NOMEM);
+    track_allocation = reject_allocation = 0;
+    assert(!owned.edits && !owned.guards && !owned.edit_count && !owned.guard_count && !writes);
+#endif
     put_word(payload + 5, 5, scan.end);
     hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
     hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
     assert(!hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8));
     assert(!scan.edits.count && !writes);
+    assert(!hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned));
+    assert(!owned.edit_count && owned.guard_count && !writes);
     mapping = 1;
     assert(!hpclang_rpl_reference_guards_validate(&mapped, scan_guards, scan.guards.count));
     memory[RSKTOP] ^= 1;
@@ -3313,7 +3327,10 @@ static void test_home_temp_cache_dependencies(void)
     hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
     assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
-    assert(!writes);
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!owned.edits && !owned.guards && !writes);
+    hpclang_rpl_mutation_free_ram_repairs(&owned);
 }
 
 static int alias_catalog_location(void *context, const struct hpclang_rpl_library_binding *binding,

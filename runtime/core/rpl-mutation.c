@@ -1399,6 +1399,85 @@ int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io 
                                                       collect_shift_edge, guard_shift_read, scan);
 }
 
+void hpclang_rpl_mutation_free_ram_repairs(struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (repairs) {
+        free((void *)repairs->edits);
+        free((void *)repairs->guards);
+        *repairs = (struct hpclang_rpl_catalog_repairs){0};
+    }
+}
+
+static int read_ram_repair(void *context, uint32_t mapping, uint32_t at, uint8_t *value)
+{
+    const struct hpclang_rpl_mutation_io *io = context;
+    return mapping == 1 && io->read_nibble(io->context, at, value);
+}
+
+int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                          int32_t delta, hpclang_rpl_reference_visit_fn resolve,
+                                          void *context,
+                                          struct hpclang_rpl_catalog_repairs *repairs)
+{
+    if (!repairs)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    hpclang_rpl_mutation_free_ram_repairs(repairs);
+    if (!io_ready(io))
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    enum
+    {
+        nodes = 512,
+        max_entries = 4096
+    };
+    struct hpclang_rpl_reference_node *workspace = malloc(nodes * sizeof *workspace);
+    if (!workspace)
+        return HPCLANG_RPL_MUTATION_NOMEM;
+    unsigned edit_capacity = 64, guard_capacity = 512;
+    int result;
+    for (;;) {
+        struct hpclang_rpl_reference_edit *edits = malloc(edit_capacity * sizeof *edits);
+        struct hpclang_rpl_reference_guard *guards = malloc(guard_capacity * sizeof *guards);
+        if (!edits || !guards) {
+            free(edits);
+            free(guards);
+            result = HPCLANG_RPL_MUTATION_NOMEM;
+            break;
+        }
+        struct hpclang_rpl_ram_shift_scan scan = {
+            .first = first, .delta = delta, .resolve = resolve, .resolve_context = context};
+        hpclang_rpl_reference_edits_begin(&scan.edits, edits, edit_capacity);
+        hpclang_rpl_reference_guards_begin(&scan.guards, guards, guard_capacity);
+        result = hpclang_rpl_mutation_collect_ram_shift(io, &scan, workspace, nodes, 10000);
+        if (!result) {
+            const struct hpclang_rpl_reference_reader reader = {read_ram_repair, (void *)io};
+            result = hpclang_rpl_reference_edits_validate(&reader, edits, scan.edits.count);
+        }
+        if (!result) {
+            *repairs = (struct hpclang_rpl_catalog_repairs){.main_mapping = 1,
+                                                            .edits = edits,
+                                                            .edit_count = scan.edits.count,
+                                                            .guards = guards,
+                                                            .guard_count = scan.guards.count};
+            break;
+        }
+        free(edits);
+        free(guards);
+        int more_edits = scan.edits.error == HPCLANG_RPL_SPAN_BOUNDS;
+        int more_guards = scan.guards.error == HPCLANG_RPL_SPAN_BOUNDS;
+        if ((!more_edits && !more_guards) || (more_edits && edit_capacity == max_entries) ||
+            (more_guards && guard_capacity == max_entries))
+            break;
+        /* Guards usually dominate. Keep growth small enough to coexist
+         * with the caller's Stock snapshot on a constrained heap. */
+        if (more_edits)
+            edit_capacity *= 2;
+        if (more_guards)
+            guard_capacity += 128;
+    }
+    free(workspace);
+    return result;
+}
+
 static int object_span_result_to_mutation(int result)
 {
     switch (result) {
