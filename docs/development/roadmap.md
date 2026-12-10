@@ -8,7 +8,7 @@
 | M8.1–M8.5 | SDK, declarative UI, components, HPGCC adapters and modern C++ accepted. | Maintain installed-SDK and application regressions. |
 | M8.6 applications and release | Notebook supports occupied Port 1 layouts (#142), preserves a draft when backup fails and restores a Port 0 backup to HOME. | Repeat six-model qualification on the final integrated revision. |
 
-[#145](https://github.com/maxmixalex/hpclang/pull/145), [#149](https://github.com/maxmixalex/hpclang/pull/149) and [#150](https://github.com/maxmixalex/hpclang/pull/150) are on main at d10ddc6b. Each had 194 successful checks and two skipped.
+[#145](https://github.com/maxmixalex/hpclang/pull/145), [#149](https://github.com/maxmixalex/hpclang/pull/149) and [#150](https://github.com/maxmixalex/hpclang/pull/150) are on main at d10ddc6b. Each had 194 successful checks and two skipped. Follow-ups for both stages are submitted in [#151](https://github.com/maxmixalex/hpclang/pull/151). Remote qualification is pending.
 
 **Notebook release (M8.6).** All six Stock ROM Notebook jobs passed in [the SDK run](https://github.com/maxmixalex/hpclang/actions/runs/47613078143). Main publishes six model downloads and covers all 4,134 installed inputs in its workflow filters. Follow-up 6a1a606d verifies HP39 Aplet downloads against the build checksums. Local qualification matched 613 release outputs across two builds and all 20 files from the six CI downloads. Modifying one HP39gs file caused verification to fail. Final integrated mainline qualification remains open.
 
