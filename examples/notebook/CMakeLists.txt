@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 project(hpclang_notebook LANGUAGES C ASM)
 find_package(hpclang CONFIG REQUIRED)
 hpclang_add_application(notebook main.c app.c store.c export.c)
-# This application prints dates, port indices and integer error codes only.
-target_link_options(notebook PRIVATE "LINKER:--defsym=vfprintf=__i_vfprintf")
+# Status messages need only unpadded strings and integers.
+target_link_options(notebook PRIVATE "LINKER:--defsym=vfprintf=__m_vfprintf")
 if(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
     # Fold identical functions with interchangeable addresses to fit the Port 1 image.
     target_link_options(notebook PRIVATE "LINKER:--icf=safe")

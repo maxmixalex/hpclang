@@ -299,8 +299,9 @@ int hpclang_rpl_dispatch_reference_visit_identified(
 
 struct hpclang_rpl_reference_patch
 {
-    uint32_t field; /* Old address: apply before moving the containing bytes. */
-    uint32_t value; /* Replacement five-nibble word. */
+    uint32_t field;    /* Old address: apply before moving the containing bytes. */
+    uint32_t value;    /* Replacement five-nibble word. */
+    uint32_t expected; /* Original encoded word from the observed edge. */
 };
 
 /* Plan one edge previously validated by reference_visit, for relocation of

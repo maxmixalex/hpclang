@@ -151,7 +151,7 @@ static void acptr_switch_execution(void)
         assert(execution->kind == HPCLANG_RPL_REFERENCE_EXECUTION && execution->field == 10 &&
                execution->target == 0x22f5a && !execution->extent && !execution->auxiliary);
         struct hpclang_rpl_reference_mappings mappings = {1, 2, 2};
-        struct hpclang_rpl_reference_patch patch = {123, 456};
+        struct hpclang_rpl_reference_patch patch = {123, 456, 987};
         assert(hpclang_rpl_reference_plan_qualified_shift(execution, &mappings, 0x22000, 0x23000,
                                                           16,
                                                           &patch) == HPCLANG_RPL_SPAN_UNSUPPORTED);
@@ -436,11 +436,11 @@ static void directories(void)
 
 static void relocation_patches(void)
 {
-    const struct hpclang_rpl_reference_patch sentinel = {71, 72};
+    const struct hpclang_rpl_reference_patch sentinel = {71, 72, 987};
     struct hpclang_rpl_reference_patch patch = sentinel;
     struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_DIRECT, 0x200, 0x110, 0, 0};
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x100, 0x180, 16, &patch) == 1);
-    assert(patch.field == 0x200 && patch.value == 0x120);
+    assert(patch.field == 0x200 && patch.expected == 0x110 && patch.value == 0x120);
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x100, 0x180, -16, &patch) == 1);
     assert(patch.value == 0x100);
     edge.kind = HPCLANG_RPL_REFERENCE_ATTACHMENT;
@@ -460,7 +460,7 @@ static void relocation_patches(void)
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x100, 0x130, 16, &patch) == 0);
     assert(!memcmp(&patch, &sentinel, sizeof patch));
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x100, 0x110, 16, &patch) == 1);
-    assert(patch.field == 0x120 && patch.value == 0xffff0);
+    assert(patch.field == 0x120 && patch.expected == 0xfffe0 && patch.value == 0xffff0);
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x120, 0x125, 16, &patch) == 1);
     assert(patch.value == 0xfffd0);
     patch = sentinel;
@@ -555,7 +555,7 @@ static void dispatch_schemas(void)
            edges.items[0].target == 80 && !edges.items[0].extent);
     assert(edges.items[1].kind == HPCLANG_RPL_REFERENCE_EMBEDDED_ENTRY &&
            edges.items[1].field == 5 && edges.items[1].target == 5 && !edges.items[1].extent);
-    struct hpclang_rpl_reference_patch patch = {123, 456}, saved = patch;
+    struct hpclang_rpl_reference_patch patch = {123, 456, 987}, saved = patch;
     assert(!hpclang_rpl_reference_plan_shift(&edges.items[1], 0, 15, 32, &patch));
     assert(!memcmp(&patch, &saved, sizeof patch));
     assert(hpclang_rpl_reference_plan_shift(&edges.items[0], 0, 100, 32, &patch) ==
@@ -622,7 +622,7 @@ static void dispatch_schemas(void)
 
 static void offset_relocation(void)
 {
-    const struct hpclang_rpl_reference_patch unchanged = {0xabcde, 0x12345};
+    const struct hpclang_rpl_reference_patch unchanged = {0xabcde, 0x12345, 987};
     struct hpclang_rpl_reference_patch patch = unchanged;
     struct hpclang_rpl_reference_mappings maps = {2, 1, 1};
     struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_ACPTR, 0x80000, 0x70011, 0, 123};
@@ -656,7 +656,8 @@ static void offset_relocation(void)
                     &edge, &maps, field_offset, target_offset, 0x40000, 0x40100, delta, &patch);
                 assert(result == (expected != before));
                 if (result)
-                    assert(patch.field == edge.field && patch.value == expected);
+                    assert(patch.field == edge.field && patch.expected == before &&
+                           patch.value == expected);
                 else
                     assert(!memcmp(&patch, &unchanged, sizeof patch));
             }
@@ -702,7 +703,7 @@ static void qualified_relocation(void)
 {
     struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_ACPTR, 0x100, 0x120, 0, 0x23456};
     struct hpclang_rpl_reference_mappings maps = {1, 8, 8};
-    struct hpclang_rpl_reference_patch patch = {123, 456}, saved = patch;
+    struct hpclang_rpl_reference_patch patch = {123, 456, 987}, saved = patch;
     assert(hpclang_rpl_reference_plan_shift(&edge, 0x100, 0x180, -32, &patch) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(hpclang_rpl_reference_plan_qualified_shift(&edge, &maps, 0x100, 0x180, -32, &patch) ==
@@ -770,8 +771,12 @@ static void batch_preflight(void)
     put(&images.banks[0], 5, 0x12345, 5);
     put(&images.banks[1], 5, 0x54321, 5);
     put(&images.banks[0], 10, 0x67890, 5);
-    struct hpclang_rpl_reference_edit edits[] = {
-        {0, 5, 0x12345, 0x12340, 5}, {1, 5, 0x54321, 0x54320, 5}, {0, 10, 0x67890, 0x67880, 5}};
+    const struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_DIRECT, 10, 0x67890, 0, 0};
+    struct hpclang_rpl_reference_patch patch;
+    assert(hpclang_rpl_reference_plan_shift(&edge, 0x67890, 0x67895, -16, &patch) == 1);
+    struct hpclang_rpl_reference_edit edits[] = {{0, 5, 0x12345, 0x12340, 5},
+                                                 {1, 5, 0x54321, 0x54320, 5},
+                                                 {0, patch.field, patch.expected, patch.value, 5}};
     struct hpclang_rpl_reference_reader reader = {mapped_read, &images};
     struct mapped_images original = images;
     assert(!hpclang_rpl_reference_edits_validate(NULL, NULL, 0));
@@ -1261,7 +1266,7 @@ static int catalog_independent_mappings(void *context,
 
 static void execution_address_planning(void)
 {
-    const struct hpclang_rpl_reference_patch unchanged = {123, 456};
+    const struct hpclang_rpl_reference_patch unchanged = {123, 456, 987};
     for (unsigned source = 0; source < 2; ++source) {
         for (unsigned target = 0; target < 2; ++target) {
             struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_EXECUTION, 0x100, 0x160, 0,

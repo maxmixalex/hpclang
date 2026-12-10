@@ -107,10 +107,8 @@ static int probe_edge(void *context, const struct hpclang_rpl_reference *edge)
         hpclang_rpl_reference_plan_qualified_shift(edge, &maps, p->first, p->end, p->delta, &patch);
     if (result <= 0)
         return result;
-    uint32_t old;
-    if (probe_read_word(p->io, patch.field, 5, &old))
-        return -1;
-    struct hpclang_rpl_reference_edit edit = {1, patch.field, old, patch.value, 5};
+    struct hpclang_rpl_reference_edit edit = {maps.field, patch.field, patch.expected, patch.value,
+                                              5};
     return hpclang_rpl_reference_edits_add(&p->builder, &edit);
 }
 static int probe_mapped_read(void *ctx, uint32_t map, uint32_t at, uint8_t *out)
@@ -131,8 +129,8 @@ static int probe_collect_once(struct live_probe *p, unsigned edit_capacity, unsi
     hpclang_rpl_reference_guards_begin(&p->guard_builder, p->guards, guard_capacity);
     if (hpclang_rpl_mutation_visit_guarded_roots(p->io, probe_root, probe_dependency, p))
         return 6;
-    if (hpclang_rpl_mutation_visit_home_temp(p->io, p->scratch->work, 512, 10000, probe_edge,
-                                             probe_dependency, p))
+    if (hpclang_rpl_mutation_visit_home_temp_cache(p->io, p->scratch->work, 512, 10000, probe_edge,
+                                                   probe_dependency, p))
         return 7;
     const struct hpclang_rpl_reference_reader mapped = {probe_mapped_read, p->io};
     return hpclang_rpl_reference_edits_validate(&mapped, p->edits, p->builder.count) ? 8 : 0;
@@ -582,7 +580,7 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
          hpclang_port_library_attach(0, number)))
         goto failed_roundtrip;
     if (attach && port1) {
-        uint32_t wrapper, bottom_after;
+        uint32_t wrapper, bottom_after, table;
         if (probe_read_word(&io, 0x806e9, 5, &wrapper) ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 0) ||
             hpclang_rpl_port1_attach_library(&io, &source, limit, eram_switch, number, 0,
@@ -591,6 +589,9 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                                              wrapper) ||
             hpclang_port_library_detach(1, number) ||
             hpclang_port_library_is_registered(1, number) != 1 ||
+            probe_read_word(&io, wrapper + 5, 5, &table) || table < 0x40000u || table >= 0x80000u ||
+            hpclang_rpl_port1_check_temp_cache(&io, table - 0x40000u, table - 0x40000u + 1u) !=
+                HPCLANG_RPL_MUTATION_BUSY ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
             hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
