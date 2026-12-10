@@ -1230,7 +1230,7 @@ static int port_chain_overlap(const struct hpclang_rpl_reader *reader,
         int overlap = 0;
         if (entry.prologue == 0x2b62u)
             root = (struct hpclang_rpl_reference_node){entry.value_address, entry.value_span, 0};
-        else if (flash && entry.prologue == 0x2b40u)
+        else if (entry.prologue == 0x2b40u)
             overlap =
                 hpclang_rpl_library_config_program(reader, &entry, &root.address, &root.limit);
         if (!overlap && root.limit)
@@ -1251,7 +1251,7 @@ static int port_chain_overlap(const struct hpclang_rpl_reader *reader,
     return hit;
 }
 
-int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+int hpclang_rpl_port0_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end)
 {
     if (!reader || !reader->read_nibble)

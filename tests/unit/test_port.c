@@ -913,6 +913,18 @@ static void test_port1_live_pins(void)
     assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    /* Move the same library into Port 0 and empty the Flash bank. Its
+     * configuration still holds the only known reference to the ERAM record. */
+    const uint32_t port0 = 0xffe00;
+    put_word(0x80716, port0);
+    memcpy(memory + port0, flash[5] + 0x212, 68);
+    put_word(port0 + 68, 0);
+    memset(flash[5], 15, sizeof flash[5]);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x40000, 0x40010) == 1);
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010));
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     assert(flash_writes == before_flash_writes);
     port2_available = 0;
     assert(reject_next_write);

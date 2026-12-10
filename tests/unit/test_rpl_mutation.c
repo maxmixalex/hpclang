@@ -1625,7 +1625,7 @@ static void test_port0_backup_overlap(void)
     const struct hpclang_rpl_reader reader = {read_nibble, NULL};
     put_word(0x80716, 5, 0x92000);
     put_word(0x92000, 5, 0);
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235));
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235));
     put_word(0x82000, 5, 0x2a74);
     put_word(0x82005, 5, 0x2baa);
     put_word(0x8200a, 5, 0x41234);
@@ -1639,9 +1639,9 @@ static void test_port0_backup_overlap(void)
         memory[0x92000 + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     uint32_t before = writes;
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41233, 0x41234));
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236));
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41233, 0x41234));
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236));
     /* An indexed library command before the backup cannot hide a known bank pointer. */
     put_word(0x82000, 5, 0x2e92);
     put_word(0x82005, 3, 123);
@@ -1653,8 +1653,8 @@ static void test_port0_backup_overlap(void)
         memory[indexed + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     put_word(0x80716, 5, indexed);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     /* A compact directory array has a known extent but no supported walker.
      * Its backup precedes both the index and the backup that pins ERAM. */
@@ -1670,13 +1670,13 @@ static void test_port0_backup_overlap(void)
         memory[array + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     put_word(0x80716, 5, array);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(0x92000 + span, 5, 0xfffff);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) < 0);
     put_word(0x80716, 5, 0x40000);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == HPCLANG_RPL_SPAN_BOUNDS);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == HPCLANG_RPL_SPAN_BOUNDS);
     assert(writes == before);
 }
 
