@@ -136,7 +136,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Let an active main run finish publishing its verified SDK and Notebook downloads.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   HPCLANG_RECOVERY_JOURNAL_SLOT: "0x160105"
