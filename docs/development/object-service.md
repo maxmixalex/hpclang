@@ -1084,9 +1084,11 @@ On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
 with the same encoded record. This preserves the record address and performs
 no writes. For both replacement and removal, an absent name returns `ENOENT`.
 A requested change returns `EBUSY` if a suspended launcher root, user stack,
-TEMP, HOME, Port 0 backup or Stock library catalog points into the affected
-range. The same check covers the saved Saturn address registers D0 and D1 and
-all eight hardware return-stack slots. When exclusive ownership is unresolved,
+TEMP, HOME, Port 0 backup, live Port 2 backup or Stock library catalog points
+into the affected range. The Port 2 check reads the six Flash banks without
+performing recovery or programming Flash. The same check covers the saved
+Saturn address registers D0 and D1 and all eight hardware return-stack slots.
+When exclusive ownership is unresolved,
 the runtime leaves the record in place.
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared

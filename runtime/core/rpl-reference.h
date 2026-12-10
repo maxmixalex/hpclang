@@ -201,6 +201,11 @@ int hpclang_rpl_reference_payload_overlap(const struct hpclang_rpl_reader *reade
 int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 
+/* Check the live backups in one mapped Port 2 bank. Deleted records and
+ * libraries are outside this check. A clear result cannot authorize a move. */
+int hpclang_rpl_flash_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end);
+
 /* Inspect Stock HOME values for references to an ERAM-relative half-open range.
  * A positive result pins the range. Unresolved values return a negative result.
  * Other live roots and the active bank mapping still require separate checks. */

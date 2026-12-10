@@ -830,6 +830,29 @@ static void test_port1_live_pins(void)
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     port1_cpu_address = 0;
+    /* A live backup in the last Flash bank can also refer to this ERAM record. */
+    unsigned before_flash_writes = flash_writes;
+    port2_available = 1;
+    memset(flash, 15, sizeof flash);
+    put_word(0x97000, 0x2baa);
+    put_word(0x97005, 0x40005);
+    put_word(0x9700a, 0x23c21);
+    uint8_t *backup, *record;
+    uint32_t span, bytes;
+    assert(!hpclang_rpl_backup_encode(&reader, 0x97000, 15, NULL, 0, &backup, &span));
+    const struct hpclang_rpl_reader encoded = {packed_flash_nibble, backup};
+    assert(!hpclang_rpl_flash_backup_record(&encoded, 0, span, &record, &bytes));
+    free(backup);
+    for (uint32_t i = 0; i < bytes * 2u; ++i)
+        flash[5][0x20au + i] = (record[i / 2u] >> (4u * (i & 1u))) & 15u;
+    free(record);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    flash[5][0x20au] = flash[5][0x20bu] = 0;
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    assert(flash_writes == before_flash_writes);
+    port2_available = 0;
     assert(reject_next_write);
     reject_next_write = 0;
     hpclang_object_release(value);
