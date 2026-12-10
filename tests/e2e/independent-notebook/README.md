@@ -17,11 +17,15 @@ fingerprint.
 Both models can share one SDK installation. Pass its prefix with
 `--sdk /path/to/sdk` when testing the same source revision.
 
-To verify a published download, extract its three transfer files and replace
+To verify a published download, extract its files and replace
 `--toolchain "$ATFE/bin"` with `--bundle /path/to/extracted/files`. Select
-the matching model. This run prepares the download for the measured Port 1
-offset, installs it through Stock, saves a note and reopens it. The report
-includes the offset in nibbles and the memory checks for both launches.
+the matching model. To exercise the bundled PC tool with the Stock BYTES
+reading of the NBPAD fixture, use `--backup-reading 4505` on HP49g+ or
+`--backup-reading 4513.5` on HP50g. With the option omitted, the test uses
+the append offset read from the emulator's Port 1 record chain.
+Both paths install through Stock, save a note and reopen it. The report
+includes the append offset, the supplied reading and memory checks for both
+launches when testing a BYTES reading.
 
 The test boots firmware 2.15, checks that library 275 is absent, installs
 the SDK and builds its Notebook example. The installed CMake target produces

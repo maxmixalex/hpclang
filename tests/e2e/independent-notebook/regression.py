@@ -44,11 +44,14 @@ EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
 LOW_MEMORY_RW_BYTES = 20480
 
 
-def stage_bundle(source, dest, *, tool=None, at=0):
+def stage_bundle(source, dest, *, tool=None, at=0, backup_reading=None):
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         if name == "DATA.HP" and tool is not None:
+            layout = ["--offset", str(at)]
+            if backup_reading is not None:
+                layout = ["--backup", "NBPAD", backup_reading]
             subprocess.run(
-                [sys.executable, tool, source / name, dest / name, "--offset", str(at)],
+                [sys.executable, tool, source / name, dest / name, *layout],
                 check=True,
             )
         else:
@@ -482,6 +485,7 @@ def main():
     parser.add_argument(
         "--bundle", type=Path, help="qualify Save and reopen with an extracted model download"
     )
+    parser.add_argument("--backup-reading", help="Stock BYTES reading for the NBPAD fixture")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--model", choices=("hp49gplus", "hp50g"), default="hp50g")
@@ -493,6 +497,8 @@ def main():
         "--baseline", type=Path, help="optional no-275 Stock snapshot for the selected model"
     )
     args = parser.parse_args()
+    if args.backup_reading is not None and (not args.bundle or args.empty_port):
+        parser.error("--backup-reading requires a download and an occupied Port 1")
     if not args.bundle and not args.toolchain:
         parser.error("--toolchain is required when building from source")
     dest = args.output.resolve()
@@ -545,10 +551,16 @@ def main():
     assert page == 4096 if args.empty_port else page >= 8192
     if args.bundle:
         helper = args.bundle / "prepare-port1.py"
-        if not helper.exists():
+        if not helper.exists() and args.backup_reading is None:
             # Earlier three-object downloads shipped the preparation tool in the SDK.
             helper = ROOT / "examples/notebook/prepare-port1.py"
-        stage_bundle(args.bundle, dest, tool=helper if at else None, at=at)
+        stage_bundle(
+            args.bundle,
+            dest,
+            tool=helper if at else None,
+            at=at,
+            backup_reading=args.backup_reading,
+        )
         # Compare every image page with the original download after its
         # 13-byte transfer header and the empty-port alignment padding.
         image = (args.bundle / "DATA.HP").read_bytes()[13 + (8192 - 34) // 2 :]
@@ -618,6 +630,8 @@ def main():
         }
     if args.bundle or args.empty_port:
         hashes["port1_append_offset_nibbles"] = at
+        if args.backup_reading is not None:
+            hashes["nbpad_stock_bytes"] = args.backup_reading
         (dest / "report.json").write_text(json.dumps(hashes, indent=2) + "\n")
         return
     card = dest / "notebook.img"

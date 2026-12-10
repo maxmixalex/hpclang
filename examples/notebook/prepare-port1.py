@@ -1,6 +1,7 @@
 """Adjust a downloaded HP49g+/HP50g Notebook DATA.HP for an occupied Port 1."""
 
 import argparse
+import re
 from pathlib import Path
 
 
@@ -34,19 +35,42 @@ def prepare(data, offset):
     return signature + header.to_bytes(5, "little") + bytes(pad // 2) + image
 
 
+def measured_offset(backups):
+    offset = 0
+    for name, reading in backups:
+        if not name.isascii() or not name.isprintable() or not 1 <= len(name) <= 255:
+            raise ValueError(
+                "use --offset for names outside printable ASCII or over 255 characters"
+            )
+        match = re.fullmatch(r"([0-9]+)(?:[.,](0*|50*))?", reading)
+        if not match:
+            raise ValueError(f"{name}: expected a BYTES reading in whole or half bytes")
+        nibbles = 2 * int(match[1]) + (match[2] or "").startswith("5")
+        offset += 24 + 2 * len(name) + nibbles
+    return offset
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="DATA.HP from the matching empty-Port-1 download")
     parser.add_argument("output", type=Path, help="new transfer file to create")
-    parser.add_argument(
+    layout = parser.add_mutually_exclusive_group(required=True)
+    layout.add_argument(
         "--offset",
-        required=True,
         type=lambda value: int(value, 0),
         help="Port 1 append offset in nibbles",
     )
+    layout.add_argument(
+        "--backup",
+        action="append",
+        nargs=2,
+        metavar=("NAME", "BYTES"),
+        help="repeat for every named string or supported list backup in Port 1",
+    )
     args = parser.parse_args()
     try:
-        data = prepare(args.input.read_bytes(), args.offset)
+        offset = measured_offset(args.backup) if args.backup else args.offset
+        data = prepare(args.input.read_bytes(), offset)
         with args.output.open("xb") as output:
             try:
                 output.write(data)
