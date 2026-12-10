@@ -69,6 +69,30 @@ def check_home_note(state, expected):
         raise ValueError("unexpected HOME note after Notebook exit")
 
 
+def check_resume(phase, expected, port0, restore_backup):
+    # Observe HOME and the LCD independently so a failed frame cannot hide
+    # the persistence result, and a failed save cannot hide the screen.
+    failures = []
+    try:
+        check_home_note(phase / "state", expected)
+        print("Notebook resume: HOME contents match", flush=True)
+    except (OSError, ValueError) as exc:
+        failures.append(f"HOME: {exc}")
+    try:
+        check_editor(
+            phase,
+            "20" if port0 else "314",
+            read_only_save=not port0,
+            repeat_save=port0,
+            restore_backup=restore_backup,
+        )
+        print("Notebook resume: display matches", flush=True)
+    except (AssertionError, OSError, ValueError) as exc:
+        failures.append(f"display: {exc}")
+    if failures:
+        raise ValueError("Notebook resume: " + "; ".join(failures))
+
+
 def stock_workspace(samples, out, port0):
     verifier = runpy.run_path(str(HERE / "verify.py"))
     resources = runpy.run_path(str(E2E / "harness/verify-resource-snapshots.py"))
@@ -234,18 +258,11 @@ def main(samples):
             resource_prefix=samples / "resume",
             execution_ms=32000 if restore_backup else (23000 if args.port0 else 17000),
         )
-        check_editor(
-            out / "resume",
-            "20" if args.port0 else "314",
-            read_only_save=not args.port0,
-            repeat_save=args.port0,
-            restore_backup=restore_backup,
-        )
         snapshot = out / "resume/state"
         expected = seed
         if args.port0:
             expected = b"hpclang-notebook/1\n20" if restore_backup else b"hpclang-notebook/1\n20202"
-        check_home_note(snapshot, expected)
+        check_resume(out / "resume", expected, args.port0, restore_backup)
         subprocess.run(
             [
                 sys.executable,
