@@ -176,10 +176,12 @@ jobs:
             unzip -p "$RUNNER_TEMP/update.zip" "$member" > "$RUNNER_TEMP/update.bin"
             firmware=(--firmware "$RUNNER_TEMP/update.bin")
           fi
+          inputs="build/independent-notebook-inputs/$MODEL"
+          cp "$inputs/transfer.sha256" "$RUNNER_TEMP/notebook.sha256"
+          (cd "$inputs/independent-aplet" && sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256")
           python3 tests/e2e/independent-entry/run-hp39-notebook.py \
             --model "$MODEL" --inputs build/independent-notebook-inputs --dist build/x50ng/dist \
             --output build/independent-hp39-run --edit-copy "${firmware[@]}"
-          (cd build/independent-notebook-inputs/"$MODEL"/independent-aplet && sha256sum HP39DIR.CUR HP39DIR.000 HPGCC000.000 HPCRESET.000) > "$RUNNER_TEMP/notebook.sha256"
       - uses: actions/upload-artifact@v7
         id: notebook_upload
         with:

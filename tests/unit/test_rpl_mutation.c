@@ -3370,6 +3370,9 @@ static void test_port1_attach_cached(void)
            HPCLANG_RPL_MUTATION_NOT_FOUND);
     assert(!writes);
     put_word(message + 10, 5, bank);
+    assert(hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, display + 20, message) ==
+           HPCLANG_RPL_MUTATION_MALFORMED);
+    assert(!writes);
     assert(!hpclang_rpl_port1_attach_cached(&io, 123, &tables, bank, 0, 0));
     uint32_t home = get_word(USEROB, 5);
     assert(get_word(home + 5, 3) == 1 && get_word(home + 8, 3) == 123);

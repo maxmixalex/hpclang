@@ -1947,7 +1947,8 @@ int hpclang_rpl_mutation_visit_cache(const struct hpclang_rpl_mutation_io *io,
 struct cache_lookup
 {
     const struct hpclang_rpl_mutation_io *io;
-    uint32_t target, bank, position;
+    uint32_t bank, pending;
+    uint32_t targets[2], requested[2], positions[2];
 };
 
 static int match_cache_acptr(void *context, uint32_t at, uint32_t span)
@@ -1962,21 +1963,16 @@ static int match_cache_acptr(void *context, uint32_t at, uint32_t span)
     result = read_word(lookup->io, at + 5, 5, &address);
     if (!result)
         result = read_word(lookup->io, at + 10, 5, &selector);
-    if (result || address != lookup->target || selector != lookup->bank)
+    if (result || selector != lookup->bank)
         return result;
-    lookup->position = at;
-    return 1;
-}
-
-static int find_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t first, uint32_t end,
-                            uint32_t target, uint32_t bank, uint32_t *position)
-{
-    struct cache_lookup lookup = {io, target, bank, 0};
-    int result = visit_cache_range(io, first, end, match_cache_acptr, &lookup);
-    if (result != 1)
-        return result ? result : HPCLANG_RPL_MUTATION_NOT_FOUND;
-    *position = lookup.position;
-    return HPCLANG_RPL_MUTATION_OK;
+    for (unsigned i = 0; i < 2; ++i) {
+        if ((lookup->pending & (1u << i)) && address == lookup->targets[i] &&
+            (!lookup->requested[i] || at == lookup->requested[i])) {
+            lookup->positions[i] = at;
+            lookup->pending &= ~(1u << i);
+        }
+    }
+    return !lookup->pending;
 }
 
 int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t target,
@@ -1990,12 +1986,12 @@ int hpclang_rpl_mutation_plan_cache_acptr(const struct hpclang_rpl_mutation_io *
     int result = cache_bounds(io, &first, &bottom);
     if (result)
         return result;
-    result = find_cache_acptr(io, first, bottom, target, bank, position);
-    if (result && result != HPCLANG_RPL_MUTATION_NOT_FOUND)
+    struct cache_lookup lookup = {.io = io, .bank = bank, .pending = 1, .targets = {target}};
+    result = visit_cache_range(io, first, bottom, match_cache_acptr, &lookup);
+    if (result < 0)
         return result;
-    *cached = result == HPCLANG_RPL_MUTATION_OK;
-    if (!*cached)
-        *position = bottom;
+    *cached = !lookup.pending;
+    *position = *cached ? lookup.positions[0] : bottom;
     return HPCLANG_RPL_MUTATION_OK;
 }
 
@@ -2030,29 +2026,31 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
     int result = cache_bounds(io, &first, &bottom);
     if (result)
         return result;
-    uint32_t fields[] = {hash_wrapper, message_wrapper};
-    const uint32_t targets[] = {tables->hash, tables->messages};
+    struct cache_lookup lookup = {.io = io,
+                                  .bank = bank,
+                                  .pending = tables->present,
+                                  .requested = {hash_wrapper, message_wrapper}};
+    const uint32_t offsets[] = {tables->hash, tables->messages};
     for (unsigned i = 0; i < 2; ++i) {
         if (!(tables->present & (1u << i))) {
-            if (fields[i])
+            if (lookup.requested[i])
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             continue;
         }
-        if (targets[i] >= 0x40000u)
+        if (offsets[i] >= 0x40000u)
             return HPCLANG_RPL_MUTATION_MALFORMED;
-        if (!fields[i]) {
-            result = find_cache_acptr(io, first, bottom, 0x40000u + targets[i], bank, &fields[i]);
-            if (result)
-                return result;
-            continue;
-        }
-        if (fields[i] < first || fields[i] > bottom || bottom - fields[i] < 15u)
-            return HPCLANG_RPL_MUTATION_MALFORMED;
-        result = check_cache_acptr(io, fields[i], 0x40000u + targets[i], bank);
-        if (result)
-            return result;
+        lookup.targets[i] = 0x40000u + offsets[i];
     }
-    return hpclang_rpl_mutation_home_attach(io, number, fields[0], fields[1]);
+    if (lookup.pending) {
+        result = visit_cache_range(io, first, bottom, match_cache_acptr, &lookup);
+        if (result < 0)
+            return result;
+        if ((lookup.pending & 1u && hash_wrapper) || (lookup.pending & 2u && message_wrapper))
+            return HPCLANG_RPL_MUTATION_MALFORMED;
+        if (lookup.pending)
+            return HPCLANG_RPL_MUTATION_NOT_FOUND;
+    }
+    return hpclang_rpl_mutation_home_attach(io, number, lookup.positions[0], lookup.positions[1]);
 }
 
 int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,

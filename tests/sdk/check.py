@@ -791,7 +791,6 @@ endforeach()
                     Path("notebook-independent") / name
                     for name in ("USER.HP", "COPY.HP", "DATA.HP")
                 )
-            outputs.update(transfers)
             if aplet_options:
                 for directory in (selected, repeated):
                     run(
@@ -817,7 +816,7 @@ endforeach()
                 for directory in (selected, repeated):
                     if {p.name for p in (directory / independent).iterdir()} != files:
                         raise AssertionError("unexpected independent Notebook transfer set")
-                outputs.update(independent / name for name in files)
+                transfers = tuple(independent / name for name in sorted(files))
                 entry = Path("CMakeFiles/notebook-independent/entry")
                 outputs.add(entry / "probe.bin")
                 bundle = Path("notebook-aplet") / model
@@ -880,7 +879,7 @@ endforeach()
             ]
             if not font_sets[0] or font_sets[0] != font_sets[1]:
                 raise AssertionError(f"{model}: generated font output sets differ or are empty")
-            for relative in sorted(outputs | font_sets[0]):
+            for relative in sorted(outputs | set(transfers) | font_sets[0]):
                 if (selected / relative).read_bytes() != (repeated / relative).read_bytes():
                     raise AssertionError(f"{model}: nonreproducible release output {relative}")
             if args.independent_notebooks and transfers:
@@ -947,7 +946,6 @@ endforeach()
                     raise AssertionError(f"{model}: Port 1 trailer overflow was not rejected")
             if args.independent_notebooks and aplet_options:
                 destination = notebooks / model
-                destination.mkdir(parents=True)
                 shutil.copyfile(selected / "notebook.hpc", destination / "notebook.hpc")
                 shutil.copytree(selected / "independent-aplet", destination / "independent-aplet")
                 probe = destination / "independent-entry"
