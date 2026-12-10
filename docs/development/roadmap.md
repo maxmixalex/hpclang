@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | M8.0 · RAM ports | Port 0 supports inactive data-library edits. The SDK inspects RAM registrations, attaches and detaches Port 0 libraries, and attaches and detaches Port 1 libraries with cached tables. The runtime can create and reclaim table caches. | Qualify live execution and opaque-object references for public registration, cold attachment and general Port 1 edits. |
 | M8.0 · Flash (Port 2) | Inactive data-library edits, explicit single-sector recovery, interrupted append recovery during enumeration, authenticated template staging and consecutive-sector planning. | Establish trusted recovery installation and authority lifecycle. Finish automatic reclamation and multi-sector startup recovery. |
-| M8.1–M8.5 | Installable SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration. | Maintain their regression suites throughout integration. |
+| M8.1–M8.5 | Installable SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration. | Maintain regression coverage. The installed tone example (local b944de32) builds for all six models. HP39g+, HP39gs and HP40gs passed the Stock tone tests in #151. |
 | M8.6 · Applications and release | Six model-specific Notebook downloads. Occupied Port 1 layouts, draft preservation after backup failure and restoration from Port 0 to HOME are covered. | Repeat six-model application and release qualification on the final integrated revision. |
 
 **Pending integration**
