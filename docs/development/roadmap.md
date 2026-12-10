@@ -6,12 +6,13 @@
 | --- | --- | --- |
 | M8.0 · RAM ports | Port 0 supports inactive data-library edits. The SDK inspects RAM registrations, attaches and detaches Port 0 libraries, and attaches and detaches Port 1 libraries with cached tables. The runtime can create and reclaim table caches and resolves paired Port 1 tables at cache object boundaries. | Qualify live execution and opaque-object references for public registration, cold attachment and general Port 1 edits. |
 | M8.0 · Flash (Port 2) | Inactive data-library edits, explicit single-sector recovery, interrupted append recovery during enumeration, authenticated template staging and consecutive-sector planning. | Establish trusted recovery installation and authority lifecycle. Finish automatic reclamation and multi-sector startup recovery. |
-| M8.1–M8.5 | Installable SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration. | Maintain regression coverage. The installed tone example (local b944de32) builds for all six models. HP39g+, HP39gs and HP40gs passed the Stock tone tests in #151. |
+| M8.1–M8.5 | Installable SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration. | Maintain regression coverage. The installed tone example (b944de32 in #152) builds for all six models. HP39g+, HP39gs and HP40gs passed the Stock tone tests in #151. |
 | M8.6 · Applications and release | Six Notebook ROM jobs passed and all 20 downloaded files matched the SDK manifests on [main at 932376cc](https://github.com/maxmixalex/hpclang/pull/151). Occupied Port 1 layouts, draft preservation after backup failure and restoration from Port 0 to HOME are covered. | Repeat six-model application and release qualification on the final integrated revision. |
 
 **Pending integration**
 
 - [#152](https://github.com/maxmixalex/hpclang/pull/152) targets main with RAM edit planning, compact port snapshots, Flash recovery and Notebook Save/Reload changes. Local qualification covers all 180 host tests, HP48/49/50 Stock port operations, six-model Notebook saves and reproducible SDK builds.
+- Locally verified at 3a3bcdf3, Port 1 edits now detect references held by live Port 2 backups. HP49g+ and HP50g Stock refused both replacement and removal and retained the original value. All 180 host tests and the six-model installed SDK builds passed.
 - At 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). Three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed.
 - At 7796046f, the independent HP39/40 download appears as **HPC Notebook**. All three Stock ROMs passed import, Save, reopen, Reset and independent-copy checks. HP40gs also reopened a full 191-byte copy. Full PR CI is required before merge.
 
