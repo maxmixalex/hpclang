@@ -148,7 +148,7 @@ hpclang separates common-runtime correctness from calculator UI/package automati
 | --- | --- |
 | `CI / Core runtime` | host/link/runtime invariants for the LLVM-native core |
 | `CI / Font Assets` | deterministic generated-font catalog, source parity, and repertoire assertions |
-| `CI / HP39 package` | build HP39g+/HP39gs/HP40gs hardware-validation packages |
+| `CI / Core runtime` → `HP39 package` | build HP39g+/HP39gs/HP40gs hardware-validation packages |
 | `E2E / Runtime` Direct families | boot target-appropriate firmware, execute canonical HPC1 through stage0/stage1/common bootstrap, observe PASS, and validate machine-state restoration |
 | `E2E / Runtime` Stock families | drive original transfer/UI/ARMToolbox launch paths and require the same canonical runtime PASS artifact |
 | `E2E / Font Gallery` | exhaustively traverse generated/native Gallery entries in Direct plus compact live-native Stock controls on HP50g and HP48gII |
@@ -462,14 +462,25 @@ The Gallery also validates the production HP39 private two-page mapping, generat
 
 ## HP39 real-hardware gate
 
-Use the target-specific hardware-validation artifact from `CI / HP39 package`. The transfer names are intentionally preserved:
+Open a successful [CI / Core runtime run](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml).
+The **HP39 package** job publishes three artifacts. Download the one matching your calculator:
 
-- `HPGCC000.000`;
-- `LIB275L.000`;
-- `HP39DIR.000`;
-- `HP39DIR.CUR`.
+| Calculator | Artifact |
+| --- | --- |
+| HP39g+ | `hpclang-hp39gplus-hardware-validation` |
+| HP39gs | `hpclang-hp39gs-hardware-validation` |
+| HP40gs | `hpclang-hp40gs-hardware-validation` |
 
-Transfer library 275 and the test aplet with Conn3x/HP Connectivity Kit, launch `HPCLANG HPC1 TEST`, and expect runtime PASS. After return, press APLET. A valid return opens/redraws the normal APLET library. A stale LCD page before that stock repaint is acceptable; a frozen keyboard, reset, ADDRESS ERROR, or persistent calculator-state damage is not.
+Extract the archive and follow its `TESTING.txt`. Keep the original transfer
+filenames, including the directory files `HP39DIR.000` and `HP39DIR.CUR`.
+Install library 275 (`LIB275L.000`) once. Transfer the test Aplet
+(`HPGCC000.000`) and its reset object (`HPCRESET.000`) with Conn3x.
+
+Launch `HPCLANG HPC1 TEST` and look for `RUNTIME PASS`. After return, press
+**APLET** and check that the normal Aplet library opens and redraws. The last
+test pixels can remain visible until this redraw. If the keyboard freezes,
+the calculator resets, or it displays `ADDRESS ERROR`, record the failure
+with the commit and workflow run from `BUILD_INFO.txt`.
 
 The real HP39gs run has passed the complete canonical runtime and returned cleanly to the stock OS. HP39g+ now has its own verified model-1 full-NOR fixture; emulator E2E against that fixture, not the earlier hardware package or sibling ROMs, is the authority for model-1 runtime validation.
 
