@@ -10,6 +10,10 @@ The implementation is organized into three platform families:
 
 Applications are packaged as model-independent HPC1 images. Calculator-specific code handles the native package format, memory setup, stock-system launcher, and return path.
 
+## Build your first application
+
+Download the `verified-sdk` artifact from a successful main build, then follow the SDK guide to unpack it and build the external `hello` example for your calculator. The archive contains the runtime, headers, CMake files and examples. The build uses the Arm Toolchain for Embedded. [Main SDK builds](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess) · [Getting started](docs/sdk/getting-started.md)
+
 Experimental Notebook downloads are available in successful **CI / Core runtime** runs. HP 39g+, HP 39gs and HP 40gs each have a four-file Aplet. The HP 48gII archive contains HOME and Port 0 launchers. On HP 49g+ and HP 50g Stock 2.15, use the download directly with an empty Port 1 or prepare its data file for a known occupied layout. See the [model-specific download and transfer instructions](examples/notebook/README.md).
 
 ## Validation

@@ -40,9 +40,11 @@ terms; see the installed `docs/licensing.md` and `runtime/fonts/fonts.zip`.
 
 ## Distribute or unpack the SDK
 
-To use the SDK tested by CI, download the `verified-sdk` artifact from a successful
-**CI / Core runtime** run. The browser download contains `hpclang-sdk.zip`.
-With GitHub CLI you can fetch that inner ZIP directly by substituting the run ID:
+Open a successful **CI / Core runtime** main build and download its `verified-sdk`
+artifact. The main workflow sets a seven-day retention period for the SDK. The browser download
+contains `hpclang-sdk.zip`. [Main SDK builds](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess)
+
+With GitHub CLI, substitute the run ID to fetch the inner ZIP directly:
 
 ```sh
 gh run download RUN_ID --repo maxmixalex/hpclang --name verified-sdk --dir release
