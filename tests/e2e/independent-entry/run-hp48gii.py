@@ -16,13 +16,19 @@ from run import completed, emulator, transfer  # noqa: E402
 from verify import home_string  # noqa: E402
 
 
-def check_editor(phase, initial, *, repeat_save=False, restore_backup=False):
+def check_editor(phase, initial, *, repeat_save=False, restore_backup=False, read_only_save=False):
     ui = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = ui["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     frames = [("editor", initial, True), ("typed", initial + "20", True)]
+    if read_only_save:
+        frames.append(("read-only-save", initial, False))
     if repeat_save:
         frames.extend(
-            [("first-save", initial + "20", False), ("second-save", initial + "202", False)]
+            [
+                ("first-save", initial + "20", False),
+                ("unchanged-save", initial + "20", False),
+                ("second-save", initial + "202", False),
+            ]
         )
     if restore_backup:
         frames.extend([("restored", initial, False), ("restored-save", initial, False)])
@@ -46,6 +52,8 @@ def check_editor(phase, initial, *, repeat_save=False, restore_backup=False):
         ui["check_line"](pixels, font, editor_y, text, path, focused=focused)
         if not focused:
             status = "Restored; Save to keep here" if name == "restored" else "Saved; exit normally"
+            if name == "read-only-save":
+                status = "Save: not supported here"
             ui["check_line"](pixels, font, editor_y + 8, status, path)
     returned = (phase / "stock-returned.pgm").read_bytes()
     if returned != (phase / "stock-checkpoint.pgm").read_bytes():
@@ -68,8 +76,10 @@ def stock_workspace(samples, out, port0):
     gaps = {}
     for launch in ("run", "resume"):
         phases = ["deposited", "editor", "typed"]
-        if port0 and launch == "resume":
-            phases.extend(("first-save", "second-save"))
+        if launch == "resume":
+            phases.extend(
+                ("first-save", "unchanged-save", "second-save") if port0 else ("read-only-save",)
+            )
         phases.append("returned")
         gaps[launch] = {}
         for phase in phases:
@@ -180,12 +190,13 @@ def main(samples):
                 "wrap_docstr"
             ]
             (artifact / "NOTE.HP").write_bytes(wrap(seed))
-        resume_actions = actions
         resume_command = "-95 CF HOME :0:NOTES RCL"
         restore_backup = args.port0 and args.preserve_stack
         if args.port0:
             resume_actions = (
-                type_digits + save + "9500 capture first-save\n"
+                type_digits
+                + save
+                + "8250 capture first-save\n8800 tap enter\n9800 capture unchanged-save\n"
                 "10200 tap up\n11000 tap two\n11800 tap down\n12600 tap enter\n"
                 "14700 capture second-save\n"
             )
@@ -203,6 +214,13 @@ def main(samples):
                 )
             else:
                 resume_actions += "15500 tap on\n19500 capture returned\n"
+        else:
+            # The HOME launcher is read-only, including for an unchanged note.
+            resume_actions = (
+                "3500 capture editor\n4300 tap down\n5000 tap enter\n6500 capture read-only-save\n"
+                "7300 tap up\n8100 tap two\n8800 tap zero\n10100 capture typed\n"
+                "11200 tap on\n15000 capture returned\n"
+            )
         transfer(
             spec,
             out / "resume",
@@ -219,6 +237,7 @@ def main(samples):
         check_editor(
             out / "resume",
             "20" if args.port0 else "314",
+            read_only_save=not args.port0,
             repeat_save=args.port0,
             restore_backup=restore_backup,
         )
