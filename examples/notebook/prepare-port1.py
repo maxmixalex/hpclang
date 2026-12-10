@@ -39,7 +39,9 @@ def measured_offset(backups):
     offset = 0
     for name, reading in backups:
         if not name.isascii() or not name.isprintable() or not 1 <= len(name) <= 255:
-            raise ValueError("use --offset for names outside printable ASCII or over 255 characters")
+            raise ValueError(
+                "use --offset for names outside printable ASCII or over 255 characters"
+            )
         match = re.fullmatch(r"([0-9]+)(?:[.,](0*|50*))?", reading)
         if not match:
             raise ValueError(f"{name}: expected a BYTES reading in whole or half bytes")
