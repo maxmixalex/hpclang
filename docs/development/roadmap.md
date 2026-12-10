@@ -11,9 +11,9 @@
 
 **Pending integration**
 
-- [#152](https://github.com/maxmixalex/hpclang/pull/152) includes RAM repair planning and attachment space checks, Flash batch recovery, and Notebook repeat Save and Reload handling. Local ROM tests cover the RAM and Flash changes on HP49g+/HP50g and Notebook saves across six models. Two builds from the SDK at ae8329c3 matched all 20 transfer files. Full PR CI is pending.
-- Locally verified at 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). All 180 host tests, three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed. The installed SDK reproduced 613 release outputs and all six model-specific Notebook builds.
-- In #152, cd253677 reduces port directory snapshot storage to four bytes per entry plus its name. All 180 host tests passed. HP48gII, HP49g+ and HP50g Stock ROMs verified their supported ports through two relaunches each.
+- [#152](https://github.com/maxmixalex/hpclang/pull/152) targets main with RAM edit planning, compact port snapshots, Flash recovery and Notebook Save/Reload changes. Local qualification covers all 180 host tests, HP48/49/50 Stock port operations, six-model Notebook saves and reproducible SDK builds.
+- At 4a00e479, clean Port 2 recovery used 1,569,816 halfword reads on the one-record fixture (previously 4,709,418). Three sanitizer suites and HP49g+/HP50g Stock replacement and relaunch checks passed.
+- At 7796046f, the independent HP39/40 download appears as **HPC Notebook**. All three Stock ROMs passed import, Save, reopen, Reset and independent-copy checks. HP40gs also reopened a full 191-byte copy. Full PR CI is required before merge.
 
 ## Scope and retained requirements
 
