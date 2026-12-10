@@ -906,12 +906,16 @@ static void reclaim_suffix_test(void)
     assert(!hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                        sizeof scratch));
     assert(programs == 1 && !erases && !flash[slots[1] - FIRST]);
+    unsigned completion_reads = reads;
     reset_counters();
     retiring = -1;
     assert(!hpclang_rpl_flash_reclaim_resume_phase(&readonly, FIRST, slots, 2, scratch,
                                                    sizeof scratch, &retiring) &&
            retiring);
     unsigned verified_reads = reads;
+    /* Complete reads the staging marker, then reads and verifies the one
+     * pending status halfword. The batch preflight covers both sector images. */
+    assert(completion_reads == verified_reads + 3);
     reset_counters();
     assert(!hpclang_rpl_flash_resume_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                      sizeof scratch));

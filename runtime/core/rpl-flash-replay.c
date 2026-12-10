@@ -570,7 +570,7 @@ static int cancellation_slot(const struct hpclang_rpl_flash_io *io, uint32_t slo
            size < 0x20000u - offset;
 }
 
-static int cancellation_byte(const struct hpclang_rpl_flash_io *io, uint32_t at, uint8_t byte)
+static int program_byte_verified(const struct hpclang_rpl_flash_io *io, uint32_t at, uint8_t byte)
 {
     uint16_t old, observed;
     unsigned shift = 8u * (at & 1u);
@@ -609,12 +609,12 @@ static int commit_cancellation(const struct cancellation_view *view, const uint8
     for (unsigned index = 0; index < 2; ++index) {
         uint32_t slot = view->slots[index];
         for (unsigned byte = 1; byte < 4; ++byte)
-            if (!cancellation_byte(io, slot + byte, view->headers[index][byte]))
+            if (!program_byte_verified(io, slot + byte, view->headers[index][byte]))
                 return HPCLANG_RPL_FLASH_DIRTY;
         uint8_t status = original[index][0];
-        if ((status & 0x53u) == 0x53u && !cancellation_byte(io, slot, (uint8_t)(status & ~1u)))
+        if ((status & 0x53u) == 0x53u && !program_byte_verified(io, slot, (uint8_t)(status & ~1u)))
             return HPCLANG_RPL_FLASH_DIRTY;
-        if (!cancellation_byte(io, slot, 0))
+        if (!program_byte_verified(io, slot, 0))
             return HPCLANG_RPL_FLASH_DIRTY;
         uint8_t current[4];
         if (!load_bytes(io, slot, current, 4) || memcmp(current, view->headers[index], 4))
@@ -939,20 +939,14 @@ int hpclang_rpl_flash_verify_reclaim_sectors(const struct hpclang_rpl_flash_io *
                                  NULL, NULL);
 }
 
-static int retire_checked_sectors(const struct hpclang_rpl_flash_io *flash, uint32_t target,
-                                  const uint32_t *slots, uint32_t pending, uint32_t count,
-                                  uint8_t *scratch)
+static int retire_checked_sectors(const struct hpclang_rpl_flash_io *flash, const uint32_t *slots,
+                                  uint32_t pending, uint32_t count)
 {
+    /* CHECK_RETIREMENT compared every target and immutable journal before the
+     * first status write. The caller retains exclusive ownership throughout. */
     for (uint32_t i = pending; i < count; ++i) {
-        const uint8_t *image;
-        int result =
-            load_reclaim_record(flash, slots[i], target + i * HPCLANG_RPL_FLASH_SECTOR_BYTES,
-                                scratch, CHECK_RETIREMENT, &image, NULL);
-        if (!result)
-            result = hpclang_rpl_flash_retire_sector(flash, slots[i], scratch,
-                                                     HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES);
-        if (result)
-            return result;
+        if (!program_byte_verified(flash, slots[i], 0))
+            return HPCLANG_RPL_FLASH_DIRTY;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
 }
@@ -968,7 +962,7 @@ int hpclang_rpl_flash_retire_reclaim_sectors(const struct hpclang_rpl_flash_io *
                                        CHECK_RETIREMENT, NULL, &pending);
     if (result)
         return result;
-    return retire_checked_sectors(flash, target, slots, pending, count, scratch);
+    return retire_checked_sectors(flash, slots, pending, count);
 }
 
 static int replay_checked_sectors(const struct hpclang_rpl_flash_replay_io *io,
@@ -1032,7 +1026,7 @@ int hpclang_rpl_flash_resume_reclaim_sectors(const struct hpclang_rpl_flash_repl
     if (result)
         return result;
     if (retiring)
-        return retire_checked_sectors(&io->flash, target, slots, pending, count, scratch);
+        return retire_checked_sectors(&io->flash, slots, pending, count);
     result = replay_checked_sectors(io, slots, count, scratch, capacity);
     if (result)
         return result;
