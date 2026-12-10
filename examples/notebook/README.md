@@ -183,13 +183,19 @@ If Port 1 contains only ordinary named backups of strings or lists of strings
 and characters, you can measure the offset in RPN mode. For each name listed
 by `1 PVARS`, recall its stored value and run `BYTES`. For example,
 `:1:NBPAD RCL BYTES` leaves the size in bytes on level 1 and a checksum on
-level 2. Keep any half byte. Multiply the byte count by two and add 24 plus
-twice the number of characters in the backup name. Sum these nibble counts
-for **all** entries. A 4505-byte string named `NBPAD` occupied 9044 nibbles
-on HP49g+. A 4513.5-byte list under the same name occupied 9061 nibbles on
-HP50g. If the port includes libraries or other objects, use the SDK query.
+level 2. Enter the backup name and its level-1 reading with `--backup`,
+once per entry. Keep any half byte. For example, an HP50g with a single
+4513.5-byte list named `NBPAD` uses:
 
-For example, if the measured offset is 8321:
+```sh
+python prepare-port1.py DATA.HP OCCUPIED.HP --backup NBPAD 4513.5
+```
+
+The tool counts the backup headers and name characters. That list occupies
+9061 nibbles. A 4505-byte string named `NBPAD` occupies 9044 nibbles on
+HP49g+. Use the exact name as stored, including case. If the port includes
+libraries, other object types or names outside printable ASCII, use the SDK
+query. For an SDK-reported offset of 8321, run:
 
 ```sh
 python prepare-port1.py DATA.HP OCCUPIED.HP --offset 8321

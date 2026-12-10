@@ -895,7 +895,7 @@ endforeach()
             if model in ("hp49gplus", "hp50g"):
                 check_notebook_port1_data(selected, 0)
                 # Reconfigure in place for an occupied Port and check the actual transfer.
-                offset = 0x2081 if model == "hp50g" else 0x2080
+                offset = 9061 if model == "hp50g" else 9044
                 run(
                     "cmake",
                     "-S",
@@ -925,6 +925,19 @@ endforeach()
                     str(offset),
                     env=env,
                 )
+                measured = work / f"{model}-measured.HP"
+                run(
+                    sys.executable,
+                    str(package / "examples/notebook/prepare-port1.py"),
+                    str(repeated / transfer / "DATA.HP"),
+                    str(measured),
+                    "--backup",
+                    "NBPAD",
+                    "4513.5" if model == "hp50g" else "4505",
+                    env=env,
+                )
+                if measured.read_bytes() != adjusted.read_bytes():
+                    raise AssertionError(f"{model}: measured backup layout differs from SDK offset")
                 for name in ("DATA.HP", "USER.HP", "COPY.HP"):
                     prepared = adjusted if name == "DATA.HP" else repeated / transfer / name
                     if prepared.read_bytes() != (selected / transfer / name).read_bytes():
