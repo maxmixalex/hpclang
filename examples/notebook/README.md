@@ -175,6 +175,19 @@ from a successful **CI / Core runtime** run and extract all three objects.
 For an empty Port 1, use the three files as downloaded. For an occupied Port 1,
 obtain the append offset in nibbles with `hpclang_port1_append_offset()` and
 use the [Python preparation tool](prepare-port1.py) with the original download.
+On Stock 2.15, `1 PVARS` lists the port contents, but its free-space figure
+is rounded. Do not use that figure to calculate the offset.
+
+If Port 1 contains only ordinary named backups of strings or lists of strings
+and characters, you can measure the offset in RPN mode. For each name listed
+by `1 PVARS`, recall its stored value and run `BYTES`. For example,
+`:1:NBPAD RCL BYTES` leaves the size in bytes on level 1 and a checksum on
+level 2. Keep any half byte. Multiply the byte count by two and add 24 plus
+twice the number of characters in the backup name. Sum these nibble counts
+for **all** entries. A 4505-byte string named `NBPAD` occupied 9044 nibbles
+on HP49g+. A 4513.5-byte list under the same name occupied 9061 nibbles on
+HP50g. If the port includes libraries or other objects, use the SDK query.
+
 For example, if the measured offset is 8321:
 
 ```sh
