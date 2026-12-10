@@ -327,7 +327,7 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
     )
 
 
-def check_editor_screen(f, editor_text, font):
+def check_editor_screen(f, editor_text, font, *, saved=False):
     magic, dims, maximum, img = f.read_bytes().split(b"\n", 3)
     width, height = map(int, dims.split())
     assert (
@@ -339,7 +339,9 @@ def check_editor_screen(f, editor_text, font):
     )
     pixels = b"".join(img[i * width : i * width + 131] for i in range(height))
     ui["check_line"](pixels, font, 0, "Notebook", f)
-    ui["check_line"](pixels, font, 24, editor_text, f, focused=True)
+    ui["check_line"](pixels, font, 24, editor_text, f, focused=not saved)
+    if saved:
+        ui["check_line"](pixels, font, 32, "Saved; exit normally", f)
 
 
 def check_phase(phase, editor_text, flash, original, font, expected_result, home_text=b"20"):
@@ -538,7 +540,8 @@ def main():
     assert staged[0x20000 + page : 0x20000 + page + len(image)] == image
     font = ui["font_rows"](ROOT / "runtime/fonts/generated/newrpl_6a.S")
     hashes = {}
-    save_keys = "4300 tap two\n4900 tap zero\n5500 tap down\n6200 tap enter\n7600 capture saved\n"
+    edit_keys = "4300 tap two\n4900 tap zero\n"
+    save_keys = "5500 tap down\n6200 tap enter\n7600 capture saved\n"
     heap_profile = allocator["allocator_profile"](flash, allocator["MODELS"][args.model])
     for name, previous, editor in (("user-save", "setup", ""), ("user-reopen", "user-save", "20")):
         installed = previous == "user-save"
@@ -557,13 +560,15 @@ def main():
                     + "'NBUSER' RCL CKCOPY"
                 ],
                 actions="3500 capture editor\n"
-                + ("" if installed else save_keys)
+                + ("" if installed else edit_keys)
+                + save_keys
                 + "8500 tap on\n15000 capture returned\n",
                 execution_ms=18000,
                 resource_prefix=Path(tmp) / "mem",
                 native_heap_profile=heap_profile,
             )
-            phases = ("editor",) if installed else ("editor", "saved")
+            check_editor_screen(dest / name / "stock-saved.pgm", "20", font, saved=True)
+            phases = ("editor", "saved")
             trace = json.loads((dest / name / "native-heap.json").read_text())
             usage, gaps, heap = user_memory(
                 Path(tmp), phases, args.model, flash, image, page, at, heap_profile, trace
@@ -599,7 +604,9 @@ def main():
         actions = ""
         if editor is not None:
             actions = (
-                "3500 capture editor\n" + (save_keys if name == "save" else "") + "8500 tap on\n"
+                "3500 capture editor\n"
+                + (edit_keys + save_keys if name == "save" else "")
+                + "8500 tap on\n"
             )
         if name == "reload":
             # Move past Save, Reload and Clock to export the edit, then back it up to Port 0.
