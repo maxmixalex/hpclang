@@ -1221,7 +1221,6 @@ struct port_program_search
 static int search_library_program(void *context, enum hpclang_rpl_library_reference_kind kind,
                                   uint32_t field, uint32_t target, uint32_t limit)
 {
-    (void)kind;
     (void)field;
     struct port_program_search *program = context;
     uint32_t prologue;
@@ -1234,7 +1233,10 @@ static int search_library_program(void *context, enum hpclang_rpl_library_refere
         const struct hpclang_rpl_reference_node root = {target, limit, 0};
         result = hpclang_rpl_reference_visit_nested(program->reader, &root, program->workspace, 32,
                                                     128, search_composite_range, program->search);
-        if (result != HPCLANG_RPL_SPAN_UNSUPPORTED)
+        /* Stock library exports can exceed the bounded program walk. The link
+         * table still locates the next export independently of this body. */
+        if (result != HPCLANG_RPL_SPAN_UNSUPPORTED &&
+            !(kind == HPCLANG_RPL_LIBRARY_FUNCTION && result == HPCLANG_RPL_SPAN_BOUNDS))
             return result;
     }
     program->search->unresolved = 1;

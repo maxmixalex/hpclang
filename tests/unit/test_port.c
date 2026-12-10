@@ -927,20 +927,25 @@ static void test_port1_live_pins(void)
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     /* Export the same DOCOL through a backwards link instead of configuring it
      * as a startup program. The link table replaces the original CRC. */
-    put_word(port0 + 5, 78);
+    put_word(port0 + 5, 88);
     put_word(port0 + 29, 64 - 29);
     put_word(port0 + 34, 0);
     put_word(port0 + 64, 0x2a4e);
-    put_word(port0 + 69, 10);
-    put_word(port0 + 74, (39u - 74u) & 0xfffff);
+    put_word(port0 + 69, 15);
+    /* The first exported DOCOL has only its prologue before the CRC.
+     * Its unreadable body must not hide the second, independent export. */
+    put_word(port0 + 74, 84 - 74);
+    put_word(port0 + 79, (39u - 79u) & 0xfffff);
+    put_word(port0 + 84, 0x2d9d);
     uint32_t crc = 0;
-    for (unsigned n = 5; n < 79; ++n)
+    for (unsigned n = 5; n < 89; ++n)
         crc = (crc >> 4) ^ (((crc ^ memory[port0 + n]) & 15u) * 0x1081u);
     for (unsigned n = 0; n < 4; ++n)
-        memory[port0 + 79 + n] = (crc >> (4 * n)) & 15u;
-    put_word(port0 + 83, 0);
+        memory[port0 + 89 + n] = (crc >> (4 * n)) & 15u;
+    put_word(port0 + 93, 0);
     assert(hpclang_rpl_port0_record_overlap(&reader, 0x40000, 0x40010) == 1);
-    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010));
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
