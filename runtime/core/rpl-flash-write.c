@@ -916,11 +916,36 @@ static int recover_bank(const struct hpclang_rpl_flash_io *io, uint32_t bank, in
     return HPCLANG_RPL_FLASH_DIRTY;
 }
 
+/* The read-only scan holds a stable Flash mapping. Saturn objects are parsed
+ * nibble by nibble, but four consecutive nibbles share a bus read. */
+struct scan_reader
+{
+    const struct hpclang_rpl_flash_io *io;
+    uint32_t last_address;
+    uint16_t last_word;
+};
+
+static int scan_read16(void *context, uint32_t address, uint16_t *value)
+{
+    struct scan_reader *reader = context;
+    if (address != reader->last_address) {
+        uint16_t word;
+        if (!reader->io->read16(reader->io->context, address, &word))
+            return 0;
+        reader->last_word = word;
+        reader->last_address = address;
+    }
+    *value = reader->last_word;
+    return 1;
+}
+
 int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
 {
     if (!io || !io->read16 || !io->program16 || ((io->first | io->end) & 1u) ||
         io->first > io->end || io->end - io->first != 6u * 0x20000u)
         return HPCLANG_RPL_FLASH_INVALID;
+    struct scan_reader reader = {io, io->end, 0};
+    const struct hpclang_rpl_flash_io readonly = {&reader, scan_read16, NULL, io->first, io->end};
     struct recovery_scan scan = {io->end, io->end, io->end, 0};
     for (uint32_t index = 0; index < 6u; ++index) {
         uint32_t bank = io->first + index * 0x20000u;
@@ -929,7 +954,7 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
             return HPCLANG_RPL_FLASH_FAILED;
         if (identity != (0xf0u | ((index + 8u) << 8u)))
             return HPCLANG_RPL_FLASH_DIRTY;
-        int result = recover_bank(io, bank, 0, &scan);
+        int result = recover_bank(&readonly, bank, 0, &scan);
         if (result)
             return result;
     }

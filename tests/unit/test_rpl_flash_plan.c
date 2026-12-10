@@ -693,8 +693,8 @@ int main(void)
     init();
     last_halfword_reads = 0;
     assert(!hpclang_rpl_flash_recover_tails(&io));
-    /* The four nibbles in the last halfword need only one validation pass. */
-    assert(last_halfword_reads > 0 && last_halfword_reads <= 4);
+    /* The clean scan fetches the last four nibbles in one bus read. */
+    assert(last_halfword_reads == 1);
     library_replacement_recovery(&io);
     struct hpclang_rpl_flash_replace_plan plan;
     init();
