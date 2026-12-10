@@ -11,7 +11,7 @@
 
 **Pending integration**
 
-Each PR targets the row above it. #154 targets main. Six of its seven workflows passed. E2E / Runtime remains pending. Local follow-up 5234a885 covers same-port library configuration references. Both Stock ROMs passed replace/remove and readback, along with 180 host tests and six-model SDK packaging.
+Each PR targets the row above it. #154 targets main. Six of its seven workflows passed. E2E / Runtime remains pending.
 
 | PR | Change | Verified locally | Verified in CI or from its downloads |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Each PR targets the row above it. #154 targets main. Six of its seven workflows 
 | [#155](https://github.com/maxmixalex/hpclang/pull/155) | Detect Port 1 records referenced by a Flash library configuration | 180 host tests and four Stock launches per affected model. Both edits preserved the referenced value. | SDK matched the local archive. Five models passed Notebook relaunch and their 18 transfers matched the manifests. HP48gII remains pending. |
 | [#156](https://github.com/maxmixalex/hpclang/pull/156) | Prepare Notebook downloads using Stock BYTES readings | On HP49g+ and HP50g, both prepared layouts passed install, Save and reopen. | SDK matched the local archive. All 20 transfer hashes matched #155. Five models passed ROM tests, including measured Port 1 installation on HP49g+ and HP50g. Their 16 transfer files matched the manifests. |
 | [#157](https://github.com/maxmixalex/hpclang/pull/157) | Reduce Port 2 clean-scan reads from 1,569,816 to 392,462 on the reference fixture | 180 host tests, both Stock port suites and six reproducible builds passed. All six changed transfers passed ROM tests, including HP48gII Port 0 restore. HP50g fit in 22 pages. | Submitted. |
-| [#158](https://github.com/maxmixalex/hpclang/pull/158) | Protect an existing NBLSE backup during Notebook preparation and detect references from Port 0 library configurations before Port 1 edits | 180 host tests and six-model SDK reproducibility passed. Compared with #157, four of 20 transfers changed. HP49g+ and HP50g passed occupied-Port installation, Save and reopen with those files. Port 0 reference tests passed four launches on each model and detected the disabled check on HP50g. | Submitted. |
+| [#158](https://github.com/maxmixalex/hpclang/pull/158) | Protect existing NBLSE backups and detect Port 0 and Port 1 library configurations that reference a Port 1 backup | 180 host tests and the six-model SDK suite passed. HP49g+ and HP50g each passed four Stock launches, including replace/remove refusal and readback. | Submitted. |
 
 ## Scope and retained requirements
 
