@@ -19,6 +19,7 @@ native persistence across repeated launches.
 Use the arrow keys to focus controls, Alpha to enter text and Enter to activate
 buttons. Save writes the current note; Reload replaces edits only after a
 successful read. Exit or ON returns normally without saving further edits.
+Saving the same note again leaves the existing Aplet or HOME record in place.
 The displayed clock is sampled on entry and by Refresh clock, not continuously.
 
 Save, Backup, Restore and Export explain common failures such as full storage,

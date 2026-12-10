@@ -126,7 +126,7 @@ static int read_note(const struct destination *destination, char *text)
             errno = EILSEQ;
             result = -1;
         }
-        if (!result && text) {
+        if (!result) {
             size_t payload = length - (sizeof(signature) - 1);
             memcpy(text, bytes + sizeof(signature) - 1, payload);
             text[payload] = 0;
@@ -197,14 +197,18 @@ static int save_note(int port, const char *text)
     if (open_destination(&destination, 1, port))
         return -1;
     char bytes[sizeof(signature) - 1 + NOTEBOOK_CAPACITY];
-    int result = read_note(&destination, port >= 0 ? bytes : NULL);
+    int result = read_note(&destination, bytes);
     int exists = result == 0;
     struct hpclang_object *object = NULL;
     if (exists || errno == ENOENT) {
         uint32_t operation = exists ? HPCLANG_PORT_REPLACE_BACKUP : HPCLANG_PORT_CREATE_BACKUP;
-        if (port >= 0 && exists && !strcmp(bytes, text) &&
-            (destination.available & (HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP)))
+        if (exists && !strcmp(bytes, text) &&
+            (port < 0 || (destination.available &
+                          (HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP)))) {
+            if (destination.home)
+                hpclang_object_store_close(destination.home);
             return 0;
+        }
         if (port >= 0 && !(destination.available & operation)) {
             errno =
                 exists && (destination.available & HPCLANG_PORT_CREATE_BACKUP) ? EEXIST : ENOSYS;

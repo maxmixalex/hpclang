@@ -344,6 +344,12 @@ static void run(int use_aplet)
     assert(notebook_save("hello \xc3\xa9") == 0 && writes == 1);
     if (!aplet)
         assert(last_mode == HPCLANG_OBJECT_STORE_CREATE_ONLY);
+    create_fault = ENOMEM;
+    write_fault = ENOSPC;
+    assert(notebook_save("hello \xc3\xa9") == 0 && writes == 1 && !handles && !owners);
+    create_fault = 0;
+    assert(notebook_save("changed") == -1 && errno == ENOSPC && writes == 1);
+    write_fault = 0;
     assert(notebook_load(text) == 0 && !strcmp(text, "hello \xc3\xa9"));
     const char *valid[] = {"\xc2\xa0", "\xe4\xb8\xad", "\xf0\x9f\x98\x80", "\xf4\x8f\xbf\xbf"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
