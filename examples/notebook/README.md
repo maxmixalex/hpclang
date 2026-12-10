@@ -171,7 +171,8 @@ USB transfer does not establish media availability or data persistence.
 
 On Stock 2.15, download the matching
 `notebook-hp49gplus-empty-port1` or `notebook-hp50g-empty-port1` artifact
-from a successful **CI / Core runtime** run and extract all three objects.
+from a successful **CI / Core runtime** run and extract the three calculator objects and the accompanying PC tool,
+`prepare-port1.py`.
 For an empty Port 1, use the three files as downloaded. For an occupied Port 1,
 obtain the append offset in nibbles with `hpclang_port1_append_offset()` and
 use the [Python preparation tool](prepare-port1.py) with the original download.

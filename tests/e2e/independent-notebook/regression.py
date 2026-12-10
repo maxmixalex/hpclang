@@ -544,7 +544,11 @@ def main():
     page = ((offset + 8191) // 8192) * 4096
     assert page == 4096 if args.empty_port else page >= 8192
     if args.bundle:
-        stage_bundle(args.bundle, dest, tool=ROOT / "examples/notebook/prepare-port1.py", at=at)
+        helper = args.bundle / "prepare-port1.py"
+        if not helper.exists():
+            # Earlier three-object downloads shipped the preparation tool in the SDK.
+            helper = ROOT / "examples/notebook/prepare-port1.py"
+        stage_bundle(args.bundle, dest, tool=helper if at else None, at=at)
         # Compare every image page with the original download after its
         # 13-byte transfer header and the empty-port alignment padding.
         image = (args.bundle / "DATA.HP").read_bytes()[13 + (8192 - 34) // 2 :]

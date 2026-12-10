@@ -307,6 +307,9 @@ jobs:
             build/independent-hp48-notebook/*/emulator.log
             build/independent-hp48-port0/*.json
             build/independent-hp48-port0-user/*.json
+            build/independent-hp48-port0-user/resume/stock-second-save.pgm
+            build/independent-hp48-port0-user/resume/stock-restored*.pgm
+            build/independent-hp48-port0-user/resume/emulator.log
             build/independent-hp48-port0/*/emulator.log
             build/independent-hp48-user/*.json
             build/independent-hp48-user/*/emulator.log
@@ -325,7 +328,7 @@ jobs:
       matrix:
         model: [hp49gplus, hp50g]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -360,6 +363,9 @@ jobs:
             --dist "$dist" --output build/empty-port-notebook
           cp build/independent-notebook-inputs/${{ matrix.model }}/transfer.sha256 "$RUNNER_TEMP/notebook.sha256"
           (cd build/independent-notebook/app/notebook-independent && sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256")
+          helper_dir="$RUNNER_TEMP/notebook-sdk/share/hpclang/examples/notebook"
+          (cd "$helper_dir" && sha256sum prepare-port1.py) >> "$RUNNER_TEMP/notebook.sha256"
+          cp "$helper_dir/prepare-port1.py" build/empty-port-notebook/
           (cd "build/empty-port-notebook" && sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256")
       - uses: actions/upload-artifact@v7
         id: notebook_upload
@@ -370,19 +376,30 @@ jobs:
             build/empty-port-notebook/DATA.HP
             build/empty-port-notebook/USER.HP
             build/empty-port-notebook/COPY.HP
+            build/empty-port-notebook/prepare-port1.py
       - name: Verify the uploaded Notebook download and publish its link
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.notebook_upload.outputs.artifact-id }}
           ARTIFACT_URL: ${{ steps.notebook_upload.outputs.artifact-url }}
           MODEL: ${{ matrix.model }}
-        run: bash tests/sdk/download-notebook.sh 3
+        run: bash tests/sdk/download-notebook.sh 4
+      - name: Install the verified download on an occupied Port 1 and reopen the saved note
+        run: |
+          dist="$GITHUB_WORKSPACE/build/x50ng/dist"
+          export PATH="$dist/tools:$PATH"
+          export LD_LIBRARY_PATH="$dist/runtime-lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          python3 tests/e2e/independent-notebook/regression.py \
+            --bundle "$RUNNER_TEMP/notebook-download" --model "${{ matrix.model }}" \
+            --baseline build/independent-notebook/clean/state \
+            --dist "$dist" --output build/downloaded-port1-notebook
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: independent-notebook-${{ matrix.model }}
           path: |
             build/independent-notebook/report.json
+            build/downloaded-port1-notebook/report.json
             build/independent-notebook/*/stock.json
             build/independent-notebook/*/stock-*.pgm
             build/independent-notebook/*/emulator.log
