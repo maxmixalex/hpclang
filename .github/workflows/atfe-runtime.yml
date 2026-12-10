@@ -359,6 +359,7 @@ jobs:
             --sdk "$RUNNER_TEMP/notebook-sdk" --model "${{ matrix.model }}" --toolchain "$ATFE/bin" \
             --dist "$dist" --output build/empty-port-notebook
           cp build/independent-notebook-inputs/${{ matrix.model }}/transfer.sha256 "$RUNNER_TEMP/notebook.sha256"
+          (cd build/independent-notebook/app/notebook-independent && sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256")
           (cd "build/empty-port-notebook" && sha256sum --strict --check "$RUNNER_TEMP/notebook.sha256")
       - uses: actions/upload-artifact@v7
         id: notebook_upload

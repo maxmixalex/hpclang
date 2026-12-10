@@ -17,9 +17,17 @@ fingerprint.
 Both models can share one SDK installation. Pass its prefix with
 `--sdk /path/to/sdk` when testing the same source revision.
 
+To verify a published download, extract its three transfer files and replace
+`--toolchain "$ATFE/bin"` with `--bundle /path/to/extracted/files`. Select
+the matching model. This run prepares the download for the measured Port 1
+offset, installs it through Stock, saves a note and reopens it. The report
+includes the offset in nibbles and the memory checks for both launches.
+
 The test boots firmware 2.15, checks that library 275 is absent, installs
 the SDK and builds its Notebook example. The installed CMake target produces
-`USER.HP`, `COPY.HP` and `DATA.HP` using the measured append offset. Stock creates a named Port 1
+`USER.HP`, `COPY.HP` and `DATA.HP` for the empty-port layout. The test runs
+the installed preparation tool on `DATA.HP` using the measured append offset.
+Stock creates a named Port 1
 backup containing the staged code after a 4,500-byte padding string in its
 own backup. The loader finds `NBLSE` in the native record chain, verifies its
 image and maps each code page read-only from that record. The packager rounds the
