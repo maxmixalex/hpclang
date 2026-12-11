@@ -964,6 +964,15 @@ static int check_cache_acptr(const struct hpclang_rpl_mutation_io *io, uint32_t 
     return HPCLANG_RPL_MUTATION_OK;
 }
 
+static int catalog_growth_fits(const struct hpclang_rpl_mutation_io *io, uint32_t rstk,
+                               uint32_t dstk, uint32_t width)
+{
+    /* Both callers validate the current stack bounds before subtracting. */
+    uint32_t cost = width + 5u;
+    return io->temp_limit - rstk >= cost && dstk - rstk >= cost &&
+           io->stack_reserve_nibbles <= dstk - rstk - cost;
+}
+
 static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uint32_t position,
                                    const struct hpclang_rpl_catalog_repairs *repairs, int shrink,
                                    const uint32_t *targets, unsigned table_count, uint32_t bank)
@@ -1003,9 +1012,7 @@ static int catalog_resize_repaired(const struct hpclang_rpl_mutation_io *io, uin
         return HPCLANG_RPL_MUTATION_MALFORMED;
     }
     /* Retain the TEMP guard and the launcher's hidden stack reservation. */
-    uint32_t cost = width + 5u;
-    if (!shrink && (io->temp_limit - rstk < cost || dstk - rstk < cost ||
-                    io->stack_reserve_nibbles > dstk - rstk - cost))
+    if (!shrink && !catalog_growth_fits(io, rstk, dstk, width))
         return HPCLANG_RPL_MUTATION_NOSPACE;
     int32_t delta = shrink ? -(int32_t)width : (int32_t)width;
     uint32_t first = position + (shrink ? width : 0u);
@@ -2099,6 +2106,8 @@ int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io
 static int port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
                                     unsigned missing_tables)
 {
+    if (!io_ready(io))
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     if (!missing_tables || missing_tables > 2)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     uint32_t dstk, rstk, avmem;
@@ -2109,14 +2118,14 @@ static int port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
         result = read_word(io, RPL_AVMEM, 5, &avmem);
     if (result)
         return result;
-    if (rstk < RPL_MAIN_FIRST || dstk <= rstk || dstk >= RPL_MAIN_END)
+    if (rstk < RPL_MAIN_FIRST || rstk > io->temp_limit || dstk <= rstk || dstk >= RPL_MAIN_END)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     /* The wrappers raise RSKTOP and the HOME record lowers DSKTOP. Both
      * consume the same free cells, even when each allocation alone fits. */
-    uint32_t gap = dstk - rstk, cost = 15u * missing_tables + 13u;
+    uint32_t width = 15u * missing_tables, gap = dstk - rstk, cost = width + 13u;
     uint32_t floor;
-    if (gap <= cost || !checked_add(io->user_limit, io->stack_reserve_nibbles, &floor) ||
-        dstk - 13u < floor)
+    if (!catalog_growth_fits(io, rstk, dstk, width) || gap <= cost ||
+        !checked_add(io->user_limit, io->stack_reserve_nibbles, &floor) || dstk - 13u < floor)
         return HPCLANG_RPL_MUTATION_NOSPACE;
     uint32_t remaining;
     return plan_free_cells(avmem, gap / 5u, (gap - cost) / 5u, &remaining);

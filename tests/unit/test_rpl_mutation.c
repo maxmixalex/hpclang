@@ -4082,24 +4082,26 @@ static void test_port1_cache_registered_tables(void)
                                                      plan_test_cache_growth,
                                                      &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
     assert(plan.calls == 1 && writes == prior);
-    /* Enough room for one wrapper, but not both. */
+    /* One nibble short of both wrappers plus the guard. */
     struct hpclang_rpl_mutation_io limited = io;
-    limited.temp_limit = get_word(0x806f3, 5) + 20;
+    limited.temp_limit = get_word(0x806f3, 5) + 34;
     assert(hpclang_rpl_port1_attach_library_repaired(&limited, &eram, 67, 0x23c21, 20,
                                                      plan_test_cache_growth,
                                                      &plan) == HPCLANG_RPL_MUTATION_NOSPACE);
-    assert(plan.calls == 2 && writes == prior);
-    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+    assert(plan.calls == 1 && writes == prior);
+    /* Two wrappers and the existing five-nibble guard fit exactly. */
+    limited.temp_limit = get_word(0x806f3, 5) + 35;
+    assert(!hpclang_rpl_port1_attach_library_repaired(&limited, &eram, 67, 0x23c21, 20,
                                                       plan_test_cache_growth, &plan));
     uint32_t home = get_word(USEROB, 5);
-    assert(plan.calls == 3 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
+    assert(plan.calls == 2 && get_word(0x806e9, 5) == 0x8301e && get_word(home + 5, 3) == 1);
     assert(get_word(home + 8, 3) == 20 && get_word(home + 11, 5) == 0x83000 &&
            get_word(home + 16, 5) == 0x8300f);
     prior = writes;
     assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                      plan_test_cache_growth,
                                                      &plan) == HPCLANG_RPL_MUTATION_EXISTS);
-    assert(plan.calls == 3 && writes == prior);
+    assert(plan.calls == 2 && writes == prior);
     plan.position = 0x8300fu;
     plan.width = 15u;
     assert(!hpclang_rpl_mutation_home_detach(&io, 20));
@@ -4108,7 +4110,7 @@ static void test_port1_cache_registered_tables(void)
     assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                       plan_test_cache_growth, &plan));
     home = get_word(USEROB, 5);
-    assert(plan.calls == 4 && get_word(0x806e9, 5) == 0x8301e &&
+    assert(plan.calls == 3 && get_word(0x806e9, 5) == 0x8301e &&
            get_word(home + 11, 5) == 0x83000 && get_word(home + 16, 5) == 0x8300f);
     /* Stock may cache the message table first. Keep it in place when the
      * missing hash table is added at TEMPBOTTOM. */
@@ -4120,13 +4122,13 @@ static void test_port1_cache_registered_tables(void)
     assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                       plan_test_cache_growth, &plan));
     home = get_word(USEROB, 5);
-    assert(plan.calls == 5 && get_word(0x806e9, 5) == 0x8301e &&
+    assert(plan.calls == 4 && get_word(0x806e9, 5) == 0x8301e &&
            get_word(home + 11, 5) == 0x8300f && get_word(home + 16, 5) == 0x83000);
     assert(!hpclang_rpl_mutation_home_detach(&io, 20));
     assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
                                                       plan_test_cache_growth, &plan));
     home = get_word(USEROB, 5);
-    assert(plan.calls == 5 && get_word(home + 11, 5) == 0x8300f &&
+    assert(plan.calls == 4 && get_word(home + 11, 5) == 0x8300f &&
            get_word(home + 16, 5) == 0x83000);
 }
 
