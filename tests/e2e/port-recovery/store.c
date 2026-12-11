@@ -467,14 +467,12 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
                                         staged_image, staged_journal, sizeof staged_journal);
     if (result)
         return result;
-    uint32_t crc = 0;
-    for (unsigned i = 0; i < 4; ++i)
-        crc |= (uint32_t)staged_journal[sizeof staged_journal - 4 + i] << (8 * i);
     const struct hpclang_rpl_flash_installed_recovery installed = {
         space->library_slot, space->journal_slot, space->authority_slot, target};
     uint8_t header[80];
-    if (!hpclang_rpl_recovery_reservation_header(identity, &installed, crc,
-                                                 template_reservation_bytes, header) ||
+    if (!hpclang_rpl_recovery_reservation_bind_journal(source, &installed, identity, staged_journal,
+                                                       sizeof staged_journal,
+                                                       template_reservation_bytes, header) ||
         hpclang_rpl_flash_creation_encode(
             source->first, source->end, claim, header, template_reservation_name,
             template_reservation_name_length, staged_claim, sizeof staged_claim))

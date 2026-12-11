@@ -92,6 +92,10 @@ def verify_transfers(model, files, manifest, source):
 
 
 def verify(repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=None):
+    if final and (not expected_sdk or local_notebooks is None):
+        raise ValueError(
+            "--final requires both --sdk-sha256 and --local-notebooks from the matching local build"
+        )
     endpoint = f"actions/runs/{run_id}"
     run = json.loads(api(repo, endpoint))
     if (
@@ -177,7 +181,9 @@ def main():
     parser.add_argument("--repo", default="maxmixalex/hpclang", help="GitHub OWNER/REPO")
     parser.add_argument("--sdk-sha256", help="compare the inner SDK ZIP with a local release build")
     parser.add_argument(
-        "--final", action="store_true", help="require a main push and local SDK hash"
+        "--final",
+        action="store_true",
+        help="verify a main push against the local SDK archive and Notebook manifests",
     )
     parser.add_argument(
         "--local-notebooks", type=Path, help="compare with check.py --independent-notebooks output"
@@ -190,8 +196,6 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         parser.error("--commit requires a full lowercase Git commit SHA")
-    if args.final and not args.sdk_sha256:
-        parser.error("--final requires --sdk-sha256 from the matching local build")
     if args.sdk_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.sdk_sha256):
         parser.error("--sdk-sha256 requires a full lowercase SHA-256 digest")
     try:
