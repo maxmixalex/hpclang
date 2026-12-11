@@ -690,6 +690,24 @@ All six models, including HP39g+, HP39gs and HP40gs, support square-wave tones.
 For a confirmation beep, play 880 Hz for 100 milliseconds. The call returns
 after the tone ends and restores the timer and output pin.
 
+Copy `share/hpclang/examples/tone` from the installed SDK to your working
+directory. To build a transferable HP39gs Aplet with the resources prepared
+above, run:
+
+```sh
+cmake -S tone -B build/tone-39gs -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/sdk/share/hpclang/cmake/toolchains/hpclang-armv4t.cmake \
+  -DCMAKE_PREFIX_PATH=/path/to/sdk -DHPCLANG_BUILD_MODEL=hp39gs \
+  -DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data
+cmake --build build/tone-39gs
+```
+
+Use the Connectivity Kit transfer instructions above with
+`build/tone-39gs/tone-aplet/hp39gs/`, including library 275, then open
+**Tone** in the Aplet library. For HP39g+ or HP40gs choose
+`hp39gplus` or `hp40gs` and use a separate build directory. Edit the frequency
+in hertz and duration in milliseconds in `main.c` to change the beep.
+
 ```c
 #include <hpclang/sound.h>
 #include <stddef.h>

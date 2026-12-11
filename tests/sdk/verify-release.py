@@ -47,7 +47,7 @@ def download(repo, artifacts, name):
             return {info.filename: archive.read(info) for info in files}
 
 
-def verify(repo, run_id, commit, expected_sdk):
+def verify(repo, run_id, commit, expected_sdk, *, final=False):
     endpoint = f"actions/runs/{run_id}"
     run = json.loads(api(repo, endpoint))
     if (
@@ -56,6 +56,8 @@ def verify(repo, run_id, commit, expected_sdk):
         or run["conclusion"] != "success"
     ):
         raise ValueError("expected a successful Core runtime run for the specified head commit")
+    if final and (run["event"] != "push" or run["head_branch"] != "main"):
+        raise ValueError("final qualification requires a push run on main")
     jobs = {job["name"]: job["conclusion"] for job in pages(repo, endpoint + "/jobs", "jobs")}
     for model in MODELS:
         name = (
@@ -105,11 +107,18 @@ def main():
     parser.add_argument("--commit", required=True, help="expected full GitHub run head SHA")
     parser.add_argument("--repo", default="maxmixalex/hpclang", help="GitHub OWNER/REPO")
     parser.add_argument("--sdk-sha256", help="compare the inner SDK ZIP with a local release build")
+    parser.add_argument(
+        "--final", action="store_true", help="require a main push and local SDK hash"
+    )
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         parser.error("--commit requires a full lowercase Git commit SHA")
+    if args.final and not args.sdk_sha256:
+        parser.error("--final requires --sdk-sha256 from the matching local build")
+    if args.sdk_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.sdk_sha256):
+        parser.error("--sdk-sha256 requires a full lowercase SHA-256 digest")
     try:
-        verify(args.repo, args.run, args.commit, args.sdk_sha256)
+        verify(args.repo, args.run, args.commit, args.sdk_sha256, final=args.final)
     except (
         KeyError,
         OSError,
