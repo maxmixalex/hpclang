@@ -913,6 +913,45 @@ static void test_port1_live_pins(void)
     assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
            errno == EBUSY);
     assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    /* Move the same library into Port 0 and empty the Flash bank. Its
+     * configuration still holds the only known reference to the ERAM record. */
+    const uint32_t port0 = 0xffe00;
+    put_word(0x80716, port0);
+    memcpy(memory + port0, flash[5] + 0x212, 68);
+    put_word(port0 + 68, 0);
+    memset(flash[5], 15, sizeof flash[5]);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x40000, 0x40010) == 1);
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010));
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    /* Export the same DOCOL through a backwards link instead of configuring it
+     * as a startup program. The link table replaces the original CRC. */
+    put_word(port0 + 5, 88);
+    put_word(port0 + 29, 64 - 29);
+    put_word(port0 + 34, 0);
+    put_word(port0 + 64, 0x2a4e);
+    put_word(port0 + 69, 15);
+    /* The first exported DOCOL has only its prologue before the CRC.
+     * Its unreadable body must not hide the second, independent export. */
+    put_word(port0 + 74, 84 - 74);
+    /* The second export either invokes the DOCOL or names its ACPTR directly. */
+    for (unsigned offset = 39; offset <= 44; offset += 5) {
+        put_word(port0 + 79, (offset - 79u) & 0xfffff);
+        put_word(port0 + 84, 0x2d9d);
+        uint32_t crc = 0;
+        for (unsigned n = 5; n < 89; ++n)
+            crc = (crc >> 4) ^ (((crc ^ memory[port0 + n]) & 15u) * 0x1081u);
+        for (unsigned n = 0; n < 4; ++n)
+            memory[port0 + 89 + n] = (crc >> (4 * n)) & 15u;
+        put_word(port0 + 93, 0);
+        assert(hpclang_rpl_port0_record_overlap(&reader, 0x40000, 0x40010) == 1);
+        assert(hpclang_rpl_port0_record_overlap(&reader, 0x40006, 0x40010) ==
+               HPCLANG_RPL_SPAN_UNSUPPORTED);
+        assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+               errno == EBUSY);
+        assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
+    }
     assert(flash_writes == before_flash_writes);
     port2_available = 0;
     assert(reject_next_write);

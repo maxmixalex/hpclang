@@ -70,6 +70,11 @@ static inline uint32_t hpclang_launch_port1_limit(const struct hpclang_boot_info
 static inline const struct hpclang_hp39_platform_context *
 hpclang_launch_hp39_context(const struct hpclang_boot_info *boot)
 {
+#ifdef HPCLANG_COMPILED_MODEL
+    if (HPCLANG_COMPILED_MODEL < HPCLANG_MODEL_HP39GPLUS ||
+        HPCLANG_COMPILED_MODEL > HPCLANG_MODEL_HP40GS)
+        return NULL;
+#endif
     if (boot == NULL || boot->saturn_state == 0u ||
         (boot->model != HPCLANG_MODEL_HP39GPLUS && boot->model != HPCLANG_MODEL_HP39GS &&
          boot->model != HPCLANG_MODEL_HP40GS) ||

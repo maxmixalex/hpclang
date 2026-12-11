@@ -189,7 +189,6 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     const struct hpclang_rpl_reader reader = {io->read_nibble, io->context};
     struct hpclang_rpl_port_cursor cursor = {0, 0x40000u, 0};
     struct hpclang_rpl_port_entry entry, target = {0};
-    struct hpclang_rpl_port_cursor backups = {0};
     int fixed_library = 0;
     int result;
     while ((result = hpclang_rpl_port_next(&reader, &cursor, &entry)) > 0) {
@@ -209,10 +208,6 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
             if (target.span)
                 return HPCLANG_RPL_MUTATION_MALFORMED;
             target = entry;
-        } else if (!library) {
-            if (!backups.end)
-                backups.address = entry.address;
-            backups.end = cursor.address;
         }
     }
     if (result < 0)
@@ -258,23 +253,17 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
      * a size change also moves every following record, up to the terminator. */
     uint32_t invalid_end = to == from ? from : old_end;
     int coverage = guard->check(guard->context, target.address, invalid_end);
+    if (coverage == HPCLANG_RPL_MUTATION_BUSY)
+        return coverage;
+    if (target.span != old_end) {
+        int overlap = hpclang_rpl_port1_record_overlap(&reader, target.address, invalid_end);
+        if (overlap > 0)
+            return HPCLANG_RPL_MUTATION_BUSY;
+        if (overlap < 0 && (!coverage || coverage == HPCLANG_RPL_MUTATION_UNSUPPORTED))
+            coverage = parse_error(overlap);
+    }
     if (coverage && coverage != HPCLANG_RPL_MUTATION_UNSUPPORTED)
         return coverage;
-    /* The first pass validated the whole chain. Only surviving backups need
-     * the second pass once the invalidated address range is known. */
-    while (backups.address < backups.end) {
-        result = hpclang_rpl_port_next(&reader, &backups, &entry);
-        if (result != 1)
-            return result < 0 ? parse_error(result) : HPCLANG_RPL_MUTATION_MALFORMED;
-        if (entry.prologue == 0x2b62u && entry.address != target.address) {
-            int edges = check_backup_edges(&reader, entry.address, entry.address, entry.span,
-                                           target.address, invalid_end);
-            if (edges == HPCLANG_RPL_MUTATION_UNSUPPORTED)
-                coverage = edges;
-            else if (edges)
-                return edges;
-        }
-    }
     if (packed && !library_id) {
         result = check_backup_edges(&input, 0, target.address, span, target.address, invalid_end);
         if (result)

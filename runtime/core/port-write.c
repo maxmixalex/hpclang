@@ -146,7 +146,7 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
     int home = hpclang_rpl_port1_home_value_overlap(&reader, first, end);
     if (home > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
-    int backups = hpclang_rpl_port0_backup_overlap(&reader, 0x40000u + first, 0x40000u + end);
+    int backups = hpclang_rpl_port0_record_overlap(&reader, 0x40000u + first, 0x40000u + end);
     if (backups > 0)
         return HPCLANG_RPL_MUTATION_BUSY;
     const struct hpclang_rpl_reader stock = {stock_reference_nibble, NULL};

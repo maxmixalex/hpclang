@@ -938,6 +938,30 @@ endforeach()
                 )
                 if measured.read_bytes() != adjusted.read_bytes():
                     raise AssertionError(f"{model}: measured backup layout differs from SDK offset")
+                conflict = work / f"{model}-conflict.HP"
+                refused = subprocess.run(
+                    [
+                        sys.executable,
+                        package / "examples/notebook/prepare-port1.py",
+                        repeated / transfer / "DATA.HP",
+                        conflict,
+                        "--backup",
+                        "NBPAD",
+                        "4505",
+                        "--backup",
+                        "NBLSE",
+                        "10",
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                if (
+                    refused.returncode != 1
+                    or "already contains NBLSE" not in refused.stderr
+                    or conflict.exists()
+                ):
+                    raise AssertionError(f"{model}: existing Notebook backup was not protected")
                 for name in ("DATA.HP", "USER.HP", "COPY.HP"):
                     prepared = adjusted if name == "DATA.HP" else repeated / transfer / name
                     if prepared.read_bytes() != (selected / transfer / name).read_bytes():

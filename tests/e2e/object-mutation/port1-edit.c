@@ -126,7 +126,7 @@ static int check_owned_tail(void *context, uint32_t first, uint32_t end)
     if (tables < 0)
         return tables == HPCLANG_RPL_SPAN_UNSUPPORTED ? HPCLANG_RPL_MUTATION_UNSUPPORTED
                                                       : HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    int backups = hpclang_rpl_port0_backup_overlap(&stock, 0x40000u + first, 0x40000u + end);
+    int backups = hpclang_rpl_port0_record_overlap(&stock, 0x40000u + first, 0x40000u + end);
     if (backups < 0)
         return backups == HPCLANG_RPL_SPAN_UNSUPPORTED ? HPCLANG_RPL_MUTATION_UNSUPPORTED
                                                        : HPCLANG_RPL_MUTATION_UNAVAILABLE;

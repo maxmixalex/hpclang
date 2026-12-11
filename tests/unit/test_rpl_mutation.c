@@ -1625,7 +1625,7 @@ static void test_port0_backup_overlap(void)
     const struct hpclang_rpl_reader reader = {read_nibble, NULL};
     put_word(0x80716, 5, 0x92000);
     put_word(0x92000, 5, 0);
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235));
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235));
     put_word(0x82000, 5, 0x2a74);
     put_word(0x82005, 5, 0x2baa);
     put_word(0x8200a, 5, 0x41234);
@@ -1639,9 +1639,9 @@ static void test_port0_backup_overlap(void)
         memory[0x92000 + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     uint32_t before = writes;
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41233, 0x41234));
-    assert(!hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236));
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41233, 0x41234));
+    assert(!hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236));
     /* An indexed library command before the backup cannot hide a known bank pointer. */
     put_word(0x82000, 5, 0x2e92);
     put_word(0x82005, 3, 123);
@@ -1653,8 +1653,8 @@ static void test_port0_backup_overlap(void)
         memory[indexed + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     put_word(0x80716, 5, indexed);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     /* A compact directory array has a known extent but no supported walker.
      * Its backup precedes both the index and the backup that pins ERAM. */
@@ -1670,13 +1670,13 @@ static void test_port0_backup_overlap(void)
         memory[array + n] = (packed[n / 2] >> (4 * (n % 2))) & 15;
     free(packed);
     put_word(0x80716, 5, array);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == 1);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41235, 0x41236) ==
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == 1);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41235, 0x41236) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(0x92000 + span, 5, 0xfffff);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) < 0);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) < 0);
     put_word(0x80716, 5, 0x40000);
-    assert(hpclang_rpl_port0_backup_overlap(&reader, 0x41234, 0x41235) == HPCLANG_RPL_SPAN_BOUNDS);
+    assert(hpclang_rpl_port0_record_overlap(&reader, 0x41234, 0x41235) == HPCLANG_RPL_SPAN_BOUNDS);
     assert(writes == before);
 }
 
@@ -2229,6 +2229,23 @@ static void test_port1_edit_owned_suffix(void)
            HPCLANG_RPL_MUTATION_BUSY);
     assert(writes == before);
     free(alias);
+
+    /* The 68-nibble library's configuration points to the following DATA
+     * record at native address 0x40044. The external guard permits the edit. */
+    static const uint8_t config[] = {0x40, 0x2b, 0xf0, 0x03, 0x00, 0x01, 0x58, 0x01, 0x7b,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+                                     0x00, 0xd0, 0xd9, 0x02, 0xaa, 0x2b, 0x40, 0x04, 0x40,
+                                     0x21, 0x3c, 0xb2, 0x12, 0x03, 0xb7, 0x16};
+    io = setup(1);
+    fixture.result = HPCLANG_RPL_MUTATION_OK;
+    assert(!hpclang_rpl_port1_create_library(&io, 256, config, 68));
+    assert(!hpclang_rpl_port1_create_backup(&io, 256, small, small_span));
+    before = writes;
+    assert(hpclang_rpl_port1_replace_backup(&io, 256, same, same_span, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(hpclang_rpl_port1_remove_backup(&io, 256, (const uint8_t *)"DATA", 4, &guard) ==
+           HPCLANG_RPL_MUTATION_BUSY);
+    assert(writes == before);
 
     /* A saved directory has its own chain and no HOME attachment prefix. */
     for (unsigned live = 0; live < 2; ++live) {

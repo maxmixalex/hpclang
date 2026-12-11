@@ -529,7 +529,7 @@ jobs:
           name: verified-sdk
           path: build/release/hpclang-sdk.zip
           compression-level: 1
-          retention-days: 1
+          retention-days: ${{ github.ref == 'refs/heads/main' && 7 || 1 }}
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7

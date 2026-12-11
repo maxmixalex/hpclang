@@ -204,8 +204,9 @@ python prepare-port1.py DATA.HP OCCUPIED.HP --offset 8321
 In step 1 transfer `OCCUPIED.HP` as `LEASRC`. Use the downloaded `USER.HP`
 and `COPY.HP` in step 2. Keep the Port 1 layout unchanged between measuring
 and installing. If the layout changes, measure again and prepare a fresh file.
-The installer needs space for the padded image and a Port without an existing
-`NBLSE` record.
+The installer needs space for the padded image. If `1 PVARS` lists `NBLSE`,
+stop before installing. The `--backup` option checks the names you supply.
+With `--offset`, check the names on the calculator yourself.
 
 To build the objects yourself, configure the installed example for `hp49gplus` or `hp50g` and build
 `--target notebook_independent_program`. The experimental target produces

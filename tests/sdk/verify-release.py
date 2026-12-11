@@ -1,0 +1,124 @@
+"""Check the SDK and six public Notebook downloads from a completed Core runtime run."""
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import subprocess
+import tempfile
+import zipfile
+
+MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
+
+
+def pages(repo, endpoint, key):
+    page = 1
+    while True:
+        batch = json.loads(api(repo, f"{endpoint}?per_page=100&page={page}"))[key]
+        yield from batch
+        if len(batch) < 100:
+            return
+        page += 1
+
+
+def api(repo, endpoint):
+    return subprocess.check_output(["gh", "api", f"repos/{repo}/{endpoint}"])
+
+
+def download(repo, artifacts, name):
+    matches = [item for item in artifacts if item["name"] == name and not item["expired"]]
+    if len(matches) != 1:
+        raise ValueError(f"{name}: expected one available artifact, found {len(matches)}")
+    item = matches[0]
+    with tempfile.TemporaryFile() as output:
+        subprocess.run(
+            ["gh", "api", f"repos/{repo}/actions/artifacts/{item['id']}/zip"],
+            stdout=output,
+            check=True,
+        )
+        output.seek(0)
+        if "sha256:" + hashlib.file_digest(output, "sha256").hexdigest() != item["digest"]:
+            raise ValueError(f"{name}: downloaded archive differs from GitHub artifact digest")
+        with zipfile.ZipFile(output) as archive:
+            files = [info for info in archive.infolist() if not info.is_dir()]
+            if len({info.filename for info in files}) != len(files):
+                raise ValueError(f"{name}: duplicate ZIP member")
+            return {info.filename: archive.read(info) for info in files}
+
+
+def verify(repo, run_id, commit, expected_sdk):
+    endpoint = f"actions/runs/{run_id}"
+    run = json.loads(api(repo, endpoint))
+    if (
+        run["path"] != ".github/workflows/atfe-runtime.yml"
+        or run["head_sha"] != commit
+        or run["conclusion"] != "success"
+    ):
+        raise ValueError("expected a successful Core runtime run for the specified head commit")
+    jobs = {job["name"]: job["conclusion"] for job in pages(repo, endpoint + "/jobs", "jobs")}
+    for model in MODELS:
+        name = (
+            "HP48gII independent Stock entry and return"
+            if model == "hp48gii"
+            else f"{model} independent Notebook save and relaunch"
+        )
+        if jobs.get(name) != "success":
+            raise ValueError(f"{name}: original-ROM job did not pass")
+
+    artifacts = list(pages(repo, endpoint + "/artifacts", "artifacts"))
+    sdk = download(repo, artifacts, "verified-sdk")
+    if set(sdk) != {"hpclang-sdk.zip"}:
+        raise ValueError("expected the SDK artifact to contain hpclang-sdk.zip")
+    digest = hashlib.sha256(sdk["hpclang-sdk.zip"]).hexdigest()
+    if expected_sdk and digest != expected_sdk:
+        raise ValueError("downloaded SDK differs from the expected local release archive")
+    print(f"{run['event']} run {run_id} on {run['head_branch']} at {commit}")
+    with zipfile.ZipFile(io.BytesIO(sdk["hpclang-sdk.zip"])) as archive:
+        helper = archive.read("share/hpclang/examples/notebook/prepare-port1.py")
+    print("SDK SHA-256:", digest)
+    manifests = download(repo, artifacts, "independent-notebook-inputs")
+    for model in MODELS:
+        classic = model in ("hp49gplus", "hp50g")
+        suffix = "empty-port1" if classic else "independent"
+        files = download(repo, artifacts, f"notebook-{model}-{suffix}")
+        if classic and files.pop("prepare-port1.py", None) != helper:
+            raise ValueError(f"{model}: preparation script differs from the verified SDK")
+        if classic:
+            expected = {"USER.HP", "COPY.HP", "DATA.HP"}
+        elif model == "hp48gii":
+            expected = {"notebook-independent.hp", "notebook-independent-port0.hp"}
+        else:
+            expected = {"HPGCC000.000", "HP39DIR.000", "HP39DIR.CUR", "HPCRESET.000"}
+        if set(files) != expected:
+            raise ValueError(f"{model}: unexpected transfer file set")
+        hashes = {f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()}
+        lines = manifests[f"{model}/transfer.sha256"].decode("ascii").splitlines()
+        if len(lines) != len(files) or set(lines) != hashes:
+            raise ValueError(f"{model}: transfers differ from verified inputs")
+        print(f"{model}: original-ROM job passed, {len(files)} transfer files verified")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=int, help="CI / Core runtime run ID")
+    parser.add_argument("--commit", required=True, help="expected full GitHub run head SHA")
+    parser.add_argument("--repo", default="maxmixalex/hpclang", help="GitHub OWNER/REPO")
+    parser.add_argument("--sdk-sha256", help="compare the inner SDK ZIP with a local release build")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
+        parser.error("--commit requires a full lowercase Git commit SHA")
+    try:
+        verify(args.repo, args.run, args.commit, args.sdk_sha256)
+    except (
+        KeyError,
+        OSError,
+        ValueError,
+        subprocess.CalledProcessError,
+        zipfile.BadZipFile,
+    ) as exc:
+        parser.exit(1, f"{exc}\n")
+
+
+if __name__ == "__main__":
+    main()

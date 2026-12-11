@@ -320,10 +320,17 @@ def configuration_recovery(args, clean):
         execute=False,
         package_name="recovery-library.hp",
         remote_commands=[
-            "-95 CF HOME 'RECOVERY' RCL 2 STO 'RECOVERY' PURGE",
+            "-95 CF HOME \"user\" 'HPCBOOT' STO",
+            r"""\{171} HPCBOOT "S" + 'HPCBOOT' STO \{187} 'STARTUP' STO""",
+            "'RECOVERY' RCL 2 STO 'RECOVERY' PURGE",
             "\"hpclang recovery\" 'HPCKEEP' STO",
         ],
     )
+    deposited = native_words(
+        (installed / "state/sram").read_bytes(), (installed / "state/flash").read_bytes()
+    )
+    if home_string(deposited, b"HPCBOOT") != b"user":
+        raise RuntimeError("Installing the recovery library ran the existing user STARTUP")
     protected = slice(fault_bank, fault_bank + 0x20000)
     if (installed / "state/flash").read_bytes()[protected] != (
         installation_source / "flash"
@@ -355,8 +362,12 @@ def configuration_recovery(args, clean):
         read = native_words(
             (phase / "state/sram").read_bytes(), (phase / "state/flash").read_bytes()
         )
-        if check_home and home_string(read, b"HPCKEEP") != b"hpclang recovery":
-            raise RuntimeError("Configuration recovery changed the HOME fixture string")
+        if check_home:
+            if home_string(read, b"HPCKEEP") != b"hpclang recovery":
+                raise RuntimeError("Configuration recovery changed the HOME fixture string")
+            previous = native_words((source / "sram").read_bytes(), (source / "flash").read_bytes())
+            if home_string(read, b"HPCBOOT") != home_string(previous, b"HPCBOOT") + b"S":
+                raise RuntimeError(f"{name}: the existing user STARTUP did not run exactly once")
         return phase / "state"
 
     baseline = boot(installed / "state", "configuration-clean")
@@ -799,6 +810,8 @@ def run(args):
                 "journal_retirement": args.retirement_build is not None,
                 "startup_recovery": args.retirement_build is not None,
                 "configuration_recovery": args.configuration_build is not None,
+                "existing_startup_once_per_retained_warmstart": args.configuration_build
+                is not None,
                 "configuration_authority": args.configuration_authority,
                 "guarded_reservation": args.configuration_authority,
                 "retirement_power_cut": retirement_cut,

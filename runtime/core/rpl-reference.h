@@ -202,17 +202,22 @@ struct hpclang_rpl_banked_backup_view
 };
 int hpclang_rpl_banked_backup_read(void *context, uint32_t address, uint8_t *value);
 
-/* Check each backup in the Stock Port 0 chain for references into the half-open
- * native address range. Validate the full chain, including records after a hit.
+/* Check Port 0 backups, library configurations and exported programs for references into
+ * the half-open native address range. Validate the chain through its terminator.
  * A known reference pins the range even when another edge is unresolved.
- * Without a hit, an unresolved edge returns UNSUPPORTED. Libraries are
- * validated as records but their contents need separate checks. */
-int hpclang_rpl_port0_backup_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+ * Without a hit, an unresolved edge returns UNSUPPORTED. Other library contents
+ * still need separate checks. */
+int hpclang_rpl_port0_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 
-/* Check live backups and library configuration programs in one mapped Port 2
- * bank. Other library contents and deleted records are outside this check. A clear result cannot
- * authorize a move. */
+/* Scan surviving Port 1 records for references into the ERAM-relative range.
+ * The old record starting at first is discarded by the caller's planned edit. */
+int hpclang_rpl_port1_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
+                                     uint32_t end);
+
+/* Check live backups, library configurations and exported programs in one mapped Port 2
+ * bank. Other library contents and deleted records are outside this check. A clear result
+ * cannot authorize a move. */
 int hpclang_rpl_flash_record_overlap(const struct hpclang_rpl_reader *reader, uint32_t first,
                                      uint32_t end);
 

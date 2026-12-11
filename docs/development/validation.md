@@ -1,5 +1,30 @@
 # Validation
 
+## Verify the published SDK and Notebook downloads
+
+Run the release check while the CI input manifests are available (one day).
+Use Python 3.11 or later and an authenticated GitHub CLI with Actions read access.
+For final qualification, select a successful **CI / Core runtime** push on main,
+supply its full commit and use the SHA-256 from the matching local SDK build.
+
+```sh
+python3 tests/sdk/verify-release.py RUN_ID --commit FULL_COMMIT --sdk-sha256 LOCAL_SDK_SHA256
+```
+
+The check requires six successful original-ROM jobs, fetches the eight artifacts
+by immutable ID, checks their archive digests and compares every public Notebook
+transfer with that run's input manifest. Both Port 1 preparation scripts must
+match the copy in the downloaded SDK. A PR run can be checked before integration
+using its head SHA. The output identifies the event, branch and commit.
+
+To repeat the original-ROM tests locally, download `x50ng-universal` from
+**E2E / Runtime** for the revision under test. Extract its
+`x50ng-universal.tar.gz` and pass the resulting `dist` directory to the
+Notebook runner with `--dist`. Put `dist/tools` on `PATH` and
+`dist/runtime-lib` on `LD_LIBRARY_PATH`. The HP48gII restore test uses the
+emulator's `seek-focus` action. The HP49g+/HP50g tests validate its native
+heap observations during Save and reopen.
+
 ## Installed SDK release reproducibility
 
 `tests/sdk/check.py` installs and relocates the SDK, then builds its external

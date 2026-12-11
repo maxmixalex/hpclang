@@ -1085,7 +1085,7 @@ with the same encoded record. This preserves the record address and performs
 no writes. For both replacement and removal, an absent name returns `ENOENT`.
 A requested change returns `EBUSY` if a suspended launcher root, user stack,
 TEMP, HOME, Port 0 backup, live Port 2 backup or Stock library catalog points
-into the affected range. The Port 2 check follows values inside backed-up
+into the affected range. The RAM and Flash record scans also follow pointers inside a library's configuration program and programs in its function link table. The Port 2 check follows values inside backed-up
 subdirectories across the six Flash banks without performing recovery or
 programming Flash. The same check covers the saved
 Saturn address registers D0 and D1 and all eight hardware return-stack slots.
