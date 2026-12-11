@@ -15,7 +15,10 @@ python3 tests/sdk/verify-release.py RUN_ID --final --commit FULL_COMMIT --sdk-sh
 The check requires six successful original-ROM jobs, fetches the eight artifacts
 by immutable ID, checks their archive digests and compares every public Notebook
 transfer with that run's input manifest. Both Port 1 preparation scripts must
-match the copy in the downloaded SDK. To check a PR before integration, omit
+match the copy in the downloaded SDK. Final qualification also checks the
+**E2E / Runtime** main push for the same commit. Its Stock Notebook and entry
+jobs must pass on all six models, backup on HP48gII, HP49g+ and HP50g, and SD
+export on HP49g+ and HP50g. To check a PR before integration, omit
 `--final` and supply its head SHA. The output identifies the event, branch and commit.
 
 To repeat the original-ROM tests locally, download `x50ng-universal` from
