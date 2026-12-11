@@ -6,14 +6,14 @@ The SDK and its Notebook input manifests are available for seven days on main
 and one day on pull requests. Run the release check within that window.
 Use Python 3.11 or later and an authenticated GitHub CLI with Actions read access.
 For final qualification, select a successful **CI / Core runtime** push on main,
-supply its full commit and use the SHA-256 from the matching local SDK build.
+and build the SDK locally from the same commit. Use the archive SHA-256 and the
+six Notebook manifests exported by `tests/sdk/check.py --independent-notebooks DIRECTORY`.
 
 ```sh
-python3 tests/sdk/verify-release.py RUN_ID --final --commit FULL_COMMIT --sdk-sha256 LOCAL_SDK_SHA256
+python3 tests/sdk/verify-release.py RUN_ID --final --commit FULL_COMMIT \
+  --sdk-sha256 LOCAL_SDK_SHA256 --local-notebooks DIRECTORY
 ```
 
-To compare each transfer with your own build, pass the directory exported by
-`tests/sdk/check.py --independent-notebooks DIRECTORY` as `--local-notebooks DIRECTORY`.
 The verifier checks all 20 published files against the six local manifests.
 
 Add `--output-dir hpclang-release` to keep the verified downloads. The new directory
