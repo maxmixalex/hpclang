@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -381,6 +382,7 @@ def main():
     if bool(args.aplet_tool) != bool(args.aplet_assets):
         parser.error("--aplet-tool and --aplet-assets must be provided together")
     root = Path(__file__).resolve().parents[2]
+    verify_aplet = runpy.run_path(str(root / "tools/verify-hp39-aplet.py"))["verify"]
     toolchain = Path(os.environ["ATFE"])
     env = dict(os.environ, PATH=str(toolchain / "bin") + os.pathsep + os.environ["PATH"])
     with tempfile.TemporaryDirectory(prefix="hpclang sdk ") as directory, ExitStack() as cleanup:
@@ -629,7 +631,8 @@ endforeach()
                     aplet = (bundle / "HPGCC000.000").read_bytes()
                     title = b"Tone" if name == "tone" else b"SDK example"
                     header = b"HP39BinB" + bytes([len(title)]) + title
-                    if not aplet.startswith(header) or embedded not in aplet:
+                    verify_aplet(wrapped, aplet)
+                    if not aplet.startswith(header):
                         raise AssertionError(f"{name}/{model}: invalid installable Aplet")
                     for asset in (
                         "HPCRESET.000",
@@ -854,10 +857,8 @@ endforeach()
                 for directory in (selected, repeated):
                     wrapped = (directory / "notebook-launchers" / f"{model}.hp").read_bytes()
                     aplet = (directory / bundle / "HPGCC000.000").read_bytes()
-                    if (
-                        not aplet.startswith(b"HP39BinB\x0bSDK example")
-                        or aplet.count(wrapped[8:]) != 1
-                    ):
+                    verify_aplet(wrapped, aplet)
+                    if not aplet.startswith(b"HP39BinB\x0bSDK example"):
                         raise AssertionError(
                             f"{model}: specialized Aplet launcher identity mismatch"
                         )
