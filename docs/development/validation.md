@@ -12,6 +12,14 @@ supply its full commit and use the SHA-256 from the matching local SDK build.
 python3 tests/sdk/verify-release.py RUN_ID --final --commit FULL_COMMIT --sdk-sha256 LOCAL_SDK_SHA256
 ```
 
+To compare each transfer with your own build, pass the directory exported by
+`tests/sdk/check.py --independent-notebooks DIRECTORY` as `--local-notebooks DIRECTORY`.
+The verifier checks all 20 published files against the six local manifests.
+
+Add `--output-dir hpclang-release` to keep the verified downloads. The new directory
+contains `hpclang-sdk.zip` and one Notebook folder per model. The HP49g+ and HP50g
+folders include the matching Port 1 preparation script.
+
 The check requires six successful original-ROM jobs, fetches the eight artifacts
 by immutable ID, checks their archive digests and compares every public Notebook
 transfer with that run's input manifest. Both Port 1 preparation scripts must

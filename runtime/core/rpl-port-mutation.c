@@ -929,7 +929,7 @@ int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_
         wrappers[i] = position + 15u * count;
         missing[count++] = target;
     }
-    result = hpclang_rpl_port1_check_attach_space(io, count);
+    result = hpclang_rpl_port1_preflight_attachment(io, number, count);
     if (result)
         return result;
     struct hpclang_rpl_catalog_repairs repairs = {0};

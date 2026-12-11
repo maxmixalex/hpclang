@@ -345,9 +345,9 @@ extern "C"
                                          uint32_t first, uint32_t second);
 
     struct hpclang_rpl_library_attachment_targets;
-    /* Check the combined RAM demand before creating missing cache wrappers for HOME. */
-    int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
-                                             unsigned missing_tables);
+    /* Check combined RAM demand and plan the HOME move before allocating wrappers. */
+    int hpclang_rpl_port1_preflight_attachment(const struct hpclang_rpl_mutation_io *io,
+                                               uint32_t number, unsigned missing_tables);
     /* Resolve both wrappers in one cache walk. On input, nonzero wrappers require an
      * exact cache object. On success, missing is a table mask and append is TEMPBOTTOM. */
     int

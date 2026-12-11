@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+from pathlib import Path
 import re
 import subprocess
 import tempfile
@@ -80,7 +81,17 @@ def download(repo, artifacts, name):
             return {info.filename: archive.read(info) for info in files}
 
 
-def verify(repo, run_id, commit, expected_sdk, *, final=False):
+def verify_transfers(model, files, manifest, source):
+    lines = manifest.decode("ascii").splitlines()
+    for name, data in files.items():
+        digest = hashlib.sha256(data).hexdigest()
+        if f"{digest}  {name}" not in lines:
+            raise ValueError(f"{model}/{name}: download differs from {source} manifest")
+    if len(lines) != len(files):
+        raise ValueError(f"{model}: unexpected entries in {source} manifest")
+
+
+def verify(repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=None):
     endpoint = f"actions/runs/{run_id}"
     run = json.loads(api(repo, endpoint))
     if (
@@ -115,6 +126,7 @@ def verify(repo, run_id, commit, expected_sdk, *, final=False):
         helper = archive.read("share/hpclang/examples/notebook/prepare-port1.py")
     print("SDK SHA-256:", digest)
     manifests = download(repo, artifacts, "independent-notebook-inputs")
+    transfers = {}
     for model in MODELS:
         classic = model in ("hp49gplus", "hp50g")
         suffix = "empty-port1" if classic else "independent"
@@ -129,11 +141,33 @@ def verify(repo, run_id, commit, expected_sdk, *, final=False):
             expected = {"HPGCC000.000", "HP39DIR.000", "HP39DIR.CUR", "HPCRESET.000"}
         if set(files) != expected:
             raise ValueError(f"{model}: unexpected transfer file set")
-        hashes = {f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()}
-        lines = manifests[f"{model}/transfer.sha256"].decode("ascii").splitlines()
-        if len(lines) != len(files) or set(lines) != hashes:
-            raise ValueError(f"{model}: transfers differ from verified inputs")
+        manifest = Path(model) / "transfer.sha256"
+        verify_transfers(model, files, manifests[manifest.as_posix()], "CI")
+        if local_notebooks is not None:
+            verify_transfers(model, files, (local_notebooks / manifest).read_bytes(), "local SDK")
         print(f"{model}: original-ROM job passed, {len(files)} transfer files verified")
+        if classic:
+            files["prepare-port1.py"] = helper
+        transfers[model] = files
+    if local_notebooks is not None:
+        print("All six Notebook downloads match the local SDK build")
+    return sdk["hpclang-sdk.zip"], transfers
+
+
+def save_downloads(destination, sdk, transfers):
+    # Publish the directory only after every verified file has been written.
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+        release = Path(temporary) / "release"
+        release.mkdir()
+        (release / "hpclang-sdk.zip").write_bytes(sdk)
+        for model, files in transfers.items():
+            directory = release / model
+            directory.mkdir()
+            for name, data in files.items():
+                (directory / name).write_bytes(data)
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"output directory already exists: {destination}")
+        release.rename(destination)
 
 
 def main():
@@ -145,6 +179,14 @@ def main():
     parser.add_argument(
         "--final", action="store_true", help="require a main push and local SDK hash"
     )
+    parser.add_argument(
+        "--local-notebooks", type=Path, help="compare with check.py --independent-notebooks output"
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="save the verified SDK and Notebook files in a new directory",
+    )
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         parser.error("--commit requires a full lowercase Git commit SHA")
@@ -153,7 +195,19 @@ def main():
     if args.sdk_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.sdk_sha256):
         parser.error("--sdk-sha256 requires a full lowercase SHA-256 digest")
     try:
-        verify(args.repo, args.run, args.commit, args.sdk_sha256, final=args.final)
+        if args.output_dir and (args.output_dir.exists() or args.output_dir.is_symlink()):
+            raise FileExistsError(f"output directory already exists: {args.output_dir}")
+        sdk, transfers = verify(
+            args.repo,
+            args.run,
+            args.commit,
+            args.sdk_sha256,
+            final=args.final,
+            local_notebooks=args.local_notebooks,
+        )
+        if args.output_dir:
+            save_downloads(args.output_dir, sdk, transfers)
+            print(f"Verified downloads saved to {args.output_dir}")
     except (
         KeyError,
         OSError,

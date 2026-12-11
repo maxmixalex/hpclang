@@ -935,9 +935,14 @@ static void test_port1_live_pins(void)
     /* The first exported DOCOL has only its prologue before the CRC.
      * Its unreadable body must not hide the second, independent export. */
     put_word(port0 + 74, 84 - 74);
-    /* The second export either invokes the DOCOL or names its ACPTR directly. */
-    for (unsigned offset = 39; offset <= 44; offset += 5) {
-        put_word(port0 + 79, (offset - 79u) & 0xfffff);
+    /* The second export can name a program, a list, or the ACPTR itself. */
+    const struct
+    {
+        uint32_t prologue, offset;
+    } exports[] = {{0x2d9d, 39}, {0x2a74, 39}, {0x2d9d, 44}};
+    for (unsigned i = 0; i < sizeof exports / sizeof exports[0]; ++i) {
+        put_word(port0 + 39, exports[i].prologue);
+        put_word(port0 + 79, (exports[i].offset - 79u) & 0xfffff);
         put_word(port0 + 84, 0x2d9d);
         uint32_t crc = 0;
         for (unsigned n = 5; n < 89; ++n)
