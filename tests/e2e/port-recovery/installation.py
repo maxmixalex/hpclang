@@ -24,6 +24,7 @@ from verify import (
 LIBRARY_ID = 1703
 IDENTITY_LIBRARY_ID = 1704
 BATCH_JOURNAL_SLOT = 0x1580B1
+BATCH_APPEND_BYTES = 0x1FEF8
 JOURNAL_SLOT = 0x160105
 AUTHORITY_SLOT = JOURNAL_SLOT + 4124
 TARGET = 0x140000
@@ -84,6 +85,7 @@ def generate_fixture(output):
         + f"#define EXPECTED_ADMISSION_BINDING {layout['admission_binding_nibble']}u\n"
         + f"#define EXPECTED_IDENTITY_NIBBLE {layout['identity_object_nibble']}u\n"
         + f"#define EXPECTED_BATCH_JOURNAL_SLOT {BATCH_JOURNAL_SLOT}u\n"
+        + f"#define BATCH_APPEND_BYTES {BATCH_APPEND_BYTES}u\n"
         + f"#define EXPECTED_JOURNAL_SLOT {JOURNAL_SLOT}u\n"
         + f"#define EXPECTED_AUTHORITY_SLOT {AUTHORITY_SLOT}u\n"
         + f"#define EXPECTED_TARGET {TARGET}u\n"
@@ -355,6 +357,8 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
 
 
 def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
+    from template import retry_backup
+
     target = 0x1C0000
     source = root / "batch-suffix"
     shutil.copytree(before, source)
@@ -364,6 +368,13 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
     original = bytes(flash[target : target + 3 * 4096])
     size = 2 * 4096 + 40
     flash[tail : tail + size] = b"\0" + (2 * size - 2).to_bytes(3, "little") + b"R" * (size - 4)
+    # Keep the request from fitting directly in another empty bank. A live
+    # backup also prevents that bank from competing as a reclaimable suffix.
+    for bank in range(0x140000, 0x200000, 0x20000):
+        end = free_tail(flash, bank)
+        if bank != target and bank + 0x20000 - end >= BATCH_APPEND_BYTES:
+            backup = retry_backup(64, f"B{bank // 0x20000:X}".encode("ascii"))
+            flash[end : end + len(backup)] = backup
     (source / "flash").write_bytes(flash)
     dest = root / "batch-staged"
     image = "installation-reclaim-batch"
@@ -781,6 +792,7 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
                 status="pass",
                 model=args.model,
                 suite="publication",
+                batch_append_request_bytes=BATCH_APPEND_BYTES,
                 batch_staging_flash_operations=batch_writes,
                 batch_replay_flash_operations=batch_replay,
                 batch_retirement_flash_operations=3,

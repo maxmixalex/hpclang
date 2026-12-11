@@ -159,10 +159,18 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
+    struct hpclang_rpl_flash_append_space space;
     int result;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
-    result =
-        hpclang_rpl_flash_plan_reclaim_slots(source, target, 3, scratch, sizeof scratch, slots);
+    result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
+    if (result)
+        return result;
+    /* Check the selected extent against this fixture's write authority. */
+    if (space.slot != target + 0x105u || space.sector_count != 3)
+        return HPCLANG_RPL_FLASH_NOSPACE;
+    uint32_t sector = space.slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
+    result = hpclang_rpl_flash_plan_reclaim_slots(source, sector, space.sector_count, scratch,
+                                                  sizeof scratch, slots);
     if (result)
         return result;
     /* The installed fixture owns only these three journal slots. */
@@ -171,8 +179,8 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
             return HPCLANG_RPL_FLASH_NOSPACE;
     owned_first = first;
     owned_end = first + 3u * sizeof scratch;
-    result =
-        hpclang_rpl_flash_stage_reserved_sectors(&io, target, 3, scratch, sizeof scratch, slots);
+    result = hpclang_rpl_flash_stage_reserved_sectors(&io, sector, space.sector_count, scratch,
+                                                      sizeof scratch, slots);
 #else
     /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
     for (unsigned i = 0; i < 3; ++i)
@@ -188,6 +196,11 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
         result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
                                                             sizeof scratch);
         if (!result && storage_result[1] != operations)
+            result = HPCLANG_RPL_FLASH_DIRTY;
+    }
+    if (!result) {
+        result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
+        if (!result && (space.slot != target + 0x105u || space.sector_count != 0))
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
 #endif
