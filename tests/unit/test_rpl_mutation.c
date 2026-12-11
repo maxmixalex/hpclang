@@ -4060,6 +4060,14 @@ static void test_port1_cache_registered_tables(void)
     assert(plan.calls == 1 && writes == prior && get_word(0x806e9, 5) == 0x83000 &&
            get_word(0x92005, 3) == 0);
     plan.result = HPCLANG_RPL_MUTATION_OK;
+    /* HOME needs to move the data stack even though the new wrappers live
+     * elsewhere. Refuse before allocating either wrapper if that move fails. */
+    rejected_read = get_word(DSKTOP, 5) + 0x100;
+    assert(hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                     plan_test_cache_growth,
+                                                     &plan) == HPCLANG_RPL_MUTATION_IO);
+    assert(writes == prior && plan.calls == 1 && get_word(0x806e9, 5) == 0x83000);
+    rejected_read = UINT32_MAX;
     /* Two wrappers fit in six cells, but HOME also needs its attachment record. */
     uint32_t avmem = get_word(AVMEM, 5);
     put_word(AVMEM, 5, 6);

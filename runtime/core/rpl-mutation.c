@@ -2096,8 +2096,8 @@ int hpclang_rpl_mutation_ensure_cache_acptr(const struct hpclang_rpl_mutation_io
     return hpclang_rpl_mutation_cache_acptr_insert(io, *position, target, bank, repairs);
 }
 
-int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
-                                         unsigned missing_tables)
+static int port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
+                                    unsigned missing_tables)
 {
     if (!missing_tables || missing_tables > 2)
         return HPCLANG_RPL_MUTATION_MALFORMED;
@@ -2178,8 +2178,8 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
     return hpclang_rpl_mutation_home_attach(io, number, wrappers[0], wrappers[1]);
 }
 
-int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,
-                                     uint32_t first, uint32_t second)
+static int home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number, uint32_t first,
+                       uint32_t second, int publish)
 {
     if (!io_ready(io))
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
@@ -2232,6 +2232,8 @@ int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, u
         if (nibble > 15)
             return HPCLANG_RPL_MUTATION_MALFORMED;
     }
+    if (!publish)
+        return HPCLANG_RPL_MUTATION_OK;
     result = commit_userob_shift(io, &geometry, &directories);
     if (!result)
         result = write_word(io, body - 13, 3, number);
@@ -2242,6 +2244,23 @@ int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, u
     if (!result)
         result = write_word(io, home - 13 + 5, 3, count + 1);
     return result ? HPCLANG_RPL_MUTATION_INCOMPLETE : HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,
+                                     uint32_t first, uint32_t second)
+{
+    return home_attach(io, number, first, second, 1);
+}
+
+int hpclang_rpl_port1_preflight_attachment(const struct hpclang_rpl_mutation_io *io,
+                                           uint32_t number, unsigned missing_tables)
+{
+    int result = port1_check_attach_space(io, missing_tables);
+    if (result)
+        return result;
+    /* Validate the HOME move before allocating wrappers. Their final addresses
+     * are resolved after growth, when the actual attachment is planned again. */
+    return home_attach(io, number, 0, 0, 0);
 }
 
 int hpclang_rpl_mutation_home_detach(const struct hpclang_rpl_mutation_io *io, uint32_t number)
