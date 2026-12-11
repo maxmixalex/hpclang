@@ -180,9 +180,9 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
-    struct hpclang_rpl_flash_append_space space;
     int result;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
+    struct hpclang_rpl_flash_append_space space;
     result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
     if (result)
         return result;
@@ -217,11 +217,6 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
         result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
                                                             sizeof scratch);
         if (!result && storage_result[1] != operations)
-            result = HPCLANG_RPL_FLASH_DIRTY;
-    }
-    if (!result) {
-        result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
-        if (!result && (space.slot != target + 0x105u || space.sector_count != 0))
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
 #endif

@@ -356,6 +356,31 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
+def verify_batch_append_restart(args, append, root, verify_busy_reads, emulator, completed):
+    reopened = root / "batch-append-restart"
+    reopened.mkdir()
+    shutil.copytree(append / "state", reopened / "state")
+    image = args.build / "installation-reclaim-batch-replay"
+    initialized = image.with_suffix(".bin").read_bytes()
+    package = image.with_suffix(".hp").read_bytes()
+    symbols = symbol_offsets(image.with_suffix(".elf"), args.nm)
+    sram = reopened / "state/sram"
+    ram = bytearray(sram.read_bytes())
+    base = verify_execution(ram, initialized, symbols, package, 0, BATCH_JOURNAL_SLOT)
+    # Invalidate the prior invocation's diagnostic in its own RAM workspace.
+    # A zero status after reset must have been written by the new invocation.
+    struct.pack_into("<I", ram, base + symbols["installation_result"] + 4, 0xFFFFFFFF)
+    sram.write_bytes(ram)
+    with emulator(
+        args, reopened, "22000 capture home\n24000 finish-install\n", ["--reset"], flash_busy=True
+    ) as child:
+        completed(child, 90)
+    require_stock_pc(reopened / "state")
+    require(verify_busy_reads(args, reopened) == 0, "Restart programmed the completed append")
+    verify_execution(sram.read_bytes(), initialized, symbols, package, 0, BATCH_JOURNAL_SLOT)
+    return reopened
+
+
 def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulator, completed):
     from template import retry_library, retry_record, word
     from verify import home_object
@@ -392,15 +417,9 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
         "Append changed the request in Port 1",
     )
 
-    reopened = root / "batch-append-restart"
-    reopened.mkdir()
-    shutil.copytree(append / "state", reopened / "state")
-    with emulator(
-        args, reopened, "22000 capture home\n24000 finish-install\n", ["--reset"], flash_busy=True
-    ) as child:
-        completed(child, 90)
-    require_stock_pc(reopened / "state")
-    require(verify_busy_reads(args, reopened) == 0, "Restart programmed the completed append")
+    reopened = verify_batch_append_restart(
+        args, append, root, verify_busy_reads, emulator, completed
+    )
     recall = root / "batch-append-recall"
     transfer(
         args,

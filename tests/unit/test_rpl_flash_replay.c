@@ -936,6 +936,16 @@ static void reclaim_suffix_test(void)
     uint32_t allocated;
     assert(!hpclang_rpl_flash_create_library(&io.flash, library, sizeof library, &allocated));
     assert(allocated == FIRST + live_end && !memcmp(flash + live_end, library, sizeof library));
+    /* A later startup sees the completed batch after the caller has reused
+     * its space. Only the immutable donor records still belong to this batch. */
+    reset_counters();
+    assert(!hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                       sizeof scratch));
+    assert(!erases && !programs && !memcmp(flash + live_end, library, sizeof library));
+    flash[slots[0] - FIRST + 24] ^= 1;
+    assert(hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
+                                                      sizeof scratch) == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!erases && !programs);
     memcpy(flash, original, sizeof flash);
     const uint32_t second_slot = slots[1];
     reset_counters();

@@ -846,7 +846,8 @@ enum reclaim_check
 {
     CHECK_RECORDS,
     CHECK_TARGETS,
-    CHECK_RETIREMENT
+    CHECK_RETIREMENT,
+    CHECK_CLOSED
 };
 
 static int load_reclaim_record(const struct hpclang_rpl_flash_io *flash, uint32_t slot,
@@ -860,7 +861,9 @@ static int load_reclaim_record(const struct hpclang_rpl_flash_io *flash, uint32_
         *status = scratch[0];
     /* Retirement only clears bits of READY. Normalize the private copy so
      * decoding still checks the immutable record, CRC and slot binding. */
-    if (check == CHECK_RETIREMENT && (scratch[0] & 0x7eu) == scratch[0])
+    if (check == CHECK_CLOSED && scratch[0] != 0)
+        return HPCLANG_RPL_FLASH_DIRTY;
+    if ((check == CHECK_CLOSED || check == CHECK_RETIREMENT) && (scratch[0] & 0x7eu) == scratch[0])
         scratch[0] = 0x7eu;
     uint32_t destination;
     if (hpclang_rpl_flash_sector_decode(flash->first, flash->end, slot, scratch, bytes,
@@ -905,7 +908,7 @@ static int check_reclaim_sectors(const struct hpclang_rpl_flash_io *flash, uint3
             return result;
         if (status && pending == count)
             pending = i;
-        if (check != CHECK_RECORDS) {
+        if (check == CHECK_TARGETS || check == CHECK_RETIREMENT) {
             for (uint32_t offset = 0; offset < sector; offset += 2u) {
                 uint16_t word;
                 if (!flash->read16(flash->context, destination + offset, &word) ||
@@ -1004,6 +1007,12 @@ int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_re
     uint8_t status;
     if (!load_bytes(&io->flash, slots[count - 1], &status, 1))
         return HPCLANG_RPL_FLASH_DIRTY;
+    /* Retirement proceeds in order. After every journal is closed its
+     * destination can hold a new allocation. Verify each donor's status,
+     * checksum, slot and destination without touching the released sectors. */
+    if (!status)
+        return check_reclaim_sectors(&io->flash, target, slots, count, scratch, capacity,
+                                     CHECK_CLOSED, NULL, NULL);
     if ((status & 0x7eu) == 0x7eu && status != 0x7eu) {
         int result = hpclang_rpl_flash_finish_staging_sectors(&io->flash, target, slots, count,
                                                               scratch, capacity);

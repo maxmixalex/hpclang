@@ -210,8 +210,10 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
 
 /* Complete an authorized reclamation from any phase, including unpublished
  * journal bodies. The caller must have retained exclusive ownership of the
- * original target and every ordered donor reservation since the plan was made,
- * and must have authorized erasure. Keep that ownership on error. */
+ * ordered donor records since planning, and the target until retirement, and
+ * must have authorized erasure. Keep ownership on error. A later call with
+ * all donors verifiably closed leaves the released target alone, including
+ * allocations made since retirement. This does not validate those allocations. */
 int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
                                                uint32_t target, const uint32_t *slots,
                                                uint32_t count, uint8_t *scratch, uint32_t capacity);
