@@ -56,7 +56,7 @@ static void set_word(uint32_t at, uint32_t value, unsigned count)
         value >>= 4;
     }
 }
-static int create_reservation(const uint32_t *map,
+static int create_reservation(const struct hpclang_rpl_flash_io *flash, const uint32_t *map,
                               const struct hpclang_rpl_flash_installed_recovery *planned)
 {
     struct hpclang_rpl_stock_memory memory;
@@ -76,11 +76,9 @@ static int create_reservation(const uint32_t *map,
     set_word(5, 5 + 2 * CAPACITY, 5);
     for (unsigned i = 0; i < CAPACITY; ++i)
         reservation.data[5 + i] = (uint8_t)(i * 37 + 11);
-    uint32_t crc = 0;
-    for (unsigned i = 0; i < 4; ++i)
-        crc |= (uint32_t)planned_journal[sizeof planned_journal - 4 + i] << (8u * i);
-    if (!hpclang_rpl_recovery_reservation_header(expected_identity, planned, crc, CAPACITY,
-                                                 reservation.data + 5))
+    if (!hpclang_rpl_recovery_reservation_bind_journal(flash, planned, expected_identity,
+                                                       planned_journal, sizeof planned_journal,
+                                                       CAPACITY, reservation.data + 5))
         return HPCLANG_RPL_MUTATION_MALFORMED;
     return hpclang_rpl_recovery_reservation_create(&io, (const uint8_t *)"HPCLEASE", 8,
                                                    (const struct hpclang_object *)&reservation,
@@ -181,11 +179,9 @@ static int begin_creation(const uint32_t *map, const struct hpclang_rpl_flash_io
     if (!source->read16(source->context, CREATION_SLOT & ~1u, &marker) || (marker >> 8) != 255)
         return HPCLANG_RPL_FLASH_OCCUPIED;
     uint8_t header[80];
-    uint32_t crc = 0;
-    for (unsigned i = 0; i < 4; ++i)
-        crc |= (uint32_t)planned_journal[sizeof planned_journal - 4 + i] << (8 * i);
-    if (!hpclang_rpl_recovery_reservation_header(expected_identity, planned, crc, CAPACITY,
-                                                 header) ||
+    if (!hpclang_rpl_recovery_reservation_bind_journal(source, planned, expected_identity,
+                                                       planned_journal, sizeof planned_journal,
+                                                       CAPACITY, header) ||
         hpclang_rpl_flash_creation_encode(source->first, source->end, CREATION_SLOT, header,
                                           (const uint8_t *)"HPCLEASE", 8, creation_intent,
                                           sizeof creation_intent))
@@ -453,7 +449,7 @@ int hpclang_installation_publish(const uint32_t *map, const struct hpclang_rpl_f
     if (result)
         return result;
 #endif
-    result = create_reservation(map, &planned);
+    result = create_reservation(io, map, &planned);
     reservation_result[0] = (uint32_t)result;
     if (result == HPCLANG_RPL_MUTATION_INCOMPLETE) {
         /* The directory/arena may already have changed. Do not publish Flash

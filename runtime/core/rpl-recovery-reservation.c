@@ -48,6 +48,25 @@ int hpclang_rpl_recovery_reservation_header(
     return 1;
 }
 
+int hpclang_rpl_recovery_reservation_bind_journal(
+    const struct hpclang_rpl_flash_io *flash,
+    const struct hpclang_rpl_flash_installed_recovery *installed,
+    const uint8_t identity[HPCLANG_RPL_RECOVERY_IDENTITY_BYTES], const uint8_t *journal,
+    uint32_t journal_bytes, uint32_t capacity,
+    uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES])
+{
+    uint32_t target;
+    const uint8_t *image;
+    enum hpclang_rpl_flash_sector_phase phase;
+    if (!flash || !installed ||
+        hpclang_rpl_flash_sector_inspect(flash->first, flash->end, installed->journal_slot, journal,
+                                         journal_bytes, &target, &image, &phase) ||
+        phase != HPCLANG_RPL_FLASH_SECTOR_READY || target != installed->target)
+        return 0;
+    return hpclang_rpl_recovery_reservation_header(
+        identity, installed, read_le32(journal + journal_bytes - 4u), capacity, header);
+}
+
 static int read_word(const struct hpclang_rpl_reader *reader, uint32_t address, unsigned count,
                      uint32_t *word)
 {

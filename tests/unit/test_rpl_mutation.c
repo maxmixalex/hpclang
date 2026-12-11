@@ -680,6 +680,40 @@ struct reservation_fault
     unsigned calls, cut, mode, address;
 };
 
+static void test_reservation_binds_ready_journal(void)
+{
+    const struct hpclang_rpl_flash_io flash = {.first = 0x140000, .end = 0x200000};
+    struct hpclang_rpl_flash_installed_recovery installed = {0x180105, 0x160105, 0x161121,
+                                                             0x140000};
+    uint8_t identity[48] = "HPCROOT1";
+    identity[9] = 2;
+    identity[12] = 16;
+    uint8_t image[HPCLANG_RPL_FLASH_SECTOR_BYTES] = {0};
+    uint8_t journal[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    assert(!hpclang_rpl_flash_sector_encode(flash.first, flash.end, installed.journal_slot,
+                                            installed.target, image, journal, sizeof journal));
+    uint8_t header[80], expected[80];
+    uint32_t crc = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        crc |= (uint32_t)journal[sizeof journal - 4 + i] << (8 * i);
+    assert(hpclang_rpl_recovery_reservation_header(identity, &installed, crc, 512, expected));
+    assert(hpclang_rpl_recovery_reservation_bind_journal(&flash, &installed, identity, journal,
+                                                         sizeof journal, 512, header));
+    assert(!memcmp(header, expected, sizeof header));
+    installed.target += HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    assert(!hpclang_rpl_recovery_reservation_bind_journal(&flash, &installed, identity, journal,
+                                                          sizeof journal, 512, header));
+    installed.target -= HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    journal[24] ^= 1;
+    assert(!hpclang_rpl_recovery_reservation_bind_journal(&flash, &installed, identity, journal,
+                                                          sizeof journal, 512, header));
+    journal[24] ^= 1;
+    journal[0] = 0; /* A retired journal retains its original image CRC. */
+    assert(!hpclang_rpl_recovery_reservation_bind_journal(&flash, &installed, identity, journal,
+                                                          sizeof journal, 512, header));
+    assert(!memcmp(header, expected, sizeof header));
+}
+
 static void test_recovery_reservation_binding(void)
 {
     setup(1u);
@@ -5488,6 +5522,7 @@ int main(void)
     test_recovery_reservation_discard_created();
     test_recovery_reservation_hidden_preflight();
     test_recovery_creation_commit();
+    test_reservation_binds_ready_journal();
     test_recovery_reservation_binding();
     test_named_create_nospace_is_non_mutating();
     test_named_remove_oldest_preserves_reference();

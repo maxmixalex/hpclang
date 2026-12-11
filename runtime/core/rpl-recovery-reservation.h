@@ -20,6 +20,17 @@ int hpclang_rpl_recovery_reservation_header(
     const struct hpclang_rpl_flash_installed_recovery *installed, uint32_t journal_crc,
     uint32_t capacity, uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES]);
 
+/* Bind a fresh reservation to an encoded READY journal in RAM. Check its slot,
+ * target, image CRC and phase against the installation before producing the header.
+ * Uses only the flash bounds. The caller supplies the trusted installation and identity.
+ * Returns 1 on success; on failure returns 0 and leaves the output unchanged. */
+int hpclang_rpl_recovery_reservation_bind_journal(
+    const struct hpclang_rpl_flash_io *flash,
+    const struct hpclang_rpl_flash_installed_recovery *installed,
+    const uint8_t identity[HPCLANG_RPL_RECOVERY_IDENTITY_BYTES], const uint8_t *journal,
+    uint32_t journal_bytes, uint32_t capacity,
+    uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES]);
+
 /* Compare a native string's exact capacity and complete header against the
  * current trusted binding. The remaining payload is disposable workspace.
  * Returns 1 for a match, 0 for a different type/capacity/header, -1 for invalid
