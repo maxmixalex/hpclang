@@ -100,9 +100,9 @@ def emulator(
     if usb is not None:
         env["HPCLANG_X50NG_USB0"] = str(usb)
         env["HPCLANG_E2E_HOST_GATE_FILE"] = str(phase / "complete")
-        if power_cut is not None:
-            operation, reads, mask = power_cut
-            env["HPCLANG_X50NG_FLASH_POWER_CUT"] = f"{operation}:{reads}:{mask:x}"
+    if power_cut is not None:
+        operation, reads, mask = power_cut
+        env["HPCLANG_X50NG_FLASH_POWER_CUT"] = f"{operation}:{reads}:{mask:x}"
     if args.flash_busy_reads and (usb is not None or flash_busy):
         env["HPCLANG_X50NG_FLASH_BUSY_READS"] = str(args.flash_busy_reads)
     if reset_checkpoint:

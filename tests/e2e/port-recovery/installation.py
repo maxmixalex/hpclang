@@ -13,6 +13,7 @@ from reservation import packager, reader
 from verify import (
     installed_recovery,
     verify_flash,
+    verify_restart,
     nibbles,
     require,
     require_stock_pc,
@@ -353,7 +354,7 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
-def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
+def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
     target = 0x1C0000
     source = root / "batch-suffix"
     shutil.copytree(before, source)
@@ -461,39 +462,45 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads):
         # all journals must survive intact for the new invocation.
         cut = root / "batch-cut"
         mask = 0x5555
+        installed = root / "batch-startup-installed"
         transfer(
             args,
-            cut,
-            published,
+            installed,
+            before,
             args.build,
-            "RCREPLAY",
-            (per_sector[-1] + 1, args.flash_busy_reads // 2, mask),
+            "STARTUP",
+            execute=False,
             package_name=image + ".hp",
         )
+        require(verify_busy_reads(args, installed) == 0, "Installing STARTUP wrote Flash")
+        cut.mkdir()
+        shutil.copytree(installed / "state", cut / "state")
+        shutil.copyfile(published / "flash", cut / "state/flash")
+        sequence = "22000 capture home\n24000 finish-install\n"
+        with emulator(
+            args,
+            cut,
+            sequence,
+            ["--reset"],
+            flash_busy=True,
+            power_cut=(per_sector[-1] + 1, args.flash_busy_reads // 2, mask),
+        ) as child:
+            require(child.wait(timeout=90) == 86, "Warmstart missed the requested erase cutoff")
         torn = bytearray((published / "flash").read_bytes())
         torn[target + 8192 : target + 12288] = original[8192:]
         for i in range(target + 4096, target + 8192):
             torn[i] |= mask >> (8 * (i % 2)) & 255
         require((cut / "state/flash").read_bytes() == torn, "Unexpected torn second sector")
-        restart = root / "batch-restart"
-        shutil.copytree(before, restart)
-        shutil.copyfile(cut / "state/flash", restart / "flash")
-        resumed = root / "batch-resumed"
-        transfer(args, resumed, restart, args.build, "RCREPLAY", package_name=image + ".hp")
-        verify_probe(
-            before,
-            resumed / "state",
-            args.build,
-            args.nm,
-            0,
-            first,
-            image=image,
-            expected_flash=flash,
-        )
-        require(
-            verify_busy_reads(args, resumed) == total - per_sector[-1],
-            "Resume rewrote a completed sector or skipped remaining work",
-        )
+        previous = cut
+        for name, writes in (("batch-resumed", total - per_sector[-1]), ("batch-rechecked", 0)):
+            phase = root / name
+            phase.mkdir()
+            shutil.copytree(previous / "state", phase / "state")
+            with emulator(args, phase, sequence, ["--reset"], flash_busy=True) as child:
+                completed(child, 90)
+            verify_restart(before, replay / "state", phase / "state")
+            require(verify_busy_reads(args, phase) == writes, "Unexpected warmstart write count")
+            previous = phase
         # Cut the second journal close after the first status is already zero.
         close_cut = root / "batch-close-cut"
         second = first + 4124
@@ -757,7 +764,7 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
     batch_writes, batch_replay = verify_batch_staging(
-        args, before, root, transfer, verify_busy_reads
+        args, before, root, transfer, verify_busy_reads, emulator, completed
     )
     run_publication(
         args,
@@ -779,6 +786,7 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
                 batch_retirement_flash_operations=3,
                 batch_staging_restart=args.flash_busy_reads >= 2,
                 batch_middle_erase_restart=args.flash_busy_reads >= 2,
+                batch_automatic_warmstart=args.flash_busy_reads >= 2,
                 batch_retirement_restart=args.flash_busy_reads >= 2,
                 slot=slot,
                 bytes=size,
