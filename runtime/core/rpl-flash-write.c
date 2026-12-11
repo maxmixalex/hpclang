@@ -1360,6 +1360,27 @@ int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *
     return stage_reclaim_sectors(io, target, count, scratch, capacity, reserved, NULL);
 }
 
+int hpclang_rpl_flash_stage_append_reclaim(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           const struct hpclang_rpl_flash_append_space *owned,
+                                           const uint32_t *reserved, uint8_t *scratch,
+                                           uint32_t capacity)
+{
+    struct hpclang_rpl_port_entry entry;
+    if (!owned || !owned->sector_count || !reserved || !decode_record(record, bytes, &entry) ||
+        (entry.prologue != 0x02b40u && entry.prologue != 0x02b62u))
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_append_space selected;
+    int result = plan_append_space(io, bytes, &selected, 1, &entry);
+    if (result)
+        return result;
+    if (selected.slot != owned->slot || selected.sector_count != owned->sector_count)
+        return HPCLANG_RPL_FLASH_OCCUPIED;
+    uint32_t sector = selected.slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
+    return hpclang_rpl_flash_stage_reserved_sectors(io, sector, selected.sector_count, scratch,
+                                                    capacity, reserved);
+}
+
 int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
                                              const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity)

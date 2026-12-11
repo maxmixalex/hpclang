@@ -381,11 +381,9 @@ def verify_batch_append_restart(args, append, root, verify_busy_reads, emulator,
     return reopened
 
 
-def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulator, completed):
-    from template import retry_library, retry_record, word
-    from verify import home_object
+def supply_batch_request(source, record):
+    from template import retry_record, word
 
-    record = retry_library(123, BATCH_APPEND_BYTES)
     # Supply the caller's bytes in a Port 1 backup containing a native string.
     # The Stock USB server can then launch the small writer without duplicating
     # a nearly bank-sized request in its main RAM.
@@ -394,14 +392,23 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
     size = 5 + len(fields) + len(payload) + 5 + 1 + 4
     content = word(size) + fields + payload + word(0x2911) + "0"
     backup = retry_record(0x2B62, content, 4 + (5 + size) // 2)[4:]
-    source = root / "batch-append-source"
-    shutil.copytree(before, source)
     ram = bytearray((source / "sram").read_bytes())
     require(ram[0x20000:0x40000] == bytes(0x20000), "Request fixture needs empty Port 1")
     require(backup[14 : 14 + len(record)] == record, "Request is misaligned")
     ram[0x20000 : 0x20000 + len(backup)] = backup
     (source / "sram").write_bytes(ram)
 
+    return ram[0x20000:0x40000]
+
+
+def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulator, completed):
+    from template import retry_library
+    from verify import home_object
+
+    record = retry_library(123, BATCH_APPEND_BYTES)
+    source = root / "batch-append-source"
+    shutil.copytree(before, source)
+    request_bank = supply_batch_request(source, record)
     image = "installation-reclaim-batch-append"
     append = root / "batch-append"
     transfer(args, append, source, args.build, "RCAPP", package_name=image + ".hp")
@@ -413,7 +420,7 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
     )
     require(verify_busy_reads(args, append) > 0, "Recovered slot was never programmed")
     require(
-        (append / "state/sram").read_bytes()[0x20000:0x40000] == ram[0x20000:0x40000],
+        (append / "state/sram").read_bytes()[0x20000:0x40000] == request_bank,
         "Append changed the request in Port 1",
     )
 
@@ -445,11 +452,12 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
 
 
 def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
-    from template import retry_backup
+    from template import retry_backup, retry_library
 
     target = 0x1C0000
     source = root / "batch-suffix"
     shutil.copytree(before, source)
+    supply_batch_request(source, retry_library(123, BATCH_APPEND_BYTES))
     flash = bytearray((source / "flash").read_bytes())
     tail = free_tail(flash, target)
     require(tail == target + 0x105, "Batch fixture needs an empty target bank")
@@ -466,6 +474,17 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
     (source / "flash").write_bytes(flash)
     dest = root / "batch-staged"
     image = "installation-reclaim-batch"
+    conflict = root / "batch-duplicate-source"
+    shutil.copytree(source, conflict)
+    duplicate_flash = bytearray(flash)
+    existing = retry_library(123, 28)
+    donor = free_tail(duplicate_flash, BATCH_JOURNAL_SLOT & ~0x1FFFF)
+    duplicate_flash[donor : donor + len(existing)] = existing
+    (conflict / "flash").write_bytes(duplicate_flash)
+    rejected = root / "batch-duplicate"
+    transfer(args, rejected, conflict, args.build, "RCBATCH", package_name=image + ".hp")
+    verify_probe(conflict, rejected / "state", args.build, args.nm, -6, 0xFFFFFFFF, image=image)
+    require(verify_busy_reads(args, rejected) == 0, "Duplicate request programmed Flash")
     transfer(args, dest, source, args.build, "RCBATCH", package_name=image + ".hp")
     # Independently select the first donor with room for a journal. Both ROM
     # fixtures have room for all three there. Compare the entire Flash image.
