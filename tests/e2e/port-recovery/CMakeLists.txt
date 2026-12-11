@@ -133,7 +133,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/installation.py"
     "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
 set(installation_witnesses installation installation-transaction installation-reclaim installation-reclaim-batch
-        installation-reclaim-batch-replay installation-publication
+        installation-reclaim-batch-replay installation-reclaim-batch-append installation-publication
         installation-cancellation installation-identity installation-reservation-failure
         installation-store installation-cleanup installation-staging installation-abort
         installation-activation-reject installation-creation installation-creation-admission
@@ -235,6 +235,8 @@ foreach(witness IN LISTS installation_witnesses)
         if(witness STREQUAL "installation-reclaim-batch-replay")
             target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c")
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_REPLAY_BATCH)
+        elseif(witness STREQUAL "installation-reclaim-batch-append")
+            target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_APPEND_BATCH)
         endif()
     elseif(witness STREQUAL "installation-transaction" OR witness STREQUAL "installation-reclaim")
         if(witness STREQUAL "installation-reclaim")

@@ -356,6 +356,75 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
+def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulator, completed):
+    from template import retry_library, retry_record, word
+    from verify import home_object
+
+    record = retry_library(123, BATCH_APPEND_BYTES)
+    # Supply the caller's bytes in a Port 1 backup containing a native string.
+    # The Stock USB server can then launch the small writer without duplicating
+    # a nearly bank-sized request in its main RAM.
+    payload = word(0x2A2C) + word(5 + 2 * len(record)) + nibbles(record)
+    fields = word(2, 2) + nibbles(b"RQ") + word(2, 2)
+    size = 5 + len(fields) + len(payload) + 5 + 1 + 4
+    content = word(size) + fields + payload + word(0x2911) + "0"
+    backup = retry_record(0x2B62, content, 4 + (5 + size) // 2)[4:]
+    source = root / "batch-append-source"
+    shutil.copytree(before, source)
+    ram = bytearray((source / "sram").read_bytes())
+    require(ram[0x20000:0x40000] == bytes(0x20000), "Request fixture needs empty Port 1")
+    require(backup[14 : 14 + len(record)] == record, "Request is misaligned")
+    ram[0x20000 : 0x20000 + len(backup)] = backup
+    (source / "sram").write_bytes(ram)
+
+    image = "installation-reclaim-batch-append"
+    append = root / "batch-append"
+    transfer(args, append, source, args.build, "RCAPP", package_name=image + ".hp")
+    expected = bytearray((before / "flash").read_bytes())
+    slot = 0x1C0105
+    expected[slot : slot + len(record)] = record
+    verify_probe(
+        source, append / "state", args.build, args.nm, 0, slot, image=image, expected_flash=expected
+    )
+    require(verify_busy_reads(args, append) > 0, "Recovered slot was never programmed")
+    require(
+        (append / "state/sram").read_bytes()[0x20000:0x40000] == ram[0x20000:0x40000],
+        "Append changed the request in Port 1",
+    )
+
+    reopened = root / "batch-append-restart"
+    reopened.mkdir()
+    shutil.copytree(append / "state", reopened / "state")
+    with emulator(
+        args, reopened, "22000 capture home\n24000 finish-install\n", ["--reset"], flash_busy=True
+    ) as child:
+        completed(child, 90)
+    require_stock_pc(reopened / "state")
+    require(verify_busy_reads(args, reopened) == 0, "Restart programmed the completed append")
+    recall = root / "batch-append-recall"
+    transfer(
+        args,
+        recall,
+        reopened / "state",
+        args.build,
+        "RCAPP",
+        installed=True,
+        execute=False,
+        remote_commands=["HOME :2:123 RCL 'BIGREAD' STO"],
+        execution_ms=5000,
+    )
+    require_stock_pc(recall / "state")
+    require((recall / "state/flash").read_bytes() == expected, "Restart or recall changed Flash")
+    read = reader(recall / "state")
+    address = home_object(read, b"BIGREAD")
+    obj = nibbles(record[4:])
+    span = 5 + int(obj[5:10][::-1], 16)
+    require(
+        all(read(address + i, 1) == int(obj[i], 16) for i in range(span)),
+        "Stock recalled different library contents",
+    )
+
+
 def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
     from template import retry_backup
 
@@ -512,6 +581,9 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
             verify_restart(before, replay / "state", phase / "state")
             require(verify_busy_reads(args, phase) == writes, "Unexpected warmstart write count")
             previous = phase
+        verify_batch_append(
+            args, previous / "state", root, transfer, verify_busy_reads, emulator, completed
+        )
         # Cut the second journal close after the first status is already zero.
         close_cut = root / "batch-close-cut"
         second = first + 4124
@@ -798,6 +870,7 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
                 batch_retirement_flash_operations=3,
                 batch_staging_restart=args.flash_busy_reads >= 2,
                 batch_middle_erase_restart=args.flash_busy_reads >= 2,
+                batch_append_stock_recall=args.flash_busy_reads >= 2,
                 batch_automatic_warmstart=args.flash_busy_reads >= 2,
                 batch_retirement_restart=args.flash_busy_reads >= 2,
                 slot=slot,

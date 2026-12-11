@@ -150,6 +150,27 @@ static int erase_owned(void *context, uint32_t address)
 #endif
 int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
 {
+#ifdef HPCLANG_INSTALLATION_APPEND_BATCH
+    /* The Stock fixture provides the complete request in the string of a Port 1
+     * backup named RQ. Its first payload byte is 14 bytes into the bank. */
+    const uint32_t target_slot = 0x1c0105u;
+    const uint8_t *record = (const void *)0x0802000eu;
+    volatile const uint32_t *l1 = (const void *)0x07f00000u;
+    if ((l1[0x80] & 0xfff00c03u) != 0x08000c02u)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_append_space space;
+    int result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
+    if (result || space.slot != target_slot || space.sector_count)
+        return result ? result : HPCLANG_RPL_FLASH_NOSPACE;
+    uint64_t now;
+    if (hpclang_time_read_us(&now))
+        return HPCLANG_RPL_FLASH_FAILED;
+    owned_first = target_slot;
+    owned_end = target_slot + BATCH_APPEND_BYTES;
+    struct hpclang_rpl_flash_io io = *source;
+    io.program16 = program_owned;
+    return hpclang_rpl_flash_create_library(&io, record, BATCH_APPEND_BYTES, slot);
+#else
     static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
     uint32_t slots[3];
     uint64_t now;
@@ -210,6 +231,7 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     if (!result)
         *slot = slots[0];
     return result;
+#endif
 }
 #endif
 
