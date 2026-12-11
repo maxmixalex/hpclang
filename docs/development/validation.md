@@ -2,7 +2,8 @@
 
 ## Verify the published SDK and Notebook downloads
 
-Run the release check while the CI input manifests are available (one day).
+The SDK and its Notebook input manifests are available for seven days on main
+and one day on pull requests. Run the release check within that window.
 Use Python 3.11 or later and an authenticated GitHub CLI with Actions read access.
 For final qualification, select a successful **CI / Core runtime** push on main,
 supply its full commit and use the SHA-256 from the matching local SDK build.

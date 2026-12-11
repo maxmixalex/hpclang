@@ -538,7 +538,7 @@ jobs:
           name: independent-notebook-inputs
           path: build/independent-notebook-inputs/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ github.ref == 'refs/heads/main' && 7 || 1 }}
 
       - name: Verify independent classic entry and HP39 C Aplet build reproducibility
         run: |
