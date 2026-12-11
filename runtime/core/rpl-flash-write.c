@@ -659,6 +659,22 @@ static int intent_record(const struct hpclang_rpl_flash_io *io, uint32_t slot, u
     return crc == expected_crc ? HPCLANG_RPL_FLASH_WRITTEN : HPCLANG_RPL_FLASH_DIRTY;
 }
 
+/* Validate the remainder of a bank directly on the Flash bus. */
+static int check_erased_tail(const struct hpclang_rpl_flash_io *io, uint32_t first, uint32_t end)
+{
+    for (uint32_t at = first & ~1u; at < end; at += 2u) {
+        uint16_t word;
+        if (!io->read16(io->context, at, &word))
+            return HPCLANG_RPL_FLASH_FAILED;
+        /* An odd-byte tail shares its first halfword with the preceding record. */
+        if (at < first)
+            word |= 0xffu;
+        if (word != UINT16_MAX)
+            return HPCLANG_RPL_FLASH_DIRTY;
+    }
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
 static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, uint32_t at,
                           int apply, uint32_t *library_old_slot)
 {
@@ -750,13 +766,9 @@ static int recover_intent(const struct hpclang_rpl_flash_io *io, uint32_t bank, 
         /* The reservation was an erased tail when planned. Reject stale
          * evidence if another allocation or dirty data now follows it. */
         uint32_t end = io->first + ((intent.new_slot - io->first) / 0x20000u + 1u) * 0x20000u;
-        for (uint32_t address = intent.new_slot + intent.new_bytes; address < end; ++address) {
-            uint16_t word;
-            if (!io->read16(io->context, address & ~1u, &word))
-                return HPCLANG_RPL_FLASH_FAILED;
-            if (((word >> ((address & 1u) * 8u)) & 255u) != 255u)
-                return HPCLANG_RPL_FLASH_DIRTY;
-        }
+        result = check_erased_tail(io, intent.new_slot + intent.new_bytes, end);
+        if (result)
+            return result;
         const uint8_t marker[] = {(uint8_t)extent, (uint8_t)(extent >> 8u),
                                   (uint8_t)(extent >> 16u)};
         if (apply && (!write_bytes(io, intent.new_slot + 1u, marker, sizeof marker) ||
@@ -916,11 +928,36 @@ static int recover_bank(const struct hpclang_rpl_flash_io *io, uint32_t bank, in
     return HPCLANG_RPL_FLASH_DIRTY;
 }
 
+/* The read-only scan holds a stable Flash mapping. Saturn objects are parsed
+ * nibble by nibble, but four consecutive nibbles share a bus read. */
+struct scan_reader
+{
+    const struct hpclang_rpl_flash_io *io;
+    uint32_t last_address;
+    uint16_t last_word;
+};
+
+static int scan_read16(void *context, uint32_t address, uint16_t *value)
+{
+    struct scan_reader *reader = context;
+    if (address != reader->last_address) {
+        uint16_t word;
+        if (!reader->io->read16(reader->io->context, address, &word))
+            return 0;
+        reader->last_word = word;
+        reader->last_address = address;
+    }
+    *value = reader->last_word;
+    return 1;
+}
+
 int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
 {
     if (!io || !io->read16 || !io->program16 || ((io->first | io->end) & 1u) ||
         io->first > io->end || io->end - io->first != 6u * 0x20000u)
         return HPCLANG_RPL_FLASH_INVALID;
+    struct scan_reader reader = {io, io->end, 0};
+    const struct hpclang_rpl_flash_io readonly = {&reader, scan_read16, NULL, io->first, io->end};
     struct recovery_scan scan = {io->end, io->end, io->end, 0};
     for (uint32_t index = 0; index < 6u; ++index) {
         uint32_t bank = io->first + index * 0x20000u;
@@ -929,7 +966,7 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
             return HPCLANG_RPL_FLASH_FAILED;
         if (identity != (0xf0u | ((index + 8u) << 8u)))
             return HPCLANG_RPL_FLASH_DIRTY;
-        int result = recover_bank(io, bank, 0, &scan);
+        int result = recover_bank(&readonly, bank, 0, &scan);
         if (result)
             return result;
     }
@@ -1000,23 +1037,6 @@ struct erased_tail
 {
     uint32_t slot, bytes;
 };
-
-/* The native record walker has already found the FF end marker. Validate the
- * complete remainder directly on the Flash bus, including the final halfword. */
-static int check_erased_tail(const struct hpclang_rpl_flash_io *io, uint32_t first, uint32_t end)
-{
-    for (uint32_t at = first & ~1u; at < end; at += 2u) {
-        uint16_t word;
-        if (!io->read16(io->context, at, &word))
-            return HPCLANG_RPL_FLASH_FAILED;
-        /* An odd-byte tail shares its first halfword with the preceding record. */
-        if (at < first)
-            word |= 0xffu;
-        if (word != UINT16_MAX)
-            return HPCLANG_RPL_FLASH_DIRTY;
-    }
-    return HPCLANG_RPL_FLASH_WRITTEN;
-}
 
 static int scan_records(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
                         uint32_t name_length, uint32_t prologue, uint32_t library_number,
