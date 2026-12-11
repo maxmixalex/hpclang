@@ -621,6 +621,70 @@ static void in_place_creation_tests(const struct hpclang_rpl_flash_io *io,
     fail_address = UINT32_MAX;
 }
 
+static void reclaim_root_placement(const struct hpclang_rpl_flash_io *io,
+                                   const struct hpclang_rpl_flash_catalog *catalog)
+{
+    struct ram_port ram = {.fail = UINT32_MAX};
+    const struct hpclang_rpl_reader empty = {read_port, &ram};
+    const struct hpclang_rpl_recovery_port_view ports[2] = {{&empty, 0, sizeof ram.data},
+                                                            {&empty, 0, sizeof ram.data}};
+    uint8_t owned[sizeof creation_original];
+    const struct hpclang_rpl_flash_recovery_layout layout = {
+        owned, sizeof owned, creation_recovery_binding_nibble, creation_admission_binding_nibble};
+    struct hpclang_rpl_flash_recovery_space space;
+    uint32_t claim;
+    install(0, 1);
+    memset(flash + 0x20105, 255, 0x20000 - 0x105);
+    word(120, 0, 3);
+    /* A deleted 8 KiB record leaves a long erased tail in the first bank. */
+    flash[0x105] = 0;
+    flash[0x106] = 0xfe;
+    flash[0x107] = 0x3f;
+    flash[0x108] = 0;
+    memcpy(before, flash, sizeof flash);
+    memcpy(owned, creation_original, sizeof owned);
+    assert(!hpclang_rpl_recovery_installation_prepare_creation_in_place(
+        io, &layout, creation_identity_object_nibble, creation_admission_creation_nibble, ports,
+        catalog, FIRST, owned, sizeof owned, &space, &claim));
+    assert(space.library_slot == FIRST + 0x2105);
+    memcpy(owned, creation_original, sizeof owned);
+    assert(!hpclang_rpl_recovery_installation_prepare_reclaim_in_place(
+        io, &layout, creation_identity_object_nibble, creation_admission_creation_nibble, ports,
+        catalog, FIRST, owned, sizeof owned, &space, &claim));
+    assert(space.library_slot == FIRST + 0x20105 &&
+           space.journal_slot == space.library_slot + sizeof owned &&
+           space.authority_slot == space.journal_slot + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES &&
+           claim == space.authority_slot + HPCLANG_RPL_FLASH_AUTHORITY_BYTES);
+    assert(!memcmp(before, flash, sizeof flash));
+    memcpy(flash + 0x20105, owned, sizeof owned);
+    word(120, 1, 3);
+    word(126, 0x40000 + 2 * (0x105 + 4) + 14 + 2 * owned[9], 5);
+    memcpy(owned, creation_original, sizeof owned);
+    assert(!hpclang_rpl_recovery_installation_prepare_registered_reclaim_in_place(
+        io, &layout, creation_identity_object_nibble, creation_admission_creation_nibble, catalog,
+        FIRST, owned, sizeof owned, &space, &claim));
+    assert(!memcmp(flash + 0x20105, owned, sizeof owned) && !memcmp(before, flash, 0x20000));
+    word(120, 0, 3);
+    for (unsigned bank = 1; bank < 6; ++bank) {
+        uint8_t *record = flash + bank * 0x20000 + 0x105;
+        uint32_t extent = ((0x40000u - 0x20au - 2u) & ~3u) - 2u;
+        record[0] = 0;
+        record[1] = extent;
+        record[2] = extent >> 8;
+        record[3] = extent >> 16;
+    }
+    memcpy(owned, creation_original, sizeof owned);
+    memcpy(before, flash, sizeof flash);
+    const struct hpclang_rpl_flash_recovery_space saved = space;
+    uint32_t saved_claim = claim;
+    assert(hpclang_rpl_recovery_installation_prepare_reclaim_in_place(
+               io, &layout, creation_identity_object_nibble, creation_admission_creation_nibble,
+               ports, catalog, FIRST, owned, sizeof owned, &space,
+               &claim) == HPCLANG_RPL_FLASH_NOSPACE);
+    assert(!memcmp(before, flash, sizeof flash) && !memcmp(owned, creation_original, sizeof owned));
+    assert(!memcmp(&space, &saved, sizeof saved) && claim == saved_claim);
+}
+
 static void registered_creation_tests(const struct hpclang_rpl_flash_io *io,
                                       const struct hpclang_rpl_flash_catalog *catalog)
 {
@@ -1420,6 +1484,7 @@ int main(void)
     creation_publication_tests(&io);
     creation_preparation_tests(&io, &catalog);
     in_place_creation_tests(&io, &catalog);
+    reclaim_root_placement(&io, &catalog);
     registered_creation_tests(&io, &catalog);
     placement_tests(&io, &catalog);
     space_tests(&io);

@@ -1007,6 +1007,13 @@ chain before returning the image. Both slots must be outside the target bank.
 A host NOR regression stages and activates that binding, replays one sector,
 retires the journal and closes the authority. It appends a CRC-valid backup at
 the previously occupied address and compares the entire six-bank image.
+When preparing a recovery installation for an append, the allocator scans
+all six banks, then places the recovery library, journal, authority record and
+creation claim outside the target bank. Appending any of these records after
+the deleted suffix would consume the space the caller needs. The registered
+root is checked against the same placement before the journal can be published.
+If the other banks lack room, preparation returns `NOSPACE` before writing Flash.
+
 On HP49g+ and HP50g original ROMs, the registered recovery fixture stages a
 one-sector journal, checks its RAM reservation and activates the authority using
 the native Flash driver. On the next boot the installed guard restores the free

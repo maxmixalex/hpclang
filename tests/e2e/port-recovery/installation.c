@@ -92,7 +92,7 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     for (unsigned i = 0; i < EXPECTED_LIBRARY_BYTES; ++i)
         prepared_library[i] = 0xa5;
 #endif
-#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+#if defined(HPCLANG_INSTALLATION_RECLAIM_IMAGE) || defined(HPCLANG_INSTALLATION_RECLAIM_ROOT)
     /* The fixture keeps the request in a deleted allocation in one of the
      * two model-specific banks. Its source is outside the reclaimed sector. */
     const uint32_t bytes = 60000u;
@@ -107,10 +107,14 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
     if (preparation_result[0])
         return;
     if (!append.sector_count) {
+#ifdef HPCLANG_INSTALLATION_RECLAIM_ROOT
+        preparation_result[0] = HPCLANG_RPL_FLASH_UNSUPPORTED;
+#else
         preparation_result[1] = append.slot;
         stored_result = hpclang_installation_execution_ready()
                             ? hpclang_installation_store(io, record, bytes, append.slot)
                             : HPCLANG_RPL_FLASH_UNSUPPORTED;
+#endif
         return;
     }
     if (append.sector_count != 1) {
@@ -134,13 +138,19 @@ static void plan_placement(const struct hpclang_rpl_flash_io *io,
 #ifdef HPCLANG_INSTALLATION_TEMPLATE_CREATION
     uint32_t claim = UINT32_MAX;
 #ifdef HPCLANG_INSTALLATION_REGISTERED
-    preparation_result[0] =
-        (uint32_t)hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
+    preparation_result[0] = (uint32_t)
+#ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
+        hpclang_rpl_recovery_installation_prepare_registered_reclaim_in_place(
+#else
+        hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
+#endif
             io, &layout, EXPECTED_IDENTITY_NIBBLE, template_creation, catalog, target,
             prepared_library, EXPECTED_LIBRARY_BYTES, &space, &claim);
 #else
     preparation_result[0] = (uint32_t)
-#ifdef HPCLANG_INSTALLATION_STORE
+#ifdef HPCLANG_INSTALLATION_RECLAIM_ROOT
+        hpclang_rpl_recovery_installation_prepare_reclaim_in_place(
+#elif defined(HPCLANG_INSTALLATION_STORE)
         hpclang_rpl_recovery_installation_prepare_creation_in_place(
 #else
         hpclang_rpl_recovery_installation_prepare_creation(
