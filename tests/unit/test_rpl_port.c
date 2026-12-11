@@ -1758,6 +1758,27 @@ static void test_movable_message_library(void)
     put_word(&image, 34, config - 33, 5);
     seal_library(&image);
     assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+    /* A character and string with payload bytes resembling SEMI are inline. */
+    put_word(&image, 34, config - 34, 5);
+    image.count += 23;
+    assert(image.count <= sizeof image.data);
+    put_word(&image, 5, image.count - 5, 5);
+    put_word(&image, config + 5, 0x29bf, 5);
+    put_word(&image, config + 10, 'A', 2);
+    put_word(&image, config + 12, 0x2a2c, 5);
+    put_word(&image, config + 17, 11, 5);
+    put_word(&image, config + 22, 0x312b, 6);
+    put_word(&image, config + 28, 0x312b, 5);
+    seal_library(&image);
+    cursor = (struct hpclang_rpl_port_cursor){.end = image.count};
+    assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
+    assert(hpclang_rpl_library_data_movable(&reader, &expanded) == 1);
+    put_word(&image, config + 17, 12, 5);
+    assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+    put_word(&image, config + 17, 20, 5);
+    assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+    put_word(&image, config + 5, 0x2baa, 5);
+    assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
     /* Hash, message offset, links, config, array prologue/extent, element
      * type, dimension, element count, and embedded string length. */
     const unsigned fields[] = {19, 24, 29, 34, 39, 44, 49, 54, 59, 64};

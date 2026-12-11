@@ -2627,10 +2627,12 @@ static void test_port0_reinstall_program_library(void)
     renamed[6] = 'Y';
     renamed[28] = 0x16;
     renamed[29] = 0x2c;
-    assert(hpclang_rpl_port0_replace_library(&io, renamed, 60) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
-    assert(hpclang_rpl_port0_replace_library(&io, empty, 53) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
-    assert(hpclang_rpl_port0_remove_library(&io, 0x6ec) == HPCLANG_RPL_MUTATION_UNSUPPORTED);
     assert(writes == before);
+    assert(!hpclang_rpl_port0_replace_library(&io, renamed, 60));
+    assert(!hpclang_rpl_port0_replace_library(&io, empty, 53));
+    assert(!hpclang_rpl_port0_replace_library(&io, program, 60));
+    assert(!hpclang_rpl_port0_remove_library(&io, 0x6ec));
+    assert(hpclang_rpl_port0_remove_library(&io, 0x6ec) == HPCLANG_RPL_MUTATION_NOT_FOUND);
 }
 
 static void test_port0_create_library(void)

@@ -1104,6 +1104,34 @@ static int read_words5(const struct hpclang_rpl_reader *reader, uint32_t address
     return 0;
 }
 
+/* Text literals carry their bytes inline. The only instruction allowed after
+ * them is the final SEMI, so the program is independent of its RAM address. */
+static int movable_text_program(const struct hpclang_rpl_reader *reader, uint32_t at, uint32_t end)
+{
+    uint32_t type;
+    int result = word(reader, at, 5, &type);
+    if (result || type != 0x2d9du)
+        return result;
+    at += 5;
+    while (end - at >= 5) {
+        result = word(reader, at, 5, &type);
+        if (result)
+            return result;
+        if (type == 0x312bu)
+            return at + 5 == end;
+        if (type != 0x29bfu && type != 0x2a2cu)
+            return 0;
+        uint32_t span;
+        result = hpclang_rpl_object_span(reader, at, end - at, &span);
+        if (result)
+            return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? result : 0;
+        if (type == 0x2a2cu && (span & 1u))
+            return 0;
+        at += span;
+    }
+    return 0;
+}
+
 /* The port iterator has already checked the library extent, title and CRC. */
 int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
                                      const struct hpclang_rpl_port_entry *entry)
@@ -1116,18 +1144,14 @@ int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
         return result;
     if (offsets[0] || offsets[2])
         return 0;
-    /* A trailing empty DOCOL consists solely of its prologue and SEMI.
-     * Its table entry is relative and neither word depends on placement. */
     if (offsets[3]) {
-        if (end - body < 10 || offsets[3] != end - 10 - (fields + 15))
+        uint32_t config = fields + 15 + offsets[3];
+        if (config < body || config > end || end - config < 10)
             return 0;
-        uint32_t program[2];
-        result = read_words5(reader, end - 10, program, 2);
-        if (result)
+        result = movable_text_program(reader, config, end);
+        if (result != 1)
             return result;
-        if (program[0] != 0x2d9d || program[1] != 0x312b)
-            return 0;
-        end -= 10;
+        end = config;
     }
     if (offsets[1] != (body < end ? 15u : 0u))
         return 0;

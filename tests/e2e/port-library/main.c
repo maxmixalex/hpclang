@@ -73,6 +73,18 @@ static int check_port0_program_reinstall(void)
             hpclang_port_library_export_file(library, bytes, sizeof bytes) == sizeof file &&
             !memcmp(bytes, file, sizeof file);
     hpclang_object_release(library);
+    /* Same ID and program, title Y with its independently encoded CRC. */
+    file[8 + 6] = 'Y';
+    file[8 + 28] = 0x40;
+    file[8 + 29] = 0xf3;
+    library = hpclang_port_library_import_file(file, sizeof file);
+    valid = valid && library && !hpclang_port_library_replace(0, library);
+    hpclang_object_release(library);
+    library = hpclang_port_library_get(0, 0x6ed);
+    valid = valid && library &&
+            hpclang_port_library_export_file(library, bytes, sizeof bytes) == sizeof file &&
+            !memcmp(bytes, file, sizeof file) && !hpclang_port_library_remove(0, 0x6ed);
+    hpclang_object_release(library);
     return valid;
 }
 

@@ -1729,6 +1729,28 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
     return create_record(io, record, bytes, 0x02b40u, attempted_slot);
 }
 
+int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, int library, uint32_t *written_slot)
+{
+    int result = hpclang_rpl_flash_prepare_write(io);
+    if (result)
+        return result;
+    uint32_t attempted = UINT32_MAX;
+    result = library ? hpclang_rpl_flash_create_library(io, record, bytes, &attempted)
+                     : hpclang_rpl_flash_create_backup(io, record, bytes, &attempted);
+    if (result == HPCLANG_RPL_FLASH_DIRTY && attempted != UINT32_MAX) {
+        /* Do not release the mapping or the expected record while the native
+         * chain may still contain a partial append. */
+        while (hpclang_rpl_flash_discard_record(io, attempted, record, bytes) !=
+               HPCLANG_RPL_FLASH_WRITTEN) {
+        }
+        return HPCLANG_RPL_FLASH_FAILED;
+    }
+    if (!result && written_slot)
+        *written_slot = attempted;
+    return result;
+}
+
 static int create_record_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                             uint32_t bytes, uint32_t slot, uint32_t prologue)
 {

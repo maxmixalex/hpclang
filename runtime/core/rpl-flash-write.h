@@ -231,6 +231,12 @@ int hpclang_rpl_flash_create_backup(const struct hpclang_rpl_flash_io *io, const
 int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                      uint32_t bytes, uint32_t *attempted_slot);
 
+/* Ordinary Stock create with all six banks exclusively mapped and the request
+ * held stable. Repair interrupted writes, select the native tail and finish
+ * cleanup before returning. Only a successful append updates written_slot. */
+int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, int library, uint32_t *written_slot);
+
 /* Store a library at the caller-selected exact erased tail. Revalidate every
  * bank, ID absence and the selected tail/capacity before attempting a write.
  * A gap, interior address or insufficient selected tail is rejected even when
