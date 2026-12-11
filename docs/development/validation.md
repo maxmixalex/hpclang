@@ -5,16 +5,25 @@
 The SDK and its Notebook input manifests are available for seven days on main
 and one day on pull requests. Run the release check within that window.
 Use Python 3.11 or later and an authenticated GitHub CLI with Actions read access.
-For final qualification, select a successful **CI / Core runtime** push on main,
-and build the SDK locally from the same commit. Use the archive SHA-256 and the
-six Notebook manifests exported by `tests/sdk/check.py --independent-notebooks DIRECTORY`.
+For final qualification, check out the commit from a successful **CI / Core runtime**
+push on main. With ATFE configured and the HP39 Aplet tools prepared, build both
+inputs from that checkout. Choose a new directory for the Notebook manifests.
 
 ```sh
-python3 tests/sdk/verify-release.py RUN_ID --final --commit FULL_COMMIT \
-  --sdk-sha256 LOCAL_SDK_SHA256 --local-notebooks DIRECTORY
+python3 tests/sdk/check.py --aplet-tool /path/to/hp2aplet \
+  --aplet-assets /path/to/prepared-hpgcc39/data \
+  --output-archive build/release/hpclang-sdk.zip \
+  --independent-notebooks build/release/notebook-inputs
 ```
 
-The verifier checks all 20 published files against the six local manifests.
+Use the Core run ID and the hash of the archive you just built. The verifier
+compares all 20 published transfer files against the six local manifests.
+
+```sh
+sdk_hash=$(sha256sum build/release/hpclang-sdk.zip) || exit 1
+python3 tests/sdk/verify-release.py RUN_ID --final --commit "$(git rev-parse HEAD)" \
+  --sdk-sha256 "${sdk_hash%% *}" --local-notebooks build/release/notebook-inputs
+```
 
 Add `--output-dir hpclang-release` to keep the verified downloads. The new directory
 contains `hpclang-sdk.zip` and one Notebook folder per model. The HP49g+ and HP50g
