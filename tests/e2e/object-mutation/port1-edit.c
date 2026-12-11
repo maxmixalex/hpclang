@@ -284,6 +284,30 @@ static int home_pins_backup(struct owned_tail *owned, struct hpclang_rpl_mutatio
     return ok;
 }
 
+static int stack_library_pins_eram(const struct hpclang_rpl_reader *stock)
+{
+    /* The sole function in this DOLIB exports a tagged ACPTR to 0x40005.
+     * Push a copy into Stock TEMP and inspect the actual stack slot. */
+    static const uint8_t library[] = {
+        0x40, 0x2b, 0xe0, 0x04, 0x00, 0x01, 0x58, 0x01, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x30, 0x02, 0x00, 0x00, 0x00, 0xc0, 0xaf, 0x02, 0x01, 0x58, 0xaa, 0x2b, 0x50, 0x00,
+        0x40, 0x21, 0x3c, 0x02, 0x4e, 0x2a, 0xa0, 0x00, 0x00, 0xdd, 0xff, 0x1f, 0xc9, 0x08};
+    struct hpclang_object *object = hpclang_port_library_import(library, 83);
+    if (!object)
+        return 0;
+    int pushed = !hpclang_stack_push(object);
+    hpclang_object_release(object);
+    if (!pushed)
+        return 0;
+    uint32_t address;
+    int pinned =
+        !hpclang_rpl_stack_object_address(stock, 1, &address) &&
+        hpclang_rpl_reference_composite_overlap(stock, address, 0x2b40, 0x40005, 0x40006) == 1 &&
+        hpclang_rpl_stack_reference_overlap(stock, 0x40005, 0x40006,
+                                            hpclang_rpl_reference_composite_overlap) == 1;
+    return !hpclang_stack_drop(1) && pinned;
+}
+
 uint32_t hpclang_e2e_port1_owned_edits(void)
 {
     struct hpclang_rpl_mutation_io io;
@@ -295,6 +319,8 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     unsigned step = 0;
     const struct hpclang_rpl_reader stock = {stock_nibble, NULL};
     uint32_t level_one, stack_slot = 0;
+    if (!stack_library_pins_eram(&stock))
+        return 0x1e1u;
     /* The original calculator stack may be empty. Own one real slot for the probe. */
     if (hpclang_stack_push_boolean(1))
         return 0x1e0u;

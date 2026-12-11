@@ -1178,39 +1178,6 @@ static int search_composite_range(void *context, const struct hpclang_rpl_refere
     return result;
 }
 
-int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *reader,
-                                            uint32_t address, uint32_t prologue, uint32_t first,
-                                            uint32_t end)
-{
-    switch (prologue) {
-    case 0x29e8: /* array */
-    case 0x2a0a: /* linked array */
-    case 0x2a96: /* directory */
-    case 0x2afc: /* tagged object */
-    case 0x2b62: /* backup */
-    case 0x2e92: /* ROMPTR */
-    case 0x26ac: /* FLASHPTR */
-    case 0x2a4e: /* binary data */
-    case 0x2b88: /* extension data */
-    case 0x2bcc: /* extension data */
-    case 0x2dcc: /* CODE */
-        break;
-    default:
-        if (!hpclang_rpl_sequence_prologue(prologue))
-            return 0;
-    }
-    if (address >= 0x100000u || first >= end || end > 0x100000u)
-        return HPCLANG_RPL_SPAN_MALFORMED;
-    struct hpclang_rpl_reference_node work[32];
-    const struct hpclang_rpl_reference_node root = {address, 0x100000u - address, 0};
-    struct composite_range_search search = {{first, end}, 0};
-    int result = hpclang_rpl_reference_visit_nested(reader, &root, work, 32, 128,
-                                                    search_composite_range, &search);
-    if (!result && search.unresolved)
-        return HPCLANG_RPL_SPAN_UNSUPPORTED;
-    return result;
-}
-
 struct port_program_search
 {
     const struct hpclang_rpl_reader *reader;
@@ -1244,6 +1211,63 @@ static int search_library_program(void *context, enum hpclang_rpl_library_refere
     }
     program->search->unresolved = 1;
     return 0;
+}
+
+static int search_stack_library(void *context, enum hpclang_rpl_library_reference_kind kind,
+                                uint32_t field, uint32_t target, uint32_t limit)
+{
+    struct port_program_search *program = context;
+    const uint32_t *range = program->search->range;
+    if (target >= range[0] && target < range[1])
+        return 1;
+    if (kind == HPCLANG_RPL_LIBRARY_CONFIG || kind == HPCLANG_RPL_LIBRARY_FUNCTION)
+        return search_library_program(context, kind, field, target, limit);
+    /* The library visitor enumerates links independently. Hash and message
+     * table contents have not been classified by this scan. */
+    if (kind != HPCLANG_RPL_LIBRARY_LINKS)
+        program->search->unresolved = 1;
+    return 0;
+}
+
+int hpclang_rpl_reference_composite_overlap(const struct hpclang_rpl_reader *reader,
+                                            uint32_t address, uint32_t prologue, uint32_t first,
+                                            uint32_t end)
+{
+    switch (prologue) {
+    case 0x29e8: /* array */
+    case 0x2a0a: /* linked array */
+    case 0x2a96: /* directory */
+    case 0x2afc: /* tagged object */
+    case 0x2b62: /* backup */
+    case 0x2b40: /* library */
+    case 0x2e92: /* ROMPTR */
+    case 0x26ac: /* FLASHPTR */
+    case 0x2a4e: /* binary data */
+    case 0x2b88: /* extension data */
+    case 0x2bcc: /* extension data */
+    case 0x2dcc: /* CODE */
+        break;
+    default:
+        if (!hpclang_rpl_sequence_prologue(prologue))
+            return 0;
+    }
+    if (address >= 0x100000u || first >= end || end > 0x100000u)
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    struct hpclang_rpl_reference_node work[32];
+    const struct hpclang_rpl_reference_node root = {address, 0x100000u - address, 0};
+    struct composite_range_search search = {{first, end}, 0};
+    int result;
+    if (prologue == 0x2b40u) {
+        struct port_program_search program = {reader, work, &search};
+        result =
+            hpclang_rpl_library_visit(reader, address, root.limit, search_stack_library, &program);
+    } else {
+        result = hpclang_rpl_reference_visit_nested(reader, &root, work, 32, 128,
+                                                    search_composite_range, &search);
+    }
+    if (!result && search.unresolved)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return result;
 }
 
 static int port_chain_overlap(const struct hpclang_rpl_reader *reader,

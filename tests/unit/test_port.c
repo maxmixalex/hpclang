@@ -964,6 +964,20 @@ static void test_port1_live_pins(void)
                errno == EBUSY);
         assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     }
+    /* Recall the tagged-export library onto the data stack and empty Port 0.
+     * The live alias now exists only inside the copy on the stack. */
+    memcpy(memory + 0x98000, memory + port0, 93);
+    put_word(port0, 0);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno != EBUSY);
+    put_word(0x94005, 0x98000);
+    assert(hpclang_rpl_stack_reference_overlap(&reader, 0x40005, 0x40006,
+                                               hpclang_rpl_reference_composite_overlap) == 1);
+    assert(hpclang_rpl_stack_reference_overlap(&reader, 0x40006, 0x40010,
+                                               hpclang_rpl_reference_composite_overlap) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_port_backup_replace(1, (const uint8_t *)"ERAM", 4, replacement) == -1 &&
+           errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, (const uint8_t *)"ERAM", 4) == -1 && errno == EBUSY);
     assert(flash_writes == before_flash_writes);
     port2_available = 0;
     assert(reject_next_write);
