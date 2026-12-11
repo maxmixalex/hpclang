@@ -10,7 +10,7 @@ runtime/** text=auto eol=lf
 examples/** text=auto eol=lf
 docs/sdk/** text=auto eol=lf
 docs/development/licensing.md text eol=lf
-tools/*.py text eol=lf
+*.py text eol=lf
 tests/e2e/independent-entry/** text=auto eol=lf
 tests/e2e/independent-pool/** text=auto eol=lf
 tests/e2e/independent-hpc1/** text=auto eol=lf

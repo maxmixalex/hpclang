@@ -41,7 +41,8 @@ function(configure_recovery_image target)
     target_include_directories(${target} PRIVATE "${CORE}" "${HPCLANG_ROOT}/include")
     target_compile_features(${target} PRIVATE c_std_11)
     target_compile_options(${target} PRIVATE -Oz -ffreestanding -fno-builtin -fpie
-        -fvisibility=hidden -ffunction-sections -fdata-sections)
+        -fvisibility=hidden -ffunction-sections -fdata-sections
+        "$<$<COMPILE_LANGUAGE:C>:-Werror=array-bounds>")
     target_link_options(${target} PRIVATE -nostdlib -Wl,--gc-sections -Wl,--emit-relocs
         -Wl,--pic-veneer -Wl,--orphan-handling=error "-Wl,-T,${CMAKE_CURRENT_LIST_DIR}/link.ld")
     target_link_libraries(${target} PRIVATE "${BUILTINS}")
@@ -289,6 +290,7 @@ foreach(witness IN LISTS installation_witnesses)
     endif()
     if(witness STREQUAL "installation-template-creation-reclaim-store")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_IMAGE)
+        target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c")
     endif()
     if(witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ACTIVATE)
