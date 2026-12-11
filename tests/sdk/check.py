@@ -403,6 +403,7 @@ def main():
         check_interworking(package, work, env)
         application = work / "external application"
         shutil.copytree(package / "examples/hello", application)
+        shutil.copytree(package / "examples/tone", application / "tone")
         shutil.copytree(package / "examples/declarative-ui", application / "devices")
         shutil.copytree(package / "examples/declarative-ui-cpp", application / "counter")
         counter_cmake = application / "counter/CMakeLists.txt"
@@ -450,6 +451,7 @@ def main():
                 "hpclang_add_application(sound_cpp sound.cpp)\n"
                 "hpclang_target_launchers(sound_c)\n"
                 "hpclang_target_launchers(sound_cpp)\n"
+                "add_subdirectory(tone)\n"
                 "add_subdirectory(storage)\n"
                 "add_subdirectory(window)\n"
                 "hpclang_add_application(window_cpp window.cpp)\n"
@@ -501,6 +503,7 @@ endforeach()
                 [
                     f"-DAPLET_TOOL={args.aplet_tool.resolve()}",
                     f"-DAPLET_ASSETS={args.aplet_assets.resolve()}",
+                    f"-DHP39_APLET_ASSETS={args.aplet_assets.resolve()}",
                 ]
                 if args.aplet_tool
                 else []
@@ -536,6 +539,7 @@ endforeach()
             ("formatted_input_cpp", build),
             ("sound_c", build),
             ("sound_cpp", build),
+            ("tone", build / "tone"),
             ("storage_cpp", build / "storage"),
             ("declarative_ui", build / "devices"),
             ("declarative_ui_cpp", build / "counter"),
@@ -623,7 +627,9 @@ endforeach()
                         )
                     )
                     aplet = (bundle / "HPGCC000.000").read_bytes()
-                    if not aplet.startswith(b"HP39BinB\x0bSDK example") or embedded not in aplet:
+                    title = b"Tone" if name == "tone" else b"SDK example"
+                    header = b"HP39BinB" + bytes([len(title)]) + title
+                    if not aplet.startswith(header) or embedded not in aplet:
                         raise AssertionError(f"{name}/{model}: invalid installable Aplet")
                     for asset in (
                         "HPCRESET.000",
