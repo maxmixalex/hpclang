@@ -1229,9 +1229,10 @@ static int search_library_program(void *context, enum hpclang_rpl_library_refere
     int result = word(program->reader, target, 5, &prologue);
     if (result)
         return result;
-    /* A link can expose the bank pointer directly or inside an RPL sequence. */
-    if (prologue == 0x2d9du || (kind == HPCLANG_RPL_LIBRARY_FUNCTION &&
-                                (prologue == 0x2baau || hpclang_rpl_sequence_prologue(prologue)))) {
+    /* A function link can export any RPL object. Only a program is recognized
+     * as a configuration entry; other execution bodies remain unresolved. */
+    if (prologue == 0x2d9du ||
+        (kind == HPCLANG_RPL_LIBRARY_FUNCTION && hpclang_rpl_object_prologue_known(prologue))) {
         const struct hpclang_rpl_reference_node root = {target, limit, 0};
         result = hpclang_rpl_reference_visit_nested(program->reader, &root, program->workspace, 32,
                                                     128, search_composite_range, program->search);
