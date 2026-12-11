@@ -37,6 +37,7 @@ def prepare(data, offset):
 
 def measured_offset(backups):
     offset = 0
+    names = set()
     for name, reading in backups:
         if name == "NBLSE":
             raise ValueError("Port 1 already contains NBLSE, the Notebook installation name")
@@ -44,6 +45,9 @@ def measured_offset(backups):
             raise ValueError(
                 "use --offset for names outside printable ASCII or over 255 characters"
             )
+        if name in names:
+            raise ValueError(f"{name}: duplicate backup name; supply each Port 1 entry once")
+        names.add(name)
         match = re.fullmatch(r"([0-9]+)(?:[.,](0*|50*))?", reading)
         if not match:
             raise ValueError(f"{name}: expected a BYTES reading in whole or half bytes")
