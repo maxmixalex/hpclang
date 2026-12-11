@@ -4102,6 +4102,24 @@ static void test_port1_cache_registered_tables(void)
     home = get_word(USEROB, 5);
     assert(plan.calls == 4 && get_word(0x806e9, 5) == 0x8301e &&
            get_word(home + 11, 5) == 0x83000 && get_word(home + 16, 5) == 0x8300f);
+    /* Stock may cache the message table first. Keep it in place when the
+     * missing hash table is added at TEMPBOTTOM. */
+    assert(!hpclang_rpl_mutation_home_detach(&io, 20));
+    put_word(0x83005, 5, 0x40000u + 47);
+    put_word(0x83014, 5, 0x40000u + 37);
+    assert(!hpclang_rpl_port1_uncache_library_table(&io, &eram, 67, 0x23c21, 20,
+                                                    HPCLANG_RPL_LIBRARY_HASH_TABLE, 0x8300f, NULL));
+    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                      plan_test_cache_growth, &plan));
+    home = get_word(USEROB, 5);
+    assert(plan.calls == 5 && get_word(0x806e9, 5) == 0x8301e &&
+           get_word(home + 11, 5) == 0x8300f && get_word(home + 16, 5) == 0x83000);
+    assert(!hpclang_rpl_mutation_home_detach(&io, 20));
+    assert(!hpclang_rpl_port1_attach_library_repaired(&io, &eram, 67, 0x23c21, 20,
+                                                      plan_test_cache_growth, &plan));
+    home = get_word(USEROB, 5);
+    assert(plan.calls == 5 && get_word(home + 11, 5) == 0x8300f &&
+           get_word(home + 16, 5) == 0x83000);
 }
 
 static void test_catalog_alias_repairs(void)

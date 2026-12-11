@@ -26,6 +26,39 @@ def api(repo, endpoint):
     return subprocess.check_output(["gh", "api", f"repos/{repo}/{endpoint}"])
 
 
+def verify_stock_notebook(repo, commit):
+    endpoint = "actions/workflows/e2e-runtime.yml/runs"
+    runs = json.loads(api(repo, f"{endpoint}?head_sha={commit}&branch=main&event=push"))[
+        "workflow_runs"
+    ]
+    if not runs:
+        raise ValueError(f"no E2E / Runtime push on main for {commit}")
+    run = max(runs, key=lambda item: item["run_number"])
+    if (
+        run["head_sha"] != commit
+        or run["event"] != "push"
+        or run["head_branch"] != "main"
+        or run["conclusion"] != "success"
+    ):
+        raise ValueError(f"E2E / Runtime run {run['id']} has not passed for main at {commit}")
+    jobs = {
+        job["name"]: job["conclusion"]
+        for job in pages(repo, f"actions/runs/{run['id']}/jobs", "jobs")
+    }
+    suites = {
+        "notebook": MODELS,
+        "notebook-entry": MODELS,
+        "notebook-backup": ("hp48gii", "hp49gplus", "hp50g"),
+        "notebook-export": ("hp49gplus", "hp50g"),
+    }
+    for suite, models in suites.items():
+        for model in models:
+            name = f"Stock / {suite} / {model}"
+            if jobs.get(name) != "success":
+                raise ValueError(f"{name}: application regression did not pass")
+    print(f"E2E / Runtime run {run['id']}: Stock Notebook application regressions passed")
+
+
 def download(repo, artifacts, name):
     matches = [item for item in artifacts if item["name"] == name and not item["expired"]]
     if len(matches) != 1:
@@ -58,6 +91,8 @@ def verify(repo, run_id, commit, expected_sdk, *, final=False):
         raise ValueError("expected a successful Core runtime run for the specified head commit")
     if final and (run["event"] != "push" or run["head_branch"] != "main"):
         raise ValueError("final qualification requires a push run on main")
+    if final:
+        verify_stock_notebook(repo, commit)
     jobs = {job["name"]: job["conclusion"] for job in pages(repo, endpoint + "/jobs", "jobs")}
     for model in MODELS:
         name = (

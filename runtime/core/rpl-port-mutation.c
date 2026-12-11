@@ -912,38 +912,33 @@ int hpclang_rpl_port1_attach_library_repaired(const struct hpclang_rpl_mutation_
 
     const uint32_t targets[] = {tables.hash, tables.messages};
     uint32_t wrappers[2] = {0}, missing[2], position = 0;
-    unsigned count = 0;
+    unsigned pending, count = 0;
+    result = hpclang_rpl_port1_find_cache_tables(io, &tables, bank, wrappers, &pending, &position);
+    if (result)
+        return result;
+    if (!pending)
+        return hpclang_rpl_mutation_home_attach(io, number, wrappers[0], wrappers[1]);
     for (unsigned i = 0; i < 2; ++i) {
-        if (!(tables.present & (1u << i)))
+        if (!(pending & (1u << i)))
             continue;
-        int cached;
         uint32_t target = 0x40000u + targets[i];
-        result = hpclang_rpl_mutation_plan_cache_acptr(io, target, bank, &wrappers[i], &cached);
-        if (result)
-            return result;
-        if (cached)
-            continue;
         if (count && target == missing[0]) {
             wrappers[i] = position;
             continue;
         }
-        position = wrappers[i]; /* TEMPBOTTOM is stable until commit. */
-        wrappers[i] += 15u * count;
+        wrappers[i] = position + 15u * count;
         missing[count++] = target;
     }
-    if (count) {
-        result = hpclang_rpl_port1_check_attach_space(io, count);
-        if (result)
-            return result;
-        struct hpclang_rpl_catalog_repairs repairs = {0};
-        result = plan(context, position, 15u * count, &repairs);
-        if (result)
-            return result;
-        result =
-            hpclang_rpl_mutation_insert_cache_tables(io, position, missing, count, bank, &repairs);
-        if (result)
-            return result;
-    }
+    result = hpclang_rpl_port1_check_attach_space(io, count);
+    if (result)
+        return result;
+    struct hpclang_rpl_catalog_repairs repairs = {0};
+    result = plan(context, position, 15u * count, &repairs);
+    if (result)
+        return result;
+    result = hpclang_rpl_mutation_insert_cache_tables(io, position, missing, count, bank, &repairs);
+    if (result)
+        return result;
     return hpclang_rpl_port1_attach_cached(io, number, &tables, bank, wrappers[0], wrappers[1]);
 }
 

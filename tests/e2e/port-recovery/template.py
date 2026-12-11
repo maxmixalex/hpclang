@@ -766,13 +766,12 @@ def retry_library(number, size):
     return retry_record(0x2B40, content, size)
 
 
-def retry_backup(size):
-    # DOBAK named NB around one native string. Its name fields and trailer
-    # take 28 nibbles; the Flash envelope takes four bytes.
-    count = size - 4 - (28 + 10) // 2
+def retry_backup(size, name=b"NB"):
+    # DOBAK around one native string. Two length fields surround the name.
+    fields = word(len(name), 2) + "".join(word(byte, 2) for byte in name) + word(len(name), 2)
+    count = size - 4 - (20 + len(fields) + 10) // 2
     value = word(0x2A2C) + word(5 + 2 * count) + "f" * (2 * count)
-    name = "20" + word(ord("N"), 2) + word(ord("B"), 2) + "20"
-    content = word(2 * (size - 4) - 5) + name + value + word(0x2911) + "0"
+    content = word(2 * (size - 4) - 5) + fields + value + word(0x2911) + "0"
     return retry_record(0x2B62, content, size)
 
 
