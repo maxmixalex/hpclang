@@ -2122,11 +2122,12 @@ int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *i
     return plan_free_cells(avmem, gap / 5u, (gap - cost) / 5u, &remaining);
 }
 
-int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
-                                    const struct hpclang_rpl_library_attachment_targets *tables,
-                                    uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)
+int hpclang_rpl_port1_find_cache_tables(const struct hpclang_rpl_mutation_io *io,
+                                        const struct hpclang_rpl_library_attachment_targets *tables,
+                                        uint32_t bank, uint32_t wrappers[2], unsigned *missing,
+                                        uint32_t *append)
 {
-    if (!io_ready(io) || !tables)
+    if (!io_ready(io) || !tables || !wrappers || !missing || !append)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     if (!bank || bank > 0xfffffu || tables->present > 3u)
         return HPCLANG_RPL_MUTATION_MALFORMED;
@@ -2137,7 +2138,7 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
     struct cache_lookup lookup = {.io = io,
                                   .bank = bank,
                                   .pending = tables->present,
-                                  .requested = {hash_wrapper, message_wrapper}};
+                                  .requested = {wrappers[0], wrappers[1]}};
     const uint32_t offsets[] = {tables->hash, tables->messages};
     for (unsigned i = 0; i < 2; ++i) {
         if (!(tables->present & (1u << i))) {
@@ -2153,12 +2154,28 @@ int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, ui
         result = visit_cache_range(io, first, bottom, match_cache_acptr, &lookup);
         if (result < 0)
             return result;
-        if ((lookup.pending & 1u && hash_wrapper) || (lookup.pending & 2u && message_wrapper))
+        if ((lookup.pending & 1u && wrappers[0]) || (lookup.pending & 2u && wrappers[1]))
             return HPCLANG_RPL_MUTATION_MALFORMED;
-        if (lookup.pending)
-            return HPCLANG_RPL_MUTATION_NOT_FOUND;
     }
-    return hpclang_rpl_mutation_home_attach(io, number, lookup.positions[0], lookup.positions[1]);
+    wrappers[0] = lookup.positions[0];
+    wrappers[1] = lookup.positions[1];
+    *missing = lookup.pending;
+    *append = bottom;
+    return HPCLANG_RPL_MUTATION_OK;
+}
+
+int hpclang_rpl_port1_attach_cached(const struct hpclang_rpl_mutation_io *io, uint32_t number,
+                                    const struct hpclang_rpl_library_attachment_targets *tables,
+                                    uint32_t bank, uint32_t hash_wrapper, uint32_t message_wrapper)
+{
+    uint32_t wrappers[] = {hash_wrapper, message_wrapper}, append;
+    unsigned missing;
+    int result = hpclang_rpl_port1_find_cache_tables(io, tables, bank, wrappers, &missing, &append);
+    if (result)
+        return result;
+    if (missing)
+        return HPCLANG_RPL_MUTATION_NOT_FOUND;
+    return hpclang_rpl_mutation_home_attach(io, number, wrappers[0], wrappers[1]);
 }
 
 int hpclang_rpl_mutation_home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number,

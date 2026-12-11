@@ -348,6 +348,13 @@ extern "C"
     /* Check the combined RAM demand before creating missing cache wrappers for HOME. */
     int hpclang_rpl_port1_check_attach_space(const struct hpclang_rpl_mutation_io *io,
                                              unsigned missing_tables);
+    /* Resolve both wrappers in one cache walk. On input, nonzero wrappers require an
+     * exact cache object. On success, missing is a table mask and append is TEMPBOTTOM. */
+    int
+    hpclang_rpl_port1_find_cache_tables(const struct hpclang_rpl_mutation_io *io,
+                                        const struct hpclang_rpl_library_attachment_targets *tables,
+                                        uint32_t bank, uint32_t wrappers[2], unsigned *missing,
+                                        uint32_t *append);
     /* Attach a registered Port 1 library using its resolved bank-local tables.
      * The caller keeps both mappings and the registration stable, owns each
      * supplied wrapper at a proven cache object boundary (zero discovers a
