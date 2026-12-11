@@ -22,7 +22,8 @@ enum hpclang_rpl_flash_write_result
     HPCLANG_RPL_FLASH_UNSUPPORTED = -5,
     HPCLANG_RPL_FLASH_EXISTS = -6,
     HPCLANG_RPL_FLASH_NOSPACE = -7,
-    HPCLANG_RPL_FLASH_NOT_FOUND = -8
+    HPCLANG_RPL_FLASH_NOT_FOUND = -8,
+    HPCLANG_RPL_FLASH_RECLAIM_REQUIRED = -9
 };
 
 /* Append one CRC-valid native backup/library allocation into a reserved erased tail.
@@ -233,9 +234,13 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
 
 /* Ordinary Stock create with all six banks exclusively mapped and the request
  * held stable. Repair interrupted writes, select the native tail and finish
- * cleanup before returning. Only a successful append updates written_slot. */
+ * cleanup before returning. With placement, WRITTEN reports the appended slot and
+ * RECLAIM_REQUIRED reports a journalable deleted suffix under this mapping.
+ * The latter does not reserve or erase it. Other failures preserve placement.
+ * Callers without a placement receive NOSPACE when reclamation is required. */
 int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, int library, uint32_t *written_slot);
+                                   uint32_t bytes, int library,
+                                   struct hpclang_rpl_flash_append_space *placement);
 
 /* Store a library at the caller-selected exact erased tail. Revalidate every
  * bank, ID absence and the selected tail/capacity before attempting a write.

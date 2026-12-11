@@ -1699,6 +1699,16 @@ int hpclang_rpl_flash_plan_creation_space(const struct hpclang_rpl_flash_io *io,
     return plan_recovery_space(io, record, bytes, target, space, claim_slot);
 }
 
+static int append_selected(const struct hpclang_rpl_flash_io *io, uint32_t selected,
+                           const uint8_t *record, uint32_t bytes)
+{
+    struct hpclang_rpl_flash_io reserved = *io;
+    uint32_t bank = io->first + ((selected - io->first) / 0x20000u) * 0x20000u;
+    reserved.first = bank + 0x104u;
+    reserved.end = bank + 0x20000u;
+    return hpclang_rpl_flash_append(&reserved, selected, record, bytes);
+}
+
 static int create_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                          uint32_t bytes, uint32_t prologue, uint32_t *attempted_slot)
 {
@@ -1708,13 +1718,9 @@ static int create_record(const struct hpclang_rpl_flash_io *io, const uint8_t *r
     int result = plan_record(io, record, bytes, prologue, &selected, NULL);
     if (result)
         return result;
-    struct hpclang_rpl_flash_io reserved = *io;
-    uint32_t bank = io->first + ((selected - io->first) / 0x20000u) * 0x20000u;
-    reserved.first = bank + 0x104u;
-    reserved.end = bank + 0x20000u;
     if (attempted_slot)
         *attempted_slot = selected;
-    return hpclang_rpl_flash_append(&reserved, selected, record, bytes);
+    return append_selected(io, selected, record, bytes);
 }
 
 int hpclang_rpl_flash_create_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
@@ -1730,24 +1736,33 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
 }
 
 int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, int library, uint32_t *written_slot)
+                                   uint32_t bytes, int library,
+                                   struct hpclang_rpl_flash_append_space *placement)
 {
     int result = hpclang_rpl_flash_prepare_write(io);
     if (result)
         return result;
-    uint32_t attempted = UINT32_MAX;
-    result = library ? hpclang_rpl_flash_create_library(io, record, bytes, &attempted)
-                     : hpclang_rpl_flash_create_backup(io, record, bytes, &attempted);
-    if (result == HPCLANG_RPL_FLASH_DIRTY && attempted != UINT32_MAX) {
+    struct hpclang_rpl_flash_append_space selected;
+    result = plan_named_append(io, record, bytes, library ? 0x02b40u : 0x02b62u, &selected);
+    if (result)
+        return result;
+    if (selected.sector_count) {
+        if (!placement)
+            return HPCLANG_RPL_FLASH_NOSPACE;
+        *placement = selected;
+        return HPCLANG_RPL_FLASH_RECLAIM_REQUIRED;
+    }
+    result = append_selected(io, selected.slot, record, bytes);
+    if (result == HPCLANG_RPL_FLASH_DIRTY) {
         /* Do not release the mapping or the expected record while the native
          * chain may still contain a partial append. */
-        while (hpclang_rpl_flash_discard_record(io, attempted, record, bytes) !=
+        while (hpclang_rpl_flash_discard_record(io, selected.slot, record, bytes) !=
                HPCLANG_RPL_FLASH_WRITTEN) {
         }
         return HPCLANG_RPL_FLASH_FAILED;
     }
-    if (!result && written_slot)
-        *written_slot = attempted;
+    if (!result && placement)
+        *placement = selected;
     return result;
 }
 
