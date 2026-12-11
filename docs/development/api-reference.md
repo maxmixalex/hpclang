@@ -846,7 +846,7 @@ Historical `hpsys.h` mixes time, clock control, interrupts, LCD state, address m
 | LCD hardware state | `sys_lcd*`, `setDisplayPlane` | ↪ Owned display sessions restore LCD configuration and manage physical grayscale. |
 | virtual/physical mapping | `sys_map_*` | ✕ canonical application API. |
 | physical allocation/cache | `sys_phys_malloc`, `sys_flush_cache` | ✕ raw application API; display sessions own and publish validated DMA buffers internally. |
-| tone/beep | `sys_playTone*`, `kos_beep` | ✅ Clean PWM playback and cancellation, accepted on `6a7f9a28`; `hpsys.h` adapts `sys_playTone2` (Hz/ms) and `sys_playTone` (Hz/hundredths of a second), with owned restoration and errno failures. The old clock error is not reproduced. `kos.h` sound modes are implemented locally and pass six-model Direct tests; Stock/CI acceptance remains pending. |
+| tone/beep | `sys_playTone*`, `kos_beep` | ✅ `sys_playTone2` takes hertz and milliseconds, and `sys_playTone` takes hertz and hundredths of a second. Both restore the borrowed PWM hardware. HPGCC3 asynchronous beep, completion, preemption and exit restoration were accepted on main in [#25](https://github.com/maxmixalex/hpclang/pull/25). The [SDK tone example](../sdk/getting-started.md#play-a-calculator-tone) includes the HP39g+, HP39gs and HP40gs Aplet build instructions. |
 | packed BCD | `sys_bcd2bin`, `sys_bcd2bin_nibbles`, `sys_bcd2str` | ✅ Adapters follow 1.1/2.0: low-two-digit convenience, bounded nibble count and borrowed static text. Nondecimal nibbles retain historical behavior. See the compatibility guide for the different 1.0 ABI and numeric bug. |
 
 ## Files, stdio and storage
