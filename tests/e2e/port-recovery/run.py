@@ -546,6 +546,19 @@ def run(args):
         raise RuntimeError("Clean Stock state does not contain the selected model's bootloader")
     print(f"Clean {args.model} Stock boot complete", flush=True)
 
+    if args.suite == "application":
+        from application import run_application
+
+        run_application(
+            args,
+            clean / "state",
+            transfer=transfer,
+            emulator=emulator,
+            completed=completed,
+            verify_busy_reads=verify_busy_reads,
+        )
+        return
+
     if args.suite == "identity":
         from identity import run_identity
 
@@ -841,6 +854,7 @@ def main():
             "template",
             "creation",
             "publication",
+            "application",
             "registration",
             "reclamation",
             "backup-reclamation",
@@ -893,6 +907,8 @@ def main():
     args = parser.parse_args()
     if args.configuration_authority and args.configuration_build is None:
         parser.error("--configuration-authority requires --configuration-build")
+    if args.suite == "application" and args.flash_busy_reads < 2:
+        parser.error("The application suite requires --flash-busy-reads of at least 2")
     if not 0 <= args.flash_busy_reads <= 0xFFFFFFFF:
         parser.error("--flash-busy-reads must fit an unsigned 32-bit counter")
     for operation, reads, bits in args.power_cut or []:

@@ -29,11 +29,4 @@ done
 cp "$ROOT/.cache/hp39-aplet/raw/app/ARMToolbox/L275_48.LIB" \
     "$OUT/L275_48"
 
-mkdir -p "$ROOT/.cache/hpcalc"
-if [[ ! -f "$ROOT/.cache/hpcalc/mlreg.zip" ]]; then
-    curl -fL --retry 3 --retry-delay 2 \
-        https://www.hpcalc.org/hp49/math/statistic/mlreg.zip \
-        -o "$ROOT/.cache/hpcalc/mlreg.zip"
-fi
-unzip -p "$ROOT/.cache/hpcalc/mlreg.zip" SETUP.BIN \
-    > "$OUT/hp4950/SETUP.BIN"
+bash "$ROOT/tests/e2e/harness/prepare-armtoolbox.sh" "$OUT/hp4950/SETUP.BIN"
