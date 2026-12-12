@@ -13,6 +13,7 @@
 #include "rpl-port.h"
 #include "rpl-backup.h"
 #include "rpl-stock-memory.h"
+#include "rpl-toolbox.h"
 #include "stage-stack.h"
 
 enum
@@ -3316,6 +3317,65 @@ static void test_temp_allocation_visit(void)
            HPCLANG_RPL_MUTATION_MALFORMED);
 }
 
+static struct hpclang_rpl_reference opaque_object(uint32_t at, uint32_t type, uint32_t extent)
+{
+    put_word(at, 5, type);
+    put_word(at + 5, 5, extent - 5);
+    return (struct hpclang_rpl_reference){HPCLANG_RPL_REFERENCE_OPAQUE, at, at, extent, type};
+}
+
+static void test_toolbox_objects(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(0);
+    const uint32_t at = 0x83007;
+    struct hpclang_rpl_reference edge = opaque_object(at, 0x2a4e, 14);
+    put_word(at + 10, 4, 0x75e6);
+    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    memory[at + 13] ^= 1;
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+
+    /* A known CODE length at an odd address still needs an exact digest.
+     * Read the final nibble but leave the next object's first nibble alone. */
+    edge = opaque_object(at, 0x2dcc, 973);
+    rejected_read = at + edge.extent;
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    --rejected_read;
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+    rejected_read = UINT32_MAX;
+
+    put_word(TEMPTOP - 5, 5, at - 6);
+    put_word(TEMPTOP, 5, at + 798 + 5);
+    put_word(at + 798, 5, 804);
+    edge = opaque_object(at, 0x2a4e, 798);
+    put_word(0x8078e, 5, at);
+    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    put_word(0x8078e, 5, at + 1);
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+
+    edge = opaque_object(at, 0x2a4e, 50);
+    const uint32_t fields[] = {0x0fc00000, 0x08040000, 0x10000, 0x08040000, 0x001596fc};
+    for (unsigned i = 0; i < 5; ++i)
+        put_word(at + 10 + 8 * i, 8, fields[i]);
+    /* The descriptor must occupy its entire TEMP allocation. */
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    put_word(TEMPTOP, 5, at + 55);
+    put_word(at + 50, 5, 56);
+    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    put_word(at + 10, 8, 0x01c00000);
+    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    for (unsigned i = 0; i < 5; ++i) {
+        memory[at + 10 + 8 * i] ^= 1;
+        assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+        memory[at + 10 + 8 * i] ^= 1;
+    }
+    rejected_read = at + 50;
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+    rejected_read = UINT32_MAX;
+    edge.kind = HPCLANG_RPL_REFERENCE_EXECUTION;
+    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!writes);
+}
+
 static struct hpclang_rpl_mutation_io setup_catalog_growth(void)
 {
     struct hpclang_rpl_mutation_io io = setup(1);
@@ -5612,6 +5672,7 @@ int main(void)
     test_home_detach();
     test_catalog_switch_growth();
     test_temp_allocation_visit();
+    test_toolbox_objects();
     test_port1_temp_references();
     test_read_only_root_visit();
     test_root_sources();

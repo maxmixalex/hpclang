@@ -38,7 +38,9 @@ extern "C"
         /* Port 1 replace/remove for self-contained backups and inactive data
          * libraries appended during this launch. Perform edits before writing
          * Stock main RAM or Flash, appending opaque records, or returning. */
-        HPCLANG_PORT_EDIT_NEW_RECORDS = 1u << 12
+        HPCLANG_PORT_EDIT_NEW_RECORDS = 1u << 12,
+        HPCLANG_PORT_REGISTER_LIBRARY = 1u << 13,
+        HPCLANG_PORT_UNREGISTER_LIBRARY = 1u << 14
     };
 
     struct hpclang_port_info
@@ -130,10 +132,23 @@ extern "C"
      * ENOTSUP for unknown encoding/selector, EIO or EILSEQ for read/data errors. */
     int hpclang_port_library_is_registered(uint32_t port, uint32_t library_number);
 
-    /* Attach a registered RAM library to HOME. Port 1 reuses existing wrappers
-     * for the hash and message tables. ENOENT indicates a missing binding or
-     * required wrapper. For a registered Port 1 library already attached to
-     * HOME, returns EEXIST before looking up either wrapper. */
+    /* On supported HP49g+/HP50g Stock launches, add an existing Port 0 or
+     * Port 1 library to the native catalog. The change is visible immediately.
+     * Does not run configuration code or attach to HOME. Returns 0 on success,
+     * -1 with errno on failure. ENOENT means no stored copy, EEXIST an
+     * occupied ID. Relocation can fail with ENOTSUP (unrecognized ROM,
+     * launcher or references), EBUSY (live reference), ENOMEM or ENOSPC. */
+    int hpclang_port_library_register(uint32_t port, uint32_t library_number);
+
+    /* Remove the matching catalog binding, preserving the stored object.
+     * Detach from HOME first (EBUSY). Stock may discover the library again
+     * during a later catalog rebuild. The active ARMToolbox is reserved. */
+    int hpclang_port_library_unregister(uint32_t port, uint32_t library_number);
+
+    /* Attach a registered RAM library to HOME. Port 1 reuses cached hash
+     * and message wrappers. Creating missing wrappers requires the same
+     * relocation checks as registration. A missing binding gives ENOENT.
+     * An existing HOME attachment gives EEXIST before allocating wrappers. */
     int hpclang_port_library_attach(uint32_t port, uint32_t library_number);
 
     /* Detach a registered Port 0 or Port 1 library from HOME, preserving its catalog

@@ -1,5 +1,6 @@
 #include <hpclang/bootstrap.h>
 #include <hpclang/target.h>
+#include <stdlib.h>
 #include <string.h>
 #include "rpl-port.h"
 #include "rpl-stock-memory.h"
@@ -16,19 +17,25 @@ volatile uint32_t hpclang_bank_plan_evidence[4];
 volatile uint32_t hpclang_bank_read_evidence[4];
 volatile uint32_t hpclang_bank_target_evidence[4];
 volatile uint32_t hpclang_bank_transition_evidence[4];
-static union
+/* The relocation pass needs the heap after bank verification. Release
+ * this scratch space before collecting live catalog references. */
+struct bank_probe_storage
 {
-    struct hpclang_rpl_bank_workspace bank;
-    struct hpclang_rpl_bank_target_workspace target;
-    struct hpclang_rpl_bank_transition_workspace transition;
-} workspace;
-static union
-{
-    struct hpclang_rpl_bank_plan bank;
-    struct hpclang_rpl_bank_target target;
-} planned;
-static uint8_t native_before[0xc60];
-static struct hpclang_rpl_bank_transition transition;
+    union
+    {
+        struct hpclang_rpl_bank_workspace bank;
+        struct hpclang_rpl_bank_target_workspace target;
+        struct hpclang_rpl_bank_transition_workspace transition;
+    } workspace;
+    union
+    {
+        struct hpclang_rpl_bank_plan bank;
+        struct hpclang_rpl_bank_target target;
+    } planned;
+    uint8_t native_before[0xc60];
+    struct hpclang_rpl_bank_transition transition;
+};
+static struct bank_probe_storage *scratch;
 /* A single Stock launch owns the catalog and its mappings across both probes.
  * Keep the reviewed Flash entries separate from the fixture's ERAM routine. */
 static uint32_t stationary_entries[16];
@@ -47,10 +54,10 @@ int hpclang_probe_known_switch(uint32_t entry)
 
 static int mapped_probe(struct hpclang_rpl_stock_view *view)
 {
-    struct hpclang_rpl_stock_mapped_view mapped = {view, planned.bank.effects.map.pages};
+    struct hpclang_rpl_stock_mapped_view mapped = {view, scratch->planned.bank.effects.map.pages};
     const uint32_t offsets[] = {0, 1, 4094, 4095};
     for (unsigned page = 0; page < 256; ++page) {
-        uint32_t physical = planned.bank.effects.map.pages[page];
+        uint32_t physical = scratch->planned.bank.effects.map.pages[page];
         for (unsigned j = 0; j < 4; ++j) {
             uint32_t offset = offsets[j];
             uint8_t value = 99, expected;
@@ -87,8 +94,9 @@ static int plan_observe(void *context, uint32_t mapping, uint32_t address, uint8
 
 static uint32_t saved_word(unsigned at)
 {
-    return (uint32_t)native_before[at] | (uint32_t)native_before[at + 1] << 8 |
-           (uint32_t)native_before[at + 2] << 16 | (uint32_t)native_before[at + 3] << 24;
+    return (uint32_t)scratch->native_before[at] | (uint32_t)scratch->native_before[at + 1] << 8 |
+           (uint32_t)scratch->native_before[at + 2] << 16 |
+           (uint32_t)scratch->native_before[at + 3] << 24;
 }
 
 /* Use the real suspended Saturn CPU, without seeding or repairing its state.
@@ -99,28 +107,29 @@ static int transition_probe(const struct hpclang_rpl_bank_sources *sources, uint
 {
     struct hpclang_rpl_bank_cpu_effects expected;
     uint32_t pending = saved_word(0xc24), actual_p = saved_word(0x95c);
-    int status =
-        hpclang_rpl_bank_cpu_predict(native_before + 0x90c, planned.bank.configuration, &expected);
+    int status = hpclang_rpl_bank_cpu_predict(scratch->native_before + 0x90c,
+                                              scratch->planned.bank.configuration, &expected);
     if (pending || actual_p != p)
         status = HPCLANG_RPL_SPAN_UNSUPPORTED;
-    memset(&transition, 0xa5, sizeof transition);
-    int result = hpclang_rpl_bank_transition_prepare(sources, entry, p, &workspace.transition,
-                                                     &transition, plan_observe, observations);
+    memset(&scratch->transition, 0xa5, sizeof scratch->transition);
+    int result =
+        hpclang_rpl_bank_transition_prepare(sources, entry, p, &scratch->workspace.transition,
+                                            &scratch->transition, plan_observe, observations);
     if (result != status)
         return 0x7030;
     if (result) {
-        const unsigned char *bytes = (const void *)&transition;
-        for (unsigned i = 0; i < sizeof transition; ++i)
+        const unsigned char *bytes = (const void *)&scratch->transition;
+        for (unsigned i = 0; i < sizeof scratch->transition; ++i)
             if (bytes[i] != 0xa5)
                 return 0x7031;
         ++hpclang_bank_transition_evidence[1];
     } else {
-        if (transition.mapping.bank != planned.bank.bank ||
-            transition.mapping.configuration != planned.bank.configuration ||
-            memcmp(&transition.mapping.effects, &planned.bank.effects,
-                   sizeof planned.bank.effects) ||
-            transition.cpu.continuation != expected.continuation ||
-            memcmp(transition.cpu.state, expected.state, sizeof expected.state))
+        if (scratch->transition.mapping.bank != scratch->planned.bank.bank ||
+            scratch->transition.mapping.configuration != scratch->planned.bank.configuration ||
+            memcmp(&scratch->transition.mapping.effects, &scratch->planned.bank.effects,
+                   sizeof scratch->planned.bank.effects) ||
+            scratch->transition.cpu.continuation != expected.continuation ||
+            memcmp(scratch->transition.cpu.state, expected.state, sizeof expected.state))
             return 0x7032;
         ++hpclang_bank_transition_evidence[0];
     }
@@ -201,9 +210,9 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
                 return 0x7023;
             if (!edge.auxiliary)
                 continue;
-            int result =
-                hpclang_rpl_bank_target_prepare(view, sources, &edge, 4, &workspace.target,
-                                                &planned.target, plan_observe, observations);
+            int result = hpclang_rpl_bank_target_prepare(
+                view, sources, &edge, 4, &scratch->workspace.target, &scratch->planned.target,
+                plan_observe, observations);
             if (edge.auxiliary == eram_switch) {
                 uint32_t number;
                 if (result != HPCLANG_RPL_SPAN_UNSUPPORTED ||
@@ -215,24 +224,25 @@ static int target_probe(struct hpclang_rpl_stock_view *view,
             }
             if (result)
                 return 0x7024;
-            struct hpclang_rpl_bank_target_view target_view = {view, &planned.target};
+            struct hpclang_rpl_bank_target_view target_view = {view, &scratch->planned.target};
             const struct hpclang_rpl_reader payload = {hpclang_rpl_bank_target_read, &target_view};
             uint32_t span;
-            if (hpclang_rpl_object_span(&payload, edge.target, planned.target.node.object.limit,
-                                        &span) ||
-                span != planned.target.node.object.limit)
+            if (hpclang_rpl_object_span(&payload, edge.target,
+                                        scratch->planned.target.node.object.limit, &span) ||
+                span != scratch->planned.target.node.object.limit)
                 return 0x7025;
             uint8_t value = 99;
             if (hpclang_rpl_bank_target_read(&target_view, edge.target + span, &value) ||
                 value != 99)
                 return 0x7026;
             ++hpclang_bank_target_evidence[0];
-            hpclang_bank_target_evidence[1] += planned.target.plan.geometry.physical >= 0x140000u &&
-                                               planned.target.plan.geometry.physical < 0x200000u;
+            hpclang_bank_target_evidence[1] +=
+                scratch->planned.target.plan.geometry.physical >= 0x140000u &&
+                scratch->planned.target.plan.geometry.physical < 0x200000u;
             hpclang_bank_target_evidence[2] += span;
             edge.kind = HPCLANG_RPL_REFERENCE_EXECUTION;
-            if (hpclang_rpl_bank_target_prepare(view, sources, &edge, 4, &workspace.target,
-                                                &planned.target, plan_observe,
+            if (hpclang_rpl_bank_target_prepare(view, sources, &edge, 4, &scratch->workspace.target,
+                                                &scratch->planned.target, plan_observe,
                                                 observations) != HPCLANG_RPL_SPAN_UNSUPPORTED)
                 return 0x7027;
             ++hpclang_bank_target_evidence[3];
@@ -254,8 +264,8 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
     const struct hpclang_rpl_reader rom = {hpclang_rpl_stock_view_rom, &view};
     const struct hpclang_rpl_bank_sources sources = {&saturn, &native, &rom, profile, 1,
                                                      2,       3,       0,    0x40000, 0x860cc};
-    for (unsigned i = 0; i < sizeof native_before; ++i)
-        native_before[i] = view.sram[view.state_offset + i];
+    for (unsigned i = 0; i < sizeof scratch->native_before; ++i)
+        scratch->native_before[i] = view.sram[view.state_offset + i];
     unsigned accepted = 0, rejected = 0, observations = 0;
     stationary_count = 0;
     for (unsigned index = 0; index < 18; ++index) {
@@ -269,15 +279,17 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
                 entry |= (uint32_t)value << (4u * j);
             }
         }
-        int result = hpclang_rpl_bank_plan_prepare(&sources, entry, &workspace.bank, &planned.bank,
-                                                   plan_observe, &observations);
+        int result =
+            hpclang_rpl_bank_plan_prepare(&sources, entry, &scratch->workspace.bank,
+                                          &scratch->planned.bank, plan_observe, &observations);
         if (index == 14 || index == 15) {
             if (result >= 0)
                 return 0x7012;
             ++rejected;
         } else {
             uint32_t expected = index < 16 ? index : index == 16 ? 2u : 4u;
-            if (result || planned.bank.bank != expected || !planned.bank.geometry.bytes)
+            if (result || scratch->planned.bank.bank != expected ||
+                !scratch->planned.bank.geometry.bytes)
                 return 0x7013;
             result = mapped_probe(&view);
             if (result)
@@ -288,16 +300,18 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
             /* All catalog/cache growth and contraction on these ROMs stays
              * inside this arena, including later changes in the same launch. */
             if (hpclang_rpl_bank_check_ram_shift(&sources, entry, 0x8611d, 0x100000,
-                                                 &workspace.transition, plan_observe,
+                                                 &scratch->workspace.transition, plan_observe,
                                                  &observations))
                 return 0x701a;
             stationary_entries[stationary_count++] = entry;
             ++accepted;
         }
         if (index < 16) {
-            result = hpclang_rpl_bank_plan_prepare_p(&sources, entry, 1, &workspace.bank,
-                                                     &planned.bank, plan_observe, &observations);
-            if (result || planned.bank.bank != 2 || planned.bank.program.selector != 0x860b8)
+            result = hpclang_rpl_bank_plan_prepare_p(&sources, entry, 1, &scratch->workspace.bank,
+                                                     &scratch->planned.bank, plan_observe,
+                                                     &observations);
+            if (result || scratch->planned.bank.bank != 2 ||
+                scratch->planned.bank.program.selector != 0x860b8)
                 return 0x7019;
             result = mapped_probe(&view);
             if (result)
@@ -311,13 +325,13 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
     int result = target_probe(&view, &sources, profile->eram_switch, &observations);
     if (result)
         return result;
-    for (unsigned i = 0; i < sizeof native_before; ++i)
-        if (native_before[i] != view.sram[view.state_offset + i])
+    for (unsigned i = 0; i < sizeof scratch->native_before; ++i)
+        if (scratch->native_before[i] != view.sram[view.state_offset + i])
             return 0x7014;
     hpclang_bank_plan_evidence[0] = accepted;
     hpclang_bank_plan_evidence[1] = rejected;
     hpclang_bank_plan_evidence[2] = observations;
-    hpclang_bank_plan_evidence[3] = sizeof native_before;
+    hpclang_bank_plan_evidence[3] = sizeof scratch->native_before;
     return accepted == 16 && rejected == 2 && observations && hpclang_bank_read_evidence[0] &&
                    hpclang_bank_read_evidence[2] == 32 && hpclang_bank_read_evidence[3] == 16 &&
                    hpclang_bank_transition_evidence[0] + hpclang_bank_transition_evidence[1] == 32
@@ -408,7 +422,14 @@ static int rom_banks_probe(uint32_t *eram_switch)
     hpclang_rom_bank_evidence[1] = samples;
     hpclang_rom_bank_evidence[2] = l1[0];
     hpclang_rom_bank_evidence[3] = l1[1];
-    int result = tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
+    if (tested != 14 || samples != 3520)
+        return 0x700c;
+    scratch = malloc(sizeof *scratch);
+    if (!scratch)
+        return 0x700d;
+    int result = plan_probe(profile);
+    free(scratch);
+    scratch = NULL;
     if (!result) {
         fixture_eram_switch = profile->eram_switch;
         *eram_switch = profile->eram_switch;

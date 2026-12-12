@@ -36,6 +36,9 @@ uint32_t hpclang_e2e_port_discovery(void)
                             HPCLANG_PORT_REPLACE_LIBRARY;
             medium = port == 1 ? HPCLANG_PORT_EXTENDED_RAM : HPCLANG_PORT_FLASH;
         }
+        if (port < 2 &&
+            (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G))
+            expected |= HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
         if (info.port != port || info.medium != medium)
             return 0x520u | port;
         if (info.implemented != expected)

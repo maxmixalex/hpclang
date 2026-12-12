@@ -17,6 +17,54 @@
 #include "rpl-flash-write.h"
 #include "object-snapshot.h"
 #include "runtime-stop.h"
+#include "irq.h"
+#include "rpl-stock-shift.h"
+
+/* Replace hardware qualification with a controllable Stock snapshot. The
+ * catalog, cache, reference planner and publication logic are production code. */
+static int shift_status = HPCLANG_RPL_MUTATION_UNSUPPORTED;
+static unsigned irq_locked;
+struct hpclang_rpl_stock_shift
+{
+    int active;
+};
+static struct hpclang_rpl_stock_shift qualification;
+
+uint32_t hpclang_irq_save_disable(void)
+{
+    assert(!irq_locked);
+    irq_locked = 1;
+    return 42;
+}
+void hpclang_irq_restore(uint32_t state)
+{
+    assert(state == 42 && irq_locked && !qualification.active);
+    irq_locked = 0;
+}
+
+int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out)
+{
+    assert(irq_locked && !qualification.active);
+    if (shift_status)
+        return shift_status;
+    qualification.active = 1;
+    *out = &qualification;
+    return 0;
+}
+
+int hpclang_rpl_stock_shift_switch(struct hpclang_rpl_stock_shift *shift, uint32_t entry)
+{
+    assert(irq_locked && shift == &qualification && shift->active);
+    return entry == 0x23c21 ? 0 : HPCLANG_RPL_SPAN_UNSUPPORTED;
+}
+
+void hpclang_rpl_stock_shift_end(struct hpclang_rpl_stock_shift *shift)
+{
+    if (shift) {
+        assert(shift == &qualification && shift->active && irq_locked);
+        shift->active = 0;
+    }
+}
 
 static uint8_t memory[0x100000];
 static int unavailable;
@@ -235,7 +283,7 @@ int hpclang_rpl_stock_mutation_io(struct hpclang_rpl_mutation_io *io,
     *io = (struct hpclang_rpl_mutation_io){.read_nibble = mapped_read,
                                            .write_nibble = mapped_write,
                                            .library_table = 0x8611du,
-                                           .temp_limit = 0x86000,
+                                           .temp_limit = 0x88000,
                                            .user_limit = 0x88000};
     if (port1_test_root) {
         io->native_roots = &port1_test_root;
@@ -259,6 +307,90 @@ static void fixture(void)
         memory[0x80716 + i] = (0xfffc0u >> (4 * i)) & 15;
     for (uint32_t i = 0; hex[i]; ++i)
         memory[0xfffc0 + i] = (uint8_t)(hex[i] <= '9' ? hex[i] - '0' : hex[i] - 'a' + 10);
+}
+
+static void format_empty_flash(void);
+
+/* A reference in the final Flash bank must veto both an insertion and
+ * removing the slot itself. Clearing just the status byte leaves an
+ * unclassified payload, so neither case permits a RAM write. */
+static void check_catalog_pin(uint32_t port, int removing)
+{
+    const struct hpclang_rpl_reader reader = {mapped_read, NULL};
+    put_word(0x97000, 0x2baa);
+    put_word(0x97005, 0x86120);
+    put_word(0x9700a, 0x23c21);
+    uint8_t *record;
+    uint32_t bytes;
+    assert(!hpclang_rpl_flash_encode_backup(&reader, 0x97000, 15, NULL, 0, &record, &bytes));
+    for (uint32_t n = 0; n < bytes * 2u; ++n)
+        flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
+    free(record);
+    int (*operation)(uint32_t, uint32_t) =
+        removing ? hpclang_port_library_unregister : hpclang_port_library_register;
+    reject_next_write = 1;
+    assert(operation(port, 123) == -1 && errno == EBUSY);
+    flash[5][0x20a] = flash[5][0x20b] = 0;
+    assert(operation(port, 123) == -1 && errno == ENOTSUP);
+    assert(reject_next_write && !irq_locked && !qualification.active);
+    reject_next_write = 0;
+    format_empty_flash();
+}
+
+static void test_library_registration(void)
+{
+    assert(hpclang_port_library_register(3, 123) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_unregister(1, 4096) == -1 && errno == EINVAL);
+    assert(hpclang_port_library_register(2, 123) == -1 && errno == ENOTSUP);
+    assert(hpclang_port_library_unregister(2, 123) == -1 && errno == ENOTSUP);
+    device.family = HPCLANG_FAMILY_HP4950;
+    boot.model = device.model = HPCLANG_MODEL_HP50G;
+    boot.saturn_state = writable = port1_available = port2_available = 1;
+    format_empty_flash();
+    assert(hpclang_port_library_unregister(1, 275) == -1 && errno == EBUSY);
+    for (uint32_t port = 0; port < 2; ++port) {
+        memset(memory, 0, sizeof(memory));
+        put_word(0x26c39, 0x23c21);
+        put_word(0x80711, 0x92000);
+        put_word(0x8071b, 0x92000);
+        put_word(0x92000, 0x2a96);
+        put_word(0x80716, 0x93000);
+        put_word(0x806e9, 0x86120);
+        put_word(0x806ee, 0x86125);
+        put_word(0x806f3, 0x86125);
+        put_word(0x806f8, 0x90000);
+        put_word(0x806fd, 0x90005);
+        put_word(0x80e9b, (0x90000 - 0x86125) / 5 - 7);
+        /* Library 123 with a one-dimensional string message array. */
+        const char library[] =
+            "04b2027000108510b7000000f000000000000008e92074000c2a20100001000033000860736c616e676"
+            "02c696262716279702d6563737167656f17d";
+        for (unsigned i = 0; i < sizeof library - 1; ++i)
+            memory[(port ? 0 : 0x93000) + i] =
+                library[i] <= '9' ? library[i] - '0' : library[i] - 'a' + 10;
+        reject_next_write = 1;
+        assert(hpclang_port_library_register(port, 124) == -1 && errno == ENOENT);
+        shift_status = HPCLANG_RPL_MUTATION_UNSUPPORTED;
+        assert(hpclang_port_library_register(port, 123) == -1 && errno == ENOTSUP);
+        shift_status = 0;
+        missing_flash_bank = 5;
+        assert(hpclang_port_library_register(port, 123) == -1 && errno == EIO);
+        missing_flash_bank = UINT32_MAX;
+        assert(reject_next_write && !irq_locked && !memory[0x8611d]);
+        check_catalog_pin(port, 0);
+        assert(!hpclang_port_library_register(port, 123));
+        assert(hpclang_port_library_is_registered(port, 123) == 1);
+        assert(hpclang_port_library_register(port, 123) == -1 && errno == EEXIST);
+        assert(!hpclang_port_library_attach(port, 123));
+        assert(hpclang_port_library_unregister(port, 123) == -1 && errno == EBUSY);
+        assert(!hpclang_port_library_detach(port, 123));
+        check_catalog_pin(port, 1);
+        assert(!hpclang_port_library_unregister(port, 123));
+        assert(!hpclang_port_library_is_registered(port, 123));
+        assert(hpclang_port_library_unregister(port, 123) == -1 && errno == ENOENT);
+        assert(!irq_locked && !qualification.active && !memory[0x8611d]);
+    }
+    shift_status = HPCLANG_RPL_MUTATION_UNSUPPORTED;
 }
 
 static void test_ram_library_binding(void)
@@ -300,7 +432,8 @@ static void test_ram_library_binding(void)
     put_word(0x80711, 0x90000);
     put_word(0x90000, 0x2a96);
     put_word(0x806e9, 0x86130); /* Empty cache after the one catalog record. */
-    assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOENT);
+    /* No stack geometry was supplied for a first cache allocation. */
+    assert(hpclang_port_library_attach(1, 123) == -1 && errno == EILSEQ);
     put_word(0x90005, 1);
     put_word(0x90008, 123);
     reject_next_write = 1;
@@ -390,6 +523,7 @@ static void test_discovery(void)
                                                .temp_limit = 0xa0000u,
                                                .user_limit = 0xb0000u,
                                                .port1_limit = 0};
+    const uint32_t catalog = HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
     uint32_t reads = HPCLANG_PORT_ENUMERATE | HPCLANG_PORT_READ_BACKUP | HPCLANG_PORT_READ_LIBRARY;
     for (uint32_t model = HPCLANG_MODEL_HP39GPLUS; model <= HPCLANG_MODEL_HP50G; ++model) {
         device.model = boot.model = model;
@@ -408,11 +542,13 @@ static void test_discovery(void)
             assert(!!(info.implemented & HPCLANG_PORT_ATTACH_LIBRARY) == (present && port < 2));
             assert(!!(info.implemented & HPCLANG_PORT_DETACH_LIBRARY) == (present && port < 2));
             assert(!!(info.implemented & HPCLANG_PORT_EDIT_NEW_RECORDS) == (present && port == 1));
+            assert((info.implemented & catalog) ==
+                   (present && port < 2 && model != HPCLANG_MODEL_HP48GII ? catalog : 0));
             if (present)
                 assert(info.medium == port + HPCLANG_PORT_MAIN_RAM);
             boot.saturn_state = 1;
             assert(hpclang_port_query(port, &info) == 0);
-            assert(info.available == info.implemented);
+            assert(info.available == (info.implemented & ~catalog));
             if (present && port == 2)
                 assert(info.available ==
                        (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
@@ -444,18 +580,23 @@ static void test_discovery(void)
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V4;
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
-    assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
+    assert(hpclang_port_query(0, &info) == 0 && info.available == (info.implemented & ~catalog));
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V5;
+    assert(!hpclang_port_query(1, &info) && !(info.available & catalog));
+    uint32_t pc = 0x86120;
+    bounds.execution_pc = &pc;
+    assert(!hpclang_port_query(1, &info) && (info.available & catalog) == catalog);
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
     assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
     bounds.port1_limit = HPCLANG_RPL_PORT1_NIBBLES + 1;
     assert(hpclang_port_query(1, &info) == 0 &&
-           info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
+           info.available ==
+               (reads | catalog | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
     bounds.port1_limit = 0;
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V2;
     assert(hpclang_port_query(1, &info) == 0 &&
            info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
-    assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
+    assert(hpclang_port_query(0, &info) == 0 && info.available == (info.implemented & ~catalog));
     size_t legacy_size = offsetof(struct hpclang_rpl_memory_bounds, port1_limit);
     void *legacy = malloc(legacy_size);
     assert(legacy);
@@ -463,7 +604,7 @@ static void test_discovery(void)
     boot.platform_cookie = (uintptr_t)legacy | HPCLANG_PLATFORM_COOKIE_RPL_BOUNDS_TAG;
     assert(hpclang_port_query(1, &info) == 0 &&
            info.available == (reads | HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY));
-    assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
+    assert(hpclang_port_query(0, &info) == 0 && info.available == (info.implemented & ~catalog));
     free(legacy);
     boot.platform_cookie = 0;
     assert(hpclang_port_query(0, &info) == 0 && info.available == reads);
@@ -1457,5 +1598,6 @@ int main(void)
     test_maximum_flash_backup();
     test_port1_new_records();
     test_port1_live_pins();
+    test_library_registration();
     return 0;
 }

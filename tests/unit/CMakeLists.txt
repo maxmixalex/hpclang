@@ -760,6 +760,9 @@ target_compile_options(test_object_store PRIVATE
 hpclang_unit(port
     test_port.c
     test_port_cpp.cpp
+    "${HPCLANG_ROOT}/runtime/core/rpl-shift-ports.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-rom-profile.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-toolbox.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-reference.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-record.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
@@ -815,6 +818,8 @@ target_include_directories(test_object PRIVATE
 hpclang_unit(rpl_mutation
     test_rpl_mutation.c
     "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-toolbox.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-rom-profile.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-reference.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-recovery-reservation.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
