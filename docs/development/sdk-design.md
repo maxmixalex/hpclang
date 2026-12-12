@@ -722,9 +722,18 @@ invokes its ARM command with a 19-byte ROMPTR program. It compares the entire
 staged Flash image with the standalone program’s output. A changed library
 with a valid native checksum and a repeated request must both fail before
 any programming operation.
-The fixture still supplies the trusted programs and
-installs STARTUP in RAM. An ordinary application cannot use a valid checksum
-as authority to reclaim Flash.
+The installed library's configuration program invokes command zero and
+consumes its Boolean result. It leaves the user's STARTUP program intact.
+An erased first status byte means there is no published request. Once the
+first journal is ready, configuration can finish staging and replay the
+bound batch. A partially retired first journal requires a published final
+journal. After retirement the command checks the closed journals without
+touching later allocations. The test checks a clean first boot, interrupted
+erase, loss of RAM, repeated warmstarts, native recall after a new allocation
+and the user's own STARTUP counter while RAM survives.
+
+This fixture supplies a trusted one-use binding. It does not yet select
+recovery resources dynamically for an ordinary application.
 
 The recovery suite performs another hardware reset and compares the complete native library
 catalog against the clean boot (IDs, bindings, bank switches and flags, independent
@@ -1222,7 +1231,10 @@ records on a launch with a writable ERAM boundary and a saved execution PC.
 The runtime suspends interrupts through validation and publication. It
 checks the displaced interval against the native roots, saved CPU, stack,
 catalog, HOME, TEMP, cache and all three ports. The Flash walk includes
-payloads retained by PURGE. The three factory libraries and ARMToolbox 275
+payloads retained by PURGE. The scanner skips closed Port 2 replacement
+intents only after verifying the physical slot, checksum and retirement
+status. Other hidden records still need a known representation.
+The three factory libraries and ARMToolbox 275
 are verified separately, so records stored before ARMToolbox installation
 are checked individually. The verified slot determines the physical entry
 address in the launch descriptor. A changed program or unknown reference
