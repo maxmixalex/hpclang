@@ -5,10 +5,11 @@ import json
 import shutil
 import struct
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 from installation import installed_baseline, verify_user_startup
 from prepare import clear_ram_images, free_tail
-from reservation import reader
+from reservation import packager, reader
 from verify import (
     home_string,
     require,
@@ -56,6 +57,53 @@ def fill_tails(before, full):
     return bytes(flash)
 
 
+def check_early_configuration(args, prepared, *, transfer, verify_busy_reads):
+    """Stock registers a Port 0 library whose CONFIG runs before 1701."""
+    pack = packager()
+    library = pack._configuration_library(pack.immediate(0x2D9D) + pack.immediate(0x312B), 1024)
+    root = args.output
+    (root / "early.hp").write_bytes(library)
+    phase = root / "early"
+    transfer(
+        args,
+        phase,
+        prepared,
+        root,
+        "EARLY",
+        package_name="early.hp",
+        remote_commands=[
+            "-95 CF HOME CLEAR 'EARLY' RCL 0 STO 'EARLY' PURGE",
+            "HOME 'AUTONOTE' RCL CKCOPY",
+        ],
+        execution_ms=19500,
+    )
+    state = phase / "state"
+    require_stock_pc(state)
+    require_return(state, 400 + errno.EBUSY)
+    read = reader(state)
+    port = read(0x80716)
+    size = 5 + read(port + 5)
+    require(
+        size == 73 and read(port) == 0x2B40 and read(port + 36, 3) == 1024,
+        "Missing earlier Port 0 library",
+    )
+    require(
+        [
+            read(0x86123 + 16 * i)
+            for i in range(read(0x8611D, 3))
+            if read(0x86120 + 16 * i, 3) == 1024
+        ]
+        == [port + 36],
+        "Stock did not register the earlier Port 0 library",
+    )
+    require(
+        (state / "flash").read_bytes() == (prepared / "flash").read_bytes()
+        and verify_busy_reads(args, phase) == 0,
+        "Earlier CONFIG did not prevent reclamation",
+    )
+    print("Earlier Port 0 CONFIG blocked reclamation", flush=True)
+
+
 def pin_target(full, destination):
     """Retain an encoded DOACPTR into the selected bank in another deleted object."""
     shutil.copytree(full, destination)
@@ -95,26 +143,39 @@ def full_log(full, destination, completed):
     (destination / "flash").write_bytes(flash)
 
 
-def staged_copy(full, completed):
+def staged_copy(full, completed, *, slot=SLOT, log=LOG):
     """Reconstruct the committed log and image before the first target erase."""
-    image = full[TARGET:SLOT] + b"\xff" * (SECTOR - PREFIX)
-    require(completed[IMAGE : IMAGE + SECTOR] == image, "Unexpected retained bank prefix")
-    cell = bytearray(completed[LOG : LOG + 64])
+    sector = slot & -SECTOR
+    end = (slot & -BANK) + BANK
+    image = full[sector:slot] + b"\xff" * (sector + SECTOR - slot)
+    require(completed[log + SECTOR : log + 2 * SECTOR] == image, "Unexpected retained bank prefix")
+    cell = bytearray(completed[log : log + 64])
     require(cell[:8] == b"\0HPCOP01", "Log was not retired")
-    require(struct.unpack_from("<I", cell, 8)[0] == LOG, "Wrong log slot")
+    require(struct.unpack_from("<I", cell, 8)[0] == log, "Wrong log slot")
     require(
-        struct.unpack_from("<III", cell, 16) == (SLOT, BANK // SECTOR, zlib.crc32(image)),
+        struct.unpack_from("<III", cell, 16) == (slot, (end - sector) // SECTOR, zlib.crc32(image)),
         "Wrong reclamation plan",
     )
     require(struct.unpack_from("<I", cell, 60)[0] == zlib.crc32(cell[1:60]), "Bad log CRC")
     cell[0] = PUBLISHED
     staged = bytearray(full)
-    staged[LOG : LOG + 64] = cell
-    staged[IMAGE : IMAGE + SECTOR] = image
+    staged[log : log + 64] = cell
+    staged[log + SECTOR : log + 2 * SECTOR] = image
     # One scratch erase, one program per retained word, then byte-wise log publication.
     operations = 1 + sum(w != 0xFFFF for (w,) in struct.iter_unpack("<H", image))
     operations += sum(b != 0xFF for b in cell)
     return staged, operations
+
+
+def reset_stock(args, phase, *, emulator, completed, cold=False):
+    state = phase / "state"
+    sequence = "22000 capture home\n24000 finish-install\n"
+    if cold:
+        clear_ram_images(state)
+        sequence = "20000 tap f6\n40000 tap f6\n60000 capture home\n62000 finish-install\n"
+    with emulator(args, phase, sequence, ["--reset"], flash_busy=True) as child:
+        completed(child, 120)
+    require_stock_pc(state)
 
 
 def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
@@ -157,22 +218,40 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     verify_user_startup(source, 1)
     before = (source / "flash").read_bytes()
     require(slot == 0x1E0105, "Unexpected Stock placement after ARMToolbox")
+
+    def launch(name, source, *, initial=False, recall=False, cut=None):
+        phase = root / name
+        commands = []
+        if cut is not None:
+            # The user program must read the torn sector on this very boot,
+            # before any application or later host request can repair it.
+            commands.append(
+                r"""\{171} :2:HPCNOTE RCL 'BOOTNOTE' STO HPCBOOT "S" + 'HPCBOOT' STO \{187} 'STARTUP' STO"""
+            )
+        prefix = "-95 CF HOME CLEAR "
+        if recall:
+            prefix += ":2:HPCNOTE RCL 'PRENOTE' STO "
+        transfer(
+            args,
+            phase,
+            source,
+            build,
+            "AUTONOTE",
+            installed=not initial,
+            execute=False,
+            package_name=f"ordinary-launchers/{args.model}.hp",
+            remote_commands=commands + [prefix + "'AUTONOTE' RCL"],
+            actions="1500 chord rshift two\n3500 tap f1\n5500 capture toolbox\n6000 tap f1\n",
+            execution_ms=32000,
+            power_cut=(cut, args.flash_busy_reads // 2, 0x5555) if cut else None,
+        )
+        if cut is None:
+            require_stock_pc(phase / "state")
+        return (phase / "state/flash").read_bytes()
+
     phase = root / "save"
-    transfer(
-        args,
-        phase,
-        source,
-        build,
-        "AUTONOTE",
-        execute=False,
-        package_name=f"ordinary-launchers/{args.model}.hp",
-        remote_commands=["-95 CF HOME CLEAR 'AUTONOTE' RCL"],
-        actions="1500 chord rshift two\n3500 tap f1\n5500 capture toolbox\n6000 tap f1\n",
-        execution_ms=32000,
-    )
+    saved = launch("save", source, initial=True)
     state = phase / "state"
-    require_stock_pc(state)
-    saved = (state / "flash").read_bytes()
     pool = slot + size
     require(
         saved[pool + 4 : pool + 13] == b"\x7fHPCPOOL1" and verify_busy_reads(args, phase) > 0,
@@ -214,8 +293,77 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     )
     print("ARMToolbox launch saved Port 2 and removed its Port 1 copy", flush=True)
 
+    # With ARMToolbox in the first bank, the sector that must survive a
+    # partial erase holds part of the launcher as well as the old backup.
+    prepared = root / "prepared/state"
+    full = fill_tails(state, prepared)
+    reset_stock(args, prepared.parent, emulator=emulator, completed=completed)
+    verify_user_startup(prepared, 2)
+    require(
+        (prepared / "flash").read_bytes() == full and not verify_busy_reads(args, prepared.parent),
+        "Preparing the shared sector changed Flash",
+    )
+    start = free_tail(saved, FIRST)
+    sector = start & -SECTOR
+    old = free_tail(before, FIRST)
+    log = (pool + 80 + SECTOR - 1) & -SECTOR
+    require(sector < old < start, "Old note did not share a sector with the launcher")
+    updated = launch("replace", prepared)
+    staged, operations = staged_copy(full, updated, slot=start, log=log)
+    require(
+        updated[old] == 0 and updated[start + 44] == 0x53 and b"B" * 1024 in updated[start:TARGET],
+        "Ordinary launcher did not replace the old note",
+    )
+    # No other suffix sector contains data. Interrupt the first target erase.
+    torn = launch("cut", prepared, cut=operations + 1)
+    damaged = bytearray(staged)
+    damaged[sector : sector + SECTOR] = bytes(b | 0x55 for b in staged[sector : sector + SECTOR])
+    require(torn == damaged, "Missed the shared launcher sector cut")
+    restored = root / "restored/state"
+    shutil.copytree(root / "cut/state", restored)
+    reset_stock(args, restored.parent, emulator=emulator, completed=completed)
+    staged[start:TARGET] = b"\xff" * (TARGET - start)
+    staged[log] = 0
+    require(
+        (restored / "flash").read_bytes() == staged
+        and verify_busy_reads(args, restored.parent) > 0,
+        "Unexpected data after launcher repair",
+    )
+    verify_rebuilt_catalog(prepared, restored)
+    verify_user_startup(restored, 3)
+    require(
+        home_string(reader(restored), b"BOOTNOTE") == b"A" * 1024,
+        "User STARTUP could not recall the old note on the recovery boot",
+    )
+    retried = launch("retry", restored, recall=True)
+    require(
+        retried == updated and home_string(reader(root / "retry/state"), b"PRENOTE") == b"A" * 1024,
+        "Restored launcher did not recover and retry the old note",
+    )
+    transfer(
+        args,
+        root / "after",
+        root / "retry/state",
+        build,
+        "AUTONOTE",
+        installed=True,
+        execute=False,
+        remote_commands=["-95 CF HOME CLEAR :2:HPCNOTE RCL 'POSTNOTE' STO"],
+        execution_ms=6200,
+    )
+    after = root / "after/state"
+    require_stock_pc(after)
+    verify_user_startup(after, 3)
+    require(
+        home_string(reader(after), b"POSTNOTE") == b"B" * 1024
+        and (after / "flash").read_bytes() == updated
+        and not verify_busy_reads(args, after.parent),
+        "Stock could not read the replacement after relaunch",
+    )
+    print("Restored the shared ARMToolbox sector and relaunched to save again", flush=True)
 
-def run_application(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+
+def check_resident_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
     root = args.output
     before, slot, size = installed_baseline(
         args,
@@ -246,7 +394,7 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         remote_commands=["-95 CF HOME LEASRC :1:NBLSE STO", "'LEASRC' PURGE"],
     )
 
-    def execute(source, name, cut=None, *, status=0):
+    def execute(source, name, cut=None, *, status=0, stop=False):
         phase = root / name
         transfer(
             args,
@@ -255,7 +403,8 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
             args.build,
             "AUTONOTE",
             installed=True,
-            remote_commands=["HOME 'AUTONOTE' RCL CKCOPY"],
+            remote_commands=(['-95 CF HOME CLEAR "stop" :0:HPCSTOP STO'] if stop else [])
+            + ["HOME 'AUTONOTE' RCL CKCOPY"],
             execution_ms=19500,
             power_cut=(cut, args.flash_busy_reads // 2, 0x5555) if cut else None,
         )
@@ -268,12 +417,7 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         phase = root / name
         state = phase / "state"
         shutil.copytree(source, state)
-        sequence = "22000 capture home\n24000 finish-install\n"
-        if cold:
-            clear_ram_images(state)
-            sequence = "20000 tap f6\n40000 tap f6\n60000 capture home\n62000 finish-install\n"
-        with emulator(args, phase, sequence, ["--reset"], flash_busy=True) as child:
-            completed(child, 120)
+        reset_stock(args, phase, emulator=emulator, completed=completed, cold=cold)
         require((state / "flash").read_bytes() == expected, f"{name} changed unexpected data")
         verify_rebuilt_catalog(prepared, state)
         if not cold:
@@ -314,11 +458,7 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
     phase = root / "prepared"
     prepared = phase / "state"
     full = fill_tails(root / "created/state", prepared)
-    with emulator(
-        args, phase, "22000 capture home\n24000 finish-install\n", ["--reset"], flash_busy=True
-    ) as child:
-        completed(child, 120)
-    require_stock_pc(prepared)
+    reset_stock(args, phase, emulator=emulator, completed=completed)
     verify_user_startup(prepared, 2)
     require(
         (prepared / "flash").read_bytes() == full and verify_busy_reads(args, phase) == 0,
@@ -335,6 +475,9 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         and verify_busy_reads(args, root / "pinned") == 0,
         "Reclaimed a referenced suffix",
     )
+    check_early_configuration(
+        args, prepared, transfer=transfer, verify_busy_reads=verify_busy_reads
+    )
     saved = execute(prepared, "saved")
     require(saved[old] == 0 and saved[SLOT + 44] == 0x53, "Missing committed replacement")
     require(b"B" * 1024 in saved[TARGET : TARGET + BANK], "Wrong new backup")
@@ -348,6 +491,26 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
     require(restart(root / "saved/state", "post-save", saved) == 0, "Closed service replayed")
     recall(root / "post-save/state", "new-note", b"B")
     print("Stock recalled the new value after automatic reclamation", flush=True)
+
+    # The owner can disable a closed enrollment without erasing the
+    # application, library, completed log or any other allocation.
+    released = bytearray(saved)
+    released[POOL + 4] = 0x3F
+    require(
+        execute(root / "saved/state", "released", stop=True) == released
+        and verify_busy_reads(args, root / "released") == 1,
+        "Retiring the enrollment changed more than one status bit",
+    )
+    require(
+        restart(root / "released/state", "inactive", released) == 0,
+        "Retired service ran at startup",
+    )
+    require(
+        execute(root / "inactive/state", "again", status=700 + errno.ENOENT) == released
+        and verify_busy_reads(args, root / "again") == 0,
+        "Retired enrollment was reused",
+    )
+    print("Retired the closed enrollment and restarted without writes", flush=True)
 
     # Cut the second physical erase. The higher sector is blank, the lower
     # one still holds the native header, and the interrupted one is torn.
@@ -416,14 +579,23 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
     # Exercise the next save after exhausting a complete page of log entries.
     full_log(prepared, root / "used", saved)
     require(execute(root / "used", "reuse") == saved, "Log reuse changed the final allocation")
-    check_ordinary_launcher(
-        args,
-        clean,
+    return slot, size
+
+
+def run_application(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+    # Both launchers start from independent copies of the clean ROM. They
+    # use separate saved states, USB bridges and output directories.
+    harness = dict(
         transfer=transfer,
         emulator=emulator,
         completed=completed,
         verify_busy_reads=verify_busy_reads,
     )
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        ordinary = executor.submit(check_ordinary_launcher, args, clean, **harness)
+        slot, size = check_resident_launcher(args, clean, **harness)
+        ordinary.result()
+
     result = dict(
         status="pass",
         model=args.model,
@@ -432,6 +604,8 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         bytes=size,
         automatic_replacement=True,
         refused_pinned_target=True,
+        refused_earlier_configuration=True,
+        retired_enrollment=True,
         stock_recall=["old", "new"],
         warm_and_cold=True,
         bank_identity_rebuilt=True,
@@ -439,9 +613,11 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         refused_low_memory=True,
         restored_library=1023,
         ordinary_port1_edit=True,
+        shared_launcher_recovered=True,
+        startup_recalled_old_note=True,
         user_startup_preserved=True,
         commit_restart=True,
         log_reuse=True,
     )
-    (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: installed SDK Port 2 application, recovery and log reuse", flush=True)

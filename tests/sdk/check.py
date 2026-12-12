@@ -429,7 +429,8 @@ def main():
         shutil.copyfile(root / "tests/sdk/numeric-input.cpp", application / "numeric-input.cpp")
         shutil.copyfile(root / "tests/sdk/library-file.cpp", application / "library-file.cpp")
         (application / "recovery.cpp").write_text(
-            "#include <hpclang/port.h>\nint main() { return hpclang_port2_enroll(); }\n",
+            "#include <hpclang/port.h>\n"
+            "int main() { return hpclang_port2_enroll() || hpclang_port2_unenroll(); }\n",
             encoding="utf-8",
         )
         for suffix in ("c", "cpp"):
