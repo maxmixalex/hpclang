@@ -6,11 +6,13 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from run import transfer
-from verify import home_string, native_words, require, require_stock_pc
-from call_roots import attachment_records, catalog_records, port1_word, verify_bindings
+from verify import home_string, require
+from call_roots import attachment_records, catalog_records, verify_bindings
+from stock_caller import occupied, snapshot, verify_stack
 
 
 E2E = Path(__file__).resolve().parents[1]
@@ -20,35 +22,6 @@ LIBRARY = (
     "860736c616e67602c696262716279702d6563737167656baed"
 )
 PROGRAM = r"""\{171} "HPCP1" 0. IF 'XYZP1' RCL PrRUN THEN 1 STO 1023. ATTACH ELSE DROP END \{187}"""
-
-
-def snapshot(state, flash):
-    require_stock_pc(state)
-    require((state / "flash").read_bytes() == flash, "Installation changed Flash")
-    ram = (state / "sram").read_bytes()
-    return native_words(ram, flash), ram[0x20000:0x40000]
-
-
-def occupied(bank):
-    # The launcher can use free ERAM. Compare only native records, including
-    # those left by the preceding port-library lifecycle.
-    at = 0x40000
-    while prologue := port1_word(bank, at):
-        size = 5 + port1_word(bank, at + 5)
-        require(prologue in (0x2B40, 0x2B62) and size >= 24, "Invalid Port 1 record")
-        at += size
-    require(port1_word(bank, at, 6) == 0, "Invalid Port 1 terminator")
-    return "".join(f"{port1_word(bank, i, 1):x}" for i in range(0x40000, at))
-
-
-def verify_stack(read):
-    top = read(0x806F8)
-    require(read(0x806FD) == top + 15 and not read(top + 10), "Unexpected caller stack depth")
-    for slot, text in ((top, b"CallerB"), (top + 5, b"CallerA")):
-        obj = read(slot)
-        require(read(obj) == 0x2A2C and read(obj + 5) == 5 + 2 * len(text), "Expected string")
-        value = bytes(read(obj + 10 + i * 2, 2) for i in range(len(text)))
-        require(value == text, "Caller stack changed")
 
 
 def other_bindings(read):
