@@ -701,7 +701,14 @@ the payload and adjacent records in place. The independent `port-library` client
 checks native recalls, duplicate IDs and whether deletion persists across relaunch. Host coverage includes IDs with different titles, CRC/type rejection,
 all-bank preflight, full media and cleanup at each programming failure point.
 
-Library registration requires a separate relocation operation. Paired HP49g+
+On HP49g+ and HP50g, `hpclang_port_library_register` and
+`hpclang_port_library_unregister` expose the Port 0 and Port 1 catalog
+transaction to C callers. Registration and first attachment use the
+[Stock relocation checks](sdk-design.md) before moving system data.
+Stock owns configuration and can rebuild the catalog after a restart.
+
+The following observations explain the relocation requirements.
+Paired HP49g+
 and HP50g Stock probes first create library 123 in Port 0 through the SDK, then
 use native `:0:123 RCL 2 STO` between launches. The first launch finds no matching
 system-catalog binding; the second finds one unbanked binding, a catalog count
@@ -715,9 +722,8 @@ The internal catalog insertion planner validates every existing record and
 strict ID ordering before identifying the insertion slot and old table end.
 It rejects unreadable tails even after finding an existing ID, and preserves
 its output on rejection. Actual C execution against saved HP49g+/HP50g catalogs
-matches the native position for ID 123 and detects its registered form. This is
-read-only planning; memory reservation, relocation and registration are still
-required before publishing a new catalog entry.
+matches the native position for ID 123 and detects its registered form. The read-only planner runs before
+reservation, relocation and publication of a new catalog entry.
 Paired saved states from the same native operation identify the intervening
 region on HP49g+/HP50g: 17 ACPTR objects followed by graph storage. The graph
 bases and pixel pointers include four five-nibble cells below the existing
@@ -769,8 +775,8 @@ program's native registration call is removed in both the probe and its
 control; without the injected relocation, the control fails the missing-binding
 check (`0x46410060`). This is evidence for the sampled suspended Stock states,
 not for relocation while an ARM application owns pages or for arbitrary opaque
-TEMP contents. Public registration remains unavailable until those ownership
-and reference obligations are implemented and tested.
+TEMP contents. The public path separately verifies the active launcher,
+bank switches and stored objects before planning repairs.
 
 The internal `hpclang_rpl_port0_register_library_repaired` now connects the
 registration plan to catalog publication. It re-reads the actual Port 0 root,
@@ -782,8 +788,7 @@ library to HOME nor executes configuration code. Exclusive ownership and complet
 data/execution repairs remain caller obligations; the fixture collector is not
 production authorization. Local ASan/UBSan mutation tests and a fresh ARM fixture
 build pass. HP49g+/HP50g Stock registration and removal pass, including independent
-replay of all four saved executions with unchanged inputs. Remote acceptance of
-this addition remains pending.
+replay of all four saved executions with unchanged inputs.
 
 Live registration probing also exposed a separate return-address source:
 HP49g+/HP50g Stock's Saturn instruction return stack contains eight ARM-stored
@@ -805,9 +810,9 @@ HP49g+/HP50g registration, a native-RCL witness and a second invocation; accepti
 only the first position rejects the call before catalog modification. These
 checks establish provenance and the observed caller's requirements, not the
 types of arbitrary machine stack contents. Offsets in this experiment are not
-a production classification rule. Catalog registration still needs caller-context
-classification before supplying additional roots; general object operations retain only their
-previously established launcher roots. Public registration remains unavailable.
+a production classification rule. Current launches use the return roots identified by the
+launcher. The public registration tests leave the suspended PC and return
+stack intact and check the resulting Stock calls after control returns.
 The internal catalog-growth primitive now reserves one 16-nibble entry using
 the launcher's native-page fence, a five-nibble guard and hidden stack-cell
 reservation. It preflights the complete moved byte extent and known roots,

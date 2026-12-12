@@ -717,6 +717,11 @@ also requires matching bindings in the expected recovery and admission
 programs, verifies the registered library on media and rechecks the pending
 append and donor positions before staging journals. The caller still owns
 the reservations. Staging alone grants no erase or startup permission.
+The installation test also stores the recovery library through Stock and
+invokes its ARM command with a 19-byte ROMPTR program. It compares the entire
+staged Flash image with the standalone program’s output. A changed library
+with a valid native checksum and a repeated request must both fail before
+any programming operation.
 The fixture still supplies the trusted programs and
 installs STARTUP in RAM. An ordinary application cannot use a valid checksum
 as authority to reclaim Flash.
@@ -1193,6 +1198,24 @@ For reviewed Flash switches, `hpclang_rpl_bank_check_ram_shift()` predicts
 both entry and exit. Each must preserve the read and write mappings across
 the old and new RAM intervals. The caller separately qualifies the ERAM
 routine, opaque launcher code and live return addresses.
+
+The HP49g+/HP50g RAM catalog API holds the interrupt mask from the Stock
+snapshot through publication. A resize requires a current RPL5 launch with
+the saved PC in the repair set and a caller return identified by the launcher.
+Older frames retain the cached attachment path. The runtime checks the ROM profile and
+live mapping, all 14 backed Flash switches, two aliases and the ERAM selector.
+The resolver recognizes the shipped SETUP code objects by length and digest,
+and checks the layout and ownership of the launch descriptor and Stock scratch
+buffer. It scans both RAM ports and the six Flash banks for references into
+the moved range or a removed slot. Unknown code or storage can prevent a
+resize even when the library itself is valid. The cached attachment path
+avoids this scan when it needs no new wrappers.
+
+Registration inserts one 16-nibble binding. Unregistration removes that
+binding after checking the port and attachment state. Port 1 can reserve
+15 or 30 nibbles for missing HOME table wrappers. Each path plans the
+affected references before writing. A failed commit with partial changes
+stops the runtime because the suspended Stock state may no longer be usable.
 
 For Port 1, `HPCLANG_PORT_EDIT_NEW_RECORDS` uses the lifetime of a new
 allocation. Stock stays suspended while hpclang appends records at the free

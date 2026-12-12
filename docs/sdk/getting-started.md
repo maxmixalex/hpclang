@@ -365,15 +365,32 @@ and HOME attachment are separate operations. To check which RAM copy Stock
 uses, call `hpclang_port_library_is_registered(port, id)`. It returns 1 for
 the registered copy, 0 for a missing or different copy, and -1 on error.
 Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
-When Port 0 advertises `HPCLANG_PORT_ATTACH_LIBRARY`, call
-`hpclang_port_library_attach(0, id)` to attach its registered library to HOME.
-On HP49g+ and HP50g, `hpclang_port_library_attach(1, id)` also supports
-registered Port 1 libraries with no tables or with their hash and message
-tables already cached. A missing required wrapper returns -1 with
-`errno == ENOENT`. An existing attachment returns -1 with `errno == EEXIST`.
-Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment
-for the registered Port 0 or Port 1 copy. The library stays registered. Port 1
-table caches remain available for reuse.
+
+On HP49g+ and HP50g, check `HPCLANG_PORT_REGISTER_LIBRARY` in the port’s
+available flags before calling `hpclang_port_library_register(port, id)`.
+It adds the stored Port 0 or Port 1 copy to the running system’s catalog.
+It leaves configuration code untouched. An occupied ID gives `EEXIST`.
+Finish editing new Port 1 records first. Registration writes main RAM,
+which ends the opportunity to edit those new records in this launch.
+
+Use `hpclang_port_library_attach(port, id)` to attach a registered RAM copy
+to HOME when the port advertises `HPCLANG_PORT_ATTACH_LIBRARY`. Port 1
+reuses cached hash and message tables and can now create missing wrappers.
+An existing attachment gives `EEXIST`. A missing binding gives `ENOENT`.
+
+Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment.
+The binding and cached tables remain. Where the port advertises
+`HPCLANG_PORT_UNREGISTER_LIBRARY`, call
+`hpclang_port_library_unregister(port, id)` after detaching to remove the
+binding while keeping the stored copy. Stock can rediscover it on a later
+catalog rebuild. An attached library or the active ARMToolbox returns `EBUSY`.
+
+Registration, unregistration and allocating wrappers move system data.
+Use the launcher packaged with the current SDK. Older launchers can lack
+the return information needed to move data safely. Check for
+`ENOTSUP` if the runtime cannot verify the ROM, launcher or live references. `ENOMEM`
+means the C heap cannot fit the plan. `ENOSPC` means Stock lacks space for
+the change.
 
 For a first installation on HP49g+ or HP50g, see
 `examples/port1-install/README.md` in the installed SDK. The C application
