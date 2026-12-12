@@ -1,5 +1,52 @@
 # Validation
 
+## M8 final acceptance
+
+All 216 jobs across seven workflows passed on main [`663d7b11`](https://github.com/maxmixalex/hpclang/commit/663d7b1148ccad676c987d7647dc06cc872a83e8). The local build
+and the downloaded SDK had the same SHA-256 digest
+`e5a8cc2f08674473338562e80a59fe12be6e7351f6d12cd856cce59a7c1767ac`.
+
+| Workflow | Results on the release commit |
+| --- | --- |
+| [Core](https://github.com/maxmixalex/hpclang/actions/runs/49032141672) | Installed SDK, host tests, six independent Notebook downloads and 22 native port jobs on HP49g+ and HP50g |
+| [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/49032141536) | 36 Direct family jobs and 102 Stock cases, including UI budgets and 17 Notebook cases |
+| [Objects](https://github.com/maxmixalex/hpclang/actions/runs/49032141787) | 18 catalog, mutation and composite cases |
+| [Storage](https://github.com/maxmixalex/hpclang/actions/runs/49032141715) and [Font Gallery](https://github.com/maxmixalex/hpclang/actions/runs/49032141587) | Direct and Stock storage, rendering and font checks |
+| [Quality](https://github.com/maxmixalex/hpclang/actions/runs/49032141806) and [Documentation](https://github.com/maxmixalex/hpclang/actions/runs/49032141944) | Formatting, lint, Clang analysis and strict site build |
+
+The [release verifier](#verify-the-published-sdk-and-notebook-downloads) passed
+with `--final --native-ports`. The downloaded SDK and all 20 Notebook transfer
+files matched the local build. Both Port 1 preparation scripts matched the SDK.
+The [port tests](#m8-native-port-acceptance) cover space reclamation and
+startup recovery with a matching enrolled library. Recovery completed before
+later CONFIG programs and user STARTUP ran.
+
+Local checks reproduced all 4,165 SDK manifest entries and 681 release outputs,
+compiled 27 C and nine C++ headers, and passed 185 tests in each of the ordinary
+and sanitized builds. Clang analyzed 434 sources.
+
+Rebuilding the five examples below from the downloaded SDK reproduced 90 local
+transfer files, including the HP39 Aplet companions, and 30 launch budgets.
+The comparison used universal builds for Counter and Tone on HP49g+ and HP50g,
+and model-specific builds for the other 26 combinations.
+
+Checklist, Counter, Devices, Window and Tone each ran twice on all six original
+ROMs in emulation with both universal and model-specific builds. On HP48gII,
+Devices needed 116 KiB of launch space in addition to its stored program and
+native allocation overhead. With about 110 KiB available, it returned before
+displaying the UI. Configuring with `-DHPCLANG_BUILD_MODEL=hp48gii` reduced the
+file from 51,944 to 46,364 bytes and the required pool to 108 KiB. The same
+Stock state then passed both launches with the existing data intact.
+
+These results cover the [documented launch paths](../sdk/getting-started.md).
+The Tone checks measured emulator timers. One HP50g sample lasted 108 ms for
+a 100 ms request. Four repeats from the same state measured 100.06–100.43 ms.
+Physical audio, Flash timing and endurance, and whole-system memory bounds
+remain outside this evidence.
+
+Earlier checkpoints on this page describe the revisions they tested. See the
+[roadmap](roadmap.md) for current milestone status.
+
 ## Verify the published SDK and Notebook downloads
 
 The SDK and its Notebook input manifests are available for seven days on main

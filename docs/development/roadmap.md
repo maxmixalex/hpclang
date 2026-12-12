@@ -1,6 +1,6 @@
 # hpclang roadmap
 
-**M8.0–M8.6 are accepted for the supported launch paths. SDK follow-up checks are in progress.**
+**M8 is complete for the documented models and launch paths.**
 
 | Stage | Accepted scope | Coverage |
 | --- | --- | --- |
@@ -9,20 +9,17 @@
 | M8.1–M8.5 | Relocatable SDK, declarative C UI, components and rendering backends, HPGCC adapters, C++ and migration tools. | External builds, UI input and memory budgets, historical clients, lifetime checks and explicit opt-in for legacy numeric formatting. |
 | M8.6 | Six Notebook downloads with model-specific save and launch paths. | All 17 Stock Notebook jobs passed. Final verification matched the SDK, 20 transfer files and two Port 1 preparation scripts. |
 
-Main [`15c2b3a2`](https://github.com/maxmixalex/hpclang/commit/15c2b3a2406a50c8e1ec714e3601140e0cf96ebe) passed [Core](https://github.com/maxmixalex/hpclang/actions/runs/48993916625), [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48993918880) and [Objects](https://github.com/maxmixalex/hpclang/actions/runs/48993916618). SDK `4005793f51ff` passed `--final --native-ports`. Tests used original ROMs in emulation. Physical Flash timing and endurance remain unverified.
-
-[#178](https://github.com/maxmixalex/hpclang/pull/178) passed all seven PR workflows at `6e472612` after an [HP39gs Notebook USB rerun](https://github.com/maxmixalex/hpclang/actions/runs/48999293453/job/150765465235). All three launches also passed locally with the same CI artifacts. The release verifier now requests 50 jobs per page to avoid a GitHub timeout. It checked all 142 Runtime jobs across three pages and verified both that PR and main locally. The update passed 185 host tests and awaits CI.
+Main [`663d7b11`](https://github.com/maxmixalex/hpclang/commit/663d7b1148ccad676c987d7647dc06cc872a83e8) passed [Core](https://github.com/maxmixalex/hpclang/actions/runs/49032141672), [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/49032141536) and [Objects](https://github.com/maxmixalex/hpclang/actions/runs/49032141787). SDK `e5a8cc2f0867` passed `--final --native-ports`. Tests used original ROMs in emulation. Physical Flash timing and endurance remain unverified. See the [SDK quick start](https://github.com/maxmixalex/hpclang/blob/663d7b1148ccad676c987d7647dc06cc872a83e8/docs/sdk/getting-started.md) for installation and examples.
 
 ## Scope and retained requirements
 
-Reach practical HPGCC application capability parity, then exceed it with one
-LLVM-native SDK/ABI, owned services, modern C++, declarative C UI and cross-family
-validation. M0–M7 provide the accepted foundation; they do not complete M8.
+M8 aims for practical HPGCC application parity and extends it with one
+LLVM-native SDK and ABI, owned services, modern C++, declarative C UI and
+cross-family validation. M0–M7 remain the accepted foundation.
 
-The previous roadmap and board snapshot are preserved in the
-[frozen requirements/evidence archive](roadmap-history.md). **Requirements remain in force except for the user-approved deferral below.** This page shortens status reporting;
-it does not remove requirements, reopen accepted M7 scope or replace full
-acceptance with focused experiments.
+The [frozen roadmap and board](roadmap-history.md) preserve the original
+requirements and evidence. All requirements remain in force with the
+approved resource deferral below.
 
 ## M0–M7 — Completed milestones
 
@@ -96,20 +93,20 @@ M7 acceptance does not imply those capabilities are implemented.
 
 ## M8 — HPGCC source compatibility, SDK UX, and post-HPGCC extensions
 
-| Stage | Current state | Remaining completion gate |
+| Stage | Accepted scope | Regression coverage |
 | --- | --- | --- |
-| M8.0 Native Port 0/1/2 | **Accepted complete** on main `15c2b3a2` | Maintain [per-port regression coverage](validation.md#m8-native-port-acceptance) for supported models and launch contexts |
-| M8.1 Installable SDK | **Accepted complete** | Keep external builds, relocation and reproducible packaging passing |
-| M8.2 Declarative C UI core | **Accepted complete** under the approved resource scope | Preserve declarative identity/layout/input/effects and supported-flow resource regressions |
-| M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
-| M8.4 HPGCC source adapters | **Accepted complete** | Preserve original-source adapters, explicit migrations, tone/RTC ownership and supported-model regressions |
-| M8.5 Modern C++/migration | **Accepted complete** | Preserve ownership/error/lifetime, migration tooling, installed C/C++ examples and deterministic resources |
-| M8.6 Applications/release | **Accepted complete** for the documented families. See the release row above for the latest qualified build | Maintain regression coverage |
+| M8.0 Native ports | [Operations by model](api-reference.md#native-port-operations) | [Port 0/1/2 tests](validation.md#m8-native-port-acceptance), startup recovery and space reclamation |
+| M8.1 Installable SDK | [C and C++ builds](../sdk/getting-started.md#build-the-c-and-c-examples) | External clients, relocation and [reproducible packaging](validation.md#installed-sdk-release-reproducibility) |
+| M8.2 Declarative C UI | [Stable keys](../sdk/declarative-ui.md#a-checklist-with-stable-keys), layout, focus, controlled input and effects | Input, rollback, cleanup and [resource budgets](../sdk/declarative-ui.md#memory-and-update-costs) |
+| M8.3 Components and renderers | [Rendering](../sdk/declarative-ui.md#surfacefont-renderer), themes and revision-driven canvas | Six-model rendering, low-memory recovery and clean return |
+| M8.4 HPGCC source adapters | [Compatibility map](hpgcc-compat.md#current-m84-acceptance-map) | Original clients, explicit migrations, tone and clock ownership |
+| M8.5 C++ and migration | [Owned objects](../sdk/getting-started.md#own-calculator-objects-in-c) and [migration tools](../sdk/migration.md) | Lifetimes, errors, external clients and deterministic resources |
+| M8.6 Applications and release | [Notebook on six models](../sdk/getting-started.md#run-notebook-without-library-275) | [Download verification](validation.md#m8-final-acceptance), persistence, backups and SD export |
 
-Detailed stage contracts are preserved under [M8 stages](roadmap-history.md#m8-stages).
-UI must retain the user's declarative C design: nested ordinary C declarations,
-stable keyed identity, controlled inputs, explicit asynchronous state and
-revision-driven canvas. A superficially similar imperative API is not completion.
+The [M8 stage contracts](roadmap-history.md#m8-stages) retain the original
+declarative C design. The view is a function of the model. Nested C declarations
+use stable keys, controlled inputs and explicit asynchronous state. A canvas
+redraws when its revision changes.
 
 ## Approved resource scope — 2026-11-14
 
@@ -129,17 +126,29 @@ reconstruction, stack/heap and update budgets, and settled return are covered.
 This uses existing accepted execution plus source-identity reconciliation; no
 new hardware or universal-memory-bound claim. #43 follow-ups are accepted on main 38e9472a.
 
-## Current work: balanced M8 delivery
+<a id="current-work-balanced-m8-delivery"></a>
 
-M8.0–M8.6 passed on main. The SDK guide and HP48gII clock follow-up is in
-review. The HP39gs and HP40gs USB stalls and HP49g+ PWM interrupt failure
-remain historical observations with unknown causes.
+## M8 validation history
 
-The [development board](https://github.com/maxmixalex/hpclang/issues/1) tracks
-open deliveries. Detailed per-frame measurements, earlier CI failures and
-historical release checks remain in the
-[November checkpoint](https://github.com/maxmixalex/hpclang/blob/119a779dd712d5f9937d4204cf7a837206a8e17e/docs/development/roadmap.md#current-work-balanced-m8-delivery)
-and [M8 validation history](m8-validation-history.md).
+The [native port work in #177](https://github.com/maxmixalex/hpclang/pull/177)
+completed the last M8 requirement on main
+[`15c2b3a2`](https://github.com/maxmixalex/hpclang/commit/15c2b3a2406a50c8e1ec714e3601140e0cf96ebe).
+[Core](https://github.com/maxmixalex/hpclang/actions/runs/48993916625) and
+[Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48993918880) passed,
+and the release verifier confirmed the SDK, all six Notebook packages and the
+native port jobs.
+
+See the [final acceptance results](validation.md#m8-final-acceptance) and the
+[development board](https://github.com/maxmixalex/hpclang/issues/1) for the
+qualified build. The [November checkpoint](https://github.com/maxmixalex/hpclang/blob/119a779dd712d5f9937d4204cf7a837206a8e17e/docs/development/roadmap.md#current-work-balanced-m8-delivery)
+and [validation history](m8-validation-history.md) retain earlier results.
+
+The earlier HP39gs and HP40gs USB stalls and the HP49g+ PWM interrupt failure
+remain unexplained. A local HP49g+ Notebook run stopped before transfer and
+passed on a cold restart. In [#178](https://github.com/maxmixalex/hpclang/pull/178),
+one HP39gs run stalled before library 275 arrived. Local replay and the
+[targeted rerun](https://github.com/maxmixalex/hpclang/actions/runs/48999293453/job/150765465235)
+passed with unchanged inputs.
 
 ## Delivery and evidence policy
 
