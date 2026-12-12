@@ -62,9 +62,12 @@ int main(void)
             if (key.key == HPCLANG_KEY_ON && key.type == HPCLANG_KEYBOARD_EVENT_DOWN)
                 quit = 1;
         }
-        hpclang_delay_us(20000);
+        if (!quit)
+            hpclang_delay_us(20000);
     }
-    result = 0;
+    /* Return only after ON or the key activating Exit is up. */
+    if (!hpclang_keyboard_wait_release(2000000))
+        result = 0;
 done:
     if (ui)
         hpclang_ui_shutdown(ui);

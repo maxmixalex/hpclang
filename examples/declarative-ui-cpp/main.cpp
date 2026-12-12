@@ -47,16 +47,18 @@ static int run(hpclang_ui *ui, hpclang_ui_surface *renderer,
             if (emitted < 0)
                 return 1;
             if (key.key == HPCLANG_KEY_ON && key.type == HPCLANG_KEYBOARD_EVENT_DOWN)
-                return 0;
+                break;
             if (emitted > 0 && event.kind == HPCLANG_UI_ACTIVATE) {
                 if (event.action.type == 3)
-                    return 0;
+                    break;
                 value = event.action.type == 1 ? value + 1 : 0;
                 changed = true;
             }
         }
         hpclang::delay(hpclang::microseconds{20000});
     }
+    // Keep the exit key from reaching the calculator's next command.
+    return hpclang_keyboard_wait_release(2000000) ? 1 : 0;
 }
 
 int main()
@@ -66,7 +68,8 @@ int main()
     const auto bytes = hpclang_ui_storage_size(capacity);
     void *storage = std::malloc(bytes);
     auto *ui = storage ? hpclang_ui_init(storage, bytes, capacity) : nullptr;
-    const hpclang_ui_surface_style style{&counter_font, 255, 0, 128, 255, 1, 1, 1, 0, 0, 0};
+    // Only the focused button has a visible outline on a two-level display.
+    const hpclang_ui_surface_style style{&counter_font, 255, 0, 0, 255, 1, 1, 1, 0, 0, 0};
     hpclang::owned_ui_surface renderer{
         hpclang_ui_surface_create(device->display_width, device->display_height, 2, &style, 1, 0)};
     int result = 1;

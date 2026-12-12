@@ -61,7 +61,8 @@ extern "C" const hpclang_font counter_font = HPCLANG_BITMAP_FONT(font_data);
 
 static struct hpclang_device_info device;
 static hpclang_surface *screen;
-static unsigned begins, ends, polls, presents, views, idle_attempts;
+static unsigned begins, ends, polls, presents, views, idle_attempts, releases;
+static const hpclang_ui *current_ui;
 enum class fault
 {
     none,
@@ -69,6 +70,7 @@ enum class fault
     present,
     timeout,
     keyboard,
+    held,
     actions
 };
 static fault injected;
@@ -90,6 +92,7 @@ static int observed_view(hpclang_ui *ui, hpclang_ui_surface *renderer, hpclang_u
         assert(views < 3 && value == expected[views]);
     } else
         assert(value == 0);
+    current_ui = ui;
     ++views;
     return counter_view(ui, renderer, viewport, value);
 }
@@ -123,6 +126,24 @@ int hpclang_display_present(uint32_t timeout)
 {
     assert(screen && timeout == 100000);
     ++presents;
+    // Verify the actual monochrome pixels, including focus-only frames.
+    unsigned button = 0, outlined = 0;
+    for (size_t i = 0; i < hpclang_ui_node_count(current_ui); ++i) {
+        const auto *node = hpclang_ui_node_at(current_ui, i);
+        if (node->kind != HPCLANG_UI_BUTTON)
+            continue;
+        ++button;
+        const auto pixel = hpclang_surface_get_pixel(screen, node->bounds.x, node->bounds.y);
+        if (pixel)
+            outlined = button;
+        assert(!!pixel == (node->id == hpclang_ui_focused(current_ui)));
+    }
+    assert(button == 3);
+    if (injected == fault::actions) {
+        const unsigned expected[] = {1, 1, 2, 2, 3};
+        assert(presents <= 5 && outlined == expected[presents - 1]);
+    } else
+        assert(outlined == 1);
     if (injected == fault::present || (injected == fault::timeout && presents == 1)) {
         errno = injected == fault::timeout ? ETIMEDOUT : EIO;
         return -1;
@@ -155,6 +176,16 @@ int hpclang_keyboard_event_poll(hpclang_keyboard_event *event)
     event->key = HPCLANG_KEY_ON;
     return 1;
 }
+int hpclang_keyboard_wait_release(uint32_t timeout)
+{
+    assert(screen && timeout == 2000000 && !releases && attempts == idle_attempts);
+    ++releases;
+    if (injected == fault::held) {
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    return 0;
+}
 void hpclang_delay_us(uint64_t us)
 {
     assert(us == 20000);
@@ -165,14 +196,17 @@ static int exercise(int fail_after, fault selected)
     assert(!live && !screen);
     remaining = fail_after;
     injected = selected;
-    begins = ends = polls = presents = views = attempts = 0;
+    begins = ends = polls = presents = views = attempts = releases = 0;
     int result = counter_main();
     remaining = -1;
     assert(!live && !screen && begins == ends);
+    assert(releases == (!result || selected == fault::held ? 1u : 0u));
     if (!result) {
         assert(begins == 1 && polls == (selected == fault::actions ? 5u : 3u));
         assert(views == (selected == fault::actions ? 3u : 1u));
-        assert(presents >= (selected == fault::timeout ? 2u : 1u));
+        assert(presents == (selected == fault::actions   ? 5u
+                            : selected == fault::timeout ? 2u
+                                                         : 1u));
     }
     return result;
 }
@@ -189,7 +223,7 @@ int main()
             assert(exercise(static_cast<int>(i), fault::none) == 1);
             assert(exercise(-1, fault::none) == 0);
         }
-        for (auto selected : {fault::begin, fault::present, fault::keyboard})
+        for (auto selected : {fault::begin, fault::present, fault::keyboard, fault::held})
             assert(exercise(-1, selected) == 1);
         assert(exercise(-1, fault::timeout) == 0);
         assert(exercise(-1, fault::actions) == 0);

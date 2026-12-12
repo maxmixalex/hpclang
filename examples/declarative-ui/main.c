@@ -72,9 +72,11 @@ int main(void)
         if (changed < 0)
             goto done;
         declare |= changed > 0;
-        hpclang_delay_us(20000);
+        if (!app.model.quit)
+            hpclang_delay_us(20000);
     }
-    result = 0;
+    if (!hpclang_keyboard_wait_release(2000000))
+        result = 0;
 done:
     if (ui)
         hpclang_ui_shutdown(ui);
