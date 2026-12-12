@@ -274,6 +274,16 @@ static int restored_word(void *context, uint32_t address, uint16_t *value)
     return 1;
 }
 
+static int check_image(const struct hpclang_rpl_flash_io *flash,
+                       const struct hpclang_rpl_flash_service *service, const struct area *area,
+                       uint32_t target, uint32_t count, const uint8_t *image)
+{
+    struct overlay view = {flash, image, target, target + count * sector};
+    const struct hpclang_rpl_flash_io restored = {&view, restored_word, NULL, flash->first,
+                                                  flash->end};
+    return verify_root(&restored, service, area);
+}
+
 static int finish(const struct hpclang_rpl_flash_replay_io *io,
                   const struct hpclang_rpl_flash_service *service, const struct area *area,
                   const struct operation *op, uint8_t *image)
@@ -287,10 +297,7 @@ static int finish(const struct hpclang_rpl_flash_replay_io *io,
         return HPCLANG_RPL_FLASH_DIRTY;
     /* The damaged target may not even have a valid bank identity. Require a
      * complete restored catalog and allocation scan before the first erase. */
-    struct overlay view = {&io->flash, image, target, target + op->count * sector};
-    const struct hpclang_rpl_flash_io restored = {&view, restored_word, NULL, io->flash.first,
-                                                  io->flash.end};
-    if (verify_root(&restored, service, area))
+    if (check_image(&io->flash, service, area, target, op->count, image))
         return HPCLANG_RPL_FLASH_DIRTY;
     if (hpclang_rpl_flash_restore_suffix(io, target, op->count, image, op->status != published) ||
         !hpclang_rpl_flash_program_byte(&io->flash, op->cell, 0))
@@ -367,7 +374,7 @@ int hpclang_rpl_flash_service_resume(const struct hpclang_rpl_flash_replay_io *i
 
 static int make_room(const struct hpclang_rpl_flash_replay_io *io,
                      const struct hpclang_rpl_flash_service *service, uint32_t bytes, int replace,
-                     uint8_t *scratch, uint32_t capacity, int owned)
+                     uint8_t *scratch, uint32_t capacity, int owned, const uint8_t *backup)
 {
     struct area area;
     struct operation op;
@@ -386,8 +393,15 @@ static int make_room(const struct hpclang_rpl_flash_replay_io *io,
     result =
         hpclang_rpl_flash_plan_reserved_suffix(flash, bytes, area.library & ~(bank_size - 1u),
                                                area.first & ~(bank_size - 1u), replace, &space);
+    int rewrite = result == HPCLANG_RPL_FLASH_NOSPACE && backup;
+    if (rewrite)
+        result = hpclang_rpl_flash_plan_tail_backup(flash, backup, bytes, &space);
     if (result || !space.sector_count)
         return result;
+    /* A backup can reside in a protected bank. The suffix planner already
+     * excludes both banks, so an invalid ordinary plan is inconsistent. */
+    if (!valid_range(flash, &area, space.slot, space.sector_count))
+        return rewrite ? HPCLANG_RPL_FLASH_NOSPACE : HPCLANG_RPL_FLASH_DIRTY;
     if (!service->check)
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
     result = service->check(service->catalog, space.slot, area.library_bytes);
@@ -399,10 +413,20 @@ static int make_room(const struct hpclang_rpl_flash_replay_io *io,
             return result;
         op.cell = area.log;
     }
-    if (!valid_range(flash, &area, space.slot, space.sector_count))
-        return HPCLANG_RPL_FLASH_DIRTY;
     uint32_t target = space.slot & ~(sector - 1u);
-    result = hpclang_rpl_flash_read_reclaim_image(flash, target, scratch, capacity);
+    if (rewrite) {
+        /* Guarded from the start of the deleted run above. Save the entire
+         * new live prefix, then point the ordinary replay descriptor at its
+         * erased end marker. No other live record changes address. */
+        uint32_t keep = space.slot - target;
+        if (!hpclang_rpl_flash_read_bytes(flash, target, scratch, keep))
+            return HPCLANG_RPL_FLASH_FAILED;
+        memcpy(scratch + keep, backup, bytes);
+        memset(scratch + keep + bytes, 0xff, sector - keep - bytes);
+        space.slot += bytes;
+        result = check_image(flash, service, &area, target, space.sector_count, scratch);
+    } else
+        result = hpclang_rpl_flash_read_reclaim_image(flash, target, scratch, capacity);
     if (result)
         return result;
     /* A cut up to and including the last descriptor byte leaves the target
@@ -437,7 +461,7 @@ int hpclang_rpl_flash_service_make_room(const struct hpclang_rpl_flash_replay_io
                                         const struct hpclang_rpl_flash_service *service,
                                         uint32_t bytes, uint8_t *scratch, uint32_t capacity)
 {
-    return make_room(io, service, bytes, 0, scratch, capacity, 0);
+    return make_room(io, service, bytes, 0, scratch, capacity, 0, NULL);
 }
 
 static int write_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
@@ -467,12 +491,14 @@ int hpclang_rpl_flash_service_write_owned(const struct hpclang_rpl_flash_replay_
         return result;
     /* The ordinary path verifies the name and payload before any reclaim.
      * A creation needs one contiguous allocation, a replacement at most two.
-     * Each retry rechecks placement with the same immutable input. */
+     * A compacted last backup already contains the new value. Retrying
+     * the same replacement verifies it through the ordinary no-op path. */
     for (unsigned remaining = replace ? 2u : 1u;; --remaining) {
         result = write_owned(&io->flash, record, bytes, library, replace);
         if (result != HPCLANG_RPL_FLASH_NOSPACE || !remaining)
             return result;
-        result = make_room(io, service, bytes, replace, scratch, capacity, 1);
+        result = make_room(io, service, bytes, replace, scratch, capacity, 1,
+                           replace && !library ? record : NULL);
         if (result)
             return result;
     }
