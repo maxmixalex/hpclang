@@ -107,6 +107,11 @@ cmake --build build/hello
 
 This produces `hello_c.elf`, `hello_c.hpc`, `hello_cpp.elf` and `hello_cpp.hpc`,
 plus `hello_c-launchers/` and `hello_cpp-launchers/` with all six model launchers.
+For HP39g+, HP39gs or HP40gs, [prepare the Aplet assets](#package-an-hp39-aplet)
+and add `-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` when configuring.
+The default build then also produces `hello_c-aplet/<model>/` and
+`hello_cpp-aplet/<model>/`. Transfer one complete folder for your calculator.
+
 HPC1 is the common application format, not a calculator transfer file. A
 model-specific build uses the same format but is not portable to another model.
 Each launcher directory contains raw `.bin` images and wrapped `.hp` objects.
@@ -647,9 +652,36 @@ The installed Python packager writes the transfer bundle. The historical binary
 resources, including library 275, retain their original redistribution terms. The SDK helper adds the native Aplet Start/Reset views
 and the companion Reset program.
 
-For an application you develop, enable its launcher once, then add the Aplet
-target. If the project already calls `hpclang_target_launchers`, adjust that
-call if necessary instead of adding a second one:
+The installed examples below accept the prepared assets directly. For example,
+to try the C++ counter, copy `share/hpclang/examples/declarative-ui-cpp` out of
+the SDK and run the following commands from the parent of the copy.
+
+```sh
+cmake -S declarative-ui-cpp -B build/counter -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/sdk/share/hpclang/cmake/toolchains/hpclang-armv4t.cmake \
+  -DCMAKE_PREFIX_PATH=/path/to/sdk -DHPCLANG_BUILD_MODEL=hp39gs \
+  -DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data
+cmake --build build/counter
+```
+
+Transfer `build/counter/declarative_ui_cpp-aplet/hp39gs/` and open **HP Counter**.
+For HP39g+ or HP40gs, select `hp39gplus` or `hp40gs` in a fresh build directory.
+
+| Example directory | Aplet name | Folder under the build directory |
+| --- | --- | --- |
+| `hello` | Hello C or Hello C++ | `hello_c-aplet/<model>/` or `hello_cpp-aplet/<model>/` |
+| `declarative-ui` | HP Devices | `declarative_ui-aplet/<model>/` |
+| `declarative-ui-cpp` | HP Counter | `declarative_ui_cpp-aplet/<model>/` |
+| `hpgcc-window` | HP Window | `hpgcc_window-aplet/<model>/` |
+| `tone` | Tone | `tone-aplet/<model>/` |
+
+For your own project, add `APLET_NAME "My application"` to the existing
+`hpclang_target_launchers(my_application ...)` call. When `HP39_APLET_ASSETS`
+is set, the build packages each selected HP39/40 model. Without the assets
+you can still build the launchers.
+
+For per-model settings, a custom author or a historical writer, omit
+`APLET_NAME` and use the explicit helper once per model.
 
 ```cmake
 hpclang_target_launchers(my_application MODELS hp39gs)
@@ -658,10 +690,9 @@ hpclang_target_aplet(my_application
     ASSETS "${HP39_APLET_ASSETS}")
 ```
 
-Configure with `-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data`. Existing
-projects can select a compiled historical writer with the optional CMake
-`TOOL` argument or the packaging script's `--tool` option. `NAME` accepts 1–48
-printable ASCII characters; `AUTHOR` defaults to `hpclang` and accepts 1–33.
+The helper accepts a compiled historical writer via `TOOL`. The packaging
+script takes `--tool`. Both `APLET_NAME` and `NAME` accept 1–48 printable
+ASCII characters. `AUTHOR` defaults to `hpclang` and accepts 1–33.
 The author bound prevents the historical splash renderer from drawing before
 the screen's left edge.
 

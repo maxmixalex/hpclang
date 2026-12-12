@@ -34,9 +34,11 @@ font remains the fallback. Both choices use the same application model,
 declarations, layout engine and keyboard actions. The custom waveform keeps
 its own palette. These options do not claim to reproduce the Stock interface.
 
-The build produces the HPC1 image and six-model launchers. HP39 Aplet packaging
-uses the SDK's separate `hpclang_target_aplet` helper and its declared historical
-tool/assets dependencies.
+For HP39g+, HP39gs and HP40gs, configure with
+`-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` using the resources
+described in the SDK guide. Transfer `build/declarative_ui-aplet/<model>/`
+and open **HP Devices**. Without those assets, the build still produces
+the HPC1 image and launchers.
 
 The example requires and caps its application read/write arena at 36 KiB through
 `MIN_RW_BYTES` and `MAX_RW_BYTES`. This includes static data, heap and the reserved

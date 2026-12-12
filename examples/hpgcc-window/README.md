@@ -13,6 +13,11 @@ control ownership and screen-height adaptation.
 
 Build as an ordinary hpclang SDK example with `find_package(hpclang)` and the
 ARMv4T toolchain. The target produces an HPC1 payload and all six launchers.
+For HP39g+, HP39gs and HP40gs, add
+`-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` when configuring.
+Transfer `hpgcc_window-aplet/<model>/` from the build directory and open
+**HP Window**. See the SDK guide for asset preparation.
+
 The installed-SDK gate builds this source as C and C++23 after relocating the
 package, packages all three HP39 Aplet variants, and compares release outputs
 from two clean builds.
