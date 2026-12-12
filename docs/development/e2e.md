@@ -170,9 +170,18 @@ the repaired sector, cleared RAM and preserved user STARTUP. A retained
 21,500-element array triggers a low-memory refusal before any write. A
 21,000-element array survives restart during recovery. The same jobs
 cover interruption of replacement and reuse of a full 64-entry log.
-In a separate image the harness installs ARMToolbox
-first, runs the ordinary application, and checks the Port 2 copy and removal
-of the Port 1 copy through Stock. Only disposable emulator images change.
+A Port 0 CONFIG registered ahead of recovery must block reclamation without
+a write. Explicit retirement changes one bit and the next boot is read-only.
+
+The harness runs the ordinary and resident launchers concurrently on independent
+copies of the clean image. In the ordinary case it installs ARMToolbox
+first, runs the application, and checks the Port 2 copy and removal of the
+Port 1 copy through Stock. It then interrupts erasure of a sector shared with
+the launcher. The user's own STARTUP must recall the old note on the recovery
+boot. The harness then compares the full Flash and catalog, recalls the old
+value again, relaunches via ARMToolbox, checks the same placement as an
+uninterrupted save and reads the new value. Only disposable emulator images
+change.
 
 `tools/e2e-runtime-plan.py` validates the registry before building. Each entry
 requires `mode` and boolean `keyboard`, with optional `verifier`, `contexts`

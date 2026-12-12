@@ -361,7 +361,10 @@ replacement can free a run of deleted records at the end of a bank if a direct
 write runs out of space. It leaves live records in place, needs a 4 KiB scratch
 buffer and can refuse a referenced region with `EBUSY`. An unknown mapping or
 a run of bytes resembling a native pointer can also prevent reclamation.
-Scattered gaps and the banks holding the recovery service are excluded.
+Stock may run another library's configuration program before recovery.
+If an unrecognized earlier program is stored in any port, reclamation returns
+`EBUSY`. Choose an unused number below that library's number when setting up
+a fresh image. Scattered gaps and the banks holding the recovery service are excluded.
 Handle `ENOSPC` even if some records were deleted. Before starting a reclaim,
 the service checks that Stock reports enough free RAM for a copy of the
 recovery library plus 4 KiB. If that check fails with `ENOMEM`, free some RAM
@@ -373,6 +376,14 @@ library list. Stock must have enough free RAM to run recovery. The user's
 `STARTUP` remains available. Read the saved value again after interruption
 before deciding whether to retry. These tests use the original ROMs in
 emulation. Physical Flash timing and recovery on real hardware remain unverified.
+
+To stop automatic recovery permanently for this installation, call
+`hpclang_port2_unenroll()` from its matching application. Allow recovery to
+finish first. A pending operation can return `EBUSY`. A successful call
+disables the service and leaves the library, reserved space and user data in
+place. Repeating it returns `ENOENT`. The same occupied slot cannot be enrolled
+again. Use an application built without the recovery helper for ordinary
+append-only writes after retirement.
 
 ### Find a classic Stock library
 

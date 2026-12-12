@@ -1190,9 +1190,27 @@ one more initialization through Stock's reset service. The clean invocation
 returns normally. The user's HOME and STARTUP remain in place. Applications
 may still need to retry a request.
 
-The service assumes a trusted calculator environment and an intact installed
-program. Ordering with other configuration programs and installation
-lifetime across native maintenance still need qualification.
+The two supported Stock ROMs dispatch library configuration in ascending
+number order. An earlier CONFIG could observe a torn bank or run twice across
+the second initialization. Before starting reclamation, inspect stored live
+libraries in all three ports, including records absent from the current RAM
+catalog. Reject a conflicting recovery number or unrecognized earlier CONFIG.
+The known factory prefix and ARMToolbox are recognized by full digests.
+Plain data libraries, deleted programs and later CONFIGs do not block this
+check. Direct placement does not erase a bank and skips this check.
+
+Explicit retirement requires the same enrollment, an idle operation log,
+a read-only native tail preflight and a verified installation. Only then can
+the application clear the enrollment byte from `7f` to `3f`. Both values
+validate against the original header CRC. Startup accepts only `7f` for
+recovery. A cut during this single bit change can leave the previous state
+or a permanently inactive allocation. Retirement never erases a sector,
+removes the library or authorizes reusing the slot.
+
+The service assumes a trusted calculator environment, intact installed
+code and exclusive access while it runs. Stock maintenance that moves or
+overwrites the library or reservation is outside the verified installation
+lifetime.
 
 ### Catalog relocation plans
 
