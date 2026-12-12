@@ -226,6 +226,14 @@ extern "C"
     void hpclang_keyboard_events_reset(void);
 
     /*
+     * Wait for all physical keys (including ON and modifiers) to stay up
+     * for the configured debounce interval before returning to the OS.
+     * A zero timeout samples once without debouncing. Returns 0 on release
+     * or -1 with ETIMEDOUT or EIO. Does not consume or reset events.
+     */
+    int hpclang_keyboard_wait_release(uint32_t timeout_us);
+
+    /*
      * Configure debounce and autorepeat timing. repeat_interval_us == 0 disables
      * repeat. The default is 20 ms debounce, 500 ms initial repeat delay, and
      * 80 ms between repeats.

@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdint.h>
 
 #include <hpclang/device.h>
@@ -31,6 +32,43 @@ void hpclang_keyboard_events_set_timing(uint32_t new_debounce_us, uint32_t new_r
     if (event_engine.initialized)
         hpclang_keyboard_event_engine_set_timing(&event_engine, debounce_us, repeat_delay_us,
                                                  repeat_interval_us);
+}
+
+int hpclang_keyboard_wait_release(uint32_t timeout_us)
+{
+    uint64_t start, released_at = 0;
+    int released = 0;
+    if (timeout_us && hpclang_time_read_us(&start))
+        return -1;
+    for (;;) {
+        struct hpclang_keyboard_state state;
+        hpclang_keyboard_read(&state);
+        if (!timeout_us) {
+            if (!state.bits)
+                return 0;
+            break;
+        }
+        uint64_t now;
+        if (hpclang_time_read_us(&now))
+            return -1;
+        if (state.bits)
+            released = 0;
+        else {
+            if (!released) {
+                released = 1;
+                released_at = now;
+            }
+            if (now - released_at >= debounce_us)
+                return 0;
+        }
+        uint64_t elapsed = now - start;
+        if (elapsed >= timeout_us)
+            break;
+        uint64_t left = timeout_us - elapsed;
+        hpclang_delay_us(left < 1000u ? left : 1000u);
+    }
+    errno = ETIMEDOUT;
+    return -1;
 }
 
 int hpclang_keyboard_event_poll(struct hpclang_keyboard_event *event)
