@@ -100,8 +100,9 @@ focused payloads through the shared Direct/Stock family harness:
 - `ui`: declarative input, layout, rendering and application interaction.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
-- `notebook-backup`: Stock-only Port 0 backup/restore/replacement/removal across
-  three launches on HP48gII/HP49g+/HP50g, without the UI renderer's allocation.
+- `notebook-backup` checks Stock backup, restore, replacement and removal over
+  three launches. HP48gII uses Port 0. HP49g+ and HP50g save distinct notes
+  with the same name in all three ports and verify that HOME is unchanged.
 - `notebook-export`: Stock-only native save and UTF-8 file export on HP49g+/HP50g,
   with a second launch checking persistence and exclusive-create refusal.
 - `port-library`: Stock-only Port 0 creation of a minimal CRC-valid library,

@@ -50,20 +50,14 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertTrue(all(build["stock"] for build in result["builds"]))
 
     def test_port_fixture_only_selects_supported_families(self):
-        result = MODULE.plan(
-            [
-                {
-                    "mode": "notebook-backup",
-                    "keyboard": False,
-                    "contexts": ["stock"],
-                    "families": ["hp48", "hp4950"],
-                }
-            ],
-            PROFILES,
-        )
+        suites = json.loads((ROOT / "tests/e2e/runtime-suites.json").read_text())
+        result = MODULE.plan([s for s in suites if s["mode"] == "notebook-backup"], PROFILES)
         self.assertEqual(result["direct"], [])
-        self.assertEqual(len(result["stock"]), 3)
-        self.assertEqual(len(result["builds"]), 1)
+        models = {"hp48gii", "hp49gplus", "hp50g"}
+        self.assertEqual({job["model"]["target"] for job in result["stock"]}, models)
+        self.assertEqual(len(result["builds"]), len(models))
+        for job in result["stock"]:
+            self.assertEqual(job["suite"]["artifact"], f"notebook-backup-{job['model']['target']}")
 
     def test_direct_model_builds_do_not_expand_to_other_calculators(self):
         result = MODULE.plan(

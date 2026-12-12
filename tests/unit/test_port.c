@@ -1036,6 +1036,23 @@ static void test_port1_existing_records(void)
     assert(hpclang_port1_append_offset() == first_end * 2);
     reject_next_write = 0;
     format_empty_flash();
+    /* Notebook replaces its Flash copy between two Port 1 edits. Only a
+     * retired, position-checked intent is metadata without native roots. */
+    assert(!hpclang_port_backup_create(2, name, 1, initial));
+    struct hpclang_rpl_reader source;
+    struct hpclang_rpl_flash_space space;
+    assert(hpclang_rpl_stock_port2_reader(0, &source));
+    assert(!hpclang_rpl_flash_tail(&source, 0x20a, 0x40000u, &space));
+    assert(!hpclang_port_backup_replace(2, name, 1, replacement));
+    uint8_t *intent = flash[0] + space.address;
+    assert(!intent[0] && !intent[1] && intent[7] == 2);
+    intent[80] ^= 1;
+    assert(hpclang_port_backup_remove(1, name, 1) == -1 && errno == ENOTSUP);
+    intent[80] ^= 1;
+    intent[0] = 14;
+    intent[1] = 7;
+    assert(hpclang_port_backup_remove(1, name, 1) == -1 && errno == ENOTSUP);
+    intent[0] = intent[1] = 0;
     assert(!hpclang_port_backup_replace(1, name, 1, replacement));
     assert(hpclang_port1_append_offset() > first_end * 2 && !hpclang_rpl_stock_port1_tail.end);
     assert(!hpclang_port_backup_replace(1, name, 1, initial));

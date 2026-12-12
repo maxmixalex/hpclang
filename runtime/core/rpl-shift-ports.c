@@ -1,5 +1,6 @@
 #include "rpl-shift-ports.h"
 #include "rpl-port.h"
+#include "rpl-flash-record.h"
 #include "rpl-rom-profile.h"
 #include "rpl-stock-memory.h"
 #include <string.h>
@@ -140,12 +141,49 @@ static int check_program(void *context, enum hpclang_rpl_library_reference_kind 
     return check_object(context, target, limit) == 1;
 }
 
+/* A closed Flash replacement intent contains physical byte offsets, never
+ * Saturn object references. Unlike a purged backup its payload is not RPL.
+ * Validate the exact envelope, location, checksum and phase before skipping. */
+static int skip_retired_intent(const struct hpclang_rpl_reader *reader, unsigned bank,
+                               struct hpclang_rpl_port_cursor *cursor)
+{
+    uint32_t slot = cursor->address;
+    if ((slot & 1u) || cursor->end - slot < 2u * HPCLANG_RPL_FLASH_INTENT_BYTES)
+        return 0;
+    uint32_t header;
+    int result = read_field(reader, slot, 8, &header);
+    if (result)
+        return result;
+    if ((header & 0xf00000ffu) != 0x20000000u)
+        return 0;
+    uint8_t bytes[HPCLANG_RPL_FLASH_INTENT_BYTES];
+    struct flash_slice slice = {reader, slot};
+    if (stock_bytes_read(&slice, 0, bytes, sizeof bytes))
+        return HPCLANG_RPL_MUTATION_IO;
+    struct hpclang_rpl_flash_intent intent;
+    enum hpclang_rpl_flash_intent_phase phase;
+    uint32_t address = 0x140000u + bank * 0x20000u + (slot - 0x40000u) / 2u;
+    if (hpclang_rpl_flash_intent_decode(0x140000u, 0x200000u, address, bytes, sizeof bytes, &intent,
+                                        &phase) ||
+        phase != HPCLANG_RPL_FLASH_INTENT_RETIRED)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    cursor->address += 2u * sizeof bytes;
+    return 1;
+}
+
 static int check_chain(const struct hpclang_rpl_reader *reader,
                        struct hpclang_rpl_port_cursor cursor, int bank, struct port_scan *scan)
 {
     struct hpclang_rpl_port_entry entry;
     scan->reader = reader;
     for (;;) {
+        if (bank >= 0) {
+            int skipped = skip_retired_intent(reader, (unsigned)bank, &cursor);
+            if (skipped < 0)
+                return skipped;
+            if (skipped)
+                continue;
+        }
         uint32_t slot = cursor.address;
         int result = bank >= 0 ? hpclang_rpl_flash_next_retained(reader, &cursor, &entry)
                                : hpclang_rpl_port_next(reader, &cursor, &entry);
