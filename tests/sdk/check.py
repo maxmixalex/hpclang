@@ -713,6 +713,10 @@ endforeach()
             selected_source = work / f"model-{model}-source"
             shutil.copytree(package / "examples/notebook", selected_source)
             aplet_options = []
+            if model in ("hp49gplus", "hp50g"):
+                shutil.copytree(package / "examples/port1-install", selected_source / "port1")
+                with (selected_source / "CMakeLists.txt").open("a") as source:
+                    source.write("\nadd_subdirectory(port1)\n")
             if args.aplet_tool and model in ("hp39gplus", "hp39gs", "hp40gs"):
                 with (selected_source / "CMakeLists.txt").open("a") as source:
                     source.write(
@@ -787,7 +791,17 @@ endforeach()
                     )
                 transfers = (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
             if model in ("hp49gplus", "hp50g"):
+                installer = Path("port1/port1_install-launchers")
+                outputs.update(
+                    (
+                        Path("port1/port1_install.hpc"),
+                        installer / f"{model}.hp",
+                        installer / "memory.json",
+                    )
+                )
                 for directory in (selected, repeated):
+                    if {p.stem for p in (directory / installer).glob("*.hp")} != {model}:
+                        raise AssertionError(f"{model}: unexpected Port 1 installer launchers")
                     run(
                         "cmake",
                         "--build",

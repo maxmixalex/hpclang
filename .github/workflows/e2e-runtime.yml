@@ -11,6 +11,7 @@ on:
       - "examples/declarative-ui/**"
       - "examples/declarative-ui-cpp/**"
       - "examples/notebook/**"
+      - "examples/port1-install/**"
       - "examples/timer-cpp/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -62,6 +63,7 @@ on:
       - "examples/declarative-ui/**"
       - "examples/declarative-ui-cpp/**"
       - "examples/notebook/**"
+      - "examples/port1-install/**"
       - "examples/timer-cpp/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -146,6 +148,19 @@ jobs:
               for context in ("direct", "stock"):
                   output.write(context + "=" + json.dumps(plan[context]) + "\n")
           PY
+
+      - name: Build the Port 1 installation example for both Stock models
+        run: |
+          export PATH="$ATFE/bin:$PATH"
+          mkdir -p build/e2e/port1-install/launchers
+          for model in hp49gplus hp50g; do
+            output="build/port1-install-$model"
+            cmake -S examples/port1-install -B "$output" -DCMAKE_BUILD_TYPE=MinSizeRel \
+              -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/hpclang-armv4t.cmake" \
+              -Dhpclang_DIR="$PWD/cmake" -DHPCLANG_BUILD_MODEL="$model"
+            cmake --build "$output" --parallel 2
+            cp "$output/port1_install-launchers/$model.hp" build/e2e/port1-install/launchers/
+          done
 
       - name: Upload suite builds
         uses: actions/upload-artifact@v7
@@ -410,6 +425,15 @@ jobs:
             test -s "$HPCLANG_X50NG_STACK_BANKS"
           fi
 
+      - name: Verify Port 1 installation and conflict handling after C returns
+        if: matrix.suite.mode == 'port-library' && matrix.model.family == 'hp4950'
+        run: |
+          python3 tests/e2e/port-library/verify-install.py \
+            --target "$HPCLANG_E2E_TARGET" --state "build/$HPCLANG_E2E_TARGET-state" \
+            --dist build/x50ng/dist \
+            --launcher "build/e2e/port1-install/launchers/$HPCLANG_E2E_TARGET.hp" \
+            --output "build/$HPCLANG_E2E_TARGET-port1-install"
+
       - name: Verify execution references against original interpreter
         if: matrix.suite.mode == 'code-relocation'
         run: |
@@ -530,6 +554,7 @@ jobs:
             build/stock-${{ matrix.model.family }}-targets.txt
             build/*-stock-media.img
             build/*-code-relocation/**
+            build/*-port1-install/result.json
             build/*-incoming-carry/**
             build/resource-snapshots/**
             build/e2e/${{ matrix.suite.artifact }}/e2e.hpc

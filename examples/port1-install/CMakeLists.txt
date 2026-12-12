@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(hpclang_port1_install LANGUAGES C ASM)
+find_package(hpclang CONFIG REQUIRED)
+
+hpclang_add_application(port1_install main.c)
+target_compile_features(port1_install PRIVATE c_std_11)
+if(HPCLANG_BUILD_MODEL STREQUAL "universal")
+    hpclang_target_launchers(port1_install MODELS hp49gplus hp50g)
+elseif(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
+    hpclang_target_launchers(port1_install)
+else()
+    message(FATAL_ERROR "This example requires HP49g+ or HP50g Stock Port 1")
+endif()
