@@ -861,6 +861,13 @@ lifecycle state contains deliberately unresolved references. In that state
 the native installer must report `Stored only`, preserving the original
 catalog and HOME bindings. The UserRPL example completes through Stock.
 
+On both HP49g+ and HP50g the native remover must refuse a library with the
+same number and a different message. Stock resolves the altered message
+before the check. Removing the original example and repeating removal must
+restore the occupied port, catalog, HOME bindings and cache to their initial
+state. The verifier compares the display object addresses and headers as
+well. Only the redrawable pixel regions are excluded from the cache check.
+
 The detach case accepts library 275 in Flash or Port 1. For the Port 1
 fixture, store the same ARMToolbox library in Port 1 on a clean ROM and
 warm-start Stock to rebuild its catalog. The probe validates each ERAM HOME

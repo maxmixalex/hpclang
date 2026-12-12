@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Run the Port 1 installation example and its conflict path on Stock."""
+"""Verify the Port 1 installers, removal and library conflicts on Stock."""
 
 import argparse
 import json
 from pathlib import Path
+import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from run import transfer
-from verify import home_string, require
+from verify import home_string, nibbles, require
 from call_roots import attachment_records, catalog_records, verify_bindings
 from stock_caller import occupied, snapshot, verify_stack
 
@@ -47,11 +48,106 @@ def install_commands(step, native):
     ]
 
 
+def other_copy(source, destination, original):
+    """Change the installed message without changing the ID, layout or bindings."""
+    shutil.copytree(source, destination)
+    body = LIBRARY[5:-4].replace(nibbles(b"hpclang"), nibbles(b"Another"))
+    require(body != LIBRARY[5:-4], "Missing example message")
+    crc = 0
+    for digit in body:
+        crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
+    copy = LIBRARY[:5] + body + nibbles(crc.to_bytes(2, "little"))
+    ram = bytearray((destination / "sram").read_bytes())
+    for i, digit in enumerate(copy, len(original)):
+        offset, shift = 0x20000 + i // 2, 4 * (i % 2)
+        ram[offset] = (ram[offset] & ~(15 << shift)) | (int(digit, 16) << shift)
+    (destination / "sram").write_bytes(ram)
+    return original + copy
+
+
+def verify_cache(expected, read):
+    # Stock keeps the two live display GROBs inside this arena. The command
+    # and its result redraw pixels. Keep the roots, headers and all other
+    # cache bytes in the comparison, including any cached bank pointers.
+    start = expected(0x8611D, 3) * 16 + 0x86120
+    end = expected(0x806E9)
+    require(read(0x806E9) == end, "Stock cache size changed")
+    pixels = set()
+    for root, data, rows, size in ((0x806D0, 0x80695, 8, 544), (0x806D5, 0x8068D, 80, 2720)):
+        obj = expected(root)
+        require(
+            read(root) == obj
+            and read(data) == expected(data) == obj + 20
+            and start <= obj < obj + 20 + size <= end
+            and expected(obj) == 0x2B1E
+            and expected(obj + 5) == 15 + size
+            and expected(obj + 10) == rows
+            and expected(obj + 15) == 131,
+            "Unexpected Stock display geometry",
+        )
+        pixels.update(range(obj + 20, obj + 20 + size))
+    require(
+        all(read(i, 1) == expected(i, 1) for i in range(start, end) if i not in pixels),
+        "Stock cache contents changed",
+    )
+
+
+def verify_removal(args, installed, before, original, flash):
+    """Exercise the separate native remover on occupied Port 1, including a conflict."""
+    other = args.output / "other-copy"
+    conflict = other_copy(installed, other, original)
+    attached, _ = snapshot(installed, flash)
+    program = r"""\{171} 'XYZRM' RCL PrRUN 'STATUS' STO \{187}"""
+    for step, source, status in (
+        ("conflict", other, b"Check library 1023"),
+        ("remove", installed, b"Removed"),
+        ("retry-remove", args.output / "remove/state", b"Already removed"),
+    ):
+        phase = args.output / step
+        protected = step == "conflict"
+        commands = []
+        if protected:
+            commands.append("IFERR #3FF01h DOERR THEN ERRM 'LIBMSG' STO END")
+        transfer(
+            args,
+            phase,
+            source,
+            args.remover.parent,
+            "XYZRM",
+            package_name=args.remover.name,
+            installed=step == "retry-remove",
+            remote_commands=[*commands, program],
+        )
+        read, bank = snapshot(phase / "state", flash)
+        verify_stack(read)
+        require(home_string(read, b"STATUS") == status, f"Wrong removal status after {step}")
+        expected = attached if protected else before
+        require(
+            occupied(bank) == (conflict if protected else original), f"Port 1 changed at {step}"
+        )
+        require(catalog_records(read) == catalog_records(expected), f"Catalog mismatch at {step}")
+        require(
+            attachment_records(read) == attachment_records(expected), f"HOME mismatch at {step}"
+        )
+        require(other_bindings(read) == other_bindings(expected), f"Other tables changed at {step}")
+        verify_cache(expected, read)
+        message = b"Another library message" if protected else b"hpclang library message"
+        require(home_string(read, b"LIBMSG") == message, f"Wrong library message at {step}")
+        verify_port0(before, read)
+
+
+def verify_port0(before, read):
+    port0 = before(0x80716)
+    require(
+        read(0x80716) == port0 and all(read(i, 1) == before(i, 1) for i in range(port0, 0x100000)),
+        "Port 0 contents changed",
+    )
+
+
 def run_installer(args, source, *, guarded=False):
     flash = (source / "flash").read_bytes()
     before, eram = snapshot(source, flash)
     original = occupied(eram)
-    port0 = before(0x80716)
     original_records = catalog_records(before)
     records = original_records
     home = [row[0] for row in attachment_records(before)]
@@ -88,11 +184,7 @@ def run_installer(args, source, *, guarded=False):
             )
         verify_stack(read)
         require(occupied(bank) == original + LIBRARY, "Unexpected Port 1 contents")
-        require(
-            read(0x80716) == port0
-            and all(read(i, 1) == before(i, 1) for i in range(port0, 0x100000)),
-            "Port 0 contents changed",
-        )
+        verify_port0(before, read)
         if guarded:
             require(catalog_records(read) == original_records, "Refusal changed the catalog")
             require(attachment_records(read) == attachment_records(before), "Refusal changed HOME")
@@ -127,8 +219,12 @@ def run_installer(args, source, *, guarded=False):
             require(home_string(read, b"LIBMSG") == b"hpclang library message", "Wrong message")
         else:
             installed_rows = rows
+    if args.remover:
+        verify_removal(args, source, before, original, flash)
     return dict(
         target=args.model,
+        removed_and_retried=bool(args.remover),
+        protected_other_copy=bool(args.remover),
         library=1023,
         installed=True,
         installer="C" if args.native else "UserRPL",
@@ -161,10 +257,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", dest="model", choices=("hp49gplus", "hp50g"), required=True)
     parser.add_argument("--native", action="store_true", help="Run the direct C installer")
+    parser.add_argument("--remover", type=Path, help="Check removal, retry and same-ID refusal")
     parser.add_argument("--guarded-state", type=Path, help="Check refusal with opaque references")
     for option in ("state", "dist", "launcher", "output"):
         parser.add_argument(f"--{option}", type=lambda path: Path(path).resolve(), required=True)
     options = parser.parse_args()
-    if options.guarded_state and not options.native:
-        parser.error("--guarded-state requires --native")
+    if (options.guarded_state or options.remover) and not options.native:
+        parser.error("--guarded-state and --remover require --native")
     verify(options)
