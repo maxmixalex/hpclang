@@ -37,13 +37,13 @@ int main(void)
                 memset(&io, 0xa5, sizeof io);
                 unchanged = io;
                 uint32_t limit = 99;
-                int expected =
-                    (model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G) && fence < 3;
+                int supported = model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G;
 #ifdef HPCLANG_PORT1_RESIDENT
-                expected = 0;
+                int expected = 0;
                 struct hpclang_rpl_reader reader;
-                assert(hpclang_rpl_stock_port1_reader(&reader) ==
-                       (model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G));
+                assert(hpclang_rpl_stock_port1_reader(&reader) == supported);
+#else
+                int expected = supported && fence < 3;
 #endif
                 assert(hpclang_rpl_stock_port1_mutation_io(&io, &limit) == expected);
                 if (!expected) {
