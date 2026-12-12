@@ -58,19 +58,35 @@ int hpclang_rpl_recovery_installation_plan(const struct hpclang_rpl_flash_io *io
     return scan_installation(io, record, bytes, ports, catalog, slot, NULL);
 }
 
+enum placement_mode
+{
+    FRESH_ROOT,
+    REGISTERED_ROOT,
+    FRESH_RECLAIM_ROOT,
+    REGISTERED_RECLAIM_ROOT
+};
+
 static int plan_installation_space(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                    uint32_t bytes,
                                    const struct hpclang_rpl_recovery_port_view ports[2],
                                    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target,
-                                   struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim)
+                                   struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim,
+                                   enum placement_mode mode)
 {
-    if (!space)
+    if (!io || !space || target < io->first || target >= io->end)
         return HPCLANG_RPL_FLASH_INVALID;
     uint32_t unused;
     struct hpclang_rpl_flash_tail tails[6];
-    int result = scan_installation(io, record, bytes, ports, catalog, &unused, tails);
+    int result = mode == REGISTERED_ROOT || mode == REGISTERED_RECLAIM_ROOT
+                     ? hpclang_rpl_flash_scan_library(io, record, bytes, &unused, tails)
+                     : scan_installation(io, record, bytes, ports, catalog, &unused, tails);
     if (result)
         return result;
+    /* Appending even an inert record after the deleted suffix would make it
+     * an interior allocation and prevent reclamation. All banks have already
+     * been scanned for malformed records and duplicate library IDs. */
+    if (mode == FRESH_RECLAIM_ROOT || mode == REGISTERED_RECLAIM_ROOT)
+        tails[(target - io->first) / 0x20000u].bytes = 0;
     return hpclang_rpl_flash_place_recovery(io, tails, bytes, target, space, claim);
 }
 
@@ -80,7 +96,8 @@ int hpclang_rpl_recovery_installation_plan_space(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target,
     struct hpclang_rpl_flash_recovery_space *space)
 {
-    return plan_installation_space(io, record, bytes, ports, catalog, target, space, NULL);
+    return plan_installation_space(io, record, bytes, ports, catalog, target, space, NULL,
+                                   FRESH_ROOT);
 }
 
 struct template_reader
@@ -115,23 +132,12 @@ static void template_put(uint8_t *record, uint32_t at, uint32_t value, unsigned 
     }
 }
 
-static int prepare_space(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                         uint32_t bytes, const struct hpclang_rpl_recovery_port_view ports[2],
-                         const struct hpclang_rpl_flash_catalog *catalog, uint32_t target,
-                         struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim,
-                         int masked_root)
-{
-    if (masked_root)
-        return hpclang_rpl_flash_plan_creation_space(io, record, bytes, target, space, claim);
-    return plan_installation_space(io, record, bytes, ports, catalog, target, space, claim);
-}
-
 static int prepare_installation(
     const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
     uint32_t identity_nibble, const struct hpclang_rpl_recovery_port_view ports[2],
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *staging,
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t claim_nibble,
-    uint32_t *claim_slot, int in_place, int masked_root)
+    uint32_t *claim_slot, int in_place, enum placement_mode mode)
 {
     if (!layout || !layout->record || !space || !staging || capacity < layout->bytes)
         return HPCLANG_RPL_FLASH_INVALID;
@@ -142,8 +148,8 @@ static int prepare_installation(
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_recovery_space planned;
     uint32_t planned_claim;
-    int result = prepare_space(io, layout->record, layout->bytes, ports, catalog, target, &planned,
-                               claim_slot ? &planned_claim : NULL, masked_root);
+    int result = plan_installation_space(io, layout->record, layout->bytes, ports, catalog, target,
+                                         &planned, claim_slot ? &planned_claim : NULL, mode);
     if (result)
         return result;
     uint32_t end = 13u + template_word(layout->record, 13u, 5);
@@ -192,8 +198,8 @@ static int prepare_installation(
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_recovery_space checked;
     uint32_t checked_claim;
-    result = prepare_space(io, staging, layout->bytes, ports, catalog, target, &checked,
-                           claim_slot ? &checked_claim : NULL, masked_root);
+    result = plan_installation_space(io, staging, layout->bytes, ports, catalog, target, &checked,
+                                     claim_slot ? &checked_claim : NULL, mode);
     if (result)
         return result;
     if (checked.library_slot != planned.library_slot ||
@@ -214,7 +220,7 @@ int hpclang_rpl_recovery_installation_prepare(
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space)
 {
     return prepare_installation(io, layout, identity_nibble, ports, catalog, target, staging,
-                                capacity, space, 0, NULL, 0, 0);
+                                capacity, space, 0, NULL, 0, FRESH_ROOT);
 }
 
 int hpclang_rpl_recovery_installation_prepare_creation(
@@ -227,7 +233,7 @@ int hpclang_rpl_recovery_installation_prepare_creation(
     if (!claim_slot)
         return HPCLANG_RPL_FLASH_INVALID;
     return prepare_installation(io, layout, identity_nibble, ports, catalog, target, staging,
-                                capacity, space, claim_nibble, claim_slot, 0, 0);
+                                capacity, space, claim_nibble, claim_slot, 0, FRESH_ROOT);
 }
 
 int hpclang_rpl_recovery_installation_prepare_creation_in_place(
@@ -240,7 +246,20 @@ int hpclang_rpl_recovery_installation_prepare_creation_in_place(
     if (!claim_slot)
         return HPCLANG_RPL_FLASH_INVALID;
     return prepare_installation(io, layout, identity_nibble, ports, catalog, target, owned,
-                                capacity, space, claim_nibble, claim_slot, 1, 0);
+                                capacity, space, claim_nibble, claim_slot, 1, FRESH_ROOT);
+}
+
+int hpclang_rpl_recovery_installation_prepare_reclaim_in_place(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    uint32_t identity_nibble, uint32_t claim_nibble,
+    const struct hpclang_rpl_recovery_port_view ports[2],
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
+    uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
+{
+    if (!claim_slot)
+        return HPCLANG_RPL_FLASH_INVALID;
+    return prepare_installation(io, layout, identity_nibble, ports, catalog, target, owned,
+                                capacity, space, claim_nibble, claim_slot, 1, FRESH_RECLAIM_ROOT);
 }
 
 struct registered_template_view
@@ -266,7 +285,7 @@ static int prepare_registered_creation(const struct hpclang_rpl_flash_io *io,
                                        const struct hpclang_rpl_flash_catalog *catalog,
                                        uint32_t target, uint8_t *staging, uint32_t capacity,
                                        struct hpclang_rpl_flash_recovery_space *space,
-                                       uint32_t *claim_slot, int in_place)
+                                       uint32_t *claim_slot, int in_place, enum placement_mode mode)
 {
     if (!io || !io->read16 || !layout || !layout->record || layout->bytes < 16 || !space ||
         !claim_slot)
@@ -290,7 +309,7 @@ static int prepare_registered_creation(const struct hpclang_rpl_flash_io *io,
     struct hpclang_rpl_flash_recovery_space planned;
     uint32_t claim;
     result = prepare_installation(&planning, layout, identity_nibble, NULL, NULL, target, staging,
-                                  capacity, &planned, claim_nibble, &claim, in_place, 1);
+                                  capacity, &planned, claim_nibble, &claim, in_place, mode);
     if (result)
         return result;
     if (planned.library_slot != slot)
@@ -316,7 +335,7 @@ int hpclang_rpl_recovery_installation_prepare_registered_creation(
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
 {
     return prepare_registered_creation(io, layout, identity_nibble, claim_nibble, catalog, target,
-                                       staging, capacity, space, claim_slot, 0);
+                                       staging, capacity, space, claim_slot, 0, REGISTERED_ROOT);
 }
 
 int hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
@@ -326,7 +345,18 @@ int hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
 {
     return prepare_registered_creation(io, layout, identity_nibble, claim_nibble, catalog, target,
-                                       owned, capacity, space, claim_slot, 1);
+                                       owned, capacity, space, claim_slot, 1, REGISTERED_ROOT);
+}
+
+int hpclang_rpl_recovery_installation_prepare_registered_reclaim_in_place(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    uint32_t identity_nibble, uint32_t claim_nibble,
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
+    uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot)
+{
+    return prepare_registered_creation(io, layout, identity_nibble, claim_nibble, catalog, target,
+                                       owned, capacity, space, claim_slot, 1,
+                                       REGISTERED_RECLAIM_ROOT);
 }
 
 struct object_reader

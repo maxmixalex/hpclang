@@ -104,6 +104,22 @@ int hpclang_rpl_recovery_installation_prepare_registered_creation_in_place(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot);
 
+/* Prepare a claim-bound root for append reclamation with the entire target bank
+ * excluded from new storage. Both modes validate the bank's original contents.
+ * Use the registered form to check the same placement after Stock registration.
+ * In-place buffer, ownership and output contracts match the creation forms. */
+int hpclang_rpl_recovery_installation_prepare_reclaim_in_place(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    uint32_t identity_nibble, uint32_t claim_nibble,
+    const struct hpclang_rpl_recovery_port_view ports[2],
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
+    uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot);
+int hpclang_rpl_recovery_installation_prepare_registered_reclaim_in_place(
+    const struct hpclang_rpl_flash_io *io, const struct hpclang_rpl_flash_recovery_layout *layout,
+    uint32_t identity_nibble, uint32_t claim_nibble,
+    const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
+    uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot);
+
 /* Resolve a unique live library/catalog binding and compare its complete
  * content with the descriptor in the trusted executing admission image.
  * Read-only; no heap; output changes only on success (0). Other results use

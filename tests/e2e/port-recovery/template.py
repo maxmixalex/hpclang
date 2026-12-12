@@ -410,9 +410,21 @@ def run_creation_cleanup(
 
 
 def run_creation_registration(
-    args, before, root, library, layout, *, transfer, emulator, completed, verify_busy_reads
+    args,
+    before,
+    root,
+    library,
+    layout,
+    *,
+    transfer,
+    emulator,
+    completed,
+    verify_busy_reads,
+    reclaim_bank=None,
 ):
     """Register the inert claim-bound root before creating transaction resources."""
+    from prepare import free_tail
+    from installation import TARGET
     from reservation import require_absent
     from store import restart_storage, verify_storage
 
@@ -420,7 +432,11 @@ def run_creation_registration(
     root = root / "creation-registration"
     root.mkdir()
     stored = root / "stored"
-    image = "installation-template-creation-root-store"
+    image = (
+        "installation-template-creation-root-store"
+        if reclaim_bank is None
+        else "installation-template-creation-reclaim-root-store"
+    )
     transfer(
         args,
         stored,
@@ -437,8 +453,20 @@ def run_creation_registration(
         args.build,
         args.nm,
         make_fixture=partial(fixture, library, layout),
+        target=TARGET
+        if reclaim_bank is None
+        else (free_tail((before / "flash").read_bytes(), reclaim_bank) - 40) & ~4095,
+        reclaim_bank=reclaim_bank,
         image=image,
     )
+    if reclaim_bank is not None:
+        prior = (before / "flash").read_bytes()
+        actual = (stored / "state/flash").read_bytes()
+        require(
+            actual[reclaim_bank : reclaim_bank + 0x20000]
+            == prior[reclaim_bank : reclaim_bank + 0x20000],
+            "Installing the root changed the bank reserved for the requested append",
+        )
     verify_source(stored / "state", library)
     require_absent(reader(stored / "state"), b"ROOTSTORE")
     require_absent(reader(stored / "state"), layout["reservation"]["name"].encode("ascii"))
@@ -791,6 +819,7 @@ def prepare_retry_banks(before, dest, bank, request):
             require(start == base + 0x105 and span >= 12 + len(request), "Missing request carrier")
             flash[base + 0x110 : base + 0x110 + len(request)] = request
             flash[tail - len(marker) : tail] = marker
+            flash[tail : tail + 40] = bytes.fromhex("004e0000") + b"R" * 36
         else:
             span = end - RETRY_BYTES + 1 - start
             if span <= 0:
@@ -838,21 +867,21 @@ def run_registered_activation(
 
         image = "installation-template-creation-reclaim-store"
         bank = 0x1C0000 if args.model == "hp50g" else 0x1A0000
-        source = root / "deleted"
-        shutil.copytree(before, source)
-        flash = bytearray((source / "flash").read_bytes())
-        tail = free_tail(flash, bank)
+        flash = (before / "flash").read_bytes()
+        tail = free_tail(flash, bank) - 40
         target = tail & ~4095
+        require(
+            flash[tail : tail + 4] == bytes.fromhex("004e0000"), "Missing original deleted record"
+        )
         require(tail + 40 <= target + 4096, "Deleted fixture must fit the target sector")
-        sector = bytes(flash[target : target + 4096])
-        flash[tail : tail + 40] = bytes.fromhex("004e0000") + b"R" * 36
+        restored = bytearray(flash[target : target + 4096])
+        restored[tail - target : tail - target + 40] = b"\xff" * 40
+        sector = bytes(restored)
         request = RETRY_BYTES
         for base in range(0x140000, 0x200000, 0x20000):
             require(
                 base + 0x20000 - free_tail(flash, base) <= request, "Request fits without reclaim"
             )
-        (source / "flash").write_bytes(flash)
-        before = source
     transfer(
         args, stored, before, args.build, "REGACTIVE", package_name=image + ".hp", consume=True
     )
@@ -1131,6 +1160,7 @@ def run_registration(
         root,
         claim_library,
         claim_layout,
+        reclaim_bank=bank if reclaim else None,
         transfer=transfer,
         emulator=emulator,
         completed=completed,

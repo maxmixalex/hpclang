@@ -174,7 +174,7 @@ if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
         installation-template-creation installation-template-creation-store
         installation-template-creation-cancel-store installation-template-creation-root-store
         installation-template-creation-registered-store installation-template-creation-active-store
-        installation-template-creation-reclaim-store)
+        installation-template-creation-reclaim-store installation-template-creation-reclaim-root-store)
 endif()
 foreach(witness IN LISTS installation_witnesses)
     add_executable(${witness} EXCLUDE_FROM_ALL admission-entry.S installation.c predicate.c memory.c
@@ -295,7 +295,10 @@ foreach(witness IN LISTS installation_witnesses)
     if(witness MATCHES "^installation-template-creation-(active|reclaim)-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ACTIVATE)
     endif()
-    if(witness STREQUAL "installation-template-creation-root-store")
+    if(witness STREQUAL "installation-template-creation-reclaim-root-store")
+        target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RECLAIM_ROOT)
+    endif()
+    if(witness MATCHES "^installation-template-creation-(reclaim-)?root-store$")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ROOT_ONLY)
     endif()
     if(witness MATCHES "^installation-template-creation.*-store$")

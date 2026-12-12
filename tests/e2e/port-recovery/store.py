@@ -41,6 +41,7 @@ def verify_storage(
     active=False,
     target=TARGET,
     sector=None,
+    reclaim_bank=None,
 ):
     require(not closed or staged, "Closed installation requires staged records")
     require(not active or (staged and not closed), "Activation requires an open staged transaction")
@@ -83,6 +84,14 @@ def verify_storage(
     extra = {}
     if "admission_creation_nibble" in layout:
         extra["claim_slot"] = word(layout["admission_creation_nibble"])
+    if reclaim_bank is not None:
+        require(
+            all(
+                at & ~0x1FFFF != reclaim_bank
+                for at in (slot, journal, authority, extra["claim_slot"])
+            ),
+            "Reclaim installation reserved storage in the target bank",
+        )
     library, expected, _ = make_fixture(journal_slot=journal, authority_slot=authority, **extra)
     require(record == expected, "Stored record differs from independently rebound library")
     require(
