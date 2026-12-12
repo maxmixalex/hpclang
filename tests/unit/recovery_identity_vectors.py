@@ -2,7 +2,9 @@
 
 import importlib.util
 from pathlib import Path
+import struct
 import sys
+import zlib
 
 root = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -54,7 +56,11 @@ def bound_record(journal, authority, claim=None):
         journal,
         authority,
     )
-    program = pack._recovery_program(pack.package(image, len(image), model="hp50g"))
+    return guarded_record(image, 32, claim)
+
+
+def guarded_record(image, identity_offset, claim=None):
+    program = pack._recovery_program(pack.package(image, (len(image) + 7) & ~7, model="hp50g"))
     admission = image if claim is None else image + claim.to_bytes(4, "little")
     admission_program = pack._recovery_program(
         pack.package(admission, (len(admission) + 7) & ~7, model="hp50g")
@@ -65,7 +71,7 @@ def bound_record(journal, authority, claim=None):
     layout = pack.recovery_layout(
         library,
         (("recovery", 0, image, 16, False), ("admission", 6, admission, 16, False)),
-        identity_offset=32,
+        identity_offset=identity_offset,
         **({"creation_offset": len(image)} if claim is not None else {}),
     )
     library = pack.seal_recovery_identity(library, layout["identity_object_nibble"])
@@ -76,6 +82,24 @@ def bound_record(journal, authority, claim=None):
     record = b"\x53" + ((allocated - 2) | 0x100000).to_bytes(3, "little")
     record += bytes(int(data[i], 16) | int(data[i + 1], 16) << 4 for i in range(0, len(data), 2))
     return record, layout
+
+
+def batch_record():
+    # The first donor contains one 32-byte live backup immediately after its header.
+    slots = [0x160125 + i * 4124 for i in range(3)]
+    binding = b"HPCBTCH1" + struct.pack("<5I", 0x140105, 3, *slots) + bytes(29 * 4)
+    binding += struct.pack("<I", zlib.crc32(binding))
+    image = bytes.fromhex("1eff2fe1") + bytes(12) + binding
+    return guarded_record(image + placeholder, len(image))
+
+
+batch, batch_layout = batch_record()
+with Path(sys.argv[1]).open("a") as output:
+    output.write("#ifdef HPCLANG_RECOVERY_BINDING_VECTORS\n")
+    output.write("static const unsigned char batch_root[] = {" + ",".join(map(str, batch)) + "};\n")
+    for name in ("recovery_binding_nibble", "admission_binding_nibble"):
+        output.write(f"static const unsigned batch_{name} = {batch_layout[name]};\n")
+    output.write("#endif\n")
 
 
 original, layout = bound_record(0x180105, 0x1A0105)

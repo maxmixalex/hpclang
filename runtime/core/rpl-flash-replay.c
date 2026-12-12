@@ -307,26 +307,35 @@ static uint32_t layout_word(const uint8_t *record, uint32_t at, unsigned count)
     return value;
 }
 
+static int layout_fields(const struct hpclang_rpl_flash_recovery_layout *layout, uint32_t nibbles)
+{
+    if (!layout || !layout->record || layout->bytes < 16u || layout->bytes >= 0x20000u)
+        return 0;
+    const uint8_t *record = layout->record;
+    uint32_t end = 13u + layout_word(record, 13u, 5u);
+    uint32_t first = layout->recovery_binding, second = layout->admission_binding;
+    /* Both fields must precede the library CRC, including for odd-nibble CODE. */
+    return layout_word(record, 8u, 5u) == 0x02b40u && end <= 2u * layout->bytes &&
+           end >= nibbles + 4u && first >= 18u && first <= end - 4u - nibbles && second >= 18u &&
+           second <= end - 4u - nibbles && (first + nibbles <= second || second + nibbles <= first);
+}
+
 static int layout_binding(const struct hpclang_rpl_flash_recovery_layout *layout,
                           uint32_t *journal_slot, uint32_t *authority_slot)
 {
-    if (!layout || !layout->record || layout->bytes < 16u || layout->bytes >= 0x20000u)
+    if (!layout_fields(layout, 32u))
         return HPCLANG_RPL_FLASH_INVALID;
     const uint8_t *record = layout->record;
-    uint32_t end = 13u + layout_word(record, 13u, 5u);
-    if (layout_word(record, 8u, 5u) != 0x02b40u || end > 2u * layout->bytes || end < 36u)
-        return HPCLANG_RPL_FLASH_INVALID;
     uint32_t offsets[2] = {layout->recovery_binding, layout->admission_binding};
     uint32_t journal = 0, authority = 0;
     for (unsigned i = 0; i < 2; ++i) {
         uint32_t at = offsets[i];
-        if (at < 18u || at > end - 36u || layout_word(record, at, 8u) != 0x42435048u ||
+        if (layout_word(record, at, 8u) != 0x42435048u ||
             layout_word(record, at + 8u, 8u) != 0x31444e49u)
             return HPCLANG_RPL_FLASH_INVALID;
         uint32_t j = layout_word(record, at + 16u, 8u);
         uint32_t a = layout_word(record, at + 24u, 8u);
-        if (i &&
-            (j != journal || a != authority || (offsets[0] < at + 32u && at < offsets[0] + 32u)))
+        if (i && (j != journal || a != authority))
             return HPCLANG_RPL_FLASH_INVALID;
         journal = j;
         authority = a;
@@ -476,6 +485,41 @@ int hpclang_rpl_flash_stage_installed_reclaim(
     result = hpclang_rpl_flash_preflight_staged_installed(io, layout, catalog, scratch, capacity,
                                                           installed);
     return result ? HPCLANG_RPL_FLASH_DIRTY : HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_stage_installed_batch(const struct hpclang_rpl_flash_io *io,
+                                            const struct hpclang_rpl_flash_recovery_layout *layout,
+                                            const struct hpclang_rpl_flash_catalog *catalog,
+                                            const uint8_t *record, uint32_t bytes, uint8_t *scratch,
+                                            uint32_t capacity,
+                                            struct hpclang_rpl_flash_batch *staged)
+{
+    if (!io || !io->program16 || !staged || !scratch ||
+        capacity < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES ||
+        !layout_fields(layout, 2u * HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES))
+        return HPCLANG_RPL_FLASH_INVALID;
+    for (uint32_t i = 0; i < HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES; ++i) {
+        scratch[i] = (uint8_t)layout_word(layout->record, layout->recovery_binding + 2u * i, 2);
+        if (scratch[i] != layout_word(layout->record, layout->admission_binding + 2u * i, 2))
+            return HPCLANG_RPL_FLASH_INVALID;
+    }
+    struct hpclang_rpl_flash_batch batch;
+    if (hpclang_rpl_flash_batch_decode(io->first, io->end, scratch,
+                                       HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES, &batch))
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint32_t root;
+    int result =
+        hpclang_rpl_flash_match_installation(io, layout->record, layout->bytes, catalog, &root);
+    if (result)
+        return result;
+    if ((root >> 17) == (batch.append_slot >> 17))
+        return HPCLANG_RPL_FLASH_UNSUPPORTED;
+    const struct hpclang_rpl_flash_append_space owned = {batch.append_slot, batch.count};
+    result = hpclang_rpl_flash_stage_append_reclaim(io, record, bytes, &owned, batch.journals,
+                                                    scratch, capacity);
+    if (!result)
+        *staged = batch;
+    return result;
 }
 
 int hpclang_rpl_flash_preflight_staged_installed(

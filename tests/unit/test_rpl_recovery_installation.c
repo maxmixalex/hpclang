@@ -1,5 +1,6 @@
 #include "rpl-recovery-installation.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 #define HPCLANG_RECOVERY_BINDING_VECTORS
 #include "recovery-identity-vectors.h"
@@ -683,6 +684,96 @@ static void reclaim_root_placement(const struct hpclang_rpl_flash_io *io,
                &claim) == HPCLANG_RPL_FLASH_NOSPACE);
     assert(!memcmp(before, flash, sizeof flash) && !memcmp(owned, creation_original, sizeof owned));
     assert(!memcmp(&space, &saved, sizeof saved) && claim == saved_claim);
+}
+
+static int string_value(void *context, uint32_t at, uint8_t *value)
+{
+    uint32_t span = *(uint32_t *)context;
+    if (at >= span)
+        return 0;
+    *value = at < 5    ? (0x2a2cu >> (4 * at)) & 15u
+             : at < 10 ? ((span - 5) >> (4 * (at - 5))) & 15u
+                       : 0;
+    return 1;
+}
+
+static uint8_t *batch_backup(uint8_t name, uint32_t length, uint32_t *bytes)
+{
+    uint32_t span = 10 + 2 * length;
+    const struct hpclang_rpl_reader value = {string_value, &span};
+    uint8_t *record;
+    assert(!hpclang_rpl_flash_encode_backup(&value, 0, span, &name, 1, &record, bytes));
+    return record;
+}
+
+static void installed_batch_tests(const struct hpclang_rpl_flash_catalog *catalog)
+{
+    const struct hpclang_rpl_flash_io io = {flash, read_flash, program_flash, FIRST, END};
+    struct hpclang_rpl_flash_recovery_layout layout = {batch_root, sizeof batch_root,
+                                                       batch_recovery_binding_nibble,
+                                                       batch_admission_binding_nibble};
+    install(0, 5);
+    memcpy(flash + 0xa0105, batch_root, sizeof batch_root);
+    word(126, 0x40000 + 2 * (0x105 + 4) + 14 + 2 * batch_root[9], 5);
+    /* Only bank 8 fits the request, after reclaiming a three-sector suffix. */
+    hpclang_rpl_flash_record_header(flash + 0x105, 8232);
+    flash[0x105] = 0;
+    for (unsigned bank = 1; bank < 5; ++bank) {
+        uint32_t bytes;
+        uint8_t *filler = batch_backup('A' + bank, 8, &bytes);
+        assert(bytes == 32);
+        memcpy(flash + bank * 0x20000 + 0x105, filler, bytes);
+        free(filler);
+    }
+    programs = fail_program = 0;
+    uint32_t bytes;
+    uint8_t *request = batch_backup('R', 130780, &bytes);
+    struct hpclang_rpl_flash_append_space placement;
+    assert(hpclang_rpl_flash_create_owned(&io, request, bytes, 0, &placement) ==
+           HPCLANG_RPL_FLASH_RECLAIM_REQUIRED);
+    assert(!programs && placement.slot == FIRST + 0x105 && placement.sector_count == 3);
+    uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    const struct hpclang_rpl_flash_batch sentinel = {.count = UINT32_MAX};
+    struct hpclang_rpl_flash_batch staged = sentinel;
+    memcpy(before, flash, sizeof flash);
+    for (unsigned fault = 0; fault < 4; ++fault) {
+        if (fault == 0)
+            layout.admission_binding = layout.recovery_binding;
+        if (fault == 1)
+            word(120, 0, 3);
+        if (fault == 2)
+            flash[0xa0105] = 0;
+        if (fault == 3) {
+            /* A new allocation moved the first donor's tail since installation. */
+            hpclang_rpl_flash_record_header(flash + 0x20125, 32);
+            flash[0x20125] = 0;
+        }
+        int result = hpclang_rpl_flash_stage_installed_batch(&io, &layout, catalog, request, bytes,
+                                                             scratch, sizeof scratch, &staged);
+        assert(result < 0);
+        if (fault == 3)
+            assert(result == HPCLANG_RPL_FLASH_OCCUPIED);
+        assert(!programs && !memcmp(&staged, &sentinel, sizeof staged));
+        memcpy(flash, before, sizeof flash);
+        layout.admission_binding = batch_admission_binding_nibble;
+        word(120, 1, 3);
+    }
+    assert(!hpclang_rpl_flash_stage_installed_batch(&io, &layout, catalog, request, bytes, scratch,
+                                                    sizeof scratch, &staged));
+    assert(programs && staged.append_slot == placement.slot &&
+           staged.count == placement.sector_count);
+    for (uint32_t i = 0; i < staged.count; ++i) {
+        uint32_t target;
+        const uint8_t *image;
+        uint32_t slot = staged.journals[i], offset = slot - FIRST;
+        assert(slot == 0x160125 + i * sizeof scratch);
+        assert(!hpclang_rpl_flash_sector_decode(FIRST, END, slot, flash + offset, sizeof scratch,
+                                                &target, &image));
+        assert(target == FIRST + i * HPCLANG_RPL_FLASH_SECTOR_BYTES);
+        memcpy(before + offset, flash + offset, sizeof scratch);
+    }
+    assert(!memcmp(before, flash, sizeof flash));
+    free(request);
 }
 
 static void registered_creation_tests(const struct hpclang_rpl_flash_io *io,
@@ -1485,6 +1576,7 @@ int main(void)
     creation_preparation_tests(&io, &catalog);
     in_place_creation_tests(&io, &catalog);
     reclaim_root_placement(&io, &catalog);
+    installed_batch_tests(&catalog);
     registered_creation_tests(&io, &catalog);
     placement_tests(&io, &catalog);
     space_tests(&io);
