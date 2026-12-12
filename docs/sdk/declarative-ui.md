@@ -514,19 +514,7 @@ draw an accepted model change on the following iteration. That scheduling and
 any queued input add latency beyond the E2E processing measurements; neither
 the initial-paint number nor `FRAME` alone describes key-to-display response.
 
-Local HP39g+ measurements of the instrumented update fixture (7 captured updates
-and 34 input edges in each launch mode) are:
-
-| Launch mode | Maximum sampled frame | Maximum sampled input processing |
-| --- | ---: | ---: |
-| Direct | 10,038 µs | 368 µs |
-| Stock | 10,349 µs | 367 µs |
-
-Both runs pass independent pixel checks and normal return; HP50g Direct also
-passes with the instrumentation. These observations do not impose a hardware
-performance guarantee or complete the remaining whole-application budget work.
-
-The maintained nine-frame/34-input-edge fixture now enforces common processing
+The UI test records nine frames and 34 input edges. It enforces processing
 ceilings of 100,000 µs per frame and 5,000 µs per input edge. These are regression
 limits for this workload, including its theme/font and pressure updates, rather
 than an application-wide or physical-device latency guarantee. The retained

@@ -49,18 +49,28 @@ these settings do not reduce the Stock launcher's reservation.
 
 ## Operate
 
-Up/down moves focus and scrolls it into view. Enter activates a button. In the
-filter, native Alpha/Shift rules enter text, left/right moves the cursor, and
-Enter accepts. Connect, then scan; choose Retry after the intentional first
-failure. Toggle devices, insert another or reverse the order. Change wave
-updates the plot. Exit returns to Stock; ON exits outside text editing.
+Press Up or Down to move focus and scroll the selected control into view.
+Enter activates it. Try this sequence from a fresh launch.
+
+1. Press Enter on **Connect**. Focus moves to the filter.
+2. Press Down, then Enter on **Scan devices**. The first scan deliberately
+   fails so you can try the error path.
+3. Press Enter on **Retry** and wait for the device list. Focus moves to
+   **Change wave**. Press Enter to update the plot.
+4. Press Up to explore the list controls or Down and Enter to select **Exit**.
+   ON also returns to Stock outside text editing.
+
+Use the calculator's Alpha and Shift keys to type in the filter, Left and
+Right to move the cursor, and Enter to accept. Try inserting a device or
+reversing the order after changing an **Enabled** toggle.
 
 The application owns a fixed 48-node/512-byte/one-task declaration configuration and
 creates its renderer once. Its display session is explicitly acquired and
 released. It retries display timeouts from the accepted image, reborrowing the
 LCD back page each time. Startup/allocation failures return an error to the
-launcher. The full example flow passes local Direct and Stock tests on all six
-models, with normal return, alternate-theme and native/fallback-font checkpoints.
-The ARM declaration pool uses 13,692 bytes; renderer and LCD pages are additional.
-The shared application flow has passed Runtime CI. The new explicit launcher
-memory requirement is a separate follow-up pending CI acceptance.
+launcher. The ARM declaration pool uses 13,692 bytes inside the 36 KiB
+arena. The renderer and LCD pages also use space in that arena.
+
+The six-model Direct and Stock tests check launcher admission, normal return,
+alternate themes, and native and fallback fonts. Inspect the memory report
+again after changing the component count, fonts or application code.
