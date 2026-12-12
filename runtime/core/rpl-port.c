@@ -1104,9 +1104,10 @@ static int read_words5(const struct hpclang_rpl_reader *reader, uint32_t address
     return 0;
 }
 
-/* Text literals carry their bytes inline. The only instruction allowed after
- * them is the final SEMI, so the program is independent of its RAM address. */
-static int movable_text_program(const struct hpclang_rpl_reader *reader, uint32_t at, uint32_t end)
+/* These literal types contain their complete values inline. Parse each extent
+ * so a payload that resembles an instruction cannot terminate the program. */
+static int movable_literal_program(const struct hpclang_rpl_reader *reader, uint32_t at,
+                                   uint32_t end)
 {
     uint32_t type;
     int result = word(reader, at, 5, &type);
@@ -1119,8 +1120,17 @@ static int movable_text_program(const struct hpclang_rpl_reader *reader, uint32_
             return result;
         if (type == 0x312bu)
             return at + 5 == end;
-        if (type != 0x29bfu && type != 0x2a2cu)
+        switch (type) {
+        case 0x2933u: /* real */
+        case 0x2955u: /* extended real */
+        case 0x2977u: /* complex */
+        case 0x299du: /* extended complex */
+        case 0x29bfu: /* character */
+        case 0x2a2cu: /* string */
+            break;
+        default:
             return 0;
+        }
         uint32_t span;
         result = hpclang_rpl_object_span(reader, at, end - at, &span);
         if (result)
@@ -1148,7 +1158,7 @@ int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
         uint32_t config = fields + 15 + offsets[3];
         if (config < body || config > end || end - config < 10)
             return 0;
-        result = movable_text_program(reader, config, end);
+        result = movable_literal_program(reader, config, end);
         if (result != 1)
             return result;
         end = config;

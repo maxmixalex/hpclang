@@ -228,14 +228,13 @@ extern "C"
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
      * accepts inactive data libraries, including a trailing configuration program
-     * made up of inline character and string literals. A size change requiring relocation of
-     * an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses Flash.
-     * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
-     * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.
-     * In Flash the journal resolves interrupted writes; old payload bytes remain intact.
-     * Stock Port 0 and HP49g+/HP50g Port 1/2 accept an identical inactive library
-     * without allocating a replacement. Port 1 guards changed records (EBUSY/ENOTSUP).
-     * The caller retains the snapshot. */
+     * made up of inline characters, strings, or standard/extended real and complex literals. A size
+     * change requiring relocation of an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses
+     * Flash. The title may change. Registered or HOME-attached IDs return EBUSY. Missing IDs return
+     * ENOENT, insufficient erased space for both allocations ENOSPC. In Flash the journal resolves
+     * interrupted writes; old payload bytes remain intact. Stock Port 0 and HP49g+/HP50g Port 1/2
+     * accept an identical inactive library without allocating a replacement. Port 1 guards changed
+     * records (EBUSY/ENOTSUP). The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
     /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.

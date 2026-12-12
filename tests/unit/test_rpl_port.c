@@ -1779,6 +1779,34 @@ static void test_movable_message_library(void)
     assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
     put_word(&image, config + 5, 0x2baa, 5);
     assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+    /* All four fixed numeric formats occupy inline nibbles, even when the
+     * mantissa resembles a return word. A truncated operand must not fit. */
+    const struct
+    {
+        uint32_t type, span;
+    } numeric[] = {{0x2933, 21}, {0x2955, 26}, {0x2977, 37}, {0x299d, 47}};
+    for (unsigned i = 0; i < sizeof numeric / sizeof numeric[0]; ++i) {
+        image = (struct image){.fail_at = UINT32_MAX};
+        append(&image, library);
+        unsigned start = image.count - 4;
+        image.count += numeric[i].span + 10;
+        put_word(&image, 5, image.count - 5, 5);
+        put_word(&image, 34, start - 34, 5);
+        put_word(&image, start, 0x2d9d, 5);
+        put_word(&image, start + 5, numeric[i].type, 5);
+        put_word(&image, start + 10, 0x312b, 5);
+        put_word(&image, start + 5 + numeric[i].span, 0x312b, 5);
+        seal_library(&image);
+        cursor = (struct hpclang_rpl_port_cursor){.end = image.count};
+        assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
+        assert(hpclang_rpl_library_data_movable(&reader, &expanded) == 1);
+        image.count -= 6;
+        put_word(&image, 5, image.count - 5, 5);
+        seal_library(&image);
+        cursor = (struct hpclang_rpl_port_cursor){.end = image.count};
+        assert(hpclang_rpl_port_next(&reader, &cursor, &expanded) == 1);
+        assert(!hpclang_rpl_library_data_movable(&reader, &expanded));
+    }
     /* Hash, message offset, links, config, array prologue/extent, element
      * type, dimension, element count, and embedded string length. */
     const unsigned fields[] = {19, 24, 29, 34, 39, 44, 49, 54, 59, 64};
