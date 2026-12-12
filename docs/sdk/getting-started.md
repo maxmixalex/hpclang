@@ -358,9 +358,15 @@ a different library. Keep the enrolled library and reservation in place.
 
 Use the ordinary backup and inactive library APIs. An enrolled create or
 replacement can free a run of deleted records at the end of a bank if a direct
-write runs out of space. It leaves live records in place, needs a 4 KiB scratch
-buffer and can refuse a referenced region with `EBUSY`. An unknown mapping or
-a run of bytes resembling a native pointer can also prevent reclamation.
+write runs out of space. When a backup is the last live record in its bank,
+a replacement can also reuse the deleted space immediately before it. This
+helps when repeated saves of the same note have filled the port. The new
+backup and end marker must fit in the first 4 KiB sector of the reclaimed
+region. Other live records keep their addresses.
+
+Reclamation needs a 4 KiB scratch buffer. A reference into the region can
+give `EBUSY`. An unknown mapping or bytes resembling a native pointer can
+also prevent reclamation.
 Stock may run another library's configuration program before recovery.
 If an unrecognized earlier program is stored in any port, reclamation returns
 `EBUSY`. Choose an unused number below that library's number when setting up
@@ -469,7 +475,9 @@ On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 its embedded number, even when the new title differs. A registered or HOME-attached
 library returns `EBUSY`. Replacing a Port 2 library or named backup with its
 exact encoded bytes reuses the existing record, even when the port is full.
-A changed record needs erased space for the replacement and its 44-byte journal.
+A changed record normally needs erased space for the replacement and its
+44-byte journal. An enrolled application can also replace a final backup
+using the [automatic recovery service](#experimental-automatic-space-recovery).
 
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
