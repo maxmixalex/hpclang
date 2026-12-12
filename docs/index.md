@@ -2,7 +2,12 @@
 
 hpclang is an LLVM-native SDK for the ARM-based HP graphing calculators. The project keeps one application ABI and one common ARMv4T runtime, while calculator-specific launch, packaging, and hardware integration are isolated in three platform families.
 
-This site is currently an internal Development reference. It intentionally preserves implementation decisions, validation details, fixture provenance, historical compatibility evidence, and completed milestones that are useful when continuing development.
+[Build your first C or C++ application](sdk/getting-started.md) with the installed SDK.
+Try the [C checklist](sdk/declarative-ui.md#a-checklist-with-stable-keys)
+or the [C++ counter](sdk/declarative-ui.md#c-declaration-guards). Use the
+[migration guide](sdk/migration.md) for HPGCC projects. The
+[roadmap](development/roadmap.md) tracks the current release and the
+[validation guide](development/validation.md) explains how to reproduce the checks.
 
 ## Current status
 
@@ -15,19 +20,14 @@ This site is currently an internal Development reference. It intentionally prese
 | HP 49g+ | `hp4950` | PASS | PASS |
 | HP 50g | `hp4950` | PASS | PASS |
 
-HP 39g+ uses the verified real-machine D1.55 full-NOR fixture. All six
-models now pass canonical original-Stock launch over USB as well as Direct
-runtime. Font Gallery, Storage, Core, and Quality also pass on the accepted
-main head `d1dd4688` (the earlier USB integration baseline was `fdcd38b7`). Gallery and Storage Stock paths retain UART/SD
-and SD respectively. See [Validation](development/validation.md) for formal
-acceptance records and
-[Stock USB transport](development/stock-usb-transport.md) for the implementation
-and transport scope. Repeated-run performance benchmarking is separate from
-functional completion.
+The table covers launch and return. Most checks use original ROMs in emulation.
+[Available services](sdk/getting-started.md#choose-services-at-runtime) depend
+on the model and launcher. In particular, automatic Port 2 recovery requires
+a paired application and library on HP49g+ or HP50g. Physical Flash timing and
+endurance remain unverified.
 
-The ALG/RPN setup correction, keyboard readiness synchronization, and full
-Quality gates are included in this accepted head; see
-[Validation](development/validation.md).
+See [Stock USB transport](development/stock-usb-transport.md) for the transfer
+tests. Font Gallery also exercises UART and SD, and Storage exercises SD.
 
 ## Development reference
 
