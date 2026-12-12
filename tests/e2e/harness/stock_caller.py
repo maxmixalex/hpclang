@@ -1,7 +1,12 @@
 """Inspect the suspended Stock caller around an HP49g+ or HP50g application."""
 
-from verify import native_words, require, require_stock_pc
-from call_roots import attachment_records, port1_word
+import argparse
+import json
+from pathlib import Path
+
+from run import transfer
+from verify import home_string, native_words, require, require_stock_pc
+from call_roots import attachment_records, catalog_records, port1_word
 
 
 def snapshot(state, flash):
@@ -38,3 +43,51 @@ def verify_stack(read):
         require(read(obj) == 0x2A2C and read(obj + 5) == 5 + 2 * len(text), "Expected string")
         value = bytes(read(obj + 10 + i * 2, 2) for i in range(len(text)))
         require(value == text, "Caller stack changed")
+
+
+def verify_example(description, symbol, scenarios, execution_ms, check_frames):
+    """Launch an SDK example twice on the same Stock image and check each return."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--target", dest="model", choices=("hp49gplus", "hp50g"), required=True)
+    for option in ("state", "dist", "launcher", "output"):
+        parser.add_argument(f"--{option}", type=lambda path: Path(path).resolve(), required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True)
+    targets = Path(__file__).resolve().parents[1] / "targets"
+    args.profile = json.loads((targets / f"{args.model}.json").read_text())
+    args.flash_busy_reads = 0
+    source = args.state
+    flash = (source / "flash").read_bytes()
+    before, bank = snapshot(source, flash)
+    for index, (case, actions) in enumerate(scenarios.items()):
+        phase = args.output / case
+        # Enter can duplicate the stack top. ON can interrupt the following STO.
+        # A different marker on every run rules out a leftover success.
+        commands = [
+            '-95 CF HOME CLEAR "CallerA" "CallerB"',
+            r"""\{171} '%s' RCL PrRUN "%s" 'HPCDONE' STO \{187}""" % (symbol, case),
+        ]
+        transfer(
+            args,
+            phase,
+            source,
+            args.launcher.parent,
+            symbol,
+            package_name=args.launcher.name,
+            installed=index > 0,
+            remote_commands=commands,
+            actions=actions,
+            execution_ms=execution_ms,
+        )
+        source = phase / "state"
+        frames = check_frames(phase)
+        read, after = snapshot(source, flash)
+        require(home_string(read, b"HPCDONE") == case.encode(), f"Caller interrupted by {case}")
+        verify_stack(read)
+        require(occupied(bank) == occupied(after), f"{symbol} changed Port 1")
+        require(
+            catalog_records(before) == catalog_records(read), f"{symbol} changed library catalog"
+        )
+        print(f"PASS: {args.model} {symbol} frames, {case} exit and caller resume", flush=True)
+    result = {"model": args.model, "frames_per_run": frames, "exits": list(scenarios)}
+    (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
