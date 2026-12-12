@@ -126,16 +126,24 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
 
 #ifdef HPCLANG_INSTALLATION_RECLAIM_BATCH
 #include "expected-library.h"
-#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
-#include "rpl-flash-replay.h"
+/* The host binds all three commands to the same independently planned batch
+ * before their first transfer. A fresh invocation needs no surviving RAM plan. */
+const volatile uint8_t reclaim_binding[HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES] = "HPCBTCH1";
+static struct hpclang_rpl_flash_batch batch;
+
+#ifndef HPCLANG_INSTALLATION_APPEND_BATCH
 static int program_batch(void *context, uint32_t address, uint16_t value)
 {
-    const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
-    const uint32_t end = first + 3u * HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-    if (address >= (first & ~1u) && address < end)
-        return program_word(context, address, value);
+    for (uint32_t i = 0; i < batch.count; ++i) {
+        uint32_t at = batch.journals[i];
+        if (address >= (at & ~1u) && address < at + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES)
+            return program_word(context, address, value);
+    }
     return program_owned(context, address, value);
 }
+#endif
+#ifdef HPCLANG_INSTALLATION_REPLAY_BATCH
+#include "rpl-flash-replay.h"
 
 static int erase_owned(void *context, uint32_t address)
 {
@@ -152,72 +160,66 @@ static int erase_owned(void *context, uint32_t address)
 #endif
 int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
 {
+    uint8_t binding[sizeof reclaim_binding];
+    for (unsigned i = 0; i < sizeof binding; ++i)
+        binding[i] = reclaim_binding[i];
+    if (hpclang_rpl_flash_batch_decode(source->first, source->end, binding, sizeof binding, &batch))
+        return HPCLANG_RPL_FLASH_INVALID;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
     /* RQ is a Port 1 backup containing the caller's complete packed library. */
     const uint8_t *record = (const void *)0x0802000eu;
     volatile const uint32_t *l1 = (const void *)0x07f00000u;
     if ((l1[0x80] & 0xfff00c03u) != 0x08000c02u)
         return HPCLANG_RPL_FLASH_INVALID;
-#endif
-#ifdef HPCLANG_INSTALLATION_APPEND_BATCH
     struct hpclang_rpl_flash_append_space space;
-    int result = hpclang_rpl_flash_plan_library_append(source, record, BATCH_APPEND_BYTES, &space);
-    if (result)
-        return result;
-    const uint32_t target_slot = 0x1c0105u;
-    if (space.slot != target_slot || space.sector_count)
+    int plan = hpclang_rpl_flash_plan_library_append(source, record, BATCH_APPEND_BYTES, &space);
+    if (plan)
+        return plan;
+    if (space.slot != batch.append_slot)
         return HPCLANG_RPL_FLASH_NOSPACE;
+#endif
     uint64_t now;
     if (hpclang_time_read_us(&now))
         return HPCLANG_RPL_FLASH_FAILED;
-    owned_first = target_slot;
-    owned_end = target_slot + BATCH_APPEND_BYTES;
     struct hpclang_rpl_flash_io io = *source;
+#ifdef HPCLANG_INSTALLATION_APPEND_BATCH
+    if (space.sector_count)
+        return HPCLANG_RPL_FLASH_NOSPACE;
+    owned_first = batch.append_slot;
+    owned_end = batch.append_slot + BATCH_APPEND_BYTES;
     io.program16 = program_owned;
     /* Retry the same Stock create transaction that requested reclamation. */
-    result = hpclang_rpl_flash_create_owned(&io, record, BATCH_APPEND_BYTES, 1, &space);
-    if (!result && (space.slot != target_slot || space.sector_count))
+    int result = hpclang_rpl_flash_create_owned(&io, record, BATCH_APPEND_BYTES, 1, &space);
+    if (!result && (space.slot != batch.append_slot || space.sector_count))
         return HPCLANG_RPL_FLASH_INVALID;
     if (!result)
         *slot = space.slot;
     return result;
 #else
     static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
-    uint32_t slots[3];
-    uint64_t now;
-    if (hpclang_time_read_us(&now))
-        return HPCLANG_RPL_FLASH_FAILED;
-    const uint32_t target = 0x1c0000u;
-    const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
-    struct hpclang_rpl_flash_io io = *source;
-    io.program16 = program_owned;
+    io.program16 = program_batch;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
+    if (space.sector_count != batch.count)
+        return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_append_space owned;
     int create = hpclang_rpl_flash_create_owned(&io, record, BATCH_APPEND_BYTES, 1, &owned);
     if (create != HPCLANG_RPL_FLASH_RECLAIM_REQUIRED)
         return create ? create : HPCLANG_RPL_FLASH_INVALID;
-    if (owned.slot != target + 0x105u || owned.sector_count != 3)
+    if (owned.slot != batch.append_slot || owned.sector_count != batch.count)
         return HPCLANG_RPL_FLASH_INVALID;
-    for (unsigned i = 0; i < 3; ++i)
-        slots[i] = first + i * sizeof scratch;
-    owned_first = first;
-    owned_end = first + 3u * sizeof scratch;
     int result = hpclang_rpl_flash_stage_append_reclaim(&io, record, BATCH_APPEND_BYTES, &owned,
-                                                        slots, scratch, sizeof scratch);
+                                                        batch.journals, scratch, sizeof scratch);
 #else
-    /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
-    for (unsigned i = 0; i < 3; ++i)
-        slots[i] = first + i * sizeof scratch;
-    io.program16 = program_batch;
+    uint32_t target = batch.append_slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
-    owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    int result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                            sizeof scratch);
+    owned_end = target + batch.count * HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    int result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, batch.journals,
+                                                            batch.count, scratch, sizeof scratch);
     if (!result) {
         uint32_t operations = storage_result[1];
-        result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                            sizeof scratch);
+        result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, batch.journals,
+                                                            batch.count, scratch, sizeof scratch);
         if (!result && storage_result[1] != operations)
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
@@ -226,7 +228,7 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
         for (;;)
             __asm__ volatile("nop");
     if (!result)
-        *slot = slots[0];
+        *slot = batch.journals[0];
     return result;
 #endif
 }

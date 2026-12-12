@@ -23,7 +23,6 @@ from verify import (
 
 LIBRARY_ID = 1703
 IDENTITY_LIBRARY_ID = 1704
-BATCH_JOURNAL_SLOT = 0x1580B1
 BATCH_APPEND_BYTES = 0x1FEF8
 JOURNAL_SLOT = 0x160105
 AUTHORITY_SLOT = JOURNAL_SLOT + 4124
@@ -84,7 +83,6 @@ def generate_fixture(output):
         + f"#define EXPECTED_RECOVERY_BINDING {layout['recovery_binding_nibble']}u\n"
         + f"#define EXPECTED_ADMISSION_BINDING {layout['admission_binding_nibble']}u\n"
         + f"#define EXPECTED_IDENTITY_NIBBLE {layout['identity_object_nibble']}u\n"
-        + f"#define EXPECTED_BATCH_JOURNAL_SLOT {BATCH_JOURNAL_SLOT}u\n"
         + f"#define BATCH_APPEND_BYTES {BATCH_APPEND_BYTES}u\n"
         + f"#define EXPECTED_JOURNAL_SLOT {JOURNAL_SLOT}u\n"
         + f"#define EXPECTED_AUTHORITY_SLOT {AUTHORITY_SLOT}u\n"
@@ -356,6 +354,42 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
     return before, slot, size
 
 
+def bind_batch(args, root, flash, tail, count):
+    """Bind every command before staging, from the intact original bank layout."""
+    slots = []
+    for bank in range(0x140000, 0x200000, 0x20000):
+        if bank == tail & ~0x1FFFF:
+            continue
+        at = free_tail(flash, bank)
+        while at + 4124 < bank + 0x20000 and len(slots) < count:
+            slots.append(at)
+            at += 4124
+    require(len(slots) == count, "Not enough independently reserved batch journals")
+    binding = b"HPCBTCH1" + struct.pack("<2I", tail, count)
+    binding += struct.pack("<32I", *slots, *([0] * (32 - count)))
+    binding += struct.pack("<I", zlib.crc32(binding))
+    package = root / "batch-package"
+    package.mkdir()
+    for suffix in ("", "-replay", "-append"):
+        image = "installation-reclaim-batch" + suffix
+        symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
+        initialized = bytearray((args.build / (image + ".bin")).read_bytes())
+        at = symbols["reclaim_binding"]
+        require(
+            initialized[at : at + len(binding)] == b"HPCBTCH1" + bytes(len(binding) - 8),
+            "Missing owned batch binding in initialized ELF data",
+        )
+        initialized[at : at + len(binding)] = binding
+        (package / (image + ".bin")).write_bytes(initialized)
+        (package / (image + ".hp")).write_bytes(
+            packager().package(bytes(initialized), symbols["__image_end"], model=args.model)
+        )
+        shutil.copyfile(args.build / (image + ".elf"), package / (image + ".elf"))
+    return SimpleNamespace(
+        **(vars(args) | {"build": package, "batch_slot": tail, "journals": slots})
+    )
+
+
 def verify_batch_append_restart(args, append, root, verify_busy_reads, emulator, completed):
     reopened = root / "batch-append-restart"
     reopened.mkdir()
@@ -366,7 +400,7 @@ def verify_batch_append_restart(args, append, root, verify_busy_reads, emulator,
     symbols = symbol_offsets(image.with_suffix(".elf"), args.nm)
     sram = reopened / "state/sram"
     ram = bytearray(sram.read_bytes())
-    base = verify_execution(ram, initialized, symbols, package, 0, BATCH_JOURNAL_SLOT)
+    base = verify_execution(ram, initialized, symbols, package, 0, args.journals[0])
     # Invalidate the prior invocation's diagnostic in its own RAM workspace.
     # A zero status after reset must have been written by the new invocation.
     struct.pack_into("<I", ram, base + symbols["installation_result"] + 4, 0xFFFFFFFF)
@@ -377,7 +411,7 @@ def verify_batch_append_restart(args, append, root, verify_busy_reads, emulator,
         completed(child, 90)
     require_stock_pc(reopened / "state")
     require(verify_busy_reads(args, reopened) == 0, "Restart programmed the completed append")
-    verify_execution(sram.read_bytes(), initialized, symbols, package, 0, BATCH_JOURNAL_SLOT)
+    verify_execution(sram.read_bytes(), initialized, symbols, package, 0, args.journals[0])
     return reopened
 
 
@@ -413,7 +447,7 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
     append = root / "batch-append"
     transfer(args, append, source, args.build, "RCAPP", package_name=image + ".hp")
     expected = bytearray((before / "flash").read_bytes())
-    slot = 0x1C0105
+    slot = args.batch_slot
     expected[slot : slot + len(record)] = record
     verify_probe(
         source, append / "state", args.build, args.nm, 0, slot, image=image, expected_flash=expected
@@ -454,13 +488,16 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
 def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
     from template import retry_backup, retry_library
 
-    target = 0x1C0000
     source = root / "batch-suffix"
     shutil.copytree(before, source)
     supply_batch_request(source, retry_library(123, BATCH_APPEND_BYTES))
     flash = bytearray((source / "flash").read_bytes())
+    target = next(
+        bank
+        for bank in range(0x140000, 0x200000, 0x20000)
+        if free_tail(flash, bank) == bank + 0x105
+    )
     tail = free_tail(flash, target)
-    require(tail == target + 0x105, "Batch fixture needs an empty target bank")
     original = bytes(flash[target : target + 3 * 4096])
     size = 2 * 4096 + 40
     flash[tail : tail + size] = b"\0" + (2 * size - 2).to_bytes(3, "little") + b"R" * (size - 4)
@@ -472,13 +509,15 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
             backup = retry_backup(64, f"B{bank // 0x20000:X}".encode("ascii"))
             flash[end : end + len(backup)] = backup
     (source / "flash").write_bytes(flash)
+    args = bind_batch(args, root, flash, tail, 3)
+    first, second, last = args.journals
     dest = root / "batch-staged"
     image = "installation-reclaim-batch"
     conflict = root / "batch-duplicate-source"
     shutil.copytree(source, conflict)
     duplicate_flash = bytearray(flash)
     existing = retry_library(123, 28)
-    donor = free_tail(duplicate_flash, BATCH_JOURNAL_SLOT & ~0x1FFFF)
+    donor = free_tail(duplicate_flash, first & ~0x1FFFF)
     duplicate_flash[donor : donor + len(existing)] = existing
     (conflict / "flash").write_bytes(duplicate_flash)
     rejected = root / "batch-duplicate"
@@ -486,17 +525,7 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
     verify_probe(conflict, rejected / "state", args.build, args.nm, -6, 0xFFFFFFFF, image=image)
     require(verify_busy_reads(args, rejected) == 0, "Duplicate request programmed Flash")
     transfer(args, dest, source, args.build, "RCBATCH", package_name=image + ".hp")
-    # Independently select the first donor with room for a journal. Both ROM
-    # fixtures have room for all three there. Compare the entire Flash image.
-    first = next(
-        start
-        for bank in range(0x140000, 0x200000, 0x20000)
-        if bank != target and bank + 0x20000 - (start := free_tail(flash, bank)) > 4124
-    )
-    require(first == BATCH_JOURNAL_SLOT, "Batch journals left the fixture-owned slots")
-    require(3 * 4124 < 0x20000 - (first & 0x1FFFF), "Batch fixture donor is too small")
-    for i in range(3):
-        slot = first + 4124 * i
+    for i, slot in enumerate(args.journals):
         address = target + 4096 * i
         record = bytearray.fromhex("7e362030") + b"HPCSECT1"
         record += struct.pack("<3I", slot, address, 4096) + original[4096 * i : 4096 * (i + 1)]
@@ -528,7 +557,6 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
         )
         torn = (cut / "state/flash").read_bytes()
         initial = (source / "flash").read_bytes()
-        second = first + 4124
         require(torn[:second] == flash[:second], "First journal did not finish before cutoff")
         require(
             torn[second] == 0xFF
@@ -547,7 +575,7 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
     transfer(args, replay, published, args.build, "RCREPLAY", package_name=image + ".hp")
     flash[target : target + len(original)] = original
     for i in range(3):
-        flash[first + 4124 * i] = 0
+        flash[args.journals[i]] = 0
     base = verify_probe(
         source, replay / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
     )
@@ -624,7 +652,6 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
         )
         # Cut the second journal close after the first status is already zero.
         close_cut = root / "batch-close-cut"
-        second = first + 4124
         transfer(
             args,
             close_cut,
@@ -636,7 +663,7 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
         )
         closing = bytearray(flash)
         closing[second] = 0x7C
-        closing[first + 2 * 4124] = 0x7E
+        closing[last] = 0x7E
         require(
             (close_cut / "state/flash").read_bytes() == closing, "Unexpected torn journal close"
         )

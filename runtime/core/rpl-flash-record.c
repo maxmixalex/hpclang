@@ -224,6 +224,41 @@ int hpclang_rpl_flash_sector_bounds(uint32_t first, uint32_t end, uint32_t slot,
                     HPCLANG_RPL_FLASH_SECTOR_BYTES);
 }
 
+int hpclang_rpl_flash_batch_decode(uint32_t first, uint32_t end, const uint8_t *data,
+                                   uint32_t bytes, struct hpclang_rpl_flash_batch *batch)
+{
+    if (!data || !batch || bytes != HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES ||
+        memcmp(data, "HPCBTCH1", 8))
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    uint32_t crc = UINT32_MAX;
+    for (uint32_t i = 0; i < bytes - 4; ++i)
+        crc = crc_byte(crc, data[i]);
+    if (~crc != read_le32(data + bytes - 4))
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    uint32_t slot = read_le32(data + 8), count = read_le32(data + 12);
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    uint32_t target = slot & ~(sector - 1u);
+    if (!count || count > (0x20000u - (target & 0x1ffffu)) / sector || !(slot & 1u) ||
+        !intent_allocation(first, end, slot, 8))
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    struct hpclang_rpl_flash_batch decoded = {.append_slot = slot, .count = count};
+    for (uint32_t i = 0; i < HPCLANG_RPL_FLASH_BATCH_MAX; ++i) {
+        uint32_t journal = read_le32(data + 16 + 4 * i);
+        if (i >= count) {
+            if (journal)
+                return HPCLANG_RPL_SPAN_MALFORMED;
+            continue;
+        }
+        if (!(journal & 1u) || (journal >> 17) == (target >> 17) ||
+            !hpclang_rpl_flash_sector_bounds(first, end, journal, target + i * sector) ||
+            (i && journal < decoded.journals[i - 1] + HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
+            return HPCLANG_RPL_SPAN_MALFORMED;
+        decoded.journals[i] = journal;
+    }
+    *batch = decoded;
+    return HPCLANG_RPL_SPAN_OK;
+}
+
 static uint32_t sector_crc(const uint8_t *data)
 {
     uint32_t crc = UINT32_MAX;

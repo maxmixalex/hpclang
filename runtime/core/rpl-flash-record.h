@@ -100,6 +100,24 @@ int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
 #define HPCLANG_RPL_FLASH_SECTOR_BYTES 4096u
 #define HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES (HPCLANG_RPL_FLASH_SECTOR_BYTES + 28u)
 
+#define HPCLANG_RPL_FLASH_BATCH_MAX (0x20000u / HPCLANG_RPL_FLASH_SECTOR_BYTES)
+#define HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES (20u + 4u * HPCLANG_RPL_FLASH_BATCH_MAX)
+
+struct hpclang_rpl_flash_batch
+{
+    uint32_t append_slot, count;
+    uint32_t journals[HPCLANG_RPL_FLASH_BATCH_MAX];
+};
+
+/* Owned installation field HPCBTCH1. The append slot identifies the first
+ * sector. Journal addresses follow target order and may span donor banks.
+ * Validate geometry and CRC before publishing any coordinates. Source these
+ * bytes from the trusted installation, never a search of user Flash. The
+ * binding conveys placement only. The caller retains one-use ownership and
+ * must check the request or the actual journals before writing. */
+int hpclang_rpl_flash_batch_decode(uint32_t first, uint32_t end, const uint8_t *data,
+                                   uint32_t bytes, struct hpclang_rpl_flash_batch *batch);
+
 #define HPCLANG_RPL_FLASH_AUTHORITY_BYTES 32u
 
 enum hpclang_rpl_flash_authority_phase
