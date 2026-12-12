@@ -128,6 +128,13 @@ int hpclang_rpl_flash_service_enroll(const struct hpclang_rpl_flash_io *io,
         return HPCLANG_RPL_FLASH_FAILED;
     if (status != 0xffu)
         return HPCLANG_RPL_FLASH_OCCUPIED;
+    /* The reservation cannot be recycled. Check that Stock can run
+     * recovery before consuming it, just as for a new record. */
+    if (!service->check)
+        return HPCLANG_RPL_FLASH_UNSUPPORTED;
+    result = service->check(service->catalog, 0, area.library_bytes);
+    if (result)
+        return result;
     uint8_t header[header_bytes];
     encode_header(&area, service, header);
     /* An erased allocation byte hides all body cuts. Clear bit zero first so
@@ -464,23 +471,6 @@ int hpclang_rpl_flash_service_make_room(const struct hpclang_rpl_flash_replay_io
     return make_room(io, service, bytes, 0, scratch, capacity, 0, NULL);
 }
 
-static int write_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record, uint32_t bytes,
-                       int library, int replace)
-{
-    if (!replace)
-        return hpclang_rpl_flash_create_owned(io, record, bytes, library, NULL);
-    int result = hpclang_rpl_flash_prepare_write(io);
-    if (result)
-        return result;
-    struct hpclang_rpl_flash_replacement transaction = {UINT32_MAX, UINT32_MAX, 0};
-    result = library ? hpclang_rpl_flash_replace_library(io, record, bytes, &transaction)
-                     : hpclang_rpl_flash_replace_backup(io, record, bytes, &transaction);
-    if (transaction.new_slot != UINT32_MAX)
-        while (result == HPCLANG_RPL_FLASH_DIRTY)
-            result = hpclang_rpl_flash_finish_replace(io, &transaction);
-    return result;
-}
-
 int hpclang_rpl_flash_service_write_owned(const struct hpclang_rpl_flash_replay_io *io,
                                           const struct hpclang_rpl_flash_service *service,
                                           const uint8_t *record, uint32_t bytes, int library,
@@ -489,12 +479,18 @@ int hpclang_rpl_flash_service_write_owned(const struct hpclang_rpl_flash_replay_
     int result = hpclang_rpl_flash_service_resume(io, service, scratch, capacity);
     if (result)
         return result;
+    /* The verified descriptor gives the exact object span in nibbles.
+     * Budget the larger of the two supported native allocation alignments. */
+    uint32_t library_bytes = ((get32(service->identity + 8u) + 15u) & ~7u) / 2u;
+    const struct hpclang_rpl_flash_admission admission = {service->catalog, service->number,
+                                                          library_bytes, service->check};
     /* The ordinary path verifies the name and payload before any reclaim.
      * A creation needs one contiguous allocation, a replacement at most two.
      * A compacted last backup already contains the new value. Retrying
      * the same replacement verifies it through the ordinary no-op path. */
     for (unsigned remaining = replace ? 2u : 1u;; --remaining) {
-        result = write_owned(&io->flash, record, bytes, library, replace);
+        result = hpclang_rpl_flash_write_enrolled(&io->flash, record, bytes, library, replace,
+                                                  &admission);
         if (result != HPCLANG_RPL_FLASH_NOSPACE || !remaining)
             return result;
         result = make_room(io, service, bytes, replace, scratch, capacity, 1,

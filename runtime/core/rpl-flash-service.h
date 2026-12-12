@@ -11,7 +11,9 @@ struct hpclang_rpl_flash_service
     const struct hpclang_rpl_flash_catalog *catalog;
     uint32_t number;
     const uint8_t *identity; /* HPCLANG_RPL_RECOVERY_IDENTITY_BYTES */
-    /* Required before publication. Startup can only finish an existing operation. */
+    /* Required before publication. A zero first address means enrollment
+     * or direct write. Otherwise also check references into the suffix to erase.
+     * Stock startup can only finish an existing operation. */
     int (*check)(const struct hpclang_rpl_flash_catalog *, uint32_t first, uint32_t library_bytes);
 };
 

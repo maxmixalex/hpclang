@@ -1897,9 +1897,19 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
     return create_record(io, record, bytes, 0x02b40u, attempted_slot);
 }
 
-int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, int library,
-                                   struct hpclang_rpl_flash_append_space *placement)
+static int admit_publication(const struct hpclang_rpl_flash_admission *admission)
+{
+    if (!admission)
+        return 0;
+    if (!admission->check)
+        return HPCLANG_RPL_FLASH_UNSUPPORTED;
+    return admission->check(admission->catalog, 0, admission->library_bytes);
+}
+
+static int create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                        uint32_t bytes, int library,
+                        struct hpclang_rpl_flash_append_space *placement,
+                        const struct hpclang_rpl_flash_admission *admission)
 {
     int result = hpclang_rpl_flash_prepare_write(io);
     if (result)
@@ -1914,6 +1924,9 @@ int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const 
         *placement = selected;
         return HPCLANG_RPL_FLASH_RECLAIM_REQUIRED;
     }
+    result = admit_publication(admission);
+    if (result)
+        return result;
     result = append_selected(io, selected.slot, record, bytes);
     if (result == HPCLANG_RPL_FLASH_DIRTY) {
         /* Do not release the mapping or the expected record while the native
@@ -1926,6 +1939,13 @@ int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const 
     if (!result && placement)
         *placement = selected;
     return result;
+}
+
+int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                   uint32_t bytes, int library,
+                                   struct hpclang_rpl_flash_append_space *placement)
+{
+    return create_owned(io, record, bytes, library, placement, NULL);
 }
 
 static int create_record_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
@@ -1981,7 +2001,8 @@ int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io *io, uint3
 static int plan_replace_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                uint32_t bytes, uint32_t prologue,
                                struct hpclang_rpl_flash_replace_plan *plan,
-                               struct hpclang_rpl_flash_replacement *transaction)
+                               struct hpclang_rpl_flash_replacement *transaction,
+                               const struct hpclang_rpl_flash_admission *admission)
 {
     if (!plan || !valid_record(record, bytes))
         return HPCLANG_RPL_FLASH_INVALID;
@@ -2010,6 +2031,16 @@ static int plan_replace_record(const struct hpclang_rpl_flash_io *io, const uint
         }
         if (result != HPCLANG_RPL_FLASH_DIRTY)
             return result;
+    }
+    if (admission && prologue == 0x02b40u && wanted.library_number <= admission->number) {
+        /* Until the intent closes, Stock can rediscover the new library
+         * alongside the old copy. Check the incoming CONFIG as well. */
+        uint32_t target, header = wanted.address + 14u + 2u * wanted.name_length;
+        result =
+            hpclang_rpl_library_configuration(&source, wanted.address, wanted.address + wanted.span,
+                                              header, wanted.library_number, &target);
+        if (result || wanted.library_number == admission->number)
+            return result < 0 ? HPCLANG_RPL_FLASH_INVALID : HPCLANG_RPL_FLASH_BUSY;
     }
     struct hpclang_rpl_flash_replace_plan next = {0};
     int found = 0;
@@ -2051,31 +2082,35 @@ int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const 
 {
     if (!io || !io->program16)
         return HPCLANG_RPL_FLASH_INVALID;
-    return plan_replace_record(io, record, bytes, 0x02b62u, plan, NULL);
+    return plan_replace_record(io, record, bytes, 0x02b62u, plan, NULL, NULL);
 }
 
 int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io,
                                            const uint8_t *record, uint32_t bytes,
                                            struct hpclang_rpl_flash_replace_plan *plan)
 {
-    return plan_replace_record(io, record, bytes, 0x02b40u, plan, NULL);
+    return plan_replace_record(io, record, bytes, 0x02b40u, plan, NULL, NULL);
 }
 
 static int publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                           uint32_t bytes, uint32_t prologue,
                           struct hpclang_rpl_flash_replace_plan *plan,
-                          struct hpclang_rpl_flash_replacement *transaction)
+                          struct hpclang_rpl_flash_replacement *transaction,
+                          const struct hpclang_rpl_flash_admission *admission)
 {
     if (!plan || !io || !io->program16)
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_replace_plan next = {.intent_slot = UINT32_MAX};
-    int result = plan_replace_record(io, record, bytes, prologue, &next, transaction);
+    int result = plan_replace_record(io, record, bytes, prologue, &next, transaction, admission);
     if (result || next.intent_slot == UINT32_MAX)
         return result;
     uint8_t encoded[HPCLANG_RPL_FLASH_INTENT_BYTES];
     if (hpclang_rpl_flash_intent_encode(io->first, io->end, next.intent_slot, &next.intent, encoded,
                                         sizeof encoded))
         return HPCLANG_RPL_FLASH_INVALID;
+    result = admit_publication(admission);
+    if (result)
+        return result;
     *plan = next;
     if (!write_bytes(io, next.intent_slot + 1u, encoded + 1u, sizeof encoded - 1u) ||
         !write_bytes(io, next.intent_slot, encoded, 1u))
@@ -2086,17 +2121,18 @@ static int publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *
 int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                      uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan)
 {
-    return publish_intent(io, record, bytes, 0x02b62u, plan, NULL);
+    return publish_intent(io, record, bytes, 0x02b62u, plan, NULL, NULL);
 }
 
 static int replace_record(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                           uint32_t bytes, uint32_t prologue,
-                          struct hpclang_rpl_flash_replacement *transaction)
+                          struct hpclang_rpl_flash_replacement *transaction,
+                          const struct hpclang_rpl_flash_admission *admission)
 {
     if (!transaction)
         return HPCLANG_RPL_FLASH_INVALID;
     struct hpclang_rpl_flash_replace_plan plan = {.intent_slot = UINT32_MAX};
-    int result = publish_intent(io, record, bytes, prologue, &plan, transaction);
+    int result = publish_intent(io, record, bytes, prologue, &plan, transaction, admission);
     if (plan.intent_slot == UINT32_MAX)
         return result;
     *transaction =
@@ -2113,14 +2149,34 @@ int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, cons
                                      uint32_t bytes,
                                      struct hpclang_rpl_flash_replacement *transaction)
 {
-    return replace_record(io, record, bytes, 0x02b62u, transaction);
+    return replace_record(io, record, bytes, 0x02b62u, transaction, NULL);
 }
 
 int hpclang_rpl_flash_replace_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
                                       uint32_t bytes,
                                       struct hpclang_rpl_flash_replacement *transaction)
 {
-    return replace_record(io, record, bytes, 0x02b40u, transaction);
+    return replace_record(io, record, bytes, 0x02b40u, transaction, NULL);
+}
+
+int hpclang_rpl_flash_write_enrolled(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                     uint32_t bytes, int library, int replace,
+                                     const struct hpclang_rpl_flash_admission *admission)
+{
+    if (!admission)
+        return HPCLANG_RPL_FLASH_INVALID;
+    if (!replace)
+        return create_owned(io, record, bytes, library, NULL, admission);
+    int result = hpclang_rpl_flash_prepare_write(io);
+    if (result)
+        return result;
+    struct hpclang_rpl_flash_replacement transaction = {UINT32_MAX, UINT32_MAX, 0};
+    result =
+        replace_record(io, record, bytes, library ? 0x02b40u : 0x02b62u, &transaction, admission);
+    if (transaction.new_slot != UINT32_MAX)
+        while (result == HPCLANG_RPL_FLASH_DIRTY)
+            result = hpclang_rpl_flash_finish_replace(io, &transaction);
+    return result;
 }
 
 int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,

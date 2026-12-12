@@ -15,6 +15,20 @@ int hpclang_rpl_flash_find_root(const struct hpclang_rpl_flash_io *io,
                                 const struct hpclang_rpl_flash_catalog *catalog, uint32_t number,
                                 uint32_t *slot, uint32_t *bytes);
 
+/* An enrolled direct write may still need Stock to finish an interrupted
+ * record or intent. Run admission once a mutation is known to be necessary,
+ * before publishing anything. An unchanged replacement remains read-only. */
+struct hpclang_rpl_flash_admission
+{
+    const struct hpclang_rpl_flash_catalog *catalog;
+    uint32_t number, library_bytes;
+    int (*check)(const struct hpclang_rpl_flash_catalog *, uint32_t first, uint32_t library_bytes);
+};
+
+int hpclang_rpl_flash_write_enrolled(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                     uint32_t bytes, int library, int replace,
+                                     const struct hpclang_rpl_flash_admission *admission);
+
 /* Called only after ordinary placement failed for a validated write.
  * Exclude both the installed library and its log from erasure. */
 int hpclang_rpl_flash_plan_reserved_suffix(const struct hpclang_rpl_flash_io *io, uint32_t bytes,

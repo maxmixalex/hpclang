@@ -34,7 +34,7 @@ static const struct hpclang_rpl_flash_catalog catalog = {&reader, 120, 35, 0};
 static int allow_reclaim(const struct hpclang_rpl_flash_catalog *source, uint32_t first,
                          uint32_t library_bytes)
 {
-    assert(source == &catalog && first >= FIRST && first < END);
+    assert(source == &catalog && (!first || (first >= FIRST && first < END)));
     assert(library_bytes == ((vectors[0].span + 15u) & ~7u) / 2u);
     return 0;
 }
@@ -454,6 +454,83 @@ static int write_record(const uint8_t *record, uint32_t bytes, int replace)
                                                  sizeof scratch);
 }
 
+static int block_publication(const struct hpclang_rpl_flash_catalog *source, uint32_t first,
+                             uint32_t library_bytes)
+{
+    assert(source == &catalog && !first);
+    assert(library_bytes == ((vectors[0].span + 15u) & ~7u) / 2u);
+    return HPCLANG_RPL_FLASH_BUSY;
+}
+
+static void incoming_configuration(void)
+{
+    /* Library 1024, title X. Only the second version contains CONFIG, an
+     * empty program. Stock can see it before the old copy is retired. */
+    static const uint8_t plain[] = {0x53, 0x36, 0x00, 0x10, 0x40, 0x2b, 0x60, 0x02, 0x00, 0x01,
+                                    0x58, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                    0x00, 0x00, 0x00, 0x60, 0x11, 0xfd, 0xff, 0xff};
+    static const uint8_t configured[] = {0x53, 0x3e, 0x00, 0x10, 0x40, 0x2b, 0x00, 0x03,
+                                         0x00, 0x01, 0x58, 0x01, 0x00, 0x04, 0x00, 0x00,
+                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0xd0,
+                                         0xd9, 0x02, 0x2b, 0x31, 0x00, 0x75, 0xf2, 0xff};
+    enroll();
+    assert(!hpclang_rpl_flash_service_write_owned(&io, &service, plain, sizeof plain, 1, 0, scratch,
+                                                  sizeof scratch));
+    reset();
+    memcpy(before, flash, sizeof before);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &service, configured, sizeof configured, 1, 1,
+                                                 scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_BUSY);
+    assert(!programs && !erases && !memcmp(before, flash, sizeof before));
+    /* Confirm the input is valid in the ordinary, unenrolled writer. */
+    struct hpclang_rpl_flash_replacement transaction;
+    assert(
+        !hpclang_rpl_flash_replace_library(&io.flash, configured, sizeof configured, &transaction));
+    assert(programs && !erases);
+}
+
+static void direct_publication(void)
+{
+    /* A standard append and a replacement can both require recovery on
+     * restart. Test admission with ample space and no erase in either case. */
+    struct hpclang_rpl_flash_service guarded = service;
+    guarded.check = block_publication;
+    prepare();
+    memcpy(before, flash, sizeof before);
+    assert(hpclang_rpl_flash_service_enroll(&io.flash, &guarded) == HPCLANG_RPL_FLASH_BUSY);
+    guarded.check = NULL;
+    assert(hpclang_rpl_flash_service_enroll(&io.flash, &guarded) == HPCLANG_RPL_FLASH_UNSUPPORTED);
+    assert(!programs && !erases && !memcmp(before, flash, sizeof before));
+
+    enroll();
+    guarded.check = block_publication;
+    assert(hpclang_rpl_flash_service_enroll(&io.flash, &guarded) == HPCLANG_RPL_FLASH_OCCUPIED);
+    memcpy(before, flash, sizeof before);
+    uint32_t bytes;
+    uint8_t *request = batch_backup('R', 24, &bytes);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 0, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_BUSY);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_NOT_FOUND);
+    free(request);
+    request = batch_backup('B', 24, &bytes);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_BUSY);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 0, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_EXISTS);
+    guarded.check = NULL;
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_UNSUPPORTED);
+    assert(!programs && !erases && !memcmp(before, flash, sizeof before));
+    assert(!write_record(request, bytes, 1) && programs && !erases);
+    reset();
+    guarded.check = block_publication;
+    assert(!hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                  sizeof scratch));
+    assert(!programs && !erases);
+    free(request);
+}
+
 static void automatic_writes(void)
 {
     uint32_t bytes;
@@ -539,6 +616,8 @@ static int check_references(const struct hpclang_rpl_flash_catalog *source, uint
                             uint32_t library_bytes)
 {
     assert(library_bytes);
+    if (!first)
+        return 0;
     return hpclang_rpl_flash_guard_suffix(source, mapping, ram, flash, first, 0x22801u);
 }
 
@@ -740,6 +819,8 @@ int main(void)
 {
     capacity();
     references();
+    direct_publication();
+    incoming_configuration();
     automatic_writes();
     rewrite_last_backup();
     split_intent();

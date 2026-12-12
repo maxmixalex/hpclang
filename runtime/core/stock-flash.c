@@ -230,6 +230,10 @@ static int service_check(const struct hpclang_rpl_flash_catalog *catalog, uint32
         return result == HPCLANG_RPL_MUTATION_BUSY ? HPCLANG_RPL_FLASH_BUSY
                : result == HPCLANG_RPL_MUTATION_IO ? HPCLANG_RPL_FLASH_FAILED
                                                    : HPCLANG_RPL_FLASH_UNSUPPORTED;
+    /* A direct write can tear before the old status or intent closes,
+     * causing the same restart as an interrupted erase. */
+    if (!first)
+        return 0;
     return hpclang_rpl_flash_guard_suffix(catalog, map, (const void *)0x08000000u,
                                           (const void *)0x140000u, first, profile->eram_switch);
 }
@@ -291,6 +295,7 @@ static int enrollment_request(enum service_action action)
         return 0;
     errno = result == HPCLANG_RPL_FLASH_OCCUPIED      ? EEXIST
             : result == HPCLANG_RPL_FLASH_BUSY        ? EBUSY
+            : result == HPCLANG_RPL_FLASH_NOMEM       ? ENOMEM
             : result == HPCLANG_RPL_FLASH_NOSPACE     ? ENOSPC
             : result == HPCLANG_RPL_FLASH_NOT_FOUND   ? ENOENT
             : result == HPCLANG_RPL_FLASH_UNSUPPORTED ? ENOSYS
