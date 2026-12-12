@@ -236,11 +236,12 @@ extern "C"
     int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library);
 
     /* Remove an inactive data library by ID from classic Stock Port 0, or
-     * logically remove a library from HP49g+/HP50g Stock Port 2. Port 0
-     * returns ENOTSUP if another library would move or the target contains
-     * tables that prevent safe relocation. Port 0 resident launchers cannot
-     * edit their own storage. For either port the
-     * native catalog and HOME attachment table must both be clear for this
+     * logically remove a library from HP49g+/HP50g Stock Port 2. On Port 0,
+     * only supported HP49g+/HP50g launches can move other inactive data
+     * libraries. Active IDs and known references block movement (EBUSY).
+     * Unsupported tables or movement return ENOTSUP. Port 0 resident
+     * launchers cannot edit their own storage. For either port the native
+     * catalog and HOME attachment table must both be clear for this
      * ID (EBUSY even if the ID is registered in another port). In Flash the
      * payload stays at its original address. An absent inactive ID
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
@@ -252,8 +253,9 @@ extern "C"
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
      * accepts inactive data libraries, including a trailing configuration program
-     * made up of inline characters, strings, or standard/extended real and complex literals. A size
-     * change requiring relocation of an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses
+     * made up of inline characters, strings, or standard/extended real and complex
+     * literals. Size changes follow the Port 0 removal rules for displaced
+     * libraries. HP49g+/HP50g Port 2 uses
      * Flash. The title may change. Registered or HOME-attached IDs return EBUSY. Missing IDs return
      * ENOENT, insufficient erased space for both allocations ENOSPC. In Flash the journal resolves
      * interrupted writes. The old bytes remain until a later eligible reclamation.
@@ -326,8 +328,9 @@ extern "C"
      * backups from Stock and earlier launches. Known references from launcher roots, saved Saturn
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or other stored objects return EBUSY when they point into a changed or
-     * displaced record. Unresolved references give ENOTSUP. Port 0 operations requiring
-     * relocation of a preceding library return ENOTSUP.
+     * displaced record. Unresolved references give ENOTSUP. On Port 0 a
+     * size change or removal can move inactive libraries under the same
+     * restrictions as hpclang_port_library_remove.
      * Port 2 normally reserves a 44-byte intent plus the new backup. It
      * writes the intent and new value before marking the old one deleted.
      * With the opt-in service, a final live backup can also be replaced

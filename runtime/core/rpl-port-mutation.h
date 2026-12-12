@@ -82,8 +82,8 @@ int hpclang_rpl_port0_create_backup(const struct hpclang_rpl_mutation_io *io, co
                                     uint32_t span);
 
 /* Replacement preserves references to the complete old backup in TEMP.
- * Size changes preceding any library use the backup-prefix movement path;
- * moving a preceding library still needs the separate library-aware path. */
+ * Size changes that move libraries require check_port0_libraries to
+ * validate the displaced records and the incoming backup. */
 int hpclang_rpl_port0_replace_backup(const struct hpclang_rpl_mutation_io *io,
                                      const uint8_t *packed, uint32_t span);
 
@@ -98,7 +98,7 @@ int hpclang_rpl_port0_shift_backups(const struct hpclang_rpl_mutation_io *io, ui
                                     int32_t delta);
 
 /* Preserve the removed backup and enclosed values for live references.
- * Preceding libraries still require the separate library relocation path. */
+ * Moving libraries requires the same preflight as a size change. */
 int hpclang_rpl_port0_remove_backup(const struct hpclang_rpl_mutation_io *io, const uint8_t *name,
                                     uint32_t name_length);
 

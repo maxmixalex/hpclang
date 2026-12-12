@@ -14,10 +14,10 @@ struct hpclang_rpl_reader;
 int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint32_t first,
                                   int32_t delta, uint32_t *toolbox_entry);
 
-/* Same exclusive snapshot, invalidating a range in the banked ERAM
- * window. The bounds are Saturn addresses, including the 0x40000 base. */
-int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint32_t first,
-                                 uint32_t end, uint32_t *toolbox_entry);
+/* Same exclusive snapshot, invalidating a record range in Port 0 or
+ * the banked ERAM window. Use Saturn addresses for both bounds. */
+int hpclang_rpl_shift_check_records(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                    uint32_t end, uint32_t *toolbox_entry);
 
 /* Check all three stored port chains for earlier CONFIG programs and
  * conflicting recovery IDs. The caller separately verifies the recovery
