@@ -7,6 +7,7 @@ import struct
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 
+import notebook_ui
 from installation import installed_baseline, verify_user_startup
 from prepare import clear_ram_images, free_tail
 from reservation import packager, reader
@@ -167,6 +168,64 @@ def staged_copy(full, completed, *, slot=SLOT, log=LOG):
     return staged, operations
 
 
+def verify_replacement(full, saved, old, slot, log):
+    """Compare the entire chip, allowing the log, prefix, old status and new record."""
+    bank = slot & -BANK
+    staged, operations = staged_copy(full, saved, slot=slot, log=log)
+    expected = bytearray(staged)
+    expected[log] = expected[old] = 0
+    end = free_tail(saved, bank)
+    expected[slot:end] = saved[slot:end]
+    expected[end : bank + BANK] = b"\xff" * (bank + BANK - end)
+    require(saved[old] == 0 and saved[slot + 44] == 0x53, "Missing committed replacement")
+    require(expected == saved, "Application touched unrelated allocations")
+    return staged, operations
+
+
+def check_editor(
+    args, root, baseline, log, *, resident, transfer, emulator, completed, verify_busy_reads
+):
+    source = notebook_ui.install_editor(args, root, baseline, resident=resident, transfer=transfer)
+
+    def save(state, name, replace):
+        saved = notebook_ui.save_in_editor(
+            args, root / name, state, resident=resident, replace=replace, transfer=transfer
+        )
+        if resident:
+            require_return(saved, 0)
+        require(verify_busy_reads(args, saved.parent) > 0, "Notebook did not issue Flash commands")
+        return saved
+
+    old = free_tail((source / "flash").read_bytes(), FIRST)
+    first = save(source, "first", False)
+    created = (first / "flash").read_bytes()
+    require(created[old] == 0x53, "Missing initial Notebook backup")
+    slot = SLOT if resident else free_tail(created, FIRST)
+    prepared = root / "full/state"
+    full = fill_tails(first, prepared)
+    reset_stock(args, prepared.parent, emulator=emulator, completed=completed)
+    require(
+        (prepared / "flash").read_bytes() == full and not verify_busy_reads(args, prepared.parent),
+        "Preparing the full Notebook image changed Flash",
+    )
+    verify_user_startup(prepared, 2)
+    second = save(prepared, "second", True)
+    saved = (second / "flash").read_bytes()
+    verify_replacement(full, saved, old, slot, log)
+    after = root / "post/state"
+    shutil.copytree(second, after)
+    reset_stock(args, after.parent, emulator=emulator, completed=completed)
+    verify_user_startup(after, 3)
+    verify_rebuilt_catalog(prepared, after)
+    require(
+        (after / "flash").read_bytes() == saved and not verify_busy_reads(args, after.parent),
+        "Completed Notebook backup required repair",
+    )
+    notebook_ui.read_after_restart(args, root / "read", after, transfer=transfer)
+    require(not verify_busy_reads(args, root / "read"), "Stock recall programmed Flash")
+    print(f"Notebook recovered space via {'Port 1' if resident else 'ARMToolbox'}", flush=True)
+
+
 def reset_stock(args, phase, *, emulator, completed, cold=False):
     state = phase / "state"
     sequence = "22000 capture home\n24000 finish-install\n"
@@ -309,7 +368,7 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     log = (pool + 80 + SECTOR - 1) & -SECTOR
     require(sector < old < start, "Old note did not share a sector with the launcher")
     updated = launch("replace", prepared)
-    staged, operations = staged_copy(full, updated, slot=start, log=log)
+    staged, operations = verify_replacement(full, updated, old, start, log)
     require(
         updated[old] == 0 and updated[start + 44] == 0x53 and b"B" * 1024 in updated[start:TARGET],
         "Ordinary launcher did not replace the old note",
@@ -361,6 +420,17 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
         "Stock could not read the replacement after relaunch",
     )
     print("Restored the shared ARMToolbox sector and relaunched to save again", flush=True)
+    check_editor(
+        args,
+        root / "editor",
+        source,
+        log,
+        resident=False,
+        transfer=transfer,
+        emulator=emulator,
+        completed=completed,
+        verify_busy_reads=verify_busy_reads,
+    )
 
 
 def check_resident_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
@@ -479,15 +549,8 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
         args, prepared, transfer=transfer, verify_busy_reads=verify_busy_reads
     )
     saved = execute(prepared, "saved")
-    require(saved[old] == 0 and saved[SLOT + 44] == 0x53, "Missing committed replacement")
     require(b"B" * 1024 in saved[TARGET : TARGET + BANK], "Wrong new backup")
-    staged, operations = staged_copy(full, saved)
-    expected = bytearray(staged)
-    expected[LOG] = expected[old] = 0
-    end = free_tail(saved, TARGET)
-    expected[SLOT:end] = saved[SLOT:end]
-    expected[end : TARGET + BANK] = b"\xff" * (TARGET + BANK - end)
-    require(expected == saved, "Application touched unrelated allocations")
+    staged, operations = verify_replacement(full, saved, old, SLOT, LOG)
     require(restart(root / "saved/state", "post-save", saved) == 0, "Closed service replayed")
     recall(root / "post-save/state", "new-note", b"B")
     print("Stock recalled the new value after automatic reclamation", flush=True)
@@ -579,6 +642,17 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
     # Exercise the next save after exhausting a complete page of log entries.
     full_log(prepared, root / "used", saved)
     require(execute(root / "used", "reuse") == saved, "Log reuse changed the final allocation")
+    check_editor(
+        args,
+        root / "editor",
+        before,
+        LOG,
+        resident=True,
+        transfer=transfer,
+        emulator=emulator,
+        completed=completed,
+        verify_busy_reads=verify_busy_reads,
+    )
     return slot, size
 
 
@@ -618,6 +692,7 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         user_startup_preserved=True,
         commit_restart=True,
         log_reuse=True,
+        notebook_full_port=["ARMToolbox", "Port 1"],
     )
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: installed SDK Port 2 application, recovery and log reuse", flush=True)

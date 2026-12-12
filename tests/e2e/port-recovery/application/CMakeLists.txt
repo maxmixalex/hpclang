@@ -23,3 +23,8 @@ add_custom_command(OUTPUT "${out}/USER.HP" "${out}/DATA.HP" "${out}/COPY.HP"
     DEPENDS autosave_hpc "${out}/autosave.hpc" "${builder}"
     VERBATIM)
 add_custom_target(transfer ALL DEPENDS "${out}/USER.HP" "${out}/DATA.HP" "${out}/COPY.HP")
+
+# Use the installed example without a test-only entry point or alternate UI.
+set(HPCLANG_NOTEBOOK_RECOVERY_ID 1701 CACHE STRING "Same recovery library as autosave")
+add_subdirectory("${HPCLANG_ROOT}/examples/notebook" notebook)
+add_dependencies(transfer notebook_launchers notebook_independent_program)
