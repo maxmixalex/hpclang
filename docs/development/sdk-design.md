@@ -1280,6 +1280,17 @@ the moved range or a removed slot. Unknown code or storage can prevent a
 resize even when the library itself is valid. The cached attachment path
 avoids this scan when it needs no new wrappers.
 
+Before a RAM catalog or cache shift, and before editing older Port 1 records,
+the runtime qualifies the suspended PrRUN caller. The named post-ARMSYS PC
+must lie at the RTN in the reviewed command. The current machine-stack cursor
+selects the consumed return cell. Both must be distinct whole-word roots
+from the launcher. The caller, saved stream at `0x8076b` and PC must all
+agree on one TEMP allocation. Its 1,175 nibbles are checked against a digest
+of ROMPTR 275:4 and the complete command from SETUP.BIN. The third root must
+own a complete TEMP descriptor matching the saved helper address. The port
+scan separately checks the installed helper. The runtime leaves other stack
+cells alone. A different saved path fails before publication.
+
 Registration inserts one 16-nibble binding. Unregistration removes that
 binding after checking the port and attachment state. Port 1 can reserve
 15 or 30 nibbles for missing HOME table wrappers. Each path plans the

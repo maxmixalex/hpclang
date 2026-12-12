@@ -431,8 +431,10 @@ binding while keeping the stored copy. Stock can rediscover it on a later
 catalog rebuild. An attached library or the active ARMToolbox returns `EBUSY`.
 
 Registration, unregistration and allocating wrappers move system data.
-Use the launcher packaged with the current SDK. Older launchers can lack
-the return information needed to move data safely. Check for
+On HP49g+ and HP50g, use the current SDK launcher through ARMToolbox 275
+PrRUN. The same return checks apply when editing an existing Port 1 record
+from an earlier launch. Older launchers can lack the information needed
+to move data safely. Check for
 `ENOTSUP` if the runtime cannot verify the ROM, launcher or live references. `ENOMEM`
 means the C heap cannot fit the plan. `ENOSPC` means Stock lacks space for
 the change.

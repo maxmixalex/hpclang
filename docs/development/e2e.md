@@ -169,8 +169,8 @@ torn erases including the bank identity, rediscovery of library 1023 in
 the repaired sector, cleared RAM and preserved user STARTUP. A retained
 21,500-element array triggers a low-memory refusal before any write. A
 21,000-element array survives restart during recovery. The same jobs
-cover interruption of replacement and reuse of
-a full 64-entry log. In a separate image the harness installs ARMToolbox
+cover interruption of replacement and reuse of a full 64-entry log.
+In a separate image the harness installs ARMToolbox
 first, runs the ordinary application, and checks the Port 2 copy and removal
 of the Port 1 copy through Stock. Only disposable emulator images change.
 
@@ -690,7 +690,9 @@ table, saved Saturn PC/IP/caller, machine-stack cursor, hidden launcher root,
 R0–R4 and the stage0 source prefix. Recording does not resize the string.
 
 The verifier requires a complete versioned record and matches 32 source bytes
-against the current model's generated stage0 image. `entry.json` keeps the
+against the current model's generated stage0 image. It checks the three
+continuation offsets relative to the same cached PrRUN command, including
+the return selected by the saved cursor. `entry.json` keeps the
 observed values separately from the later controlled mutation results. C still
 names the ARMToolbox helper at `0x1596fc` in the Flash fixture or at its verified
 library-relative address in Port 1. R3.H identifies the stage0 source. These fields must
