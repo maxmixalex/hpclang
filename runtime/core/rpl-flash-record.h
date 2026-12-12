@@ -3,6 +3,8 @@
 
 #include "rpl-backup.h"
 
+uint32_t hpclang_rpl_flash_crc32(const uint8_t *data, uint32_t size);
+
 /* Four-byte envelope plus payload, rounded to a four-byte allocation. The
  * 0x20a-nibble bank prefix and erased end marker must fit in the same bank. */
 static inline uint32_t hpclang_rpl_flash_record_bytes(uint32_t span)

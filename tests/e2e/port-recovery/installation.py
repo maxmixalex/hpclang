@@ -330,7 +330,17 @@ def verify_probe(
 
 
 def installed_baseline(
-    args, clean, root, *, transfer, emulator, completed, target=TARGET, user_startup=False
+    args,
+    clean,
+    root,
+    *,
+    transfer,
+    emulator,
+    completed,
+    target=TARGET,
+    user_startup=False,
+    library_id=LIBRARY_ID,
+    package="expected-library.hp",
 ):
     build = args.build
     setup = SimpleNamespace(**(vars(args) | {"flash_busy_reads": 0}))
@@ -349,7 +359,7 @@ def installed_baseline(
         build,
         "TESTLIB",
         execute=False,
-        package_name="expected-library.hp",
+        package_name=package,
         remote_commands=commands,
     )
     baseline = root / "baseline"
@@ -363,8 +373,8 @@ def installed_baseline(
     require_stock_pc(before)
     slot, size = installed_recovery(
         (before / "flash").read_bytes(),
-        (build / "expected-library.hp").read_bytes(),
-        LIBRARY_ID,
+        (build / package).read_bytes(),
+        library_id,
         target,
         read=reader(before),
     )

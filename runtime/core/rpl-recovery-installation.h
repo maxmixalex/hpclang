@@ -120,6 +120,11 @@ int hpclang_rpl_recovery_installation_prepare_registered_reclaim_in_place(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *owned,
     uint32_t capacity, struct hpclang_rpl_flash_recovery_space *space, uint32_t *claim_slot);
 
+/* Content check only. The caller establishes registration and live allocation
+ * membership independently when another bank may contain a torn tail. */
+int hpclang_rpl_recovery_verify_pin(const struct hpclang_rpl_flash_io *io, uint32_t slot,
+                                    const uint8_t expected[48]);
+
 /* Resolve a unique live library/catalog binding and compare its complete
  * content with the descriptor in the trusted executing admission image.
  * Read-only; no heap; output changes only on success (0). Other results use

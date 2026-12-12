@@ -222,7 +222,8 @@ extern "C"
      * returns EEXIST. This does not register, attach or execute the library.
      * Existing port records keep their addresses. Invalid encoding/CRC returns
      * EILSEQ, insufficient native space ENOSPC, and a non-library value EINVAL.
-     * Port 2 validates all banks and appends to erased space without reclamation.
+     * Port 2 validates all banks before appending. Enrolled builds can first
+     * reclaim a deleted suffix under the same rules as backup creation.
      * Other valid contexts return ENOSYS. The caller retains its snapshot.
      * Port 0 create/replace/remove stop on failure after a native-root change
      * or Saturn write attempt; root snapshot allocation failure returns ENOMEM.
@@ -252,7 +253,8 @@ extern "C"
      * change requiring relocation of an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses
      * Flash. The title may change. Registered or HOME-attached IDs return EBUSY. Missing IDs return
      * ENOENT, insufficient erased space for both allocations ENOSPC. In Flash the journal resolves
-     * interrupted writes; old payload bytes remain intact. Stock Port 0 and HP49g+/HP50g Port 1/2
+     * interrupted writes. The old bytes remain until a later eligible reclamation.
+     * Stock Port 0 and HP49g+/HP50g Port 1/2
      * accept an identical inactive library without allocating a replacement. On Port 1,
      * HPCLANG_PORT_REPLACE_LIBRARY covers existing data libraries. Known references give
      * EBUSY and insufficient coverage gives ENOTSUP. The caller retains the snapshot. */
@@ -264,12 +266,26 @@ extern "C"
      * (I/O failure). Runs synchronously and performs no sector reclamation. */
     int hpclang_port2_recover(void);
 
+#ifdef HPCLANG_FLASH_RECOVERY
+    /* Claim a blank tail after installing this application's matching recovery
+     * library in Port 2 and restarting Stock. Run once on HP49g+/HP50g.
+     * Returns 0 or -1 with EEXIST for an occupied tail (including a prior
+     * enrollment), ENOENT for no registered library, ENOSPC for insufficient
+     * room, ENOSYS for unsupported hardware, EIO or EILSEQ for invalid state.
+     * Never use EEXIST as evidence that an enrollment is valid.
+     * Enrolled creates and replacements need one 4096-byte scratch buffer
+     * in addition to the input. They fail with ENOMEM if allocation fails.
+     * A reference into a candidate suffix returns EBUSY. If no eligible
+     * suffix provides enough space, the write returns ENOSPC. */
+    int hpclang_port2_enroll(void);
+#endif
+
     /* Port 2 access first recovers validated interrupted backups and marked
      * incomplete tails under the same exclusive Flash ownership. Recovery may
      * remain committed even if the requested operation then reports EEXIST,
      * ENOENT or ENOSPC. Unknown corruption and partial libraries are rejected;
      * duplicate replacements are resolved only with a validated durable intent.
-     * No space is reclaimed. Reads and enumeration use the same recovery;
+     * Reads and enumeration use the same recovery;
      * library creation and all backup mutations also recover before writing. */
 
     /* Create a new named backup from an owned snapshot. An existing exact name
@@ -279,11 +295,16 @@ extern "C"
      * ownership boundary; older launchers without it return ENOSYS. A Port 1
      * backend failure before publication returns EIO; a partially published
      * record stops the runtime without cleanup or Stock return. Port 2 uses
-     * erased tail space without compaction; deleted slots are not reclaimed.
+     * erased tail space by default. Programs built with hpclang_target_flash_recovery
+     * require the matching enrollment. They can also reclaim deleted suffixes
+     * outside the library and reservation banks for creates and replacements.
      * Unrecoverable existing Flash data is rejected before writing. Returned
      * Flash IO errors leave the attempted slot absent/deleted; permanently busy or
      * unrepairable hardware retains RAM execution instead of resuming Stock.
-     * This is synchronous create, not a power-loss/restart recovery guarantee. */
+     * Reclamation can return ENOMEM for a missing 4 KiB scratch buffer or
+     * insufficient free Stock RAM for the recovery library plus 4 KiB.
+     * Startup recovery requires the enrolled library and enough RAM to run
+     * its CONFIG. Check the stored value after an interruption. */
     int hpclang_port_backup_create(uint32_t port, const uint8_t *name, uint32_t name_length,
                                    const struct hpclang_object *value);
 
@@ -301,8 +322,9 @@ extern "C"
      * Insufficient erased tail space returns ENOSPC without deleting the old
      * value. Recovery determines whether an uncertain write retained the old
      * value or committed the new one before returning that outcome. Permanent
-     * hardware failure retains RAM execution as with creation. No reclamation
-     * or automatic power-on recovery. Replacement never creates a missing backup. */
+     * hardware failure retains RAM execution as with creation. Reclamation
+     * and startup recovery require the opt-in service described above.
+     * Replacement never creates a missing backup. */
     int hpclang_port_backup_replace(uint32_t port, const uint8_t *name, uint32_t name_length,
                                     const struct hpclang_object *value);
     /* Remove an existing backup; missing names return ENOENT. Supports Port 0

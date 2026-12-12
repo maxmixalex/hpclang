@@ -1,4 +1,4 @@
-#include "rpl-flash-replay.h"
+#include "rpl-flash-operations.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -128,8 +128,8 @@ static int bound_nibble(void *context, uint32_t address, uint8_t *value)
     return 1;
 }
 
-static int load_bytes(const struct hpclang_rpl_flash_io *io, uint32_t address, uint8_t *data,
-                      uint32_t bytes)
+int hpclang_rpl_flash_read_bytes(const struct hpclang_rpl_flash_io *io, uint32_t address,
+                                 uint8_t *data, uint32_t bytes)
 {
     uint16_t word = 0;
     for (uint32_t i = 0; i < bytes; ++i) {
@@ -208,8 +208,8 @@ int hpclang_rpl_flash_preflight_bound(const struct hpclang_rpl_flash_io *io,
         return HPCLANG_RPL_FLASH_INVALID;
     uint8_t authority[HPCLANG_RPL_FLASH_AUTHORITY_BYTES];
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-    if (!load_bytes(io, authority_slot, authority, sizeof authority) ||
-        !load_bytes(io, journal_slot, scratch, bytes))
+    if (!hpclang_rpl_flash_read_bytes(io, authority_slot, authority, sizeof authority) ||
+        !hpclang_rpl_flash_read_bytes(io, journal_slot, scratch, bytes))
         return HPCLANG_RPL_FLASH_FAILED;
     enum hpclang_rpl_flash_authority_phase phase;
     enum hpclang_rpl_flash_sector_phase journal_phase;
@@ -264,7 +264,7 @@ int hpclang_rpl_flash_preflight_bound(const struct hpclang_rpl_flash_io *io,
                restored != destination) {
         return HPCLANG_RPL_FLASH_DIRTY;
     }
-    if (!load_bytes(io, journal_slot, scratch, bytes))
+    if (!hpclang_rpl_flash_read_bytes(io, journal_slot, scratch, bytes))
         return HPCLANG_RPL_FLASH_FAILED;
     enum hpclang_rpl_flash_sector_phase reloaded_phase;
     uint32_t reloaded_target;
@@ -540,8 +540,9 @@ int hpclang_rpl_flash_preflight_staged_installed(
         authority >= io->end || HPCLANG_RPL_FLASH_AUTHORITY_BYTES >= io->end - authority)
         return HPCLANG_RPL_FLASH_INVALID;
     uint8_t actual[HPCLANG_RPL_FLASH_AUTHORITY_BYTES], expected[HPCLANG_RPL_FLASH_AUTHORITY_BYTES];
-    if (!load_bytes(io, journal, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES) ||
-        !load_bytes(io, authority, actual, sizeof actual))
+    if (!hpclang_rpl_flash_read_bytes(io, journal, scratch,
+                                      HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES) ||
+        !hpclang_rpl_flash_read_bytes(io, authority, actual, sizeof actual))
         return HPCLANG_RPL_FLASH_FAILED;
     uint32_t target;
     const uint8_t *image;
@@ -614,7 +615,7 @@ static int cancellation_slot(const struct hpclang_rpl_flash_io *io, uint32_t slo
            size < 0x20000u - offset;
 }
 
-static int program_byte_verified(const struct hpclang_rpl_flash_io *io, uint32_t at, uint8_t byte)
+int hpclang_rpl_flash_program_byte(const struct hpclang_rpl_flash_io *io, uint32_t at, uint8_t byte)
 {
     uint16_t old, observed;
     unsigned shift = 8u * (at & 1u);
@@ -647,21 +648,24 @@ static int commit_cancellation(const struct cancellation_view *view, const uint8
     const struct hpclang_rpl_flash_io *io = view->io;
     for (unsigned index = 0; index < 2; ++index) {
         uint8_t current[4];
-        if (!load_bytes(io, view->slots[index], current, 4) || memcmp(current, original[index], 4))
+        if (!hpclang_rpl_flash_read_bytes(io, view->slots[index], current, 4) ||
+            memcmp(current, original[index], 4))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     for (unsigned index = 0; index < 2; ++index) {
         uint32_t slot = view->slots[index];
         for (unsigned byte = 1; byte < 4; ++byte)
-            if (!program_byte_verified(io, slot + byte, view->headers[index][byte]))
+            if (!hpclang_rpl_flash_program_byte(io, slot + byte, view->headers[index][byte]))
                 return HPCLANG_RPL_FLASH_DIRTY;
         uint8_t status = original[index][0];
-        if ((status & 0x53u) == 0x53u && !program_byte_verified(io, slot, (uint8_t)(status & ~1u)))
+        if ((status & 0x53u) == 0x53u &&
+            !hpclang_rpl_flash_program_byte(io, slot, (uint8_t)(status & ~1u)))
             return HPCLANG_RPL_FLASH_DIRTY;
-        if (!program_byte_verified(io, slot, 0))
+        if (!hpclang_rpl_flash_program_byte(io, slot, 0))
             return HPCLANG_RPL_FLASH_DIRTY;
         uint8_t current[4];
-        if (!load_bytes(io, slot, current, 4) || memcmp(current, view->headers[index], 4))
+        if (!hpclang_rpl_flash_read_bytes(io, slot, current, 4) ||
+            memcmp(current, view->headers[index], 4))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     return 0;
@@ -692,7 +696,7 @@ int hpclang_rpl_flash_cancel_staged_pair(const struct hpclang_rpl_flash_io *io,
         view.headers[index][0] = 0;
         for (unsigned byte = 1; byte < 4; ++byte)
             view.headers[index][byte] = (uint8_t)(extent >> (8u * (byte - 1u)));
-        if (!load_bytes(io, view.slots[index], original[index], 4))
+        if (!hpclang_rpl_flash_read_bytes(io, view.slots[index], original[index], 4))
             return HPCLANG_RPL_FLASH_DIRTY;
         uint8_t status = original[index][0], metadata = original[index][3] >> 4;
         if (original[index][1] != view.headers[index][1] ||
@@ -705,7 +709,8 @@ int hpclang_rpl_flash_cancel_staged_pair(const struct hpclang_rpl_flash_io *io,
             return HPCLANG_RPL_FLASH_DIRTY;
         for (uint32_t at = 4; at < sizes[index]; ++at) {
             uint8_t actual;
-            if (!load_bytes(io, view.slots[index] + at, &actual, 1) || actual != records[index][at])
+            if (!hpclang_rpl_flash_read_bytes(io, view.slots[index] + at, &actual, 1) ||
+                actual != records[index][at])
                 return HPCLANG_RPL_FLASH_DIRTY;
         }
     }
@@ -741,7 +746,7 @@ int hpclang_rpl_flash_cancel_installed(const struct hpclang_rpl_flash_io *io,
         view.headers[index][0] = 0;
         for (unsigned byte = 1; byte < 4; ++byte)
             view.headers[index][byte] = (uint8_t)(extent >> (8u * (byte - 1u)));
-        if (!load_bytes(io, view.slots[index], original[index], 4))
+        if (!hpclang_rpl_flash_read_bytes(io, view.slots[index], original[index], 4))
             return HPCLANG_RPL_FLASH_DIRTY;
         for (unsigned byte = 1; byte < 4; ++byte)
             if ((original[index][byte] & view.headers[index][byte]) != view.headers[index][byte])
@@ -819,36 +824,24 @@ int hpclang_rpl_flash_preflight_installed(const struct hpclang_rpl_flash_io *io,
     return phase;
 }
 
-static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t slot,
-                         const uint8_t *expected_record, uint8_t *scratch, uint32_t capacity)
+/* A deleted suffix retains bytes only in its first sector. Later sectors
+ * need erasure and verification without a second in-memory image. */
+static int restore_sector(const struct hpclang_rpl_flash_replay_io *io, uint32_t target,
+                          const uint8_t *image, int verify_only)
 {
-    if (!io || !io->flash.read16 || !io->flash.program16 || !io->erase_sector || !scratch ||
-        capacity < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES)
-        return HPCLANG_RPL_FLASH_INVALID;
     const struct hpclang_rpl_flash_io *flash = &io->flash;
-    if ((flash->first & 0x1ffffu) || flash->first > flash->end ||
-        flash->end - flash->first != 6u * 0x20000u || slot < flash->first || slot >= flash->end ||
-        HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES >= flash->end - slot)
-        return HPCLANG_RPL_FLASH_INVALID;
-    if (!load_bytes(flash, slot, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
-        return HPCLANG_RPL_FLASH_DIRTY;
-    if (expected_record && memcmp(expected_record, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
-        return HPCLANG_RPL_FLASH_DIRTY;
-    uint32_t target;
-    const uint8_t *image;
-    if (hpclang_rpl_flash_sector_decode(flash->first, flash->end, slot, scratch,
-                                        HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES, &target, &image))
-        return HPCLANG_RPL_FLASH_INVALID;
     uint16_t word;
     int matches = 1;
     for (uint32_t offset = 0; offset < HPCLANG_RPL_FLASH_SECTOR_BYTES; offset += 2u) {
         if (!flash->read16(flash->context, target + offset, &word))
             return HPCLANG_RPL_FLASH_DIRTY;
-        if (word != image_word(image, offset))
+        if (word != (image ? image_word(image, offset) : UINT16_MAX))
             matches = 0;
     }
     if (matches)
         return HPCLANG_RPL_FLASH_WRITTEN;
+    if (verify_only)
+        return HPCLANG_RPL_FLASH_DIRTY;
     if (!io->erase_sector(flash->context, target))
         return HPCLANG_RPL_FLASH_DIRTY;
     for (uint32_t offset = 0; offset < HPCLANG_RPL_FLASH_SECTOR_BYTES; offset += 2u) {
@@ -860,17 +853,18 @@ static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t 
      * an early identity would expose a partly restored allocation chain. */
     uint32_t identity = (target & 0x1ffffu) ? HPCLANG_RPL_FLASH_SECTOR_BYTES : 0x100u;
     for (uint32_t offset = 0; offset < HPCLANG_RPL_FLASH_SECTOR_BYTES; offset += 2u) {
-        uint16_t expected = image_word(image, offset);
+        uint16_t expected = (image ? image_word(image, offset) : UINT16_MAX);
         if (offset != identity && expected != UINT16_MAX &&
             !flash->program16(flash->context, target + offset, expected))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     for (uint32_t offset = 0; offset < HPCLANG_RPL_FLASH_SECTOR_BYTES; offset += 2u) {
-        uint16_t expected = offset == identity ? UINT16_MAX : image_word(image, offset);
+        uint16_t expected =
+            offset == identity ? UINT16_MAX : (image ? image_word(image, offset) : UINT16_MAX);
         if (!flash->read16(flash->context, target + offset, &word) || word != expected)
             return HPCLANG_RPL_FLASH_DIRTY;
     }
-    if (identity < HPCLANG_RPL_FLASH_SECTOR_BYTES) {
+    if (image && identity < HPCLANG_RPL_FLASH_SECTOR_BYTES) {
         uint16_t expected = image_word(image, identity);
         if ((expected != UINT16_MAX &&
              !flash->program16(flash->context, target + identity, expected)) ||
@@ -878,6 +872,48 @@ static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t 
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_restore_suffix(const struct hpclang_rpl_flash_replay_io *io, uint32_t target,
+                                     uint32_t count, const uint8_t *image, int verify_only)
+{
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    if (!io || !io->flash.read16 || !io->flash.program16 || !io->erase_sector || !image || !count ||
+        (io->flash.first & 0x1ffffu) || io->flash.first > io->flash.end ||
+        io->flash.end - io->flash.first != 6u * 0x20000u || target < io->flash.first ||
+        target >= io->flash.end || target % sector ||
+        count > (0x20000u - (target & 0x1ffffu)) / sector)
+        return HPCLANG_RPL_FLASH_INVALID;
+    while (count) {
+        --count;
+        int result = restore_sector(io, target + count * sector, count ? NULL : image, verify_only);
+        if (result)
+            return result;
+    }
+    return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+static int sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t slot,
+                         const uint8_t *expected_record, uint8_t *scratch, uint32_t capacity)
+{
+    if (!io || !io->flash.read16 || !io->flash.program16 || !io->erase_sector || !scratch ||
+        capacity < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES)
+        return HPCLANG_RPL_FLASH_INVALID;
+    const struct hpclang_rpl_flash_io *flash = &io->flash;
+    if ((flash->first & 0x1ffffu) || flash->first > flash->end ||
+        flash->end - flash->first != 6u * 0x20000u || slot < flash->first || slot >= flash->end ||
+        HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES >= flash->end - slot)
+        return HPCLANG_RPL_FLASH_INVALID;
+    if (!hpclang_rpl_flash_read_bytes(flash, slot, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    if (expected_record && memcmp(expected_record, scratch, HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    uint32_t target;
+    const uint8_t *image;
+    if (hpclang_rpl_flash_sector_decode(flash->first, flash->end, slot, scratch,
+                                        HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES, &target, &image))
+        return HPCLANG_RPL_FLASH_INVALID;
+    return restore_sector(io, target, image, 0);
 }
 
 int hpclang_rpl_flash_sector_replay(const struct hpclang_rpl_flash_replay_io *io, uint32_t slot,
@@ -899,7 +935,7 @@ static int load_reclaim_record(const struct hpclang_rpl_flash_io *flash, uint32_
                                const uint8_t **image, uint8_t *status)
 {
     const uint32_t bytes = HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES;
-    if (!load_bytes(flash, slot, scratch, bytes))
+    if (!hpclang_rpl_flash_read_bytes(flash, slot, scratch, bytes))
         return HPCLANG_RPL_FLASH_DIRTY;
     if (status)
         *status = scratch[0];
@@ -941,7 +977,7 @@ static int check_reclaim_sectors(const struct hpclang_rpl_flash_io *flash, uint3
              * every journal must still be READY. Once closing starts, verify
              * every target against its immutable image before allowing retirement. */
             uint8_t status;
-            if (!load_bytes(flash, slot, &status, 1))
+            if (!hpclang_rpl_flash_read_bytes(flash, slot, &status, 1))
                 return HPCLANG_RPL_FLASH_DIRTY;
             check = status == 0x7eu ? CHECK_RECORDS : CHECK_RETIREMENT;
         }
@@ -992,7 +1028,7 @@ static int retire_checked_sectors(const struct hpclang_rpl_flash_io *flash, cons
     /* CHECK_RETIREMENT compared every target and immutable journal before the
      * first status write. The caller retains exclusive ownership throughout. */
     for (uint32_t i = pending; i < count; ++i) {
-        if (!program_byte_verified(flash, slots[i], 0))
+        if (!hpclang_rpl_flash_program_byte(flash, slots[i], 0))
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
@@ -1052,7 +1088,7 @@ int hpclang_rpl_flash_resume_published_batch(const struct hpclang_rpl_flash_repl
     if (!hpclang_rpl_flash_sector_bounds(io->flash.first, io->flash.end, first, target))
         return HPCLANG_RPL_FLASH_INVALID;
     uint8_t status;
-    if (!load_bytes(&io->flash, first, &status, 1))
+    if (!hpclang_rpl_flash_read_bytes(&io->flash, first, &status, 1))
         return HPCLANG_RPL_FLASH_FAILED;
     if (status == 0xffu)
         return HPCLANG_RPL_FLASH_NOT_FOUND;
@@ -1065,7 +1101,7 @@ int hpclang_rpl_flash_resume_published_batch(const struct hpclang_rpl_flash_repl
         uint8_t final;
         if (last < io->flash.first || last >= io->flash.end)
             return HPCLANG_RPL_FLASH_INVALID;
-        if (!load_bytes(&io->flash, last, &final, 1))
+        if (!hpclang_rpl_flash_read_bytes(&io->flash, last, &final, 1))
             return HPCLANG_RPL_FLASH_FAILED;
         if (final & ~0x7eu)
             return HPCLANG_RPL_FLASH_DIRTY;
@@ -1085,7 +1121,7 @@ int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_re
     /* Journals publish in order. Erasure starts only after the final READY
      * marker, and retirement can only clear further bits of that marker. */
     uint8_t status;
-    if (!load_bytes(&io->flash, slots[count - 1], &status, 1))
+    if (!hpclang_rpl_flash_read_bytes(&io->flash, slots[count - 1], &status, 1))
         return HPCLANG_RPL_FLASH_DIRTY;
     /* Retirement proceeds in order. After every journal is closed its
      * destination can hold a new allocation. Verify each donor's status,

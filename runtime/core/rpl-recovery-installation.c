@@ -378,6 +378,20 @@ static int read_nibble(void *context, uint32_t at, uint8_t *value)
     return 1;
 }
 
+int hpclang_rpl_recovery_verify_pin(const struct hpclang_rpl_flash_io *io, uint32_t slot,
+                                    const uint8_t expected[48])
+{
+    if (!io || !io->read16 || !expected || slot < io->first || slot >= io->end ||
+        io->end - slot < 8u)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct object_reader mapped = {io, slot + 4u};
+    const struct hpclang_rpl_reader reader = {read_nibble, &mapped};
+    int result = hpclang_rpl_recovery_identity_match(&reader, 0, expected);
+    if (result != 1)
+        return result < 0 ? HPCLANG_RPL_FLASH_FAILED : HPCLANG_RPL_FLASH_DIRTY;
+    return 0;
+}
+
 int hpclang_rpl_recovery_installation_match(const struct hpclang_rpl_flash_io *io,
                                             uint32_t library_number,
                                             const struct hpclang_rpl_flash_catalog *catalog,
@@ -389,11 +403,9 @@ int hpclang_rpl_recovery_installation_match(const struct hpclang_rpl_flash_io *i
     int result = hpclang_rpl_flash_locate_installation(io, library_number, catalog, &found);
     if (result)
         return result;
-    struct object_reader mapped = {io, found + 4u};
-    const struct hpclang_rpl_reader reader = {read_nibble, &mapped};
-    result = hpclang_rpl_recovery_identity_match(&reader, 0, expected);
-    if (result != 1)
-        return result < 0 ? HPCLANG_RPL_FLASH_FAILED : HPCLANG_RPL_FLASH_DIRTY;
+    result = hpclang_rpl_recovery_verify_pin(io, found, expected);
+    if (result)
+        return result;
     *slot = found;
     return 0;
 }

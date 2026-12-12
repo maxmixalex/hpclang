@@ -4,6 +4,9 @@
 #include "rpl-rom-profile.h"
 #include "rpl-stock-memory.h"
 #include <string.h>
+#ifdef HPCLANG_FLASH_RECOVERY
+#include "stock-flash.h"
+#endif
 
 struct port_scan
 {
@@ -11,6 +14,9 @@ struct port_scan
     uint32_t first, end;
     uint32_t toolbox_entry;
     int unresolved;
+#ifdef HPCLANG_FLASH_RECOVERY
+    struct hpclang_rpl_flash_service_ranges service;
+#endif
 };
 
 static int read_field(const struct hpclang_rpl_reader *reader, uint32_t at, unsigned width,
@@ -178,6 +184,21 @@ static int check_chain(const struct hpclang_rpl_reader *reader,
     scan->reader = reader;
     for (;;) {
         if (bank >= 0) {
+#ifdef HPCLANG_FLASH_RECOVERY
+            /* Never infer ownership from a title, number or hidden status.
+             * A verified closed log has no active copy of a RAM reference. */
+            if (!(cursor.address & 1u) && cursor.address < cursor.end) {
+                uint32_t at =
+                    0x140000u + (unsigned)bank * 0x20000u + (cursor.address - 0x40000u) / 2u;
+                uint32_t bytes = at == scan->service.library ? scan->service.library_bytes
+                                 : at == scan->service.pool  ? scan->service.pool_bytes
+                                                             : 0;
+                if (bytes && bytes <= (cursor.end - cursor.address) / 2u) {
+                    cursor.address += 2u * bytes;
+                    continue;
+                }
+            }
+#endif
             int skipped = skip_retired_intent(reader, (unsigned)bank, &cursor);
             if (skipped < 0)
                 return skipped;
@@ -236,6 +257,11 @@ static int check_ports(const struct hpclang_rpl_reader *ram, uint32_t port, stru
         return HPCLANG_RPL_MUTATION_IO;
     result =
         check_chain(&banked, (struct hpclang_rpl_port_cursor){0x40000u, 0x80000u, 0}, -1, &scan);
+#ifdef HPCLANG_FLASH_RECOVERY
+    /* Failure leaves both ranges empty, retaining ordinary reference checks. */
+    if (!result)
+        (void)hpclang_stock_flash_service_ranges(&scan.service);
+#endif
     for (unsigned bank = 0; !result && bank < HPCLANG_RPL_PORT2_BANKS; ++bank) {
         if (!hpclang_rpl_stock_port2_reader(bank, &source))
             return HPCLANG_RPL_MUTATION_IO;

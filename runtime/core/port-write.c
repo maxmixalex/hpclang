@@ -86,6 +86,12 @@ static int flash_result(int result)
     case HPCLANG_RPL_FLASH_NOT_FOUND:
         errno = ENOENT;
         break;
+    case HPCLANG_RPL_FLASH_BUSY:
+        errno = EBUSY;
+        break;
+    case HPCLANG_RPL_FLASH_NOMEM:
+        errno = ENOMEM;
+        break;
     case HPCLANG_RPL_FLASH_NOSPACE:
         errno = ENOSPC;
         break;

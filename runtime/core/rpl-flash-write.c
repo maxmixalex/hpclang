@@ -1,4 +1,4 @@
-#include "rpl-flash-write.h"
+#include "rpl-flash-operations.h"
 #include "rpl-backup.h"
 #include "rpl-flash-record.h"
 #include "rpl-port.h"
@@ -1144,6 +1144,54 @@ int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, u
     return plan_append_space(io, bytes, space, 0, NULL);
 }
 
+/* A replacement may need the 44-byte intent in a second bank. Consider
+ * the complete pair before touching either bank. After one suffix is
+ * reclaimed the ordinary writer rechecks placement and names from scratch. */
+int hpclang_rpl_flash_plan_reserved_suffix(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
+                                           uint32_t root_bank, uint32_t service_bank, int replace,
+                                           struct hpclang_rpl_flash_append_space *space)
+{
+    if (!io || !space || !bytes || (bytes & 1u) || bytes > 0x20000u || (io->first & 0x1ffffu) ||
+        ((service_bank | root_bank) & 0x1ffffu) || root_bank < io->first || root_bank >= io->end ||
+        service_bank < io->first || service_bank >= io->end)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_append_space candidates[6] = {0};
+    struct hpclang_rpl_flash_tail tails[6];
+    struct record_selection selection;
+    int result = scan_records(io, NULL, 0, 0, 0, 2, &selection, tails, candidates);
+    if (result)
+        return result;
+    candidates[(root_bank - io->first) / 0x20000u].sector_count = 0;
+    candidates[(service_bank - io->first) / 0x20000u].sector_count = 0;
+    uint32_t best = UINT32_MAX;
+    for (unsigned value = 0; value < 6; ++value) {
+        for (unsigned log = 0; log < (replace ? 6u : 1u); ++log) {
+            struct hpclang_rpl_flash_append_space first = {0};
+            uint32_t cost = 0;
+            for (unsigned bank = 0; bank < 6; ++bank) {
+                uint32_t need = bank == value ? bytes : 0;
+                if (replace && bank == log)
+                    need += HPCLANG_RPL_FLASH_INTENT_BYTES;
+                if (tails[bank].bytes >= need)
+                    continue;
+                struct hpclang_rpl_flash_append_space candidate = candidates[bank];
+                if (!candidate.sector_count || need > 0x20000u - (candidate.slot & 0x1ffffu) - 1u) {
+                    cost = UINT32_MAX;
+                    break;
+                }
+                if (!cost)
+                    first = candidate;
+                cost += candidate.sector_count;
+            }
+            if (cost < best) {
+                *space = first;
+                best = cost;
+            }
+        }
+    }
+    return best == UINT32_MAX ? HPCLANG_RPL_FLASH_NOSPACE : HPCLANG_RPL_FLASH_WRITTEN;
+}
+
 int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
                                                   uint32_t bytes,
                                                   struct hpclang_rpl_flash_append_space *space)
@@ -1474,23 +1522,18 @@ int hpclang_rpl_flash_match_library(const struct hpclang_rpl_flash_io *io, const
     return result;
 }
 
-static int match_catalog(const struct hpclang_rpl_flash_io *io, uint32_t matched,
-                         const struct hpclang_rpl_port_entry *wanted,
-                         const struct hpclang_rpl_flash_catalog *catalog)
+static int registered_bank(const struct hpclang_rpl_flash_catalog *catalog, uint32_t number,
+                           uint32_t *index, uint32_t *header)
 {
     struct hpclang_rpl_library_binding binding;
     int result = hpclang_rpl_library_lookup(catalog->reader, catalog->address, catalog->nibbles,
-                                            wanted->library_number, &binding);
+                                            number, &binding);
     if (result != 1)
         return result == 0                              ? HPCLANG_RPL_FLASH_NOT_FOUND
                : result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_FLASH_FAILED
                                                         : HPCLANG_RPL_FLASH_DIRTY;
-    uint32_t offset = (matched - io->first) % 0x20000u;
-    uint32_t header = 0x40000u + 2u * (offset + 4u) + 14u + 2u * wanted->name_length;
-    if (binding.address != header)
-        return HPCLANG_RPL_FLASH_DIRTY;
-    uint32_t expected_bank = 8u + (matched - io->first) / 0x20000u;
     unsigned matches = 0;
+    uint32_t selected = 0;
     for (uint32_t bank = 0; bank < 16; ++bank) {
         uint32_t value;
         result = recovery_word(catalog->reader, catalog->flash_table + 7u * bank, 5u, &value);
@@ -1499,19 +1542,78 @@ static int match_catalog(const struct hpclang_rpl_flash_io *io, uint32_t matched
         if (!value)
             return HPCLANG_RPL_FLASH_DIRTY;
         if (value == binding.bank_switch) {
-            if (bank != expected_bank || ++matches != 1)
+            if (bank < 8u || bank >= 14u || ++matches != 1)
                 return HPCLANG_RPL_FLASH_DIRTY;
+            selected = bank - 8u;
         }
     }
     if (matches != 1)
         return HPCLANG_RPL_FLASH_DIRTY;
+    *index = selected;
+    *header = binding.address;
     return 0;
+}
+
+static int match_catalog(const struct hpclang_rpl_flash_io *io, uint32_t matched,
+                         const struct hpclang_rpl_port_entry *wanted,
+                         const struct hpclang_rpl_flash_catalog *catalog)
+{
+    uint32_t index, header;
+    int result = registered_bank(catalog, wanted->library_number, &index, &header);
+    if (result)
+        return result;
+    uint32_t offset = (matched - io->first) % 0x20000u;
+    uint32_t expected = 0x40000u + 2u * (offset + 4u) + 14u + 2u * wanted->name_length;
+    return index == (matched - io->first) / 0x20000u && header == expected
+               ? 0
+               : HPCLANG_RPL_FLASH_DIRTY;
 }
 
 static int valid_catalog(const struct hpclang_rpl_flash_catalog *catalog)
 {
     return catalog && catalog->reader && catalog->reader->read_nibble &&
            catalog->flash_table <= 0x100000u - 112u;
+}
+
+int hpclang_rpl_flash_find_root(const struct hpclang_rpl_flash_io *io,
+                                const struct hpclang_rpl_flash_catalog *catalog, uint32_t number,
+                                uint32_t *slot, uint32_t *bytes)
+{
+    if (!io || !io->read16 || (io->first & 0x1ffffu) || io->first > io->end ||
+        io->end - io->first != 6u * 0x20000u || !valid_catalog(catalog) || !slot || !bytes ||
+        number > 0xfffu)
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint32_t index, header;
+    int result = registered_bank(catalog, number, &index, &header);
+    if (result)
+        return result;
+    uint32_t bank = io->first + index * 0x20000u;
+    uint16_t identity;
+    if (!io->read16(io->context, bank + 0x100u, &identity))
+        return HPCLANG_RPL_FLASH_FAILED;
+    if (identity != (0xf0u | ((index + 8u) << 8u)))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    struct recovery_reader mapped = {io, bank};
+    const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
+    struct hpclang_rpl_port_cursor cursor = {0x20au, 0x40000u, 0};
+    struct hpclang_rpl_port_entry entry;
+    while ((result = hpclang_rpl_flash_next(&reader, &cursor, &entry)) > 0) {
+        if (entry.prologue != 0x2b40u || entry.library_number != number)
+            continue;
+        uint32_t extent = cursor.address - entry.address + 8u;
+        uint8_t metadata;
+        if (!io_nibble(&mapped, entry.address - 1u, &metadata))
+            return HPCLANG_RPL_FLASH_FAILED;
+        if (metadata != 1u || (entry.address & 1u) ||
+            header != 0x40000u + entry.address + 14u + 2u * entry.name_length ||
+            (((entry.span + 15u) & ~7u) != extent && ((entry.span + 11u) & ~3u) != extent))
+            return HPCLANG_RPL_FLASH_DIRTY;
+        *slot = bank + entry.address / 2u - 4u;
+        *bytes = extent / 2u;
+        return HPCLANG_RPL_FLASH_WRITTEN;
+    }
+    return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_FLASH_FAILED
+                                                  : HPCLANG_RPL_FLASH_DIRTY;
 }
 
 int hpclang_rpl_flash_match_installation(const struct hpclang_rpl_flash_io *io,

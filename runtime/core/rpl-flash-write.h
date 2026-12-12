@@ -23,7 +23,9 @@ enum hpclang_rpl_flash_write_result
     HPCLANG_RPL_FLASH_EXISTS = -6,
     HPCLANG_RPL_FLASH_NOSPACE = -7,
     HPCLANG_RPL_FLASH_NOT_FOUND = -8,
-    HPCLANG_RPL_FLASH_RECLAIM_REQUIRED = -9
+    HPCLANG_RPL_FLASH_RECLAIM_REQUIRED = -9,
+    HPCLANG_RPL_FLASH_NOMEM = -10,
+    HPCLANG_RPL_FLASH_BUSY = -11
 };
 
 /* Append one CRC-valid native backup/library allocation into a reserved erased tail.

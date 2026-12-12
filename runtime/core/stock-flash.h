@@ -4,6 +4,13 @@
 #include "sst-flash.h"
 #include "rpl-flash-write.h"
 
+#ifdef HPCLANG_FLASH_RECOVERY
+#include "rpl-flash-service.h"
+
+/* Read only. Caller holds the original Stock mapping and IRQ mask. */
+int hpclang_stock_flash_service_ranges(struct hpclang_rpl_flash_service_ranges *ranges);
+#endif
+
 /* Internal probe. Owns/restores the Stock Flash mapping around the command.
  * Does not program or erase any array data. */
 int hpclang_stock_flash_identify(struct hpclang_sst_device *device);
