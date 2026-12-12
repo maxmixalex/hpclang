@@ -9,9 +9,9 @@
 | M8.1–M8.5 | SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration accepted. The main SDK built external Tone Aplets for HP39gs/HP40gs and a C++ UI for HP50g. | Maintain regression coverage. |
 | M8.6 · Applications and release | Qualified main 77057c7b. [Core](https://github.com/maxmixalex/hpclang/actions/runs/48713760047) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48713760103) passed. Final verification matched the SDK (ac56084b), 20 transfer files and both preparation scripts to local builds. All 17 Notebook regression jobs passed on original ROMs in emulation, including occupied Port 1, Port 0 restore and SD export where supported. | Maintain regression coverage. |
 
-Local qualification through `8825823b` passed 180 tests. On emulated HP49g+ and HP50g ROMs, Stock DETACH removed library 1023 after hpclang inserted it in HOME order. Both recovered a three-sector Port 2 write with dynamically placed journals and STARTUP preinstalled. Notebook saved and reopened with empty and occupied Port 1. SDK `28ecde6f` reproduced 645 outputs. Branch CI is pending.
+Local M8.0 checks passed for editing new Port 1 records in one launch and handing installation to Stock after C exits. Both HP49g+ and HP50g passed the duplicate-install check. Host tests cover the installed Port 2 library and both batch bindings before staging. All 180 host tests passed. SDK `5aef324b` reproduced 645 outputs. Notebook regression checks passed on all six models in emulation.
 
-PRs #164–#169 merged through `a67c7b39` after all five workflows passed on each branch. The merged trees match the verified branches. [#169 Core](https://github.com/maxmixalex/hpclang/actions/runs/48768530456) matched the local SDK (4310c6a6), 20 Notebook files across six models and both preparation scripts. [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48768530665) passed. Main CI is pending.
+[#170](https://github.com/maxmixalex/hpclang/pull/170) at `784eaa4f` passed Quality and Documentation. Its [Core build](https://github.com/maxmixalex/hpclang/actions/runs/48921502751) matched the local SDK and all 20 Notebook transfer hashes. Objects, Core and Runtime are pending. Main `a67c7b39` includes #164–#169. Core and Runtime are pending there.
 
 ## Scope and retained requirements
 
