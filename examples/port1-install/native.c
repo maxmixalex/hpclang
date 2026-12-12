@@ -30,11 +30,16 @@ static int check_copy(void)
     return found;
 }
 
-static const char *install(void)
+static const char *update_library(void)
 {
     struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
+#ifdef PORT1_UNINSTALL
+    const uint32_t needed =
+        HPCLANG_PORT_REMOVE_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
+#else
     const uint32_t needed =
         HPCLANG_PORT_CREATE_LIBRARY | HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_ATTACH_LIBRARY;
+#endif
     if (hpclang_port_query(1, &info) || (info.available & needed) != needed)
         return "Port 1 unavailable";
 
@@ -43,6 +48,17 @@ static const char *install(void)
     if (stored < 0 || state < 0 ||
         (state && (!stored || hpclang_port_library_is_registered(1, LIBRARY_NUMBER) != 1)))
         return "Check library 1023";
+#ifdef PORT1_UNINSTALL
+    if (!stored)
+        return "Already removed";
+    if ((state & HPCLANG_LIBRARY_HOME_ATTACHED) && hpclang_port_library_detach(1, LIBRARY_NUMBER))
+        return "Still attached";
+    if ((state & HPCLANG_LIBRARY_REGISTERED) && hpclang_port_library_unregister(1, LIBRARY_NUMBER))
+        return "Still registered";
+    if (hpclang_port_library_remove(1, LIBRARY_NUMBER))
+        return "Still stored";
+    return "Removed";
+#else
     if (state & HPCLANG_LIBRARY_HOME_ATTACHED)
         return "Already attached";
 
@@ -60,11 +76,12 @@ static const char *install(void)
     if (hpclang_port_library_attach(1, LIBRARY_NUMBER))
         return "Registered only";
     return "Installed";
+#endif
 }
 
 int main(void)
 {
-    const char *status = install();
+    const char *status = update_library();
     struct hpclang_object *message = NULL;
     if (hpclang_object_create_string((const uint8_t *)status, strlen(status), &message))
         return 1;

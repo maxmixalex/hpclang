@@ -450,8 +450,13 @@ Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment.
 The binding and cached tables remain. Where the port advertises
 `HPCLANG_PORT_UNREGISTER_LIBRARY`, call
 `hpclang_port_library_unregister(port, id)` after detaching to remove the
-binding while keeping the stored copy. Stock can rediscover it on a later
-catalog rebuild. An attached library or the active ARMToolbox returns `EBUSY`.
+binding while keeping the stored copy. On Port 1, unregistration releases
+unused cached table pointers while the catalog still identifies the library.
+A live reference to a cached pointer can give `EBUSY`. If unregistration
+stops after releasing a table, the library remains registered and a later
+attachment can recreate the table pointer. Stock can rediscover a stored
+copy on a catalog rebuild. An attached library or the active ARMToolbox
+returns `EBUSY`.
 
 Registration, unregistration and allocating wrappers move system data.
 On HP49g+ and HP50g, use the current SDK launcher through ARMToolbox 275
@@ -468,7 +473,9 @@ registers it and attaches it to HOME from C. It reports each partial result
 on the stack and can resume with the same library file. The smaller
 `port1_install` launcher prepares the file for a UserRPL program that runs
 `STO` and `ATTACH` after C exits. Follow the matching instructions in the
-example's README.
+example's README. To uninstall this example, use the separate `port1_remove`
+launcher. It checks the exact file, detaches the library, unregisters it
+and removes its Port 1 record. You can repeat it after a partial uninstall.
 
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
