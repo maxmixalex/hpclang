@@ -36,6 +36,20 @@ class SdkDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "missing a public guide"):
             CHECK.check_public_docs(self.package)
 
+    def test_checklist_is_one_complete_c_example(self):
+        page = self.package / "docs/declarative-ui.md"
+        example = self.package / "examples/checklist"
+        shutil.copytree(ROOT / "examples/checklist", example)
+        view = CHECK.ui_guide_example(self.package)
+        (example / "view.h").write_text("/* out of date */\n")
+        with self.assertRaisesRegex(AssertionError, "differs from the installed checklist"):
+            CHECK.ui_guide_example(self.package)
+        for copies in (0, 2):
+            with self.subTest(copies=copies):
+                page.write_text(f"```c\n{view}```\n" * copies, encoding="utf-8")
+                with self.assertRaisesRegex(AssertionError, "one C checklist view"):
+                    CHECK.ui_guide_example(self.package)
+
     def test_examples_are_not_links_but_escape_is_rejected(self):
         page = self.package / "docs/extra.md"
         page.write_text("```cpp\nvalue[index](argument);\n```\n`value[index](argument)`\n")

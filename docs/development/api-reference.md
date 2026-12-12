@@ -89,45 +89,58 @@ available operations. Unknown models return `ENOSYS`; invalid indices or
 descriptor headers return `EINVAL`. Errors leave output unchanged; successful
 queries preserve `errno` and do not read hardware or allocate resources.
 
-| Native port | Models with this port | Implemented operations |
+### Native port operations
+
+Use `hpclang_port_iterator_open/read/close` to enumerate records. Backups
+use exact names in calculator bytes and libraries use numeric IDs.
+`hpclang_port_backup_get` and `hpclang_port_library_get` return owned
+snapshots that survive subsequent edits. Release them with
+`hpclang_object_release`. Port reads require a Stock launch. The HP39
+family uses Aplet storage and has no classic ports.
+
+| Port | Models | Write operations subject to launch and reference checks |
 | --- | --- | --- |
-| 0, main RAM | HP48gII, HP49g+, HP50g | Enumerate, read backups/libraries, create/replace/remove backups |
-| 1, extended RAM | HP49g+, HP50g | Enumerate, read backups/libraries, create backups |
-| 2, Flash | HP49g+, HP50g | Enumerate, read backups/libraries, create/replace/remove backups |
+| 0, main RAM | HP48gII, HP49g+, HP50g | Create backups and libraries. Replace or remove backups and inactive data libraries. Attach and detach registered libraries. HP49g+ and HP50g also support registration and unregistration. |
+| 1, extended RAM | HP49g+, HP50g | Create backups and libraries. Replace or remove self-contained backups and inactive data libraries. Register, attach, detach and unregister supported libraries. |
+| 2, Flash | HP49g+, HP50g | Append backups and libraries, replace records transactionally, mark them deleted and recover interrupted writes. Library edits require an inactive ID. |
 
-Port 0 mutations require valid launcher bounds; Port 1 creation requires the
-newer ERAM ownership extension. A zero free prefix still permits the operation
-to be queried as available: the eventual allocation reports `ENOSPC`. Queries
-do not guarantee valid live mappings, intact data or safe library relocation.
-Port 2 creation checks all six native banks for duplicate names and invalid
-contents before appending into an erased tail. It does not reclaim deleted
-records; insufficient tail space returns `ENOSPC`. A returned write error has
-completed native deleted-slot cleanup. A persistently busy or unrepairable
-Flash chip retains RAM execution rather than returning an unsafe chain to Stock.
-Power-loss/restart recovery and reclamation remain unfinished.
-Port 2 removal validates all six banks and requires a unique matching backup.
-It clears only the native status byte, preserving payload, addresses and owned
-snapshots. Missing names return `ENOENT`; ambiguous names or malformed data
-return `EILSEQ` without writing. Partial deletion is completed under exclusive
-ownership before returning; permanent hardware failure retains RAM execution.
-Deletion does not reclaim space or establish safety for later compaction.
-Port 2 replacement requires an existing unique name and enough erased tail
-space for the complete new record and a 44-byte transaction record. It records
-the intended replacement before writing the new value, then clears the old
-status under one exclusive mapping lease. Incomplete unpublished bodies preserve
-the old value; verified publication can finish the new value even when a write
-acknowledgement fails. Recovery must resolve that outcome before return.
-The old payload and references stay in place. `ENOSPC` never deletes the old
-record to make room, and `ENOENT` never implicitly creates a new name.
-The next SDK read, enumeration or mutation performs recovery of recognized interrupted transactions;
-automatic calculator-startup recovery is not yet implemented. Neither old
-payloads nor retired transaction records are reclaimed.
-HP39 Aplet storage is a separate service, not a native Port 0/1/2 namespace.
+**RAM.** Use the current SDK launcher and check the operation in
+`info.available`. A resident launcher cannot edit its own port. For
+Port 1, `HPCLANG_PORT_EDIT_NEW_RECORDS` covers eligible records added
+during this launch. Check the individual replace and remove flags before
+editing earlier records. A live reference can prevent moving a record.
+Unknown layouts can return `ENOTSUP` and a full port can return `ENOSPC`
+even when the operation is available.
 
-Host regression tests cover all six models, absent contexts, invalid portal
-prefixes and invalid mutation bounds. System-service E2E checks discovery under
-Direct and Stock; object-mutation E2E checks support before exercising writes.
-The expanded discovery checks await CI acceptance.
+Storing a library leaves registration and HOME attachment to the caller.
+See the [library guide](../sdk/getting-started.md#find-a-classic-stock-library)
+for the installation sequence, saved caller requirements and removal.
+
+**Flash.** The runtime checks all six banks before appending. A changed
+record normally needs erased space for its new value and a 44-byte journal.
+An identical replacement reuses the existing record. Deletion leaves the
+payload in place. Opening the port for reading or writing can finish a
+recognized interrupted transaction. Call `hpclang_port2_recover()` to
+request recovery explicitly. Queries and existing iterators leave Flash
+untouched. Explicit recovery alone does not reclaim space.
+
+Replacing a missing backup returns `ENOENT`. An `ENOSPC` refusal preserves
+the original value. Ambiguous names or malformed banks can produce
+`EILSEQ` before deletion. A completed repair can persist even if the
+requested edit then fails. On permanent hardware failure during a Flash
+update, the runtime retains ownership and stays in RAM.
+
+[Automatic recovery](../sdk/getting-started.md#experimental-automatic-space-recovery)
+requires a matching application, installed recovery library and enrollment.
+It can repair interrupted changes on startup and reclaim a deleted suffix
+when an append runs out of space. If the last live record in a bank is a
+backup, replacing it can also reuse deleted space immediately before it.
+Scattered gaps, live references, insufficient RAM or a conflicting earlier
+configuration program can still prevent a write. Handle refusal and check
+the saved value after interruption.
+[Stock tests](validation.md#m8-native-port-acceptance) exercise these paths
+on original ROMs in emulation. Physical Flash timing and endurance remain
+unverified.
 
 ## Time and system services
 
@@ -140,12 +153,13 @@ The expanded discovery checks await CI acceptance.
 | `hpclang_datetime_to_seconds/from_seconds()` | 🧪 | Gregorian years 1–9999, seconds relative to civil 2000-01-01; no UTC/timezone assumption. |
 | `hpclang_datetime_weekday()` | 🧪 | Computed weekday, Sunday=0; does not trust the RTC weekday register. |
 | `hpclang_timer_start/poll/cancel()` | 🧪 | Caller-owned one-shot/periodic events; cooperative polling, missed-expiration counts, cancellation and overflow checks. |
-| `hpclang_sound_play()` | 🧪 | Blocking PWM tone with frequency/duration, cooperative cancellation and restoration of borrowed Timer2/GPIO/IRQ state. |
+| `hpclang_sound_play()` | ✅ | Blocking square-wave tone with a frequency in Hz, duration in ms and optional cancellation. Restores the borrowed timer and output pin. [Six-model tone example](../sdk/getting-started.md#play-a-calculator-tone) |
+| `hpclang_sound_start()`, `hpclang_sound_status()`, `hpclang_sound_stop()` | ✅ | Start an asynchronous tone from the foreground. The replacement flag allows a new request to interrupt the active tone. Status returns 1 while playing, 0 when idle or complete, and −1 on error. Status after completion, stop and runtime exit release resources. |
 | `hpclang_delay_us()` | ✅ | Explicit microsecond busy-wait; returns rather than deadlocking if the clock cannot be sampled. |
 | `hpclang::monotonic_time()` | ✅ | C++23 chrono wrapper returning `std::chrono::microseconds`. |
 | `hpclang::delay()` | ✅ | C++23 chrono duration wrapper. |
 | `hpclang_power_usb_present()` | 🧪 | USB voltage-detect input; does not infer battery percentage, enumeration or actual power-source selection. |
-| `hpclang_power_set_profile/get_profile()` | 🧪 | Owned HOST/ECONOMY policy; economy selects at most 12 MHz, retaining an already slower host setting. Restores the borrowed clock and LCD divider on HOST or runtime cleanup. Local validation is in progress. |
+| `hpclang_power_set_profile/get_profile()` | 🧪 | Owned HOST/ECONOMY policy; economy selects at most 12 MHz, retaining an already slower host setting. Restores the borrowed clock and LCD divider on HOST or runtime cleanup. Accepted on `2988e1de`. |
 | `hpclang_power_cpu_frequency_hz()` | 🧪 | Reads the current CPU frequency in Hz; this is not a battery or power-consumption measurement. |
 | `hpclang_display_contrast_read()` | 🧪 | Stock contrast ordinal 0–15, queried without changing the setting. |
 | `hpclang_display_contrast_set/restore()` | 🧪 | Temporary ordinal 0–15, verified by readback. First change retains the original setting; explicit restore, display end and normal runtime cleanup restore it. No display session is required. Accepted on `41d75dec`. |
@@ -467,7 +481,7 @@ Omitted/zero keeps standard formatting. The legacy parser has its own grammar,
 15-place precision cap and corrected return counts; see the
 [migration guide](../sdk/migration.md). Function addresses and parenthesized
 standard calls bypass the aliases. Stream output retains ordinary binding and
-error flags. This addition is locally validated; remote acceptance is pending.
+error flags. See the [adapter acceptance map](hpgcc-compat.md#current-m84-acceptance-map).
 
 ## Display and surfaces
 
@@ -671,14 +685,13 @@ parent iterator. This metadata extension is formally accepted on `6a7f9a28`.
 numbers from 3, local to each volume. Reverse lookup uses the current volume;
 failure preserves the output pointer. These are not POSIX descriptors, and
 closing/restarting/shutting down releases numbers for reuse. Lookup does not
-refresh media state. Six-model Direct and HP49g+/HP50g Stock emulator checks
-pass locally; remote acceptance remains pending.
+refresh media state. Six-model Direct and HP49g+/HP50g Stock checks cover handle lifetime.
 
-`FSChMode` is implemented locally for open adapter files. It preserves identity,
+`FSChMode` changes the mode of an open adapter file. It preserves identity,
 offset and extent, normalizes APPEND/MODIFY to include WRITE, and flushes before
 changing to READ. Failed transitions retain the old mode. Changing to WRITE does
 not itself truncate. See the [compatibility contract](hpgcc-compat.md#changing-an-open-files-mode)
-and roadmap for native validation and pending CI acceptance.
+and [accepted filesystem coverage](hpgcc-compat.md#current-m84-acceptance-map).
 
 `HP39DIR.000` / `HP39DIR.CUR` describe the external HP39/40G typed transfer/disk protocol, not the calculator's internal object-store root. HP39 internal objects live behind native Stock catalogs/contexts. The private HP39 runtime uses the real Stock model rather than one generic HOME namespace: Aplets are native DORRP snapshots below `'apletdir`, Program/Note bodies use the current `PGMCXT` / `NOTESCXT` directories, and Aplet Variables use the current `ApletVars#` schema plus native recall/type/store descriptors. Descriptor-driven Variable recall now quotes the genuine extended variable ID and invokes Stock `@`; no generic HOME/current mapping or public HP39 catalog hierarchy is claimed.
 
@@ -772,8 +785,9 @@ state/ownership tests and packaged-font pixel checks. Display E2E exercises
 the adapters directly alongside the earlier clean-API witnesses. All six
 Direct and Stock targets pass locally, including
 independent LCD checks. Five original HPGCC 1.1 graphics examples also run on
-HP50g Direct with explicit test-entry/input-wait adaptations. Broader historical
-input/application acceptance remains open.
+HP50g Direct with explicit test-entry/input-wait adaptations. The
+[acceptance map](hpgcc-compat.md#current-m84-acceptance-map) distinguishes
+original applications, adapter coverage and required migrations.
 
 ## Keyboard: detailed progress
 
@@ -794,10 +808,8 @@ models, plus simultaneous-key release and already-held-key waits. Sanitizer
 and ARM compilation checks pass. The System Services E2E exercises all 60
 physical inputs, classic/HP39 modifier mappings and held combinations, then
 uses delayed electrical transitions to exercise all three blocking APIs while
-checking that the RTC tick configuration is preserved. All six Direct models
-and all six Stock models pass this full flow locally before integration with main;
-after integration, all 82 host targets, the ARM fixture build and HP39g+ Direct
-with its independent physical-input oracle pass. Formal CI is pending.
+checking that the RTC tick configuration is preserved. Six-model Direct and Stock coverage is
+part of [M8.4 acceptance](hpgcc-compat.md#current-m84-acceptance-map).
 ARM declaration checks match
 all seventeen declarations from 1.1 and 2.0, and eleven from 1.0.3; the latter's
 `char keyb_getkey` becomes `int` in the selected 1.1/2.0 contract. Mixed inclusion
@@ -841,7 +853,7 @@ Historical `hpsys.h` mixes time, clock control, interrupts, LCD state, address m
 | --- | --- | --- |
 | elapsed time/delay | `sys_updateTimer`, `sys_sleep`, `sys_waitTicks`, `sys_waitRTCTicks` | ✅ Clean monotonic service. `hpsys.h` adapts nanosecond stopwatch accumulation, millisecond sleep and 750 kHz tick delay. The three RTC tick adapters use an owned configurable hardware divider, coalesced pending indications and normal-exit/`_Exit` restoration. Runtime and Quality CI accepted on `413e5891`, including all six Direct/Stock targets. |
 | RTC wall clock | `sys_RTC_seconds`, `sys_delta_seconds`, `sys_tm_RTC` | ✅ Civil read/set/conversion and computed weekday. `hpsys.h` adapts seconds-of-day and midnight-wrapped differences; `sys_tm_RTC` returns standard `struct tm`, with computed weekday/year-day and unchanged output on failure. Runtime and Quality CI accepted on `413e5891`, including all six Direct/Stock targets. |
-| clock speed | `sys_slowOn/off`, `sys_clksave/restore` | ✅ Typed HOST/ECONOMY policy preserves PLL/bus setup and restores borrowed clocks, accepted on `2988e1de`. `sys_slowOn/Off` now select these profiles; all six Direct/Stock adapter checks and installed-SDK acceptance pass locally; formal CI is pending. Raw `sys_clksave/restore` remains unimplemented. |
+| clock speed | `sys_slowOn/off`, `sys_clksave/restore` | ✅ Typed HOST/ECONOMY policy preserves PLL/bus setup and restores borrowed clocks, accepted on `2988e1de`. `sys_slowOn` and `sys_slowOff` select these profiles. Raw `sys_clksave/restore` remains unimplemented. |
 | interrupt/timer hardware | `sys_int*`, `sys_setupTimers` | ✕/↪ backend ownership detail. |
 | LCD hardware state | `sys_lcd*`, `setDisplayPlane` | ↪ Owned display sessions restore LCD configuration and manage physical grayscale. |
 | virtual/physical mapping | `sys_map_*` | ✕ canonical application API. |
@@ -884,7 +896,7 @@ HPGCC 1.1 exposes about fifty `saturn.h` functions plus 29 `satdir.h` functions.
 | --- | --- | --- |
 | `struct hpclang_object` | ✅ opaque owned snapshot | ARM-side immutable copy of a proven-bounded native object; no Saturn pointer escapes the runtime |
 | `hpclang_catalog_list/get/put/remove()` | M7.3j accepted (`6a7f9a28`) | HP39 Stock Program/Note text catalogs; owned names and body snapshots, create/replace/upsert modes, native compilation/editor record maintenance. Names are 1–19 calculator bytes; Program `Editline` is protected. These are distinct from Aplet Variables and HOME directories. |
-| Port 0 / Port 1 / Port 2 | 🧪 M8.0 in progress | Port 0 metadata enumeration and owned backup/library reads have local Stock coverage on the three classic models. `hpclang_port_iterator_open/read/close`, `hpclang_port_backup_get` and `hpclang_port_library_get` expose no native addresses. `hpclang_port_backup_create/replace/remove` provide exact-name backup mutation; the grow/shrink/read/remove flow passes local Stock tests on HP48gII, HP49g+ and HP50g. Live references retain the old record; operations requiring relocation of a preceding library return `ENOTSUP`. A three-launch backup lifecycle also passes locally on all three classic models. HP49g+/HP50g Stock also passes Port 1 enumeration and backup readback across all three launches; owned library reads have host coverage. Port 1 backup creation also passes both models across relaunches and independent native RPL recall, using launcher-owned memory bounds. Port 2 owned enumeration and backup/library reads now pass HP49g+ and HP50g Stock across all three launches, including absence of natively purged backups. Port 2 backup creation, replacement and removal use whole-port preflight, synchronous status cleanup and durable journaled replacement; independent three-launch Stock clients cover native recall, deletion and same-name recreation. `hpclang_port_library_create(port, snapshot)` stores a CRC-validated library record in Port 0, launcher-owned Port 1, or validated erased Port 2 space on HP49g+/HP50g, without registering or attaching it; duplicate IDs in that port return `EEXIST`. All three ports pass native RCL and relaunch acceptance locally. `hpclang_port_library_replace(2, snapshot)` replaces an unregistered, unattached library by number using a durable transaction. `hpclang_port_library_remove(2, id)` hides an inactive Flash library while retaining its payload. Port 0 can replace or remove an inactive data library when earlier library records stay in place. On HP49g+/HP50g, a launcher with a writable Port 1 window and saved execution PC can replace or remove self-contained backups and inactive data libraries across launches. Live references can block an edit. Check `info.available` for the specific operation. Port 1 resident applications built with `hpclang_target_port1_resident` have read access and cannot mutate Port 1 records. Automatic Port 2 reclamation remains pending. HOME CRUD does not imply port support. |
+| Port 0 / Port 1 / Port 2 | [Model and launcher support](#native-port-operations) | Call `hpclang_port_query` before use. Iterators expose metadata and owned snapshots survive subsequent edits. [Validation](validation.md#m8-native-port-acceptance) |
 | `hpclang_object_kind()` / `release()` | ✅ | Stable coarse semantic class and explicit ARM-side lifetime |
 | `hpclang_object_create_character()` | ✅ | Construct an owned calculator CHARACTER object without exposing its native prologue |
 | `hpclang_object_create_string()` | ✅ | Construct an owned classic calculator DOCSTR from explicit-length raw calculator bytes; embedded zero bytes are preserved and no UTF-8 transcoding occurs |
@@ -943,13 +955,13 @@ does not require it, hpclang implements it as the clean-core **M7.3f**
 write/delete slice.
 
 **M7.3a–j are accepted for their implemented scope and approved limitations.**
-Native port services and broader parity follow-ups remain in [Roadmap](roadmap.md).
+The [roadmap](roadmap.md) tracks native port and application acceptance separately.
 
 ## KOS, raw syscalls and widgets
 
 The raw nine-function `syscall.h` surface is declaration-stable across all four historical generations examined. It remains useful evidence but is not a good canonical application API because it exposes stock calling conventions directly.
 
-Status: no canonical raw-syscall API. Required host services stay behind typed hpclang services; compatibility wrappers can be considered in M8.
+Use typed hpclang services for host operations. The installed `kos.h` adapts tone requests and completion checks. The [migration guide](../sdk/migration.md) covers calls that need source changes.
 
 HPGCC 1.1/2.0 window adapters are implemented over hpclang's input, timing and
 HPG services, with their persistent ownership and synchronous event contracts.
@@ -970,20 +982,12 @@ Classifying a historical signature as Migration/Unsupported does not waive its u
 
 Binary compatibility with old HPGCC executables is not a goal. HPGCC3 custom-ROM/ROMLIB ABI is not an hpclang target.
 
-## Near-term API order
+## Application development
 
-Based on historical stability, current implementation, and remaining dependencies:
-
-1. ✅ owned 2/4/16-level surfaces, geometry and blit;
-2. ✅ six-model physical keyboard identity/event core;
-3. ✅ calculator-native font borrowing plus generated custom-font package with `STATIC_AUTO`, `STATIC_EXPLICIT`, and `FULL`;
-4. ✅ hp4950 standard-C stream storage through picolibc;
-5. ✅ exhaustive Direct Font Gallery plus HP50g and HP48gII compact Stock live-native controls; font implementation/evidence closure is complete;
-6. ✅ M7.2d filesystem source adapters over the now-owned HP49g+/HP50g FatFs core;
-7. M7.3a–e read/stack/adapters are accepted by historical Runtime #338; M7.3f mutation is also accepted. Complete M7.3g–j directory, persistence, composite and namespace capabilities next;
-8. only after the corresponding clean services are stable, begin broad HPG/keyboard/system compatibility headers and the renderer-agnostic declarative UI layer.
-
-This preserves the dependency direction: historical HPGCC APIs are implemented on top of a coherent hpclang core, not used to define that core.
+Use the [SDK guide](../sdk/getting-started.md) for a first program,
+[declarative C UI](../sdk/declarative-ui.md) for interactive applications
+and the [migration guide](../sdk/migration.md) for HPGCC projects.
+The [roadmap](roadmap.md) records the accepted milestones and deferred research.
 
 ### Keyboard action boundary
 

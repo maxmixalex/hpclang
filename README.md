@@ -2,46 +2,50 @@
 
 hpclang is an LLVM-native SDK for the ARM-based HP graphing calculators. It uses one ARMv4T/AAPCS32 application ABI and one common runtime across six calculator profiles.
 
-The implementation is organized into three platform families:
-
-- `hp39`: HP 39g+, HP 39gs, HP 40gs;
-- `hp48`: HP 48gII;
-- `hp4950`: HP 49g+, HP 50g.
-
-Applications are packaged as model-independent HPC1 images. Calculator-specific code handles the native package format, memory setup, stock-system launcher, and return path.
+The same C or C++ application can target HP39g+, HP39gs, HP40gs, HP48gII,
+HP49g+ and HP50g. The default build produces a shared HPC1 image and a
+launcher for each model. A model-specific build can reduce memory use.
 
 ## Build your first application
 
-Download the `verified-sdk` artifact from a successful main build, then follow the SDK guide to unpack it and build the external `hello` example for your calculator. The archive contains the runtime, headers, CMake files and examples. The build uses the Arm Toolchain for Embedded. [Main SDK builds](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess) · [Getting started](docs/sdk/getting-started.md)
+Download `verified-sdk` from a [successful main build](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess).
+The [SDK guide](docs/sdk/getting-started.md) lists the Arm Toolchain for Embedded requirements and explains how to unpack the SDK and build Hello in C and C++.
+Each example displays its greeting for about two seconds and returns to the calculator OS.
 
-Experimental Notebook downloads are available in successful **CI / Core runtime** runs. HP 39g+, HP 39gs and HP 40gs each have a four-file Aplet. The HP 48gII archive contains HOME and Port 0 launchers. On HP 49g+ and HP 50g Stock 2.15, use the download directly with an empty Port 1 or prepare its data file for a known occupied layout. See the [model-specific download and transfer instructions](examples/notebook/README.md).
+| Try next | What to look for |
+| --- | --- |
+| [Tone](docs/sdk/getting-started.md#play-a-calculator-tone) | Change the frequency and duration of a beep. The guide shows how to build it for HP39gs. |
+| [Checklist in C](examples/checklist/README.md) | Check a row with Enter, then reverse the list with **2**. [Stable keys](docs/sdk/declarative-ui.md#a-checklist-with-stable-keys) keep the focus on the same item. |
+| [C device manager](examples/declarative-ui/README.md) | Connect a simulated device, retry a scan and change the waveform. |
+| [C++ counter](examples/declarative-ui-cpp/README.md) | Add, reset and quit using the keyboard. |
+| [HPGCC window](examples/hpgcc-window/README.md) | Press a digit to move the animated rectangle. ON exits early. |
+| [Notebook](examples/notebook/README.md) | Download an experimental app for your model from a successful **CI / Core runtime** run. Check the storage requirements before transferring it. |
+
+For HP39g+, HP39gs or HP40gs, [prepare the Aplet resources](docs/sdk/getting-started.md#package-an-hp39-aplet) separately.
+Hello, Checklist, the other UI examples, the HPGCC window and Tone use `HP39_APLET_ASSETS` for regular Aplets. Open the model folder in your transfer client and keep `footprint.json` on the computer.
+For HP48gII, HP49g+ and HP50g, follow the [launcher setup](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g).
+
+The independent [Notebook download](examples/notebook/README.md#install-on-the-calculator)
+uses four files on HP39/40 and offers HOME and Port 0 launchers on HP48gII.
+On HP49g+ and HP50g with Stock 2.15, check Port 1 first. The default download
+assumes an empty port. Follow the preparation instructions for an occupied port.
 
 ## Validation
 
-All six models have Direct runtime evidence. HP 39gs also passes the canonical runtime on real hardware.
+All six models have Direct and original-ROM USB launch and return tests in emulation.
+HP39gs also has a physical runtime and return check.
+Native storage capabilities vary by model and launcher. [Automatic Port 2 recovery](docs/sdk/getting-started.md#experimental-automatic-space-recovery)
+is opt-in on HP49g+ and HP50g. Flash timing and endurance on physical devices remain unverified.
 
-HP 39g+ uses a verified real-machine D1.55 full-NOR fixture. All six models
-pass canonical original-system USB launch and Direct runtime E2E. The separate
-Storage and Font Gallery workflows also pass on the accepted integration head;
-their Stock tests retain SD and UART/SD paths. See
-[Validation](docs/development/validation.md) for the formal acceptance records.
-USB transport implementation is complete;
-repeated-run performance benchmarking is tracked independently in
-[Stock USB transport](docs/development/stock-usb-transport.md).
-
-The ALG/RPN setup and keyboard readiness fixes passed the Quality gates at
-`fdcd38b7`. Main completed M7.3f at `d1dd4688`. For the current M8 status,
-including native port services and application release qualification, see the
-[development roadmap](docs/development/roadmap.md).
+See the [roadmap](docs/development/roadmap.md) for milestone status and
+[validation](docs/development/validation.md) for the release checks.
 
 ## Development documentation
 
-The current documentation is an internal Development site built with Zensical:
-
-- source: [`docs/`](docs/);
-- configuration: [`zensical.toml`](zensical.toml);
-- published site: <https://maxmixalex.github.io/hpclang/>;
-- API progress/parity: [`docs/development/api-reference.md`](docs/development/api-reference.md), including HPGCC 1.0.3 / 1.1 / 2.0 SP2 / HPGCC3 comparison.
+The [documentation site](https://maxmixalex.github.io/hpclang/) includes
+[API and HPGCC coverage](docs/development/api-reference.md) for HPGCC 1.0.3,
+1.1, 2.0 SP2 and HPGCC3. Zensical builds the site from [docs/](docs/) and
+[zensical.toml](zensical.toml).
 
 Historical HPGCC source is used as implementation evidence only. A normal hpclang build does not depend on GCC, historical HPGCC runtime objects, or a replacement calculator ROM.
 

@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(hpclang_checklist LANGUAGES C ASM)
+find_package(hpclang CONFIG REQUIRED)
+hpclang_add_application(checklist main.c)
+hpclang_target_launchers(checklist APLET_NAME "Checklist")
+set(ascii)
+foreach(codepoint RANGE 32 126)
+    list(APPEND ascii ${codepoint})
+endforeach()
+hpclang_target_font(checklist NAME checklist_font FONT @mini
+    MODE STATIC_EXPLICIT CODEPOINTS ${ascii} FALLBACK 63)

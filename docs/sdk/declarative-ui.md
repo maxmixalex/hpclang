@@ -1,86 +1,91 @@
-# Declarative UI: declaration core
+# Declarative UI in C
 
-The accepted M8.2 core provides bounded declaration storage, node identity,
-row/column layout, button actions, focus traversal, controlled text edits and
-model-aware physical-key routing, revision-driven canvas callbacks and damage
-tracking and bounded asynchronous effects. A surface/font renderer and integrated
-loading/error/retry application passed six-model Direct and Stock acceptance,
-and its C implementation is integrated into main at `a7692b4b`. The C++ helpers
-and compact-storage changes below also pass formal CI and are integrated at `e6f04dbd`.
-The reviewed C interface is accepted for M8.2/M8.3 under the resource scope
-approved on 2026-11-14. This is source/API acceptance, not a cross-version
-binary-layout guarantee.
+A view describes the current model. When a key or an asynchronous result
+changes the model, declare the view again. Stable keys keep focus on the same
+item when a list changes. A renderer measures and draws the view using the
+chosen fonts and theme.
 
-Node metadata is selected by `kind`: read `capacity`, `cursor` and `anchor`
-for inputs; `paint`, `canvas_state` and `revision` for canvases; and `value`
-for toggles. These fields share storage rather than reserving every component's
-state in every node. Rebuild applications and custom renderers together with
-the SDK when upgrading this evolving UI interface.
+Start with `examples/checklist` in the installed SDK. Its README gives the
+build commands. Press **Enter** to check the first item, then **2** to
+reverse the list. The outline and checkmark move together. Press **ON** to
+return to the calculator. See the [SDK guide](getting-started.md#build-the-c-and-c-examples)
+for the toolchain and transfer steps.
 
-The full device-manager pool (48 nodes, 512 text bytes and one effect) now
-uses 13,692 bytes on ARM, down from 16,764. Layout phases reuse temporary
-fields and derive transparent-scope ancestry from the declaration chain.
-The complete C++/C UI fixture passes a local Direct experiment with its writable
-arena limited to 32 KiB, including both display pages, theme/native-font changes,
-physical input and independent pixel checks. This experiment does not replace
-Stock acceptance. The production build now also passes all six Direct and all
-six Stock targets with independent state, waveform, theme and font checks.
+For a larger program, try the `examples/declarative-ui` device manager.
+Connect a simulated device, edit the filter, retry a failed scan and reverse
+the list. Its `main.c` handles the display, keyboard and event loop. Its
+`app.c` declares the view and updates the model.
 
-The installed `examples/declarative-ui` application combines these interfaces
-into the original device-manager patterns. It uses two status-card instances,
-conditional connection controls, a controlled filter, keyed insertion/reversal,
-a simulated asynchronous scan with failure/retry/cancel, and a revision-driven
-waveform. Its host flow test exercises the actual application update/view code.
-The example's `demo_renderer` keeps palette/font selection outside its view and
-update functions. Build options select an inverted palette and a native default
-font with an explicit packaged fallback. Host flow tests run both palettes at
-2/4/16 levels and replace the renderer without losing the focused node's lifetime.
-The calculator test adds a second-theme LCD checkpoint, independently checks
-the surrounding UI's inverse pixels and the unchanged custom canvas, then
-continues keyboard-driven scan/cancel actions with the replacement renderer.
-An additional checkpoint switches to the native default font when accessible,
-or keeps the packaged fallback otherwise. Its verifier checks the waveform's
-new position after font-dependent measurement; Stock must expose its native
-eight-row font. These font/theme checks pass locally on all six Direct and all
-six Stock models, followed by further keyboard actions and normal system return.
-The installed SDK builds its ARM image and all six model launchers. The complete
-application flow passes Direct and Stock execution on all six models with
-electrical key injection, display checkpoints and normal return. UI is included
-in the shared Runtime E2E suite matrix; its independent verifier checks captured
-states and waveform sample coordinates. These UI jobs passed in
-[Runtime CI on `a18302a3`](https://github.com/maxmixalex/hpclang/actions/runs/38410381089).
-The broader memory/update-cost acceptance remains open; the measured example
-pool and the limits of emulator timing evidence are documented below.
+## A checklist with stable keys
 
-An application owns its model and describes the current view with ordinary C
-functions, loops and conditions. Separate component instances scope their keys:
+The example's `view.h` takes an initialized context, a surface
+renderer with style 0 and a viewport in pixels. Each item has a permanent ID,
+a label and a checked value of zero or one.
 
 ```c
-#include <hpclang/ui.h>
+#include <hpclang/ui-surface.h>
 
-struct item { uint32_t id; const char *title; };
-
-static void ItemList(struct hpclang_ui *ui, uint32_t key,
-                     const struct item *items, size_t count)
+struct item
 {
-    HPCLANG_UI_WITH(ui, key, HPCLANG_UI_COMPONENT, 0) {
-        HPCLANG_UI_WITH(ui, 1, HPCLANG_UI_COLUMN, 0) {
-            for (size_t i = 0; i < count; ++i) {
-                HPCLANG_UI_WITH(ui, items[i].id, HPCLANG_UI_KEY, 0) {
-                    hpclang_ui_text(ui, 1, 0, items[i].title);
-                }
-            }
-        }
+    uint32_t id;
+    const char *label;
+    int checked;
+};
+
+enum
+{
+    CHECK_ITEM = 1
+};
+
+static void item_row(struct hpclang_ui *ui, const struct item *item)
+{
+    HPCLANG_UI_WITH(ui, item->id, HPCLANG_UI_COMPONENT, 0)
+    {
+        struct hpclang_ui_action action = {CHECK_ITEM, item->id};
+        hpclang_ui_toggle(ui, 1, 0, item->label, item->checked, action, 1);
     }
+}
+
+static int checklist_view(struct hpclang_ui *ui, struct hpclang_ui_surface *renderer,
+                          struct hpclang_ui_rect viewport, const struct item *items, size_t count)
+{
+    if (hpclang_ui_begin(ui))
+        return -1;
+    HPCLANG_UI_SCOPE(hpclang_ui_scroll_begin(ui, 1, 0, viewport.height))
+    {
+        for (size_t i = 0; i < count; ++i)
+            item_row(ui, &items[i]);
+    }
+    if (hpclang_ui_layout(ui, viewport, hpclang_ui_surface_measure, renderer)) {
+        hpclang_ui_abort(ui);
+        return -1;
+    }
+    return hpclang_ui_commit(ui);
 }
 ```
 
-Call `ItemList(ui, 10, ...)` and `ItemList(ui, 20, ...)` to create independent
-instances. Use persistent item IDs, not their current positions. Inserting or
-reversing the list preserves surviving node IDs. A same-key kind change creates
-a new lifetime, as does removal followed by reappearance in a later frame.
-Styles are opaque numeric inputs for the selected renderer; this core assigns no
-font, color or widget appearance.
+For three items labeled `Keys`, `Cable` and `Notebook`, a configuration of
+`{7, 20, 0}` fits exactly. The scroll container uses one node. Each row uses
+one component and one toggle. The labels take 20 bytes including their
+terminators. The installed program reserves 64 text bytes so you can edit
+the labels. Increase the capacities for more items or longer labels.
+
+1. Call `checklist_view` with distinct item IDs. Each component has its own
+   local key 1 for its toggle. Reordering the array preserves the focused
+   item. Removing a row and adding it back later gives it a new lifetime.
+2. On success, [render and publish](#surfacefont-renderer) the committed view.
+   Feed keyboard events to `hpclang_ui_key`. Up and Down move focus. Enter
+   proposes a change.
+3. For an `HPCLANG_UI_CHANGE` event with `event.action.type == CHECK_ITEM`,
+   find the item by `event.action.arg` and set its `checked` field to
+   `event.value`. Call `checklist_view` again. To reject the proposal,
+   redeclare the unchanged model.
+
+The declaration calls record the first error. For example, duplicate item IDs
+lead to `EEXIST` at layout and the view aborts the candidate. The last committed
+tree stays available. See [storage and frame boundaries](#storage-and-frame-boundaries)
+for sizing and [asynchronous effects](#asynchronous-effects-and-cleanup) for
+work that must continue between frames.
 
 ## Storage and frame boundaries
 
@@ -105,16 +110,22 @@ out-of-order scopes report `EINVAL`. Starting a second frame reports `EBUSY`
 without aborting the existing declaration. Lifetime/frame counters reject
 overflow rather than allowing stale identities to alias new ones.
 
-The implementation compares complete parent lifetime/key/kind relationships;
-it does not use hash equality as proof of identity. Reconciliation currently
-uses bounded linear scans, with quadratic worst-case work in the configured
-node count. Target memory/update budgets remain an M8 acceptance task.
+The implementation compares the parent lifetime, key and kind. A change of
+kind creates a new lifetime even when the key stays the same. Reconciliation
+uses linear scans with quadratic worst-case work in the configured node count.
+See [workload measurements](#memory-and-update-costs) when choosing a capacity.
 
 `hpclang_ui_node_count` and `hpclang_ui_node_at` expose the accepted declaration
 in traversal order. Node IDs are lifetime tokens; a parent ID of zero denotes
 the root. Text is copied into the context. Returned pointers remain valid until
 the next successful commit or reinitialization. Declaring the view does not
 draw, run asynchronous work or modify the application's model.
+
+The node's `kind` determines which shared fields are valid. Read `capacity`,
+`cursor` and `anchor` for inputs, `paint`, `canvas_state` and `revision` for
+canvases, and `value` for toggles. Rebuild applications and custom renderers
+together when upgrading the SDK. The source interface is supported, but the
+binary layout can change.
 
 ## Scope control flow
 
@@ -129,9 +140,8 @@ application performs nonlocal recovery, explicitly abort the candidate before
 starting another. Cleanup handles from a discarded frame cannot close scopes
 belonging to a newer frame.
 
-Host tests exercise independent components, insertion/reversal, removal,
+Host tests exercise independent components, insertion, reversal, removal,
 kind changes, duplicate keys, interruption, storage exhaustion and recovery.
-This establishes declaration behavior, not calculator UI/rendering acceptance.
 
 ## Layout and button actions
 
@@ -340,9 +350,13 @@ when switching back to a previously used renderer or after exposure. Destroy
 the renderer after callbacks finish; it does not own the UI or display session.
 Host pixel tests cover all three level counts, canvas confinement, partial
 updates, failed-frame retry, complete-page copying, input selection and an
-inverted theme. Six-model execution and low-memory acceptance pass, with the UI
-Runtime CI jobs accepted on `a18302a3`. Broader memory/update budgets remain
-part of the renderer milestone's outstanding acceptance work.
+inverted theme. The device manager keeps palette and font selection outside
+the view. The calculator tests switch themes, verify the unchanged custom
+waveform and continue keyboard interaction with the replacement renderer.
+They also switch to the native default font where available and check the
+waveform position after layout with the new metrics.
+
+## Memory and update costs
 
 The maintained UI workload's resource checks are CI-accepted in
 [PR #33's Runtime run](https://github.com/maxmixalex/hpclang/actions/runs/43130132986)
@@ -432,8 +446,8 @@ arena and 22,976-byte heap capacity; ordinary peak heap extents are 18,892 and
 pixel checkpoints and normal system return pass. This is an application mapping
 budget: the legacy launcher still reserves its original Stock page pool, and
 the observation does not measure peak stack use or prove an installation-space
-minimum. CI acceptance of this bounded application workload is recorded above;
-whole-system admission remains open.
+minimum. The accepted budget covers the supported application workload.
+Worst-case memory use across all of Stock remains a separate research topic.
 
 The maintained UI E2E target declares that 36 KiB ceiling in CMake. Its ordinary
 repository build consumes the same generated launcher arguments as SDK builds,

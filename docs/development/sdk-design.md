@@ -252,6 +252,12 @@ Historical `saturn.h` / `satdir.h` APIs are adapters above this model. Raw addre
 
 ### Independent recovery envelope
 
+The experiments in this section trace the recovery design from a standalone
+test program to a registered startup library. Open items in the early
+experiments describe those builds. For the supported installation and
+reclamation sequence, see the [application recovery library](#application-recovery-library-on-hp49g-and-hp50g)
+and [Port 2 guide](../sdk/getting-started.md#experimental-automatic-space-recovery).
+
 `tools/package-recovery.py` is an internal HP49g+/HP50g Stock recovery packager. It
 wraps a trusted position-independent ARM-entry binary in a self-copying RPL CODE
 object without invoking Library 275. This is separate from the installed SDK's
@@ -1851,28 +1857,38 @@ nor proves that all opaque references in the snapshot are safe to move.
 
 Capabilities describe genuine model/platform differences such as display geometry, stream storage, object services, or transfer mechanisms. They must not become a substitute for clean platform implementations.
 
-## Declarative UI core (planned)
+<a id="declarative-ui-core-planned"></a>
 
-hpclang should include a small **renderer-agnostic declarative UI engine**, not a fixed calculator theme or widget skin. The intended application model is:
+## Declarative UI core
+
+The installed [C checklist view](../sdk/declarative-ui.md#a-checklist-with-stable-keys)
+shows how stable keys preserve focus. The device manager adds effects, controlled
+input and a custom canvas. Both use the same update loop.
 
 ```text
 View = f(Model)
 event -> update(Model) -> declare View again -> reconcile by stable key
 ```
 
-The clean core may own stable node identity, keyed reconciliation, deterministic row/column layout, focus and keyboard navigation, event/action routing, controlled-input state, explicit async state/effect hooks, dirty-region tracking, and a bounded custom-canvas node. Ordinary C functions remain sufficient for component composition; the implementation should remain compatible with fixed-capacity pools and predictable ARM920T memory/time budgets rather than requiring a desktop-style heap-retained object graph.
+The core owns node identity, layout, focus, keyboard navigation, edit proposals,
+effect lifetimes and damage tracking. Fixed pools keep declaration storage
+predictable. Ordinary C functions compose components.
 
-The core must **not** freeze visual policy. Style identifiers are renderer/theme inputs rather than pixel definitions. Widget chrome, fonts/colors, native calculator appearance, and final rasterization belong to a backend above the layout/logic engine. A downstream project such as 39gsX can therefore implement a renderer/theme matching the independently reverse-engineered HP39 native UI while another environment can render the same declarative tree differently.
+The renderer chooses fonts, colors and widget appearance from style IDs.
+A downstream project such as 39gsX can supply its own HP39 theme without
+changing the model or input flow. An application can also paint a canvas within
+the bounds assigned by layout when its revision changes or the region needs
+repainting. The [HPGCC window adapters](hpgcc-compat.md#win-widgetevent-library)
+retain their own control and event interfaces.
 
-A canvas/custom-paint escape hatch is part of the boundary: declarative layout owns the node and its bounds, while application/backend code performs specialized drawing only when the node revision changes or its region is damaged. Historical HPGCC `win*` compatibility may later target this engine where useful, but the legacy widget model does not define the canonical UI API.
-
-The C declaration, layout, focus and renderer contracts below are accepted for M8.2/M8.3 after the 2026-11-14 supported-workload audit. Cross-version binary layout remains outside this source/API contract.
+M8.2 and M8.3 cover the C source interface and the
+[measured workload](../sdk/declarative-ui.md#memory-and-update-costs).
+Rebuild custom renderers with the SDK when upgrading.
 
 ### Declarative application contract
 
-The maintainer's original application sketch establishes the following behavior
-for the planned engine. The example names describe the intended use; they do
-not freeze public API spelling or turn illustrative platform code into an ABI.
+The original sketch establishes the application behavior below.
+The [sketch review](#c-application-sketch-review) maps it to the public API.
 
 - **Declaration in ordinary C:** `AppView(ui, const_model)` describes the desired
   view with nested row/column/component scopes, ordinary `if/switch`, and loops.
@@ -1903,11 +1919,11 @@ not freeze public API spelling or turn illustrative platform code into an ABI.
   Frame requests can be coalesced, and reconciliation/layout precede painting
   only the damaged regions.
 
-The sketch's `UI_SCOPE` uses a `for` increment to close a scope. That alone does
-not close it on `break`, `return` or `goto`. Before accepting a C declaration
-syntax, specify and test its supported control flow, balanced-scope validation
-and failed-frame recovery. An interrupted or over-capacity declaration must not
-silently corrupt the last accepted tree. Public macro spelling remains open.
+The sketch used a `for` increment to close each scope. The public
+`HPCLANG_UI_SCOPE` and `HPCLANG_UI_WITH` macros also use Clang cleanup so
+`break`, `return` and outward `goto` close scopes. The caller decides whether
+to commit or abort the frame. A failed declaration preserves the last committed
+tree. See [scope control flow](../sdk/declarative-ui.md#scope-control-flow).
 
 The illustrative native surface is RGB565 and the canvas includes a pointer
 callback. The six calculator targets require their real monochrome/grayscale
@@ -2101,6 +2117,12 @@ Before offering a future independent replacement for application use:
    retirement. A default change requires its own explicit decision and evidence.
 
 ### Startup resource admission
+
+This section records how the launcher and the validation checks evolved.
+Statements about pending CI refer to the experiment being described.
+The [resource scope](roadmap.md#approved-resource-scope-2026-11-14)
+and [workload measurements](../sdk/declarative-ui.md#memory-and-update-costs)
+record the accepted application budgets and the remaining research.
 
 The wrapper's native request word is `0x0fc00000`, not a byte count. The
 Launcher V3 format in HPGCC 1.1's `ARMToolbox/LibFmt.txt` and HPGCC 2.0 SP2's
@@ -2580,20 +2602,17 @@ Current C++23 validation includes templates/concepts/lambdas/constexpr, `std::ar
 
 Exceptions, RTTI, threading, locale-heavy facilities, iostream/file streams, and `std::filesystem` are separate capabilities and are not claimed without dedicated runtime support.
 
-## Current dependency order
+## SDK dependencies
 
-The clean-core order is now:
+The declarative UI and HPGCC adapters share the device, clock, keyboard,
+display, font and object services. Stream I/O uses the HP49g+/HP50g storage
+backend. Native port operations also depend on the launcher and record
+ownership. Check [availability](api-reference.md#native-port-operations)
+before enabling a command.
 
-```text
-device/capability facts
-+ monotonic time
-+ physical keyboard/events
-+ display/software surfaces
-+ native/generated fonts and UTF-8 text
-+ hp4950 standard stream I/O
-```
-
-M7.1 font architecture, asset curation, native-ROM census, keyboard/runtime return evidence, and validation are complete: the final bitmap catalog is **245 faces / 1,639,485 glyph mappings / 3,472 assembly sources**, Font Assets #24 is clean, Runtime #135 is fully green, and Gallery #112 is fully green. M7.2 byte-stream storage is complete with Storage #53 / Core #254. M7.3a–j object services, including directories, composite objects, Aplet-owned persistence/Reset and native catalogs, are accepted, as are M7.4 common system services and M7.5 display/runtime services. Text/numeric/console behavior and media-change services are accepted, including four SD volumes and stable card identity on `7303a3d6`. Overall M7 is accepted at functional head `2988e1de`, including the capability ledger, timed historical client, owned CPU power policy and ordinary application termination. See [final acceptance](validation.md#m7-final-acceptance). The individually approved native Port 0/1/2, whole-calculator reset and reliable serial-number follow-ups remain on the [roadmap](roadmap.md).
+[M7 acceptance](validation.md#m7-final-acceptance) records the service
+foundation. The [roadmap](roadmap.md) separates native port acceptance from
+the deferred reset and serial number research.
 
 ### Stock UI lifecycle CI evidence
 
@@ -2603,10 +2622,9 @@ and Stock status and runs even after a failed execution; an incomplete or failed
 run cannot produce a successful report. Raw captures and proof reports are
 uploaded with the existing UI evidence. Other suites remain unchanged.
 
-All six local UI runs pass independent pixels, stack/heap observations, stage
-pool checks and lifecycle validation. Their 79 snapshots replay against saved
-proofs, and the exact workflow commands pass all six positive cases plus
-missing-return, report-preservation and inactive-suite controls. Evidence:
-`/work/oct26-ui-lifecycle/final-audit.json` and
-`/work/oct26-ui-lifecycle-workflow-matrix.json`. Peak bounds, complete physical
-accounting and remote CI acceptance remain separate requirements.
+The original six-model local run captured 79 snapshots. The tests also
+check missing returns, preservation of failure reports and inactive suites.
+[Runtime CI](https://github.com/maxmixalex/hpclang/actions/runs/43130132986)
+accepted the supported UI workloads. These measurements cover application
+launch, interaction and return. Whole-system peak memory and Stock exception
+stack capacity remain separate research topics.

@@ -1243,6 +1243,14 @@ static uint32_t s3c2410_timer_read( void* opaque, target_phys_addr_t offset )"""
         "preserve running timer counts on clock change",
     )
     power = root / "src/s3c2410/s3c2410_power.c"
+    # The register callback takes an offset. A full address fails its range
+    # check, leaving the emulator at its default PCLK after a state reload.
+    replace_once(
+        power,
+        "s3c2410_power_write( power, S3C2410_POWER_BASE | S3C2410_POWER_CLKDIVN, power->clkdivn );",
+        "s3c2410_power_write( power, S3C2410_POWER_CLKDIVN, power->clkdivn );",
+        "restore the saved clocks before loading timers",
+    )
     replace_once(
         power,
         '#include "s3c2410_power.h"',

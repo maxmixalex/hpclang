@@ -1,17 +1,17 @@
 # hpclang roadmap
 
-**M8.1–M8.6 are accepted. M8.0 remains open.**
+**M8.0–M8.6 are accepted for the supported launch paths. SDK follow-up checks are in progress.**
 
-| Stage | Accepted on main | Remaining acceptance |
+| Stage | Accepted scope | Coverage |
 | --- | --- | --- |
-| M8.0 · RAM ports | [#175](https://github.com/maxmixalex/hpclang/pull/175) and [#176](https://github.com/maxmixalex/hpclang/pull/176) integrated Port 0 edits, Port 1 installation and removal, registration, first attachment and startup checks. | Qualify edits below an inactive library and verify caller return on main. |
-| M8.0 · Flash (Port 2) | Enrolled applications on HP49g+ and HP50g can recover on startup and reclaim deleted records. Stock tests cover full-media Notebook saves, interrupted erases, log reuse and retirement. | Qualify enrollment and replacement before other CONFIG programs and user STARTUP on main. |
-| M8.1–M8.5 | SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration accepted. The main SDK built external Tone Aplets for HP39gs/HP40gs and a C++ UI for HP50g. | Maintain regression coverage. |
-| M8.6 · Applications and release | Main 9f219816 passed [Core](https://github.com/maxmixalex/hpclang/actions/runs/48938448792) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48938448752). Final verification matched the SDK (28ecde6f), 20 transfer files and both preparation scripts to local builds. All 17 Notebook regression jobs passed on original ROMs in emulation. | Maintain regression coverage. |
+| M8.0 · RAM | Port 0 on HP48gII, HP49g+ and HP50g. Port 1 on HP49g+ and HP50g. The HP39 family uses Aplet storage. | Backup and library edits, registration where supported, active library protection and return to the caller. |
+| M8.0 · Flash | Port 2 on HP49g+ and HP50g. A matching enrolled library supports automatic startup recovery and space reclamation. | Full-media saves, recovery before later CONFIG programs and user STARTUP, and log reuse and retirement. Reclamation covers deleted tails and gaps before a final backup. Scattered gaps can still give `ENOSPC`. |
+| M8.1–M8.5 | Relocatable SDK, declarative C UI, components and rendering backends, HPGCC adapters, C++ and migration tools. | External builds, UI input and memory budgets, historical clients, lifetime checks and explicit opt-in for legacy numeric formatting. |
+| M8.6 | Six Notebook downloads with model-specific save and launch paths. | All 17 Stock Notebook jobs passed. Final verification matched the SDK, 20 transfer files and two Port 1 preparation scripts. |
 
-Local. All 22 native port suites passed. SDK `4005793f` reproduced 648 outputs. Notebook, both Hello examples, the C and C++ UI examples and the HPGCC window passed on six Stock ROMs. HP39/40 Aplets build directly with prepared assets. All 185 host tests passed in normal and sanitized builds. Static analysis passed on 433 sources.
+Main [`15c2b3a2`](https://github.com/maxmixalex/hpclang/commit/15c2b3a2406a50c8e1ec714e3601140e0cf96ebe) passed [Core](https://github.com/maxmixalex/hpclang/actions/runs/48993916625), [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48993918880) and [Objects](https://github.com/maxmixalex/hpclang/actions/runs/48993916618). SDK `4005793f51ff` passed `--final --native-ports`. Tests used original ROMs in emulation. Physical Flash timing and endurance remain unverified.
 
-[#176](https://github.com/maxmixalex/hpclang/pull/176) (`7265e691`) passed all five workflows, including [Core](https://github.com/maxmixalex/hpclang/actions/runs/48964590087) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48964590051). The native port and release checks matched SDK `8bfb83e7` and all six downloads. Merged as `5c4dd1cb` with the same source tree. Main qualification pending.
+[#178](https://github.com/maxmixalex/hpclang/pull/178) passed all seven PR workflows at `6e472612` after an [HP39gs Notebook USB rerun](https://github.com/maxmixalex/hpclang/actions/runs/48999293453/job/150765465235). All three launches also passed locally with the same CI artifacts. The release verifier now requests 50 jobs per page to avoid a GitHub timeout. It checked all 142 Runtime jobs across three pages and verified both that PR and main locally. The update passed 185 host tests and awaits CI.
 
 ## Scope and retained requirements
 
@@ -98,7 +98,7 @@ M7 acceptance does not imply those capabilities are implemented.
 
 | Stage | Current state | Remaining completion gate |
 | --- | --- | --- |
-| M8.0 Native Port 0/1/2 | See the RAM and Flash rows above | Verify [per-port acceptance](validation.md#m8-native-port-acceptance) on main, including recovery before startup consumers |
+| M8.0 Native Port 0/1/2 | **Accepted complete** on main `15c2b3a2` | Maintain [per-port regression coverage](validation.md#m8-native-port-acceptance) for supported models and launch contexts |
 | M8.1 Installable SDK | **Accepted complete** | Keep external builds, relocation and reproducible packaging passing |
 | M8.2 Declarative C UI core | **Accepted complete** under the approved resource scope | Preserve declarative identity/layout/input/effects and supported-flow resource regressions |
 | M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
@@ -131,9 +131,9 @@ new hardware or universal-memory-bound claim. #43 follow-ups are accepted on mai
 
 ## Current work: balanced M8 delivery
 
-Advance native ports and release qualification in parallel. Keep the installed SDK,
-declarative UI, HPGCC and C++ regression suites running. The HP39gs/HP40gs USB
-stalls and HP49g+ PWM IRQ failure remain historical observations with unknown causes.
+M8.0–M8.6 passed on main. The SDK guide and HP48gII clock follow-up is in
+review. The HP39gs and HP40gs USB stalls and HP49g+ PWM interrupt failure
+remain historical observations with unknown causes.
 
 The [development board](https://github.com/maxmixalex/hpclang/issues/1) tracks
 open deliveries. Detailed per-frame measurements, earlier CI failures and

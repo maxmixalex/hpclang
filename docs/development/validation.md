@@ -16,12 +16,13 @@ python3 tests/sdk/check.py --aplet-tool /path/to/hp2aplet \
   --independent-notebooks build/release/notebook-inputs
 ```
 
-Use the Core run ID and the hash of the archive you just built. The verifier
-compares all 20 published transfer files against the six local manifests.
+Use the Core run ID and the hash of the archive you just built. For M8,
+check both the six Notebook downloads and the [native port jobs](#m8-native-port-acceptance).
+Use the commit that produced the artifacts, even if main has since changed.
 
 ```sh
 sdk_hash=$(sha256sum build/release/hpclang-sdk.zip) || exit 1
-python3 tests/sdk/verify-release.py RUN_ID --final --commit "$(git rev-parse HEAD)" \
+python3 tests/sdk/verify-release.py RUN_ID --final --native-ports --commit "$(git rev-parse HEAD)" \
   --sdk-sha256 "${sdk_hash%% *}" --local-notebooks build/release/notebook-inputs
 ```
 
@@ -67,15 +68,15 @@ gates independently validate runtime behavior.
 
 ## M8 native port acceptance
 
-Add `--native-ports` to the [release check](#verify-the-published-sdk-and-notebook-downloads)
-to check the Stock Notebook and native port jobs in Core, Runtime and Objects.
+The [release check](#verify-the-published-sdk-and-notebook-downloads)
+uses `--native-ports` to verify Stock jobs in Core, Runtime and Objects.
 All three workflows must have passed on the same branch, event and commit.
 The check includes both the Port 1 installer and library startup steps. A
 skipped step fails verification even when its parent job passed. Use `--final`
 as well for main qualification.
 
-Compare the actual
-model and launcher with the [supported operations](../sdk/getting-started.md).
+Compare the actual model and launcher with the
+[supported operations](api-reference.md#native-port-operations).
 `hpclang_port_query` reports both implementation and current availability.
 Each test starts with a disposable copy of the original ROM in emulation.
 
@@ -567,6 +568,14 @@ Closed-loop `KBRD -> KACK(n)` key synchronization is implemented for Stock as we
 ## HP48gII Direct and Stock gates
 
 Direct boots the verified 2 MiB full-NOR image with 256 KiB RAM and a 131×64 display and validates the same target-independent HPC1 image.
+
+When resuming a saved image, the Stock harness records `initial_pclk_hz`
+before the ROM runs. The independent HP48gII tests compare it with the
+frequency calculated from the saved PLL, slow mode and bus dividers. A clean
+boot snapshot uses 6 MHz and the Notebook resume snapshot uses 24 MHz.
+The earlier emulator kept 18.75 MHz on reload. In a local comparison this
+changed a 100 ms Tone request to 128 ms. Applying the saved divider restored
+the expected duration with the same launcher and state.
 
 Stock uses the verified NOR fixture, switches the factory-default Algebraic mode to RPN, selects USB wire I/O by default (UART remains an explicit fallback), starts the stock Kermit server, receives library 275 plus `HPCLANG.HP`, and launches through ARMToolbox48 / `PrRUN`.
 

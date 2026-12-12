@@ -11,14 +11,16 @@ import tempfile
 import zipfile
 
 MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
+# GitHub timed out serving 100 jobs with step details after a Runtime rerun.
+PAGE_SIZE = 50
 
 
 def pages(repo, endpoint, key):
     page = 1
     while True:
-        batch = json.loads(api(repo, f"{endpoint}?per_page=100&page={page}"))[key]
+        batch = json.loads(api(repo, f"{endpoint}?per_page={PAGE_SIZE}&page={page}"))[key]
         yield from batch
-        if len(batch) < 100:
+        if len(batch) < PAGE_SIZE:
             return
         page += 1
 

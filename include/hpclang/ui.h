@@ -110,15 +110,22 @@ extern "C"
         int32_t scroll_y;
     };
 
-    /* Allocate once, or supply suitably aligned static storage. Initialization and
-     * frames never allocate. Size includes two fixed node/text arenas plus one
-     * text-budget-sized edit buffer and config.effects effect slots (zero disables tasks).
-     * Failed declarations preserve the
-     * committed tree. Zero means invalid size. Storage must have max_align_t alignment and live as
-     * long as the context. */
+    /* Allocate once or provide max_align_t-aligned storage until shutdown.
+     * The size includes two node/text arenas, one edit buffer and config.effects
+     * task slots (zero disables tasks). Initialization and frame declarations
+     * need no further allocation. Count a node for each scope and leaf,
+     * and include the terminating NUL of each caption in config.text_bytes.
+     * A zero size indicates an invalid or overflowing configuration. */
     size_t hpclang_ui_storage_size(struct hpclang_ui_config config);
     struct hpclang_ui *hpclang_ui_init(void *storage, size_t bytes,
                                        struct hpclang_ui_config config);
+    /* Begin a candidate, declare the view, close its scopes and lay it out
+     * before committing a visible frame. Begin and commit return 0 or -1 with
+     * errno. A second begin fails with EBUSY and leaves the first candidate
+     * open. Declaration errors are sticky. Abort after a failed layout or
+     * when abandoning the view. A failed commit discards the candidate and
+     * preserves the previous tree. Render and present separately after success.
+     * Call these operations outside measurement, painting and effect callbacks. */
     int hpclang_ui_begin(struct hpclang_ui *ui);
     int hpclang_ui_commit(struct hpclang_ui *ui);
     void hpclang_ui_abort(struct hpclang_ui *ui);
@@ -254,6 +261,9 @@ extern "C"
                                 uint32_t *token);
     int hpclang_ui_effect_cancel(struct hpclang_ui *ui, uint32_t token);
     int hpclang_ui_effect_poll(struct hpclang_ui *ui, struct hpclang_ui_event *event);
+    /* Discard any open frame and finish cancellation of all tasks before
+     * releasing storage or provider contexts. Repeated shutdown succeeds.
+     * From a measurement, painting or effect callback this fails with EBUSY. */
     int hpclang_ui_shutdown(struct hpclang_ui *ui);
 
 #ifdef __cplusplus
