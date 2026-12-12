@@ -712,7 +712,12 @@ from the original bank layout. It binds the same `HPCBTCH1` record
 to the staging, replay and retry programs before transfer. Replay can then
 find its journals even if an interrupted erase damages the target bank header.
 The decoder checks the checksum, sector bounds, journal order and separation
-from the target bank. The fixture still supplies the trusted programs and
+from the target bank. The internal `hpclang_rpl_flash_stage_installed_batch()`
+also requires matching bindings in the expected recovery and admission
+programs, verifies the registered library on media and rechecks the pending
+append and donor positions before staging journals. The caller still owns
+the reservations. Staging alone grants no erase or startup permission.
+The fixture still supplies the trusted programs and
 installs STARTUP in RAM. An ordinary application cannot use a valid checksum
 as authority to reclaim Flash.
 
@@ -1188,6 +1193,17 @@ For reviewed Flash switches, `hpclang_rpl_bank_check_ram_shift()` predicts
 both entry and exit. Each must preserve the read and write mappings across
 the old and new RAM intervals. The caller separately qualifies the ERAM
 routine, opaque launcher code and live return addresses.
+
+For Port 1, `HPCLANG_PORT_EDIT_NEW_RECORDS` uses the lifetime of a new
+allocation. Stock stays suspended while hpclang appends records at the free
+end of ERAM. A pair of offsets in application BSS tracks the contiguous
+suffix of self-contained records. The backend clears the end on a native
+write. Only a successful tracked append or edit can restore it. A main RAM
+write, a Flash program or erase attempt, or a return through Stock ends
+that ownership. The edit validates the current terminator, the launcher's
+writable limit and the affected range, including every record displaced by
+a size change. Known aliases still block the operation. Earlier records
+remain outside the allocation even if their contents match a new record.
 
 `hpclang_rpl_reference_guards_begin()` and `guards_observe()` collect those
 observations in caller-owned storage, sorted by physical mapping and address.

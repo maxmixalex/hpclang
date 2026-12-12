@@ -374,6 +374,13 @@ tables already cached. A missing required wrapper returns -1 with
 Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment
 for the registered Port 0 or Port 1 copy. The library stays registered. Port 1
 table caches remain available for reuse.
+
+For a first installation on HP49g+ or HP50g, see
+`examples/port1-install/README.md` in the installed SDK. The C application
+checks for conflicts and prepares the library on the stack. After C exits,
+the supplied UserRPL program asks Stock to store, register and attach the
+library. Check the Stock result separately from the C exit status.
+
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
@@ -384,11 +391,20 @@ A changed record needs erased space for the replacement and its 44-byte journal.
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
 
-On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
-identical snapshot succeeds without writing ERAM. Both replace and remove report
-`ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
-Changes that require full reference coverage can return `ENOTSUP`. The general
-library replacement and removal capability bits remain clear for this port.
+On HP49g+ and HP50g, check `hpclang_port_query(1, &info)` for
+`info.available & HPCLANG_PORT_EDIT_NEW_RECORDS`. During a single launch
+you can replace or remove a self-contained backup or inactive data library
+you just created in Port 1. For example, append two string backups, change
+the length of the first and remove it. The second keeps its value.
+Complete these edits before writing to the calculator stack, HOME, Port 0
+or Flash. Returning to Stock or adding a record with unclassified references
+also ends this access. A clean Port 2 read leaves it intact.
+
+Known references to a record that would change or move give `EBUSY`.
+Older records and unclassified Port 1 contents can still give `ENOTSUP`.
+Replacing an inactive library with identical bytes needs no write. Both
+replace and remove report `ENOENT` for a missing inactive ID and `EBUSY`
+for a registered or attached ID. The general edit capability bits stay clear.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use
