@@ -18,9 +18,11 @@ volatile uint32_t storage_result[2];
 volatile uint32_t storage_registered_admission_result;
 #endif
 #ifdef HPCLANG_INSTALLATION_ACTIVATE
-volatile uint32_t storage_activation_result[3];
+volatile uint32_t storage_activation_result[2];
 #endif
+#ifndef HPCLANG_INSTALLATION_RECLAIM_IMAGE
 static uint8_t staged_image[HPCLANG_RPL_FLASH_SECTOR_BYTES];
+#endif
 static uint8_t staged_journal[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
 static uint8_t staged_claim[HPCLANG_RPL_FLASH_CREATION_CLAIM_BYTES];
 volatile uint32_t storage_stage_result[6];
@@ -365,8 +367,8 @@ create_resource(const uint32_t *map, const struct hpclang_rpl_flash_io *flash, u
         return result ? result : HPCLANG_RPL_FLASH_DIRTY;
 #ifdef HPCLANG_INSTALLATION_REGISTERED
     result = hpclang_rpl_recovery_installation_creation_staged(
-        flash, EXPECTED_LIBRARY_ID, catalog, snapshot_storage->data + 5, claim,
-        template_reservation_name, template_reservation_name_length);
+        flash, EXPECTED_LIBRARY_ID, catalog, staged_claim + 20, claim, template_reservation_name,
+        template_reservation_name_length);
     storage_registered_admission_result = result;
     if (result)
         return result;
@@ -374,24 +376,20 @@ create_resource(const uint32_t *map, const struct hpclang_rpl_flash_io *flash, u
     (void)catalog;
 #endif
 #ifdef HPCLANG_INSTALLATION_ACTIVATE
-    result = hpclang_rpl_recovery_reservation_check_created(&reader, template_reservation_name,
-                                                            template_reservation_name_length,
-                                                            snapshot, &resource_receipt);
+    owned_first = space->authority_slot;
+    owned_end = owned_first + HPCLANG_RPL_FLASH_AUTHORITY_BYTES;
+    result = hpclang_rpl_recovery_reservation_activate(
+        flash, staged_claim + 20, staged_journal, sizeof staged_journal, &reader,
+        template_reservation_name, template_reservation_name_length, snapshot, &resource_receipt);
     storage_activation_result[0] = result;
     if (result)
         return result;
-    owned_first = space->authority_slot;
-    owned_end = owned_first + HPCLANG_RPL_FLASH_AUTHORITY_BYTES;
-    result = hpclang_rpl_flash_activate_staged_authority(
-        flash, space->authority_slot, space->journal_slot, staged_journal, sizeof staged_journal);
-    storage_activation_result[1] = result;
-    if (result)
-        return result;
     operations = storage_result[1];
-    result = hpclang_rpl_flash_activate_staged_authority(
-        flash, space->authority_slot, space->journal_slot, staged_journal, sizeof staged_journal);
-    storage_activation_result[2] = storage_result[1] - operations;
-    if (result || storage_activation_result[2])
+    result = hpclang_rpl_recovery_reservation_activate(
+        flash, staged_claim + 20, staged_journal, sizeof staged_journal, &reader,
+        template_reservation_name, template_reservation_name_length, snapshot, &resource_receipt);
+    storage_activation_result[1] = storage_result[1] - operations;
+    if (result || storage_activation_result[1])
         return result ? result : HPCLANG_RPL_FLASH_DIRTY;
 #endif
 #ifdef HPCLANG_INSTALLATION_RESOURCE_CANCEL
@@ -449,10 +447,17 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
 #endif
     int result;
 #ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
-    result =
-        hpclang_rpl_flash_read_reclaim_image(source, target, staged_image, sizeof staged_image);
+    const struct hpclang_rpl_flash_recovery_layout layout = {
+        prepared_library, preparation_bytes, template_recovery_binding, template_admission_binding};
+    struct hpclang_rpl_flash_installed_recovery installed;
+    result = hpclang_rpl_flash_plan_installed_reclaim(
+        source, &layout, catalog, target, staged_journal, sizeof staged_journal, &installed);
     if (result)
         return result;
+    if (installed.library_slot != space->library_slot ||
+        installed.journal_slot != space->journal_slot ||
+        installed.authority_slot != space->authority_slot || installed.target != target)
+        return HPCLANG_RPL_FLASH_DIRTY;
 #else
     for (uint32_t i = 0; i < sizeof staged_image; i += 2) {
         uint16_t word;
@@ -461,7 +466,6 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
         staged_image[i] = word;
         staged_image[i + 1] = word >> 8;
     }
-#endif
     result =
         hpclang_rpl_flash_sector_encode(source->first, source->end, space->journal_slot, target,
                                         staged_image, staged_journal, sizeof staged_journal);
@@ -469,6 +473,7 @@ int hpclang_installation_stage(const struct hpclang_rpl_flash_io *source,
         return result;
     const struct hpclang_rpl_flash_installed_recovery installed = {
         space->library_slot, space->journal_slot, space->authority_slot, target};
+#endif
     uint8_t header[80];
     if (!hpclang_rpl_recovery_reservation_bind_journal(source, &installed, identity, staged_journal,
                                                        sizeof staged_journal,

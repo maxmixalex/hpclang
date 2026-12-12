@@ -90,6 +90,18 @@ int hpclang_rpl_recovery_reservation_complete_creation(
     const struct hpclang_rpl_reader *reader, const struct hpclang_object *snapshot,
     const struct hpclang_rpl_recovery_reservation *created);
 
+/* Arm the transaction bound to the original reservation. The caller has verified
+ * the installed root, catalog, CREATED claim and staged allocation boundaries, and
+ * owns the stable RAM/Flash views through activation. Pass that claim's trusted
+ * binding and name. Recheck the live receipt and the journal's target and CRC
+ * before using the bound Flash slots. The same owner can retry a lost acknowledgement
+ * while the reservation is untouched. DIRTY requires retaining execution. */
+int hpclang_rpl_recovery_reservation_activate(
+    const struct hpclang_rpl_flash_io *flash, const uint8_t binding[80], const uint8_t *journal,
+    uint32_t journal_bytes, const struct hpclang_rpl_reader *reader, const uint8_t *name,
+    uint32_t name_length, const struct hpclang_object *snapshot,
+    const struct hpclang_rpl_recovery_reservation *created);
+
 /* Discard an untouched reservation created by this same exclusive invocation,
  * after cancelling any associated unpublished Flash transaction. The original
  * snapshot, name and creation receipt must remain stable; no native return,

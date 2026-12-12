@@ -131,7 +131,7 @@ def verify_storage(
     ram = (after / "sram").read_bytes()
     if active:
         require(
-            struct.unpack_from("<3I", ram, base + symbols["storage_activation_result"]) == (0,) * 3,
+            struct.unpack_from("<2I", ram, base + symbols["storage_activation_result"]) == (0, 0),
             "Registered activation lost its fresh receipt or repeated a write",
         )
     if existing_slot is not None:

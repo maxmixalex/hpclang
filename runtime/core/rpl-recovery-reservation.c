@@ -67,6 +67,33 @@ int hpclang_rpl_recovery_reservation_bind_journal(
         identity, installed, read_le32(journal + journal_bytes - 4u), capacity, header);
 }
 
+int hpclang_rpl_recovery_reservation_activate(
+    const struct hpclang_rpl_flash_io *flash, const uint8_t binding[80], const uint8_t *journal,
+    uint32_t journal_bytes, const struct hpclang_rpl_reader *reader, const uint8_t *name,
+    uint32_t name_length, const struct hpclang_object *snapshot,
+    const struct hpclang_rpl_recovery_reservation *created)
+{
+    if (!flash || !binding || !created)
+        return HPCLANG_RPL_FLASH_INVALID;
+    if (hpclang_rpl_recovery_reservation_check_created(reader, name, name_length, snapshot,
+                                                       created))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    const struct hpclang_rpl_flash_installed_recovery installed = {
+        .library_slot = read_le32(binding + 56),
+        .journal_slot = read_le32(binding + 60),
+        .authority_slot = read_le32(binding + 64),
+        .target = read_le32(binding + 68),
+    };
+    uint8_t expected[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES];
+    if (!hpclang_rpl_recovery_reservation_bind_journal(
+            flash, &installed, binding + 8, journal, journal_bytes, created->capacity, expected) ||
+        memcmp(expected, binding, sizeof expected) ||
+        memcmp(snapshot->data + 5, binding, sizeof expected))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    return hpclang_rpl_flash_activate_staged_authority(
+        flash, installed.authority_slot, installed.journal_slot, journal, journal_bytes);
+}
+
 static int read_word(const struct hpclang_rpl_reader *reader, uint32_t address, unsigned count,
                      uint32_t *word)
 {

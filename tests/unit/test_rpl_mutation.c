@@ -1001,12 +1001,21 @@ static void test_recovery_creation_commit(void)
                                                                    0x140000};
     const struct hpclang_rpl_flash_io flash = {creation_flash, creation_read, creation_program,
                                                0x140000, 0x200000};
+    uint8_t image[HPCLANG_RPL_FLASH_SECTOR_BYTES] = {0};
+    uint8_t journal[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    uint8_t other_journal[sizeof journal];
+    assert(!hpclang_rpl_flash_sector_encode(flash.first, flash.end, installed.journal_slot,
+                                            installed.target, image, journal, sizeof journal));
+    image[0] = 1;
+    assert(!hpclang_rpl_flash_sector_encode(flash.first, flash.end, installed.journal_slot,
+                                            installed.target, image, other_journal,
+                                            sizeof other_journal));
     static uint8_t saved_ram[NIBBLES];
     for (unsigned fault = 0; fault < 10; ++fault) {
         struct hpclang_rpl_mutation_io io = setup(1);
         prepare_reservation_home();
-        assert(
-            hpclang_rpl_recovery_reservation_header(identity, &installed, 0x12345678, 80, header));
+        assert(hpclang_rpl_recovery_reservation_bind_journal(&flash, &installed, identity, journal,
+                                                             sizeof journal, 80, header));
         struct hpclang_object *snapshot = malloc(sizeof(*snapshot) + 85);
         assert(snapshot);
         snapshot->kind = HPCLANG_OBJECT_STRING;
@@ -1042,6 +1051,16 @@ static void test_recovery_creation_commit(void)
         memcpy(saved_ram, memory, sizeof memory);
         const struct hpclang_rpl_recovery_reservation saved_receipt = receipt;
         const struct hpclang_rpl_reader reader = {io.read_nibble, io.context};
+        if (fault == 0 || fault == 4) {
+            /* A valid READY journal for another image, or a claim belonging to
+             * a different root, cannot use this live reservation. */
+            const uint8_t *candidate = fault == 0 ? other_journal : journal;
+            assert(hpclang_rpl_recovery_reservation_activate(
+                       &flash, header, candidate, sizeof journal, &reader, name, 1, snapshot,
+                       &receipt) == HPCLANG_RPL_FLASH_DIRTY);
+            assert(creation_programs == 0 &&
+                   !memcmp(saved_flash, creation_flash, sizeof saved_flash));
+        }
         int result = hpclang_rpl_recovery_reservation_complete_creation(
             &flash, 0x1e0105, intent, sizeof intent, &reader, snapshot, &receipt);
         assert(result == (!fault || fault == 9 ? 0 : HPCLANG_RPL_FLASH_DIRTY));

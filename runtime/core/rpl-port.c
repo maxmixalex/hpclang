@@ -235,7 +235,7 @@ struct home_cache_range
 {
     const struct hpclang_rpl_reader *reader;
     uint32_t first, end;
-    int hit;
+    int hit, unresolved;
 };
 
 static int check_home_cache(void *context, uint32_t record, uint32_t number, uint32_t first,
@@ -250,8 +250,12 @@ static int check_home_cache(void *context, uint32_t record, uint32_t number, uin
         if (!at)
             continue;
         /* Only fixed ROM and main RAM have an unambiguous source mapping. */
-        if (at < 0x80000u && at > 0x40000u - 15u)
-            return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        if (at < 0x80000u && at > 0x40000u - 15u) {
+            if (in_eram_window_range(at, range->first, range->end))
+                range->hit = 1;
+            range->unresolved = 1;
+            continue;
+        }
         if (at > 0x100000u - 15u)
             return HPCLANG_RPL_SPAN_BOUNDS;
         uint32_t prologue, pointer, bank_switch;
@@ -262,8 +266,10 @@ static int check_home_cache(void *context, uint32_t record, uint32_t number, uin
             result = word(range->reader, at + 10, 5, &bank_switch);
         if (result)
             return result;
-        if (prologue != 0x02baau || !bank_switch || pointer < 0x40000u || pointer >= 0x80000u)
-            return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        if (prologue != 0x02baau || !bank_switch || pointer < 0x40000u || pointer >= 0x80000u) {
+            range->unresolved = 1;
+            continue;
+        }
         /* ERAM can overlay a Flash window, including noncanonical Stock switches. */
         if (in_eram_window_range(pointer, range->first, range->end) ||
             in_eram_window_range(bank_switch, range->first, range->end))
@@ -277,9 +283,13 @@ int hpclang_rpl_port1_home_overlap(const struct hpclang_rpl_reader *reader, uint
 {
     if (first >= end || end > 0x40000u)
         return HPCLANG_RPL_SPAN_BOUNDS;
-    struct home_cache_range range = {reader, first, end, 0};
+    struct home_cache_range range = {.reader = reader, .first = first, .end = end};
     int result = hpclang_rpl_home_attachments_visit(reader, home, limit, check_home_cache, &range);
-    return result ? result : range.hit;
+    if (result)
+        return result;
+    if (range.hit)
+        return 1;
+    return range.unresolved ? HPCLANG_RPL_SPAN_UNSUPPORTED : 0;
 }
 
 int hpclang_rpl_stock_eram_selector(const struct hpclang_rpl_reader *reader, uint32_t *selector)
@@ -316,6 +326,8 @@ int hpclang_rpl_port1_stock_directory_overlap(const struct hpclang_rpl_reader *r
     if (binding < 0)
         return binding;
     int attachment = hpclang_rpl_port1_home_overlap(reader, home, 0x100000u - home, first, end);
+    if (binding && attachment == HPCLANG_RPL_SPAN_UNSUPPORTED)
+        return 1;
     return attachment < 0 ? attachment : binding || attachment;
 }
 

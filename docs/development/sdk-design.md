@@ -493,13 +493,14 @@ buffers for this API, preserving the original HOME template separately. After th
 root is stored, the same buffer becomes the immutable resource snapshot; validation
 checks complete stored library bytes and snapshot contents at their respective
 lifetimes rather than requiring both copies to remain resident simultaneously.
-`hpclang_rpl_flash_activate_staged_authority` handles the later phase transition
-without treating the record as an unfinished tail. It requires the exact READY
-journal, complete authority body and phase 7F (or 7E for a lost acknowledgement),
-and changes only the authority phase byte. An occupied successor is preserved.
-The existing publication-retry interfaces still require an erased end marker.
-This primitive does not replace installation admission, fresh receipt validation,
-original ownership or safe startup checks; callers must establish those first.
+After validating the registered root, catalog and CREATED claim, the installer
+passes that claim's binding and name to `hpclang_rpl_recovery_reservation_activate`.
+It checks the original receipt and complete HOME snapshot, then matches the
+READY journal's target and CRC to the claim before using its Flash slots.
+The underlying `hpclang_rpl_flash_activate_staged_authority` verifies the
+journal and authority body and clears only the phase byte (7F to 7E), preserving
+an occupied successor. The same owner can retry a lost acknowledgement at 7E
+while the reservation is intact. Startup still requires separate validation.
 `hpclang_rpl_flash_close_creation` is the final claim-record transition after
 the caller has closed the transaction and safely released its resource under
 uninterrupted ownership. It compares every immutable byte against the original

@@ -442,8 +442,14 @@ static void test_home_cache_overlap(void)
            HPCLANG_RPL_SPAN_UNAVAILABLE);
     image.fail_at = UINT32_MAX;
     put_word(&image, 16, 0x40000, 5);
-    assert(hpclang_rpl_port1_home_overlap(&reader, home, 21, 0x321, 0x322) ==
-           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_port1_home_overlap(&reader, home, 21, 0x321, 0x322) == 1);
+    assert(hpclang_rpl_port1_home_overlap(&reader, home, 21, 0, 1) == 1);
+    assert(hpclang_rpl_port1_home_overlap(&reader, home, 21, 1, 2) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    /* An unresolved hash field must not hide a live message field. */
+    put_word(&image, 11, 0x40000, 5);
+    put_word(&image, 16, home + 36, 5);
+    assert(hpclang_rpl_port1_home_overlap(&reader, home, 21, 0xab, 0xac) == 1);
+    put_word(&image, 11, home + 21, 5);
     put_word(&image, 16, 0, 5);
     assert(!hpclang_rpl_port1_home_overlap(&reader, home, 21, 0xab, 0xac));
 }
@@ -484,6 +490,11 @@ static void test_stock_directory_overlap(void)
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x55, 0x56) == 1);
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x65, 0x66) == 1);
     assert(!hpclang_rpl_port1_stock_directory_overlap(&reader, 0x56, 0x65));
+    put_word(&image, 16, 0x40000, 5);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x55, 0x56) == 1);
+    assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x56, 0x65) ==
+           HPCLANG_RPL_SPAN_UNSUPPORTED);
+    put_word(&image, 16, 0, 5);
     image.fail_at = 21;
     assert(hpclang_rpl_port1_stock_directory_overlap(&reader, 0x55, 0x56) ==
            HPCLANG_RPL_SPAN_UNAVAILABLE);
