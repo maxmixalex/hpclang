@@ -37,6 +37,44 @@ static int matches_encoding(const struct hpclang_object *library, int renamed)
                    renamed ? sizeof renamed_encoding : sizeof encoding);
 }
 
+/* Exercise both directions of a suffix shift through the public API. Stock
+ * sees the final backup and original library on the next three launches. */
+static unsigned check_port1_edits(unsigned phase, const struct hpclang_object *source,
+                                  const struct hpclang_object *renamed)
+{
+    const uint8_t key[] = "HPCEDIT";
+    uint32_t length = sizeof key - 1;
+    struct hpclang_object *saved;
+    if (!phase) {
+        struct hpclang_object *a = NULL, *b = NULL;
+        int created = !hpclang_object_create_character('A', &a) &&
+                      !hpclang_object_create_character('B', &b) &&
+                      !hpclang_port_backup_create(1, key, length, a);
+        /* Checking clean Flash must not revoke the new ERAM allocations. */
+        if (!created || hpclang_port2_recover() || hpclang_port_library_replace(1, renamed)) {
+            hpclang_object_release(a);
+            hpclang_object_release(b);
+            return 0x50 + (unsigned)errno;
+        }
+        saved = hpclang_port_library_get(1, 123);
+        int valid = saved && matches_encoding(saved, 1);
+        hpclang_object_release(saved);
+        valid = valid && !hpclang_port_backup_remove(1, key, length) &&
+                !hpclang_port_backup_create(1, key, length, a) &&
+                !hpclang_port_library_remove(1, 123) && !hpclang_port_library_create(1, source) &&
+                !hpclang_port_backup_replace(1, key, length, b);
+        hpclang_object_release(a);
+        hpclang_object_release(b);
+        if (!valid)
+            return 0x100 + (unsigned)errno;
+    }
+    saved = hpclang_port_backup_get(1, key, length);
+    uint8_t value;
+    int valid = saved && !hpclang_object_character_value(saved, &value) && value == 'B';
+    hpclang_object_release(saved);
+    return valid ? 0 : 0x4a;
+}
+
 /* Library 0x6ec, title X, with an empty native configuration program. */
 static int check_port1_config_library(unsigned phase)
 {
@@ -351,7 +389,8 @@ int main(void)
             goto done;
         if (port && info.medium == HPCLANG_PORT_ABSENT)
             continue;
-        if (!(info.available & HPCLANG_PORT_CREATE_LIBRARY))
+        if (!(info.available & HPCLANG_PORT_CREATE_LIBRARY) ||
+            (port == 1 && !(info.available & HPCLANG_PORT_EDIT_NEW_RECORDS)))
             goto done;
         failure = 2 + 16 * port;
         copy = hpclang_port_library_get(port, (uint32_t)number);
@@ -414,6 +453,12 @@ int main(void)
         failure = 5 + 16 * port;
         if (hpclang_port_library_create(port, source) != -1 || errno != EEXIST)
             goto done;
+        if (port == 1) {
+            failure = check_port1_edits(phase, source, renamed);
+            if (failure)
+                goto done;
+            failure = 5 + 16 * port;
+        }
         if (port == 1 && phase <= 1 && !check_port1_config_library(phase))
             goto done;
         if (phase == 1 && port == 1) {

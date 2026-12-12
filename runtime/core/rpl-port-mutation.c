@@ -91,6 +91,26 @@ static int same_record(const struct hpclang_rpl_port_entry *a,
                 : a->name_length == b->name_length && !memcmp(a->name, b->name, a->name_length));
 }
 
+static int check_backup_edges(const struct hpclang_rpl_reader *reader, uint32_t source,
+                              uint32_t location, uint32_t span, uint32_t first, uint32_t end);
+
+/* Stock has not run since this space was free. Keep that allocation proof
+ * only while every record appended to the suffix is self-contained. The
+ * write backend clears it on the first write. Restore it after commit. */
+static struct hpclang_rpl_port1_tail port1_append_tail(const struct hpclang_rpl_mutation_io *io,
+                                                       const struct hpclang_rpl_reader *input,
+                                                       const struct hpclang_rpl_port_entry *added,
+                                                       uint32_t start)
+{
+    const struct hpclang_rpl_port1_tail *tail = io->port1_tail;
+    if (!tail || (added->prologue == 0x02b40u
+                      ? hpclang_rpl_library_data_movable(input, added) != 1
+                      : check_backup_edges(input, 0, start, added->span, 0, 0x40000u) != 0))
+        return (struct hpclang_rpl_port1_tail){0};
+    uint32_t first = tail->end == start && tail->first < start ? tail->first : start;
+    return (struct hpclang_rpl_port1_tail){first, start + added->span};
+}
+
 static int port1_append(const struct hpclang_rpl_mutation_io *io, uint32_t limit,
                         const uint8_t *packed, uint32_t span, uint32_t prologue)
 {
@@ -125,6 +145,7 @@ static int port1_append(const struct hpclang_rpl_mutation_io *io, uint32_t limit
         if (nibble > 15u)
             return HPCLANG_RPL_MUTATION_MALFORMED;
     }
+    struct hpclang_rpl_port1_tail next = port1_append_tail(io, &input, &added, start);
     /* Prepare the body and next terminator while the current terminator still
      * hides the append. The stable-mapping commit contract matches Port 0. */
     for (uint32_t i = 5; i < span + 6u; ++i) {
@@ -137,6 +158,8 @@ static int port1_append(const struct hpclang_rpl_mutation_io *io, uint32_t limit
         if (!io->write_nibble(io->context, start + i, nibble))
             return HPCLANG_RPL_MUTATION_INCOMPLETE;
     }
+    if (io->port1_tail)
+        *io->port1_tail = next;
     return HPCLANG_RPL_MUTATION_OK;
 }
 
@@ -255,6 +278,12 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     int coverage = guard->check(guard->context, target.address, invalid_end);
     if (coverage == HPCLANG_RPL_MUTATION_BUSY)
         return coverage;
+    struct hpclang_rpl_port1_tail next = {0};
+    if (io->port1_tail && io->port1_tail->end == old_end &&
+        io->port1_tail->first <= target.address && io->port1_tail->first < new_end)
+        next = (struct hpclang_rpl_port1_tail){io->port1_tail->first, new_end};
+    if (io->port1_tail && io->port1_tail->end != old_end && !coverage)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (target.span != old_end) {
         int overlap = hpclang_rpl_port1_record_overlap(&reader, target.address, invalid_end);
         if (overlap > 0)
@@ -268,6 +297,8 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         result = check_backup_edges(&input, 0, target.address, span, target.address, invalid_end);
         if (result)
             return result;
+        if (next.end && check_backup_edges(&input, 0, target.address, span, 0, 0x40000u))
+            next = (struct hpclang_rpl_port1_tail){0};
     }
     /* An unclassified source still blocks the edit, but a proven alias
      * in another backup can now report the more specific busy result. */
@@ -288,6 +319,8 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
         if (!io->write_nibble(io->context, target.address + n, nibble))
             return HPCLANG_RPL_MUTATION_INCOMPLETE;
     }
+    if (io->port1_tail)
+        *io->port1_tail = next;
     return HPCLANG_RPL_MUTATION_OK;
 }
 

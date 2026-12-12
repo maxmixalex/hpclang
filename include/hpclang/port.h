@@ -34,7 +34,11 @@ extern "C"
         HPCLANG_PORT_REMOVE_LIBRARY = 1u << 8,
         HPCLANG_PORT_REPLACE_LIBRARY = 1u << 9,
         HPCLANG_PORT_ATTACH_LIBRARY = 1u << 10,
-        HPCLANG_PORT_DETACH_LIBRARY = 1u << 11
+        HPCLANG_PORT_DETACH_LIBRARY = 1u << 11,
+        /* Port 1 replace/remove for self-contained backups and inactive data
+         * libraries appended during this launch. Perform edits before writing
+         * Stock main RAM or Flash, appending opaque records, or returning. */
+        HPCLANG_PORT_EDIT_NEW_RECORDS = 1u << 12
     };
 
     struct hpclang_port_info
@@ -222,8 +226,8 @@ extern "C"
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
      * This operation preserves other records and does not reclaim Flash.
      * On HP49g+/HP50g Port 1 the same active-ID and missing-ID checks apply.
-     * Removal of an existing record requires complete reference coverage and
-     * returns ENOTSUP when that coverage is unavailable. */
+     * HPCLANG_PORT_EDIT_NEW_RECORDS permits removal of newly appended data
+     * libraries. Unresolved references to older records still give ENOTSUP. */
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
@@ -233,8 +237,9 @@ extern "C"
      * Flash. The title may change. Registered or HOME-attached IDs return EBUSY. Missing IDs return
      * ENOENT, insufficient erased space for both allocations ENOSPC. In Flash the journal resolves
      * interrupted writes; old payload bytes remain intact. Stock Port 0 and HP49g+/HP50g Port 1/2
-     * accept an identical inactive library without allocating a replacement. Port 1 guards changed
-     * records (EBUSY/ENOTSUP). The caller retains the snapshot. */
+     * accept an identical inactive library without allocating a replacement. Port 1 can replace
+     * newly appended data libraries under HPCLANG_PORT_EDIT_NEW_RECORDS. Known references give
+     * EBUSY and insufficient coverage gives ENOTSUP. The caller retains the snapshot. */
     int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *library);
 
     /* Explicitly finish recognized interrupted Port 2 writes on HP49g+/HP50g.
@@ -269,7 +274,9 @@ extern "C"
     /* Replace an existing backup; missing names return ENOENT. Live
      * calculator references retain the old value. Supports Port 0 and
      * HP49g+/HP50g Stock Port 2. Stock Port 1/2 accept an identical encoded
-     * backup without allocating a replacement. Known references from launcher roots, saved Saturn
+     * backup without allocating a replacement. HPCLANG_PORT_EDIT_NEW_RECORDS
+     * permits changes to newly appended self-contained backups on Port 1.
+     * Known references from launcher roots, saved Saturn
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or surviving Port 0/1 backups return EBUSY when they point into the affected
      * range. Other changes requiring unproven
@@ -286,8 +293,8 @@ extern "C"
                                     const struct hpclang_object *value);
     /* Remove an existing backup; missing names return ENOENT. Supports Port 0
      * and HP49g+/HP50g Stock Port 2. Stock Port 1 checks for a missing name
-     * and the same known references as replacement; deletion still requires
-     * full reference coverage. Port 0 preserves live references as above.
+     * and the same known references as replacement. HPCLANG_PORT_EDIT_NEW_RECORDS
+     * permits removal under the same conditions. Port 0 preserves live references as above.
      * After recovery, Port 2 validates the entire port and clears the selected
      * status: payload and native references stay put; no space is reclaimed.
      * Duplicate matching names or malformed banks return EILSEQ before the

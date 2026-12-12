@@ -43,6 +43,8 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
         result.implemented = reads | create;
         if (port != 1)
             result.implemented |= edit;
+        else
+            result.implemented |= HPCLANG_PORT_EDIT_NEW_RECORDS;
         result.implemented |= port == 2 ? HPCLANG_PORT_RECOVER : attach;
         const struct hpclang_boot_info *boot = hpclang_boot_info();
         if (boot && boot->model == device->model && boot->saturn_state) {
@@ -58,7 +60,7 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
                     bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES)
-                    result.available |= create;
+                    result.available |= create | HPCLANG_PORT_EDIT_NEW_RECORDS;
             }
         }
     }

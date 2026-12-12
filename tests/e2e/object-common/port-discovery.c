@@ -28,7 +28,8 @@ uint32_t hpclang_e2e_port_discovery(void)
         } else if (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G) {
             expected = reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
             if (port == 1)
-                expected |= HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
+                expected |= HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY |
+                            HPCLANG_PORT_EDIT_NEW_RECORDS;
             if (port == 2)
                 expected |= HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
                             HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY |

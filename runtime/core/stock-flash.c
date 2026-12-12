@@ -5,6 +5,7 @@
 #include "clock-internal.h"
 #include "irq.h"
 #include "stock-flash.h"
+#include "rpl-stock-memory.h"
 
 /* Exchanges L1[0:2] with the two descriptors, preserving dirty RAM and
  * invalidating Flash aliases. Caller must mask IRQ/FIQ and execute in RAM. */
@@ -126,6 +127,7 @@ int hpclang_stock_flash_program(uint32_t address, const uint8_t *data, uint32_t 
             goto done;
         }
     }
+    hpclang_rpl_stock_port1_tail.end = 0;
     for (uint32_t offset = 0; offset < bytes; offset += 2u) {
         uint16_t value = packed_word(data + offset);
         result = hpclang_sst_program_word(&bus, &user_flash, address + offset, value, 1000u);
@@ -153,6 +155,7 @@ int hpclang_stock_flash_erase_sector(uint32_t address)
     int result = open_writable_flash(&owner);
     if (result != HPCLANG_SST_OK)
         return result;
+    hpclang_rpl_stock_port1_tail.end = 0;
     result = hpclang_sst_erase_sector(&bus, &user_flash, address, 100000u);
     result = finish_command(result, address, UINT16_MAX, user_flash.sector_bytes);
     close_flash(&owner);
@@ -168,6 +171,7 @@ static int append_read(void *context, uint32_t address, uint16_t *value)
 static int append_program(void *context, uint32_t address, uint16_t value)
 {
     (void)context;
+    hpclang_rpl_stock_port1_tail.end = 0;
     int result = hpclang_sst_program_word(&bus, &user_flash, address, value, 1000u);
     return finish_command(result, address, value, 2u) == HPCLANG_SST_OK;
 }

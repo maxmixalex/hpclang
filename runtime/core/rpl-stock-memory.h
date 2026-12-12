@@ -10,6 +10,10 @@
 #define HPCLANG_RPL_PORT2_BANKS 6u
 #define HPCLANG_RPL_FLASH_BANK_NIBBLES 0x40000u
 
+/* Cleared with BSS at launch. Native writes outside the tracked allocator
+ * can publish a reference, so drop the interval before such writes. */
+extern struct hpclang_rpl_port1_tail hpclang_rpl_stock_port1_tail;
+
 struct hpclang_rpl_rom_bank;
 struct hpclang_rpl_code_execution;
 struct hpclang_rpl_code_origin_cell;
