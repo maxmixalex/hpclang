@@ -172,6 +172,12 @@ int notebook_update(struct notebook *note, const struct hpclang_ui_event *event)
     case BACKUP:
         if (!notebook_backup_save(event->action.arg, note->text))
             strcpy(note->status, "Backup saved");
+#ifdef HPCLANG_FLASH_RECOVERY
+        else if (event->action.arg == 2 && errno == ENOENT)
+            strcpy(note->status, "Port 2 recovery unavailable");
+        else if (event->action.arg == 2 && errno == EBUSY)
+            strcpy(note->status, "Port 2 recovery blocked");
+#endif
         else if (errno == EEXIST)
             strcpy(note->status, "Backup already exists");
         else

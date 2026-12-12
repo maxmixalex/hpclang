@@ -1,8 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(hpclang_notebook LANGUAGES C ASM)
 find_package(hpclang CONFIG REQUIRED)
+set(HPCLANG_NOTEBOOK_RECOVERY_ID "" CACHE STRING "Experimental HP49g+/HP50g recovery library number")
 function(add_notebook target)
     hpclang_add_application(${target} main.c app.c store.c export.c)
+    if(NOT HPCLANG_NOTEBOOK_RECOVERY_ID STREQUAL "")
+        hpclang_target_flash_recovery(${target} "${HPCLANG_BUILD_MODEL}" "${HPCLANG_NOTEBOOK_RECOVERY_ID}")
+    endif()
     # Status messages need only unpadded strings and integers.
     target_link_options(${target} PRIVATE "LINKER:--defsym=vfprintf=__m_vfprintf")
     if(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
@@ -86,6 +90,10 @@ elseif(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
     add_notebook(notebook_port1)
     hpclang_target_port1_resident(notebook_port1)
     set(HPCLANG_NOTEBOOK_PORT1_OFFSET 0 CACHE STRING "Port 1 append offset in nibbles")
+    set(recovery_args)
+    if(NOT HPCLANG_NOTEBOOK_RECOVERY_ID STREQUAL "")
+        list(APPEND recovery_args --flash-recovery)
+    endif()
     set(builder "${HPCLANG_ROOT}/tools/experimental/independent-notebook")
     set(entry "${builder}/../independent-entry")
     set(image "${CMAKE_CURRENT_BINARY_DIR}/notebook_port1.hpc")
@@ -94,11 +102,11 @@ elseif(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
     get_filename_component(tool_bin "${CMAKE_C_COMPILER}" DIRECTORY)
     set(outputs "${bundle}/USER.HP" "${bundle}/DATA.HP" "${bundle}/COPY.HP")
     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/notebook-port1-offset.txt"
-        CONTENT "@HPCLANG_NOTEBOOK_PORT1_OFFSET@")
+        CONTENT "@HPCLANG_NOTEBOOK_PORT1_OFFSET@\n@HPCLANG_NOTEBOOK_RECOVERY_ID@")
     add_custom_command(OUTPUT ${outputs}
         COMMAND "${Python3_EXECUTABLE}" -B "${builder}/build.py" --model "${HPCLANG_BUILD_MODEL}"
             --toolchain "${tool_bin}" --notebook "${image}" --port1-offset "${HPCLANG_NOTEBOOK_PORT1_OFFSET}"
-            --output "${stage}"
+            ${recovery_args} --output "${stage}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bundle}"
         COMMAND "${CMAKE_COMMAND}" -E copy "${stage}/USER.HP" "${stage}/DATA.HP" "${stage}/COPY.HP" "${bundle}"
         DEPENDS notebook_port1_hpc "${image}" "${builder}/build.py" "${builder}/acquire.c" "${builder}/loader.h"
