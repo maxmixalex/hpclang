@@ -181,6 +181,19 @@ int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *
                                              uint32_t count, uint8_t *scratch, uint32_t capacity,
                                              const uint32_t *reserved);
 
+/* Start a backup or library append under exclusive ownership of the selected
+ * deleted suffix and all reserved journal slots. Check the request and its native
+ * name or ID again, then require the same append slot, sector count and donors.
+ * A duplicate, an available direct tail or a changed placement cannot start
+ * publication. reserved contains owned->sector_count addresses in order.
+ * The caller keeps the request stable and disjoint from scratch. Successful
+ * staging leaves the target intact for separately authorized recovery. */
+int hpclang_rpl_flash_stage_append_reclaim(const struct hpclang_rpl_flash_io *io,
+                                           const uint8_t *record, uint32_t bytes,
+                                           const struct hpclang_rpl_flash_append_space *owned,
+                                           const uint32_t *reserved, uint8_t *scratch,
+                                           uint32_t capacity);
+
 /* Finish interrupted staging using the ordered reservations from the original
  * plan. Caller retains exclusive ownership of those exact slots and the
  * unchanged target bank, and knows that replay has never begun. Regenerate the

@@ -152,18 +152,21 @@ static int erase_owned(void *context, uint32_t address)
 #endif
 int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
 {
-#ifdef HPCLANG_INSTALLATION_APPEND_BATCH
-    /* The Stock fixture provides the complete request in the string of a Port 1
-     * backup named RQ. Its first payload byte is 14 bytes into the bank. */
-    const uint32_t target_slot = 0x1c0105u;
+#ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
+    /* RQ is a Port 1 backup containing the caller's complete packed library. */
     const uint8_t *record = (const void *)0x0802000eu;
     volatile const uint32_t *l1 = (const void *)0x07f00000u;
     if ((l1[0x80] & 0xfff00c03u) != 0x08000c02u)
         return HPCLANG_RPL_FLASH_INVALID;
+#endif
+#ifdef HPCLANG_INSTALLATION_APPEND_BATCH
     struct hpclang_rpl_flash_append_space space;
-    int result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
-    if (result || space.slot != target_slot || space.sector_count)
-        return result ? result : HPCLANG_RPL_FLASH_NOSPACE;
+    int result = hpclang_rpl_flash_plan_library_append(source, record, BATCH_APPEND_BYTES, &space);
+    if (result)
+        return result;
+    const uint32_t target_slot = 0x1c0105u;
+    if (space.slot != target_slot || space.sector_count)
+        return HPCLANG_RPL_FLASH_NOSPACE;
     uint64_t now;
     if (hpclang_time_read_us(&now))
         return HPCLANG_RPL_FLASH_FAILED;
@@ -171,7 +174,10 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     owned_end = target_slot + BATCH_APPEND_BYTES;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
-    return hpclang_rpl_flash_create_library(&io, record, BATCH_APPEND_BYTES, slot);
+    result = hpclang_rpl_flash_create_library_at(&io, record, BATCH_APPEND_BYTES, space.slot);
+    if (!result)
+        *slot = space.slot;
+    return result;
 #else
     static uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
     uint32_t slots[3];
@@ -182,28 +188,14 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const uint32_t first = EXPECTED_BATCH_JOURNAL_SLOT;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
-    int result;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
-    struct hpclang_rpl_flash_append_space space;
-    result = hpclang_rpl_flash_plan_journaled_append_space(source, BATCH_APPEND_BYTES, &space);
-    if (result)
-        return result;
-    /* Check the selected extent against this fixture's write authority. */
-    if (space.slot != target + 0x105u || space.sector_count != 3)
-        return HPCLANG_RPL_FLASH_NOSPACE;
-    uint32_t sector = space.slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
-    result = hpclang_rpl_flash_plan_reclaim_slots(source, sector, space.sector_count, scratch,
-                                                  sizeof scratch, slots);
-    if (result)
-        return result;
-    /* The installed fixture owns only these three journal slots. */
+    const struct hpclang_rpl_flash_append_space owned = {target + 0x105u, 3};
     for (unsigned i = 0; i < 3; ++i)
-        if (slots[i] != first + i * sizeof scratch)
-            return HPCLANG_RPL_FLASH_NOSPACE;
+        slots[i] = first + i * sizeof scratch;
     owned_first = first;
     owned_end = first + 3u * sizeof scratch;
-    result = hpclang_rpl_flash_stage_reserved_sectors(&io, sector, space.sector_count, scratch,
-                                                      sizeof scratch, slots);
+    int result = hpclang_rpl_flash_stage_append_reclaim(&io, record, BATCH_APPEND_BYTES, &owned,
+                                                        slots, scratch, sizeof scratch);
 #else
     /* A fresh invocation starts with fixture-owned coordinates and Flash alone. */
     for (unsigned i = 0; i < 3; ++i)
@@ -212,8 +204,8 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + 3u * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
-                                                        sizeof scratch);
+    int result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,
+                                                            sizeof scratch);
     if (!result) {
         uint32_t operations = storage_result[1];
         result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, slots, 3, scratch,

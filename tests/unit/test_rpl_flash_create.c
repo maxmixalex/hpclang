@@ -464,6 +464,43 @@ static uint8_t *named_string_record(uint32_t length, const char *name, uint32_t 
     return result;
 }
 
+static void stage_backup_reclaim(const struct hpclang_rpl_flash_io *io)
+{
+    init();
+    uint32_t filler_bytes, request_bytes, duplicate_bytes;
+    uint8_t *filler = named_string_record(9000, "FILL", &filler_bytes);
+    uint8_t *request = named_string_record(127000, "REQUEST", &request_bytes);
+    uint8_t *duplicate = named_string_record(4, "REQUEST", &duplicate_bytes);
+    for (unsigned i = 0; i < 6; ++i)
+        memcpy(flash + i * 0x20000u + 0x105u, filler, filler_bytes);
+    flash[0x105u] = 0;
+    struct hpclang_rpl_flash_append_space plan;
+    assert(!hpclang_rpl_flash_plan_backup_append(io, request, request_bytes, &plan));
+    assert(plan.slot == base + 0x105u && plan.sector_count == 3);
+    uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
+    uint32_t slots[3];
+    assert(!hpclang_rpl_flash_plan_reclaim_slots(io, base, 3, scratch, sizeof scratch, slots));
+    uint32_t tail = 0x20105u + filler_bytes;
+    memcpy(flash + tail, duplicate, duplicate_bytes);
+    assert(hpclang_rpl_flash_stage_append_reclaim(io, request, request_bytes, &plan, slots, scratch,
+                                                  sizeof scratch) == HPCLANG_RPL_FLASH_EXISTS);
+    memset(flash + tail, 0xff, duplicate_bytes);
+    struct hpclang_rpl_flash_append_space stale = {plan.slot + 4, plan.sector_count};
+    assert(hpclang_rpl_flash_stage_append_reclaim(io, request, request_bytes, &stale, slots,
+                                                  scratch,
+                                                  sizeof scratch) == HPCLANG_RPL_FLASH_OCCUPIED);
+    assert(!writes);
+    uint32_t original = fingerprint(0x20000u);
+    assert(!hpclang_rpl_flash_stage_append_reclaim(io, request, request_bytes, &plan, slots,
+                                                   scratch, sizeof scratch));
+    assert(writes && fingerprint(0x20000u) == original);
+    for (unsigned i = 0; i < 3; ++i)
+        assert(flash[slots[i] - base] == 0x7e);
+    free(duplicate);
+    free(request);
+    free(filler);
+}
+
 static uint8_t *string_record(uint32_t length, uint32_t *bytes)
 {
     return named_string_record(length, "FLASHONE", bytes);
@@ -1325,6 +1362,7 @@ int main(void)
     const struct hpclang_rpl_flash_io io = {0, read16, program16, base, base + sizeof flash};
     read_reclaim_image(&io);
     prepare_reclaim_bank(&io);
+    stage_backup_reclaim(&io);
     plan_append_space(&io);
     init();
     struct hpclang_rpl_flash_append_space backup_plan;
