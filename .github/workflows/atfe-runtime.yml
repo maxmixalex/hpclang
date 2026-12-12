@@ -24,6 +24,7 @@ on:
       - "tests/e2e/CMakeLists.txt"
       - "tests/e2e/main.c"
       - "tests/e2e/port-recovery/**"
+      - "tests/e2e/harness/prepare-armtoolbox.sh"
       - "tests/e2e/independent-entry/**"
       - "tests/e2e/independent-pool/**"
       - "tests/e2e/independent-notebook/**"
@@ -89,6 +90,7 @@ on:
       - "tests/e2e/CMakeLists.txt"
       - "tests/e2e/main.c"
       - "tests/e2e/port-recovery/**"
+      - "tests/e2e/harness/prepare-armtoolbox.sh"
       - "tests/e2e/independent-entry/**"
       - "tests/e2e/independent-pool/**"
       - "tests/e2e/independent-notebook/**"
@@ -584,8 +586,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Recovery includes sequential power-cut, startup and reservation matrices.
     # The HP50g run reached its final verified case at the former 30-minute limit.
-    # Batch publication and replay share the publication job's installed baseline.
-    timeout-minutes: ${{ matrix.suite.name == 'recovery' && 45 || matrix.suite.name == 'installation' && 35 || 30 }}
+    # Publication also boots with cleared RAM and verifies the existing STARTUP.
+    timeout-minutes: ${{ (matrix.suite.name == 'recovery' || matrix.suite.name == 'publication' || matrix.suite.name == 'application') && 45 || matrix.suite.name == 'installation' && 35 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -609,6 +611,8 @@ jobs:
             build: configuration
           - name: publication
             build: configuration
+          - name: application
+            build: application
           - name: identity
             build: configuration
     steps:
@@ -616,6 +620,27 @@ jobs:
       - uses: ./.github/actions/setup-atfe
       - uses: ./.github/actions/setup-x50ng
       - uses: actions/download-artifact@v7
+        if: matrix.suite.name == 'application'
+        with:
+          name: verified-sdk
+          path: build/release
+      - name: Build a Port 2 application with the installed SDK
+        if: matrix.suite.name == 'application'
+        env:
+          SDK_SHA256: ${{ needs.runtime.outputs.sdk_sha256 }}
+        run: |
+          printf '%s  build/release/hpclang-sdk.zip\n' "$SDK_SHA256" | sha256sum --check --strict -
+          unzip -q build/release/hpclang-sdk.zip -d "$RUNNER_TEMP/port-sdk"
+          sdk="$RUNNER_TEMP/port-sdk/share/hpclang"
+          export PATH="$ATFE/bin:$PATH"
+          cmake -S tests/e2e/port-recovery/application -B build/port-recovery/application \
+            -DCMAKE_TOOLCHAIN_FILE="$sdk/cmake/toolchains/hpclang-armv4t.cmake" \
+            -Dhpclang_DIR="$sdk/cmake" -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DHPCLANG_BUILD_MODEL="${{ matrix.target }}"
+          cmake --build build/port-recovery/application -j2
+          bash tests/e2e/harness/prepare-armtoolbox.sh build/port-recovery/application/SETUP.BIN
+      - uses: actions/download-artifact@v7
+        if: matrix.suite.name != 'application'
         with:
           name: port-recovery-build
           path: build/port-recovery

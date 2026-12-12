@@ -218,6 +218,12 @@ static int save_note(int port, const char *text)
         memcpy(bytes + sizeof(signature) - 1, text, length);
         result = hpclang_object_create_string((const uint8_t *)bytes,
                                               sizeof(signature) - 1 + length, &object);
+#ifdef HPCLANG_FLASH_RECOVERY
+        /* Claim a blank slot only for a requested change to a validated
+         * Port 2 note. EEXIST leaves verification to the bound write. */
+        if (!result && port == 2 && hpclang_port2_enroll() && errno != EEXIST)
+            result = -1;
+#endif
         if (!result && port >= 0)
             result =
                 exists ? hpclang_port_backup_replace((unsigned)port, name, sizeof(name) - 1, object)

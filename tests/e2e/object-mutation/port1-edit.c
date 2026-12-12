@@ -308,6 +308,87 @@ static int stack_library_pins_eram(const struct hpclang_rpl_reader *stock)
     return !hpclang_stack_drop(1) && pinned;
 }
 
+static const uint8_t original_library[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01,
+                                           0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                           0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
+static const uint8_t renamed_library[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x58, 0x59,
+                                          0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                          0x00, 0x00, 0x00, 0x00, 0x90, 0x59, 0x02};
+
+/* PORTONE was created by Stock. Leave a backup and inactive library in
+ * front of PORTMADE so each relaunch tests a shift with a live neighbour. */
+uint32_t hpclang_e2e_port1_existing_edits(uint32_t phase)
+{
+    static const uint8_t name[] = "HPCOLD", stock[] = "PORTONE";
+    static const uint8_t text[] = "A larger backup after a native relaunch";
+    struct hpclang_object *value = NULL, *copy = NULL;
+    int result;
+    if (!phase) {
+        if (hpclang_object_create_character('A', &value))
+            return 0x700;
+        result = hpclang_port_backup_create(1, name, sizeof name - 1, value);
+        hpclang_object_release(value);
+        value = hpclang_port_library_import(original_library, 43);
+        if (result || !value || hpclang_port_library_create(1, value)) {
+            hpclang_object_release(value);
+            return 0x710;
+        }
+        hpclang_object_release(value);
+        return 0;
+    }
+    if (phase == 1) {
+        copy = hpclang_port_backup_get(1, stock, sizeof stock - 1);
+        if (!copy || hpclang_object_create_string(text, sizeof text - 1, &value)) {
+            hpclang_object_release(copy);
+            return 0x720;
+        }
+        result = 0;
+        if (hpclang_port_backup_replace(1, stock, sizeof stock - 1, value))
+            result = 0x800 + errno;
+        else if (hpclang_port_backup_replace(1, stock, sizeof stock - 1, copy))
+            result = 0x900 + errno;
+        else if (hpclang_port_backup_replace(1, name, sizeof name - 1, value))
+            result = 0xa00 + errno;
+        hpclang_object_release(copy);
+        hpclang_object_release(value);
+        if (result)
+            return (uint32_t)result;
+        value = hpclang_port_library_import(renamed_library, 45);
+        result = !value || hpclang_port_library_replace(1, value);
+        hpclang_object_release(value);
+        if (result)
+            return 0xb00u + (uint32_t)errno;
+    }
+    copy = hpclang_port_backup_get(1, name, sizeof name - 1);
+    uint8_t bytes[sizeof text] = {0};
+    size_t length;
+    int valid = copy && !hpclang_object_string_size(copy, &length) && length == sizeof text - 1 &&
+                !hpclang_object_string_copy(copy, bytes, sizeof bytes) &&
+                !memcmp(bytes, text, length);
+    hpclang_object_release(copy);
+    copy = hpclang_port_library_get(1, 123);
+    valid = valid && copy && hpclang_port_library_export(copy, bytes, sizeof bytes) == 45 &&
+            !memcmp(bytes, renamed_library, sizeof renamed_library);
+    hpclang_object_release(copy);
+    if (!valid)
+        return 0x730;
+    if (phase == 2) {
+        if (hpclang_port_backup_remove(1, name, sizeof name - 1))
+            return 0xc00u + (uint32_t)errno;
+        if (hpclang_port_library_remove(1, 123))
+            return 0xd00u + (uint32_t)errno;
+        copy = hpclang_port_backup_get(1, name, sizeof name - 1);
+        valid = !copy && errno == ENOENT;
+        hpclang_object_release(copy);
+        copy = hpclang_port_library_get(1, 123);
+        valid = valid && !copy && errno == ENOENT;
+        hpclang_object_release(copy);
+        if (!valid)
+            return 0x740;
+    }
+    return 0;
+}
+
 uint32_t hpclang_e2e_port1_owned_edits(void)
 {
     struct hpclang_rpl_mutation_io io;
@@ -489,19 +570,13 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
         !fingerprint(&reader, end, &hash) || hash != original_hash)
         goto done;
     /* Store the unregistered header-only library 123 ahead of a named backup. */
-    static const uint8_t library[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01,
-                                      0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
     step = 9;
     if (hpclang_library_query(123) != 0 ||
-        hpclang_rpl_port1_create_library(&io, limit, library, 43) ||
+        hpclang_rpl_port1_create_library(&io, limit, original_library, 43) ||
         !encode(tail_name, tail, &packed, &span) ||
         hpclang_rpl_port1_create_backup(&io, limit, packed, span) ||
         !chain_end(&reader, &owned.end))
         goto done;
-    static const uint8_t renamed[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x58, 0x59,
-                                      0x02, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0x00, 0x90, 0x59, 0x02};
     step = 10;
     uint32_t before;
     if (!fingerprint(&reader, owned.end + 6u, &before))
@@ -509,20 +584,22 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     owned.test_stack_slot = stack_slot;
     owned.test_stack_target = 0x40000u + owned.first;
     int refused = hpclang_rpl_port1_remove_library(&io, limit, 123, &guard);
-    int replace_refused = hpclang_rpl_port1_replace_library(&io, limit, 123, renamed, 45, &guard);
+    int replace_refused =
+        hpclang_rpl_port1_replace_library(&io, limit, 123, renamed_library, 45, &guard);
     owned.test_stack_slot = 0;
     if (replace_refused != HPCLANG_RPL_MUTATION_BUSY || refused != HPCLANG_RPL_MUTATION_BUSY ||
         !fingerprint(&reader, owned.end + 6u, &hash) || hash != before)
         goto done;
     step = 11;
-    if (hpclang_rpl_port1_replace_library(&io, limit, 123, renamed, 45, &guard) ||
+    if (hpclang_rpl_port1_replace_library(&io, limit, 123, renamed_library, 45, &guard) ||
         !matches(tail_name, tail) || !chain_end(&reader, &owned.end))
         goto done;
     struct hpclang_object *copy = hpclang_port_library_get(1, 123);
-    int renamed_ok = copy && copy->nibble_count == 45 && !memcmp(copy->data, renamed, 22) &&
-                     (copy->data[22] & 15) == renamed[22];
+    int renamed_ok = copy && copy->nibble_count == 45 && !memcmp(copy->data, renamed_library, 22) &&
+                     (copy->data[22] & 15) == renamed_library[22];
     hpclang_object_release(copy);
-    if (!renamed_ok || hpclang_rpl_port1_replace_library(&io, limit, 123, library, 43, &guard) ||
+    if (!renamed_ok ||
+        hpclang_rpl_port1_replace_library(&io, limit, 123, original_library, 43, &guard) ||
         !matches(tail_name, tail) || !chain_end(&reader, &owned.end))
         goto done;
     step = 12;
@@ -564,7 +641,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     if (hpclang_rpl_port1_create_library(&io, limit, with_body, 53u) ||
         hpclang_rpl_port1_create_backup(&io, limit, packed, span) ||
         !chain_end(&reader, &owned.end) ||
-        hpclang_rpl_port1_replace_library(&io, limit, 123, renamed, 45, &guard) ||
+        hpclang_rpl_port1_replace_library(&io, limit, 123, renamed_library, 45, &guard) ||
         !matches(tail_name, tail) || !chain_end(&reader, &owned.end) ||
         owned.end != owned.first + 45u + span ||
         hpclang_rpl_port1_remove_library(&io, limit, 123, &guard) ||
@@ -583,7 +660,7 @@ uint32_t hpclang_e2e_port1_owned_edits(void)
     const uint32_t message_span = 119;
     step = 15;
     if (hpclang_rpl_port1_create_backup(&io, limit, packed, span) ||
-        hpclang_rpl_port1_create_library(&io, limit, library, 43) ||
+        hpclang_rpl_port1_create_library(&io, limit, original_library, 43) ||
         !chain_end(&reader, &owned.end) ||
         hpclang_rpl_port1_replace_library(&io, limit, 123, message_library, message_span, &guard) ||
         !chain_end(&reader, &owned.end) || owned.end != owned.first + span + message_span)

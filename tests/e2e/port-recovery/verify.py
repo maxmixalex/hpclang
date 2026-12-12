@@ -449,6 +449,11 @@ def verify_restart(clean, repaired, restarted):
         (repaired / "flash").read_bytes() == (restarted / "flash").read_bytes(),
         "Post-recovery reset changed Flash or its retained journal",
     )
+    return verify_rebuilt_catalog(clean, restarted)
+
+
+def verify_rebuilt_catalog(clean, restarted):
+    """Compare native catalog entries and the empty stack after a reset."""
     catalogs = []
     for directory in (clean, restarted):
         read = native_words((directory / "sram").read_bytes(), (directory / "flash").read_bytes())

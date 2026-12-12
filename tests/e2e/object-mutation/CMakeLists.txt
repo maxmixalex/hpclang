@@ -36,6 +36,12 @@ if(NOT HPCLANG_E2E_FAMILY STREQUAL "hp39")
     target_compile_definitions(hpclang_object_mutation_e2e PRIVATE HPCLANG_E2E_CLASSIC=1)
 endif()
 
+# Discard the HP49g+/HP50g-only ERAM checks in the smaller HP48gII probe.
+if(HPCLANG_E2E_FAMILY STREQUAL "hp48")
+    target_compile_options(hpclang_object_mutation_e2e PRIVATE "$<$<COMPILE_LANGUAGE:C>:-flto>")
+    target_link_options(hpclang_object_mutation_e2e PRIVATE -flto)
+endif()
+
 target_include_directories(
     hpclang_object_mutation_e2e PRIVATE "${HPCLANG_ROOT}/include" "${HPCLANG_ROOT}/runtime/core")
 target_compile_features(hpclang_object_mutation_e2e PRIVATE c_std_11)

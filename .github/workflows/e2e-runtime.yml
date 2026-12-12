@@ -11,6 +11,7 @@ on:
       - "examples/declarative-ui/**"
       - "examples/declarative-ui-cpp/**"
       - "examples/notebook/**"
+      - "examples/port1-install/**"
       - "examples/timer-cpp/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -62,6 +63,7 @@ on:
       - "examples/declarative-ui/**"
       - "examples/declarative-ui-cpp/**"
       - "examples/notebook/**"
+      - "examples/port1-install/**"
       - "examples/timer-cpp/**"
       - "runtime/core/**"
       - "runtime/libc/**"
@@ -146,6 +148,21 @@ jobs:
               for context in ("direct", "stock"):
                   output.write(context + "=" + json.dumps(plan[context]) + "\n")
           PY
+
+      - name: Build the Port 1 installation example for both Stock models
+        run: |
+          export PATH="$ATFE/bin:$PATH"
+          mkdir -p build/e2e/port1-{install,native}/launchers
+          for model in hp49gplus hp50g; do
+            output="build/port1-install-$model"
+            cmake -S examples/port1-install -B "$output" -DCMAKE_BUILD_TYPE=MinSizeRel \
+              -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/hpclang-armv4t.cmake" \
+              -Dhpclang_DIR="$PWD/cmake" -DHPCLANG_BUILD_MODEL="$model"
+            cmake --build "$output" --parallel 2
+            for variant in install native; do
+              cp "$output/port1_${variant}-launchers/$model.hp" "build/e2e/port1-$variant/launchers/"
+            done
+          done
 
       - name: Upload suite builds
         uses: actions/upload-artifact@v7
@@ -339,9 +356,8 @@ jobs:
     name: Stock / ${{ matrix.suite.mode }} / ${{ matrix.model.target }}
     needs: [build, x50ng, stock-assets]
     runs-on: ubuntu-24.04
-    # Code relocation includes 14 independent native call/catalog launches;
-    # a passing HP50g job took nearly 25 minutes including setup.
-    # Each relocation case transfers and runs a fresh program on the original ROM.
+    # Code relocation runs 20 independent call and catalog cases in groups
+    # of up to three, with sequential Stock relaunches inside each case.
     timeout-minutes: ${{ matrix.suite.mode == 'code-relocation' && 60 || 25 }}
     strategy:
       fail-fast: false
@@ -354,6 +370,7 @@ jobs:
       APPLICATION: ${{ matrix.suite.artifact }}
       HPCLANG_E2E_REQUIRE_KEYBOARD: ${{ matrix.suite.keyboard && '1' || '0' }}
       HPCLANG_E2E_CAPTURE_STAGE_POOL: ${{ matrix.suite.mode == 'ui' && '1' || '0' }}
+      HPCLANG_E2E_KEEP_INITIAL_STATE: ${{ matrix.suite.mode == 'port-library' && matrix.model.family == 'hp4950' && '1' || '0' }}
       HPCLANG_E2E_CAPTURE_NATIVE_ALLOCATION: ${{ matrix.suite.mode == 'ui' && '1' || '0' }}
 
       HPCLANG_E2E_CAPTURE_STACK_POINTER: ${{ matrix.suite.mode == 'ui' && '1' || '0' }}
@@ -409,6 +426,21 @@ jobs:
           if [[ "$SUITE" == ui ]]; then
             test -s "$HPCLANG_X50NG_STACK_BANKS"
           fi
+
+      - name: Verify Port 1 installation through UserRPL and the C library API
+        if: matrix.suite.mode == 'port-library' && matrix.model.family == 'hp4950'
+        run: |
+          python3 tests/e2e/port-library/verify-install.py \
+            --target "$HPCLANG_E2E_TARGET" --state "build/$HPCLANG_E2E_TARGET-state" \
+            --dist build/x50ng/dist \
+            --launcher "build/e2e/port1-install/launchers/$HPCLANG_E2E_TARGET.hp" \
+            --output "build/$HPCLANG_E2E_TARGET-port1-install"
+          python3 tests/e2e/port-library/verify-install.py --native \
+            --target "$HPCLANG_E2E_TARGET" --state "build/$HPCLANG_E2E_TARGET-initial-state" \
+            --guarded-state "build/$HPCLANG_E2E_TARGET-state" \
+            --dist build/x50ng/dist \
+            --launcher "build/e2e/port1-native/launchers/$HPCLANG_E2E_TARGET.hp" \
+            --output "build/$HPCLANG_E2E_TARGET-port1-native"
 
       - name: Verify execution references against original interpreter
         if: matrix.suite.mode == 'code-relocation'
@@ -530,6 +562,8 @@ jobs:
             build/stock-${{ matrix.model.family }}-targets.txt
             build/*-stock-media.img
             build/*-code-relocation/**
+            build/*-port1-install/result.json
+            build/*-port1-native/result.json
             build/*-incoming-carry/**
             build/resource-snapshots/**
             build/e2e/${{ matrix.suite.artifact }}/e2e.hpc

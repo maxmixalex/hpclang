@@ -437,17 +437,30 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
     p->io = &io;
     p->first = insertion.slot;
     p->delta = 16;
-    int result = probe_collect(p);
-    if (result)
-        goto done;
-    const struct hpclang_rpl_catalog_repairs repairs = p->repairs;
-    /* After this boundary an error must halt the test, never return Stock. */
-    if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, eram_switch,
-                                                            number, &registration, &repairs)
-              : hpclang_rpl_port0_register_library_repaired(&io, number, &registration, &repairs)) {
-        hpclang_e2e_result = 0x46410ffe;
-        for (;;)
-            __asm__ volatile("nop");
+    /* Keep the synthetic continuation cases on their explicit fixture
+     * roots. Exercise SDK ownership with the actual launcher in both RAM
+     * ports, including byte-for-byte unregister and first HOME attachment. */
+    int sdk = attach || remove == 1;
+    int result = 0;
+    if (sdk) {
+        if (hpclang_port_library_register(port1, number)) {
+            result = 0x200 + errno;
+            goto done;
+        }
+        if (hpclang_port_library_register(port1, number) != -1 || errno != EEXIST)
+            goto failed_roundtrip;
+    } else {
+        result = probe_collect(p);
+        if (result)
+            goto done;
+        if (port1 ? hpclang_rpl_port1_register_library_repaired(&io, &source, limit, eram_switch,
+                                                                number, &registration, &p->repairs)
+                  : hpclang_rpl_port0_register_library_repaired(&io, number, &registration,
+                                                                &p->repairs)) {
+            hpclang_e2e_result = 0x46410ffe;
+            for (;;)
+                __asm__ volatile("nop");
+        }
     }
     if (attach && (hpclang_port_library_is_registered(port1 ? 1 : 0, number) != 1 ||
                    hpclang_port_library_is_registered(port1 ? 0 : 1, number) != 0))
@@ -476,35 +489,38 @@ static int probe_register(int port1, unsigned number, uint32_t eram_switch)
                 HPCLANG_RPL_MUTATION_BUSY ||
             probe_message_cache(p, &source, limit, eram_switch, number, wrapper, 1) ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
-            hpclang_port_library_attach(1, number) != -1 || errno != ENOENT ||
             hpclang_rpl_port1_attach_library_repaired(&tight_home, &source, limit, eram_switch,
                                                       number, probe_cache_growth,
                                                       p) != HPCLANG_RPL_MUTATION_NOSPACE ||
-            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper ||
-            hpclang_rpl_port1_attach_library_repaired(&io, &source, limit, eram_switch, number,
-                                                      probe_cache_growth, p) ||
-            hpclang_port_library_detach(1, number) || hpclang_port_library_attach(1, number) ||
+            probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper)
+            goto failed_roundtrip;
+        hpclang_rpl_mutation_free_ram_repairs(&p->repairs);
+        if (hpclang_port_library_attach(1, number) || hpclang_port_library_detach(1, number) ||
+            hpclang_port_library_attach(1, number) ||
             hpclang_port_library_attach(1, number) != -1 || errno != EEXIST ||
             probe_read_word(&io, 0x806e9, 5, &bottom_after) || bottom_after != wrapper + 15)
             goto failed_roundtrip;
     }
+    if (attach && (hpclang_port_library_unregister(port1, number) != -1 || errno != EBUSY))
+        goto failed_roundtrip;
     if (remove) {
-        struct hpclang_rpl_catalog_removal removal;
         hpclang_rpl_mutation_free_ram_repairs(&p->repairs);
-        memset(p, 0, sizeof *p);
-        p->io = &io;
-        if (hpclang_rpl_ram_library_plan_unregistration(&io, port1 ? &source : NULL, limit,
-                                                        port1 ? eram_switch : 0, number, &removal))
-            goto failed_roundtrip;
-        p->first = removal.slot + 16;
-        p->delta = -16;
-        if (probe_collect(p))
-            goto failed_roundtrip;
-        const struct hpclang_rpl_catalog_repairs undo = p->repairs;
-        if (hpclang_rpl_ram_library_unregister_repaired(&io, port1 ? &source : NULL, limit,
-                                                        port1 ? eram_switch : 0, number, &removal,
-                                                        &undo))
-            goto failed_roundtrip;
+        if (sdk) {
+            if (hpclang_port_library_unregister(port1, number) ||
+                hpclang_port_library_unregister(port1, number) != -1 || errno != ENOENT)
+                goto failed_roundtrip;
+        } else {
+            struct hpclang_rpl_catalog_removal removal;
+            if (hpclang_rpl_ram_library_plan_unregistration(
+                    &io, port1 ? &source : NULL, limit, port1 ? eram_switch : 0, number, &removal))
+                goto failed_roundtrip;
+            p->first = removal.slot + 16;
+            p->delta = -16;
+            if (probe_collect(p) || hpclang_rpl_ram_library_unregister_repaired(
+                                        &io, port1 ? &source : NULL, limit, port1 ? eram_switch : 0,
+                                        number, &removal, &p->repairs))
+                goto failed_roundtrip;
+        }
         for (uint32_t i = 0; i < snapshot_size; ++i) {
             uint8_t value;
             if (!io.read_nibble(io.context, io.library_table + i, &value) ||

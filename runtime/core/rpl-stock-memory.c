@@ -549,10 +549,13 @@ int hpclang_rpl_stock_port1_reader(struct hpclang_rpl_reader *reader)
     return hpclang_rpl_stock_port1_capture(reader, (const void *)(uintptr_t)0x08020000u, l1[0x80]);
 }
 
+struct hpclang_rpl_port1_tail hpclang_rpl_stock_port1_tail;
+
 static int port1_write(void *context, uint32_t address, uint8_t value)
 {
     if (!context || address >= HPCLANG_RPL_PORT1_NIBBLES || value > 15u)
         return 0;
+    hpclang_rpl_stock_port1_tail.end = 0;
     volatile uint8_t *bytes = context;
     uint8_t packed = bytes[address / 2u];
     bytes[address / 2u] = address & 1u ? (packed & 15u) | (value << 4u) : (packed & 0xf0u) | value;
@@ -564,11 +567,8 @@ int hpclang_rpl_stock_port1_mutation_io(struct hpclang_rpl_mutation_io *io, uint
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     const struct hpclang_rpl_memory_bounds *bounds = hpclang_launch_rpl_bounds(boot);
     struct hpclang_rpl_reader reader;
-    if (!io || !limit || !bounds ||
-        (bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC &&
-         bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC_V4 &&
-         bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC_V5) ||
-        bounds->port1_limit > HPCLANG_RPL_PORT1_NIBBLES || !hpclang_rpl_stock_port1_reader(&reader))
+    if (!io || !limit || !hpclang_launch_has_port1_window(bounds) ||
+        !hpclang_rpl_stock_port1_reader(&reader))
         return 0;
     *limit = hpclang_launch_port1_limit(boot);
     *io = (struct hpclang_rpl_mutation_io){
@@ -622,6 +622,7 @@ int hpclang_rpl_stock_memory_write(void *context, uint32_t address, uint8_t valu
     volatile uint8_t *p = mapped_byte(context, address);
     if (p == NULL || value > 15u)
         return 0;
+    hpclang_rpl_stock_port1_tail.end = 0;
     uint8_t packed = *p;
     *p = (address & 1u) != 0u ? (uint8_t)((packed & 15u) | (uint8_t)(value << 4))
                               : (uint8_t)((packed & 0xf0u) | value);

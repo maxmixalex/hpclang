@@ -701,7 +701,14 @@ the payload and adjacent records in place. The independent `port-library` client
 checks native recalls, duplicate IDs and whether deletion persists across relaunch. Host coverage includes IDs with different titles, CRC/type rejection,
 all-bank preflight, full media and cleanup at each programming failure point.
 
-Library registration requires a separate relocation operation. Paired HP49g+
+On HP49g+ and HP50g, `hpclang_port_library_register` and
+`hpclang_port_library_unregister` expose the Port 0 and Port 1 catalog
+transaction to C callers. Registration and first attachment use the
+[Stock relocation checks](sdk-design.md) before moving system data.
+Stock owns configuration and can rebuild the catalog after a restart.
+
+The following observations explain the relocation requirements.
+Paired HP49g+
 and HP50g Stock probes first create library 123 in Port 0 through the SDK, then
 use native `:0:123 RCL 2 STO` between launches. The first launch finds no matching
 system-catalog binding; the second finds one unbanked binding, a catalog count
@@ -715,9 +722,8 @@ The internal catalog insertion planner validates every existing record and
 strict ID ordering before identifying the insertion slot and old table end.
 It rejects unreadable tails even after finding an existing ID, and preserves
 its output on rejection. Actual C execution against saved HP49g+/HP50g catalogs
-matches the native position for ID 123 and detects its registered form. This is
-read-only planning; memory reservation, relocation and registration are still
-required before publishing a new catalog entry.
+matches the native position for ID 123 and detects its registered form. The read-only planner runs before
+reservation, relocation and publication of a new catalog entry.
 Paired saved states from the same native operation identify the intervening
 region on HP49g+/HP50g: 17 ACPTR objects followed by graph storage. The graph
 bases and pixel pointers include four five-nibble cells below the existing
@@ -769,8 +775,8 @@ program's native registration call is removed in both the probe and its
 control; without the injected relocation, the control fails the missing-binding
 check (`0x46410060`). This is evidence for the sampled suspended Stock states,
 not for relocation while an ARM application owns pages or for arbitrary opaque
-TEMP contents. Public registration remains unavailable until those ownership
-and reference obligations are implemented and tested.
+TEMP contents. The public path separately verifies the active launcher,
+bank switches and stored objects before planning repairs.
 
 The internal `hpclang_rpl_port0_register_library_repaired` now connects the
 registration plan to catalog publication. It re-reads the actual Port 0 root,
@@ -782,8 +788,7 @@ library to HOME nor executes configuration code. Exclusive ownership and complet
 data/execution repairs remain caller obligations; the fixture collector is not
 production authorization. Local ASan/UBSan mutation tests and a fresh ARM fixture
 build pass. HP49g+/HP50g Stock registration and removal pass, including independent
-replay of all four saved executions with unchanged inputs. Remote acceptance of
-this addition remains pending.
+replay of all four saved executions with unchanged inputs.
 
 Live registration probing also exposed a separate return-address source:
 HP49g+/HP50g Stock's Saturn instruction return stack contains eight ARM-stored
@@ -805,9 +810,9 @@ HP49g+/HP50g registration, a native-RCL witness and a second invocation; accepti
 only the first position rejects the call before catalog modification. These
 checks establish provenance and the observed caller's requirements, not the
 types of arbitrary machine stack contents. Offsets in this experiment are not
-a production classification rule. Catalog registration still needs caller-context
-classification before supplying additional roots; general object operations retain only their
-previously established launcher roots. Public registration remains unavailable.
+a production classification rule. Current launches use the return roots identified by the
+launcher. The public registration tests leave the suspended PC and return
+stack intact and check the resulting Stock calls after control returns.
 The internal catalog-growth primitive now reserves one 16-nibble entry using
 the launcher's native-page fence, a five-nibble guard and hidden stack-cell
 reservation. It preflights the complete moved byte extent and known roots,
@@ -1094,17 +1099,20 @@ injection occurs between launches. Internal library-record creation preserves
 existing record addresses and rejects duplicate library IDs; it does not yet
 provide public library installation or attachment.
 
-On HP49g+ and HP50g, applications can repeat a Port 1 backup replacement
-with the same encoded record. This preserves the record address and performs
-no writes. For both replacement and removal, an absent name returns `ENOENT`.
-A requested change returns `EBUSY` if a suspended launcher root, user stack,
-TEMP, HOME, Port 0 backup, live Port 2 backup or Stock library catalog points
-into the affected range. The RAM and Flash record scans also follow pointers inside a library's configuration program and programs in its function link table. The Port 2 check follows values inside backed-up
-subdirectories across the six Flash banks without performing recovery or
-programming Flash. The same check covers the saved
-Saturn address registers D0 and D1 and all eight hardware return-stack slots.
-When exclusive ownership is unresolved,
-the runtime leaves the record in place.
+On HP49g+ and HP50g, Port 1 can replace and remove self-contained backups
+and inactive data libraries across launches. Check the operation flags in
+`hpclang_port_query`. Identical replacement preserves the address and
+performs no writes. An absent name gives `ENOENT`. The runtime returns
+`EBUSY` for a known reference into the affected range, including the
+following records when the size changes. The checks cover suspended
+launcher roots, the user stack, TEMP, HOME, the Stock library catalog, D0,
+D1, all eight hardware return addresses and records in the three ports.
+The record scans also inspect configuration and exported programs.
+The Flash check follows backed-up subdirectories and retained PURGE
+payloads across all six banks without programming Flash. An unresolved
+reference prevents the edit. The separate new-record flag still allows
+edits to a launch's own allocations under the
+[documented conditions](../sdk/getting-started.md).
 
 On HP49g+/HP50g Stock 2.15, the Port 1 edit fixture calls the runtime's shared
 catalog and HOME attachment check before moving records. It reads the ERAM bank
@@ -1118,9 +1126,7 @@ it decodes compact elements using their declared prologue. A pointer into the
 edited range blocks the write. Standalone ROMPTR and FLASHPTR commands and
 native CODE on the stack also prevent editing: their target or instructions
 cannot be resolved by this range check. The same rule applies inside containers. A parse failure or exceeded traversal budget
-also prevents the edit. The guard covers these stack objects; complete external
-reference handling and public Port 1 replacement/removal remain M8.0 work.
-Port 2 reclamation and full library mutation also remain open.
+also prevents the edit.
 
 Port 1 enumeration and owned reads use the HP49/50 physical ERAM window after
 checking its live identity mapping. They do not switch Saturn banks or claim
@@ -1137,8 +1143,10 @@ the prologue. Insufficient unowned space returns `ENOSPC`; no native space is
 borrowed from the application heap. Older launchers without the fence return
 `ENOSYS`. HP49g+ and HP50g Stock create integer 789 and read it across subsequent
 launches. Independent native-RPL probes then recall both that record and the
-original 456 through Stock Kermit. Port 1 replacement/removal and library
-mutation still require their own reference-preservation and relocation paths.
+original 456 through Stock Kermit. The cross-launch edit test places a
+backup and an inactive library before the 789 record. It resizes and
+restores the Stock backup, changes both inserted records and removes them
+after another launch. Each launch checks the 789 record.
 
 Native HP50g `RCL` probes distinguish stored records from recalled values:
 both an integer and the nested list `{ 123 456 { 789 321 } }` become complete
@@ -1186,8 +1194,7 @@ from `0x40321` and `0x400ab` to `0x402ef` and `0x40079`. The library header
 moved from `0x40094` to `0x40062`. Both models preserved the switch words,
 library bytes and Flash. The C ACPTR resolver and relocation planner reproduced
 both payload updates from the saved states. The Port 1 host regression checks
-this two-pointer case. Other live references, including suspended execution,
-still need coverage before public editing.
+this two-pointer case. The public API refuses to displace a registered library.
 
 The guarded edit fixture checks the live library catalog before each backup edit.
 It reads the ERAM switch from the Stock 2.15 ROM table and compares each binding
@@ -1196,8 +1203,8 @@ the catalog prevents approval, even after an earlier match. On saved HP49g+ and
 HP50g states, the check located library 123 at offset `0x42` before native purge
 and `0x10` afterward, and library 275 at `0x94` and `0x62` respectively. Adjacent
 ranges excluded those bindings. The fixture retains its separate proof that Stock
-has never seen the newly appended records. Public editing still requires coverage
-of other bank mappings and live execution references.
+has never seen the newly appended records. For earlier records the public
+API also checks the ROM profile, execution roots and bank switches.
 
 The edit guard also walks both cache fields of every HOME attachment. For each
 nonzero field it reads the 15-nibble ACPTR from fixed ROM or main RAM. It checks

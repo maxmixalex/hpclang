@@ -11,12 +11,17 @@ static uint32_t crc_byte(uint32_t crc, uint8_t value)
     return crc;
 }
 
-static uint32_t intent_crc(const uint8_t *data)
+uint32_t hpclang_rpl_flash_crc32(const uint8_t *data, uint32_t size)
 {
     uint32_t crc = UINT32_MAX;
-    for (uint32_t i = 1; i < HPCLANG_RPL_FLASH_INTENT_BYTES - 4u; ++i)
+    for (uint32_t i = 0; i < size; ++i)
         crc = crc_byte(crc, data[i]);
     return ~crc;
+}
+
+static uint32_t intent_crc(const uint8_t *data)
+{
+    return hpclang_rpl_flash_crc32(data + 1, HPCLANG_RPL_FLASH_INTENT_BYTES - 5u);
 }
 
 static uint32_t read_le32(const uint8_t *data)

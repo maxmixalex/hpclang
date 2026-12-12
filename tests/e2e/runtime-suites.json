@@ -15,7 +15,7 @@
    "contexts": ["stock"], "build": "model"},
   {"mode": "notebook-entry", "keyboard": false, "verifier": "tests/e2e/notebook-entry/verify.py",
    "contexts": ["stock"], "build": "model"},
-  {"mode": "notebook-backup", "keyboard": false,
+  {"mode": "notebook-backup", "keyboard": false, "build": "model",
    "contexts": ["stock"], "families": ["hp48", "hp4950"]},
   {"mode": "notebook-export", "keyboard": false, "verifier": "tests/e2e/notebook-export/verify.py",
    "contexts": ["stock"], "families": ["hp4950"], "build": "model"},

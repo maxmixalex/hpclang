@@ -1,6 +1,7 @@
 """Run controlled direct-call continuations through the standard Stock launcher."""
 
 from bisect import insort
+from concurrent.futures import ThreadPoolExecutor
 import json
 import struct
 
@@ -156,9 +157,11 @@ def verify_entry(observation, stage0, helper_address):
         or words[6] & 3
         or words[1] & 3
         or not 0x08000000 <= words[1] <= 0x0807F000
-        or not 0 < words[2] < 0x100000
-        or not 0 < words[10] < 0x100000
-        or not 0 < words[11] < 0x100000
+        # The post-ARMSYS RTN, its caller and the RPL stream all belong to
+        # the same cached PrRUN command, independently of the stack cursor.
+        or not 0x80000 <= words[2] - 627 <= 0x100000 - 1175
+        or words[10] != words[2] - 451
+        or words[11] != words[2] + 543
         or not 0x08000000 <= words[6] <= 0x0807FFE0
     ):
         raise ValueError("Invalid native entry state")
@@ -204,8 +207,9 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         raise ValueError("Call-root fixture requires one genuine library-275 attachment")
     if 123 in original_ids:
         raise ValueError("Call-root fixture requires an unregistered library 123")
-    results = []
-    for name, encoding in CASES.items():
+
+    def verify_one(name):
+        encoding = CASES[name]
         stock_user_attach = name == "native-port1-user"
         sdk_user_attach = name == "native-port1-user-attach"
         user = stock_user_attach or sdk_user_attach
@@ -618,48 +622,56 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 ):
                     raise ValueError("Stock ATTACH changed a library wrapper")
             verify_cache_lookup_program(after)
-        results.append(
-            dict(
-                case=name,
-                returned=True,
-                flash_unchanged=True,
-                rewritten_return=name
-                not in (
-                    "native",
-                    "native-new-message",
-                    "native-port0-attach",
-                    "native-port1-user",
-                    "native-port1-user-attach",
-                    "native-port1-message",
-                    "native-port1-attach",
-                    "native-missing-message",
-                    "native-remove",
-                    "native-port1-remove",
-                    "native-detach",
-                    "native-reattach",
-                    "native-cache",
-                    "native-cache-lookup",
-                    "native-cache-message",
-                ),
-                catalog_removed=removed,
-                new_library_message=registered_message,
-                missing_library_message=name == "native-missing-message",
-                home_detached=name == "native-detach",
-                stock_attached_user_library=stock_user_attach,
-                sdk_attached_user_library=sdk_user_attach,
-                stock_detached_user_library=user,
-                stock_reattached=name == "native-detach",
-                cache_roundtrip=name == "native-cache",
-                cache_lookup=name == "native-cache-lookup",
-                cache_message=name == "native-cache-message",
-                home_reattached=name
-                in (
-                    "native-reattach",
-                    "native-cache",
-                    "native-cache-lookup",
-                    "native-cache-message",
-                ),
-            )
+        result = dict(
+            case=name,
+            returned=True,
+            flash_unchanged=True,
+            rewritten_return=name
+            not in (
+                "native",
+                "native-new-message",
+                "native-port0-attach",
+                "native-port1-user",
+                "native-port1-user-attach",
+                "native-port1-message",
+                "native-port1-attach",
+                "native-missing-message",
+                "native-remove",
+                "native-port1-remove",
+                "native-detach",
+                "native-reattach",
+                "native-cache",
+                "native-cache-lookup",
+                "native-cache-message",
+            ),
+            catalog_removed=removed,
+            new_library_message=registered_message,
+            missing_library_message=name == "native-missing-message",
+            home_detached=name == "native-detach",
+            stock_attached_user_library=stock_user_attach,
+            sdk_attached_user_library=sdk_user_attach,
+            stock_detached_user_library=user,
+            stock_reattached=name == "native-detach",
+            cache_roundtrip=name == "native-cache",
+            cache_lookup=name == "native-cache-lookup",
+            cache_message=name == "native-cache-message",
+            home_reattached=name
+            in (
+                "native-reattach",
+                "native-cache",
+                "native-cache-lookup",
+                "native-cache-message",
+            ),
         )
         print(f"PASS: {args.model}: native {name} roots and catalog checks", flush=True)
+        return result
+
+    # Each case copies the same read-only Stock baseline and owns a separate
+    # emulator, USB pair and result directory. Keep relaunches within a case
+    # serial. Collect in declaration order so the evidence stays reproducible.
+    executor = ThreadPoolExecutor(max_workers=3)
+    try:
+        results = list(executor.map(verify_one, CASES))
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
     (output / "result.json").write_text(json.dumps(results, indent=2) + "\n")

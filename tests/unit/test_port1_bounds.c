@@ -28,7 +28,7 @@ int main(void)
                                  HPCLANG_RPL_BOUNDS_MAGIC_V5};
     const uint32_t limits[] = {0, 0x2000, 0x40000, 0x40001};
     for (unsigned model = HPCLANG_MODEL_HP39GPLUS; model <= HPCLANG_MODEL_HP50G; ++model)
-        for (unsigned version = 0; version < 2; ++version)
+        for (unsigned version = 0; version < sizeof versions / sizeof *versions; ++version)
             for (unsigned fence = 0; fence < 4; ++fence) {
                 boot.model = model;
                 bounds.magic = versions[version];
@@ -37,8 +37,14 @@ int main(void)
                 memset(&io, 0xa5, sizeof io);
                 unchanged = io;
                 uint32_t limit = 99;
-                int expected =
-                    (model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G) && fence < 3;
+                int supported = model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G;
+#ifdef HPCLANG_PORT1_RESIDENT
+                int expected = 0;
+                struct hpclang_rpl_reader reader;
+                assert(hpclang_rpl_stock_port1_reader(&reader) == supported);
+#else
+                int expected = supported && fence < 3;
+#endif
                 assert(hpclang_rpl_stock_port1_mutation_io(&io, &limit) == expected);
                 if (!expected) {
                     assert(limit == 99 && !memcmp(&io, &unchanged, sizeof io));

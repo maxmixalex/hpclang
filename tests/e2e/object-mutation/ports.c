@@ -8,6 +8,7 @@
 #ifdef HPCLANG_E2E_PORT1_EDITS
 #include "irq.h"
 uint32_t hpclang_e2e_port1_owned_edits(void);
+uint32_t hpclang_e2e_port1_existing_edits(uint32_t phase);
 #endif
 
 uint32_t hpclang_e2e_port_lifecycle(uint32_t *phase)
@@ -49,6 +50,18 @@ uint32_t hpclang_e2e_port_lifecycle(uint32_t *phase)
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     if (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G) {
         static const uint8_t made[] = "PORTMADE";
+#ifdef HPCLANG_E2E_PORT1_EDITS
+        if (*phase == 0) {
+            uint32_t irq = hpclang_irq_save_disable();
+            uint32_t edit_result = hpclang_e2e_port1_owned_edits();
+            hpclang_irq_restore(irq);
+            if (edit_result)
+                return edit_result;
+        }
+        uint32_t existing = hpclang_e2e_port1_existing_edits(*phase);
+        if (existing)
+            return existing;
+#endif
         if (*phase == 0) {
             next = NULL;
             if (hpclang_object_create_integer_i64(789, &next))
@@ -57,13 +70,6 @@ uint32_t hpclang_e2e_port_lifecycle(uint32_t *phase)
             hpclang_object_release(next);
             if (result)
                 return 0xb8;
-#ifdef HPCLANG_E2E_PORT1_EDITS
-            uint32_t irq = hpclang_irq_save_disable();
-            uint32_t edit_result = hpclang_e2e_port1_owned_edits();
-            hpclang_irq_restore(irq);
-            if (edit_result)
-                return edit_result;
-#endif
         }
         next = hpclang_port_backup_get(1, made, sizeof(made) - 1);
         int64_t integer;

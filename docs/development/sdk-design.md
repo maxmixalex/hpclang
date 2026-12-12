@@ -712,9 +712,28 @@ from the original bank layout. It binds the same `HPCBTCH1` record
 to the staging, replay and retry programs before transfer. Replay can then
 find its journals even if an interrupted erase damages the target bank header.
 The decoder checks the checksum, sector bounds, journal order and separation
-from the target bank. The fixture still supplies the trusted programs and
-installs STARTUP in RAM. An ordinary application cannot use a valid checksum
-as authority to reclaim Flash.
+from the target bank. The internal `hpclang_rpl_flash_stage_installed_batch()`
+also requires matching bindings in the expected recovery and admission
+programs, verifies the registered library on media and rechecks the pending
+append and donor positions before staging journals. The caller still owns
+the reservations. Staging alone grants no erase or startup permission.
+The installation test also stores the recovery library through Stock and
+invokes its ARM command with a 19-byte ROMPTR program. It compares the entire
+staged Flash image with the standalone program’s output. A changed library
+with a valid native checksum and a repeated request must both fail before
+any programming operation.
+The installed library's configuration program invokes command zero and
+consumes its Boolean result. It leaves the user's STARTUP program intact.
+An erased first status byte means there is no published request. Once the
+first journal is ready, configuration can finish staging and replay the
+bound batch. A partially retired first journal requires a published final
+journal. After retirement the command checks the closed journals without
+touching later allocations. The test checks a clean first boot, interrupted
+erase, loss of RAM, repeated warmstarts, native recall after a new allocation
+and the user's own STARTUP counter while RAM survives.
+
+This fixture supplies a trusted one-use binding. It does not yet select
+recovery resources dynamically for an ordinary application.
 
 The recovery suite performs another hardware reset and compares the complete native library
 catalog against the clean boot (IDs, bindings, bank switches and flags, independent
@@ -1115,6 +1134,84 @@ their explicit erased-header-sector scenario. It does not provide user-facing
 installation/error handling, HP48/HP39 entry support or busy-chip power-loss
 coverage.
 
+### Application recovery library on HP49g+ and HP50g
+
+The installed SDK's `hpclang_target_flash_recovery` builds a position-independent
+Stock configuration library and embeds its 48-byte identity in the calling
+application. The normal launcher and Port 1 resident launcher have different RAM
+permissions. Both use the same Flash service. Builds without the helper retain
+the ordinary append path.
+
+Enrollment starts from the active native catalog binding and the complete
+library at that physical allocation. The identity includes a SHA-256 digest
+of the normalized image. Enrollment checks all six banks and claims a blank
+tail immediately after the library. If two aligned sectors cannot fit, it
+uses the first slot in the penultimate bank, or the preceding bank if the
+library itself occupies the penultimate bank. An occupied slot is a conflict.
+For mixed use, install ARMToolbox 275 first while the first user bank has
+room. In emulation, PrRUN failed before application entry on both ROMs when
+SETUP placed ARMToolbox in the last bank. A deleted record in the first bank
+also reproduced this failure without a recovery library on HP50g. The
+Port 1 resident launcher has no such installation dependency. The location is
+fixed by the library address, so an unrelated magic string cannot redirect
+replay. A partially programmed enrollment can consume the slot without
+granting permission to erase.
+
+An ordinary write first validates its input and tries the available tails.
+On insufficient space it can reclaim a deleted suffix outside the library
+and reservation banks. The check uses the ROM profile, CPU maps, registered
+libraries and bank-qualified native pointers in retained RAM and Flash.
+The scan conservatively includes opaque bytes. A reference or an unknown
+selector can stop the operation. Live records keep their physical addresses.
+The service checks its current binding again on each launch. Before starting
+reclamation it also compares Stock's count of free five-nibble cells with the
+return/data stack gap. It requires room for the full library copy plus 4096
+bytes for startup. This check applies to the current launch. Changes to the
+available space before the next boot are outside this measurement.
+
+The application owns a 4 KiB RAM buffer and retains the Flash mapping while
+it stages the retained prefix of the first sector. It verifies this copy
+in the reserved image sector before publishing a log entry in the other
+sector. Each entry binds the library identity, log address, physical suffix,
+sector count and image checksum. Recovery validates the resulting complete
+Flash view, restores higher sectors first and writes the bank identity last.
+Retirement precedes the ordinary write retry. With 64 consumed entries and
+no pending replay, an independent marker in the image sector permits the
+log erase to resume after an interruption. A new verified image must replace
+the marker before the next publication.
+
+Stock runs CONFIG from its own RAM copy with a private stack and scratch
+space. The service also finishes recognized append and replacement intents
+after a cut following retirement. Stock may already have skipped a library
+when the identity of its bank was torn. Returning directly after a repair
+left its bytes intact but its catalog binding missing. After successful writes
+the entry restores the Stock stack, mapping and interrupt state and requests
+one more initialization through Stock's reset service. The clean invocation
+returns normally. The user's HOME and STARTUP remain in place. Applications
+may still need to retry a request.
+
+The two supported Stock ROMs dispatch library configuration in ascending
+number order. An earlier CONFIG could observe a torn bank or run twice across
+the second initialization. Before starting reclamation, inspect stored live
+libraries in all three ports, including records absent from the current RAM
+catalog. Reject a conflicting recovery number or unrecognized earlier CONFIG.
+The known factory prefix and ARMToolbox are recognized by full digests.
+Plain data libraries, deleted programs and later CONFIGs do not block this
+check. Direct placement does not erase a bank and skips this check.
+
+Explicit retirement requires the same enrollment, an idle operation log,
+a read-only native tail preflight and a verified installation. Only then can
+the application clear the enrollment byte from `7f` to `3f`. Both values
+validate against the original header CRC. Startup accepts only `7f` for
+recovery. A cut during this single bit change can leave the previous state
+or a permanently inactive allocation. Retirement never erases a sector,
+removes the library or authorizes reusing the slot.
+
+The service assumes a trusted calculator environment, intact installed
+code and exclusive access while it runs. Stock maintenance that moves or
+overwrites the library or reservation is outside the verified installation
+lifetime.
+
 ### Catalog relocation plans
 
 The internal `hpclang_rpl_catalog_plan_relocation()` assembles the catalog part
@@ -1188,6 +1285,64 @@ For reviewed Flash switches, `hpclang_rpl_bank_check_ram_shift()` predicts
 both entry and exit. Each must preserve the read and write mappings across
 the old and new RAM intervals. The caller separately qualifies the ERAM
 routine, opaque launcher code and live return addresses.
+
+The HP49g+/HP50g RAM catalog API holds the interrupt mask from the Stock
+snapshot through publication. A resize requires a current RPL5 launch with
+the saved PC in the repair set and a caller return identified by the launcher.
+Older frames retain the cached attachment path. The runtime checks the ROM profile and
+live mapping, all 14 backed Flash switches, two aliases and the ERAM selector.
+The resolver recognizes the shipped SETUP code objects by length and digest,
+and checks the layout and ownership of the launch descriptor and Stock scratch
+buffer. It scans both RAM ports and the six Flash banks for references into
+the moved range or a removed slot. Unknown code or storage can prevent a
+resize even when the library itself is valid. The cached attachment path
+avoids this scan when it needs no new wrappers.
+
+Before a RAM catalog or cache shift, and before editing older Port 1 records,
+the runtime qualifies the suspended PrRUN caller. The named post-ARMSYS PC
+must lie at the RTN in the reviewed command. The current machine-stack cursor
+selects the consumed return cell. Both must be distinct whole-word roots
+from the launcher. The caller, saved stream at `0x8076b` and PC must all
+agree on one TEMP allocation. Its 1,175 nibbles are checked against a digest
+of ROMPTR 275:4 and the complete command from SETUP.BIN. The third root must
+own a complete TEMP descriptor matching the saved helper address. The port
+scan separately checks the installed helper. The runtime leaves other stack
+cells alone. A different saved path fails before publication.
+
+Registration inserts one 16-nibble binding. Unregistration removes that
+binding after checking the port and attachment state. Port 1 can reserve
+15 or 30 nibbles for missing HOME table wrappers. Each path plans the
+affected references before writing. A failed commit with partial changes
+stops the runtime because the suspended Stock state may no longer be usable.
+
+Port 1 replacement and removal can also edit existing self-contained
+records on a launch with a writable ERAM boundary and a saved execution PC.
+The runtime suspends interrupts through validation and publication. It
+checks the displaced interval against the native roots, saved CPU, stack,
+catalog, HOME, TEMP, cache and all three ports. The Flash walk includes
+payloads retained by PURGE. The scanner skips closed Port 2 replacement
+intents only after verifying the physical slot, checksum and retirement
+status. An application paired with the optional recovery service can also
+exclude its two exact allocations after checking the live catalog, program
+identity, enrollment and closed log. Other hidden records still need a known
+representation.
+The three factory libraries and ARMToolbox 275
+are verified separately, so records stored before ARMToolbox installation
+are checked individually. The verified slot determines the physical entry
+address in the launch descriptor. A changed program or unknown reference
+can prevent the edit. An edit of an older record never grants ownership
+of the following records.
+
+For Port 1, `HPCLANG_PORT_EDIT_NEW_RECORDS` uses the lifetime of a new
+allocation. Stock stays suspended while hpclang appends records at the free
+end of ERAM. A pair of offsets in application BSS tracks the contiguous
+suffix of self-contained records. The backend clears the end on a native
+write. Only a successful tracked append or edit can restore it. A main RAM
+write, a Flash program or erase attempt, or a return through Stock ends
+that ownership. The edit validates the current terminator, the launcher's
+writable limit and the affected range, including every record displaced by
+a size change. Known aliases still block the operation. Earlier records
+remain outside the allocation even if their contents match a new record.
 
 `hpclang_rpl_reference_guards_begin()` and `guards_observe()` collect those
 observations in caller-owned storage, sorted by physical mapping and address.

@@ -515,4 +515,11 @@ int hpclang_rpl_flash_next(const struct hpclang_rpl_reader *reader,
                            struct hpclang_rpl_port_cursor *cursor,
                            struct hpclang_rpl_port_entry *entry);
 
+/* Reference preflight only. PURGE hides the name, but its retained object
+ * may still contain live pointers. Parse deleted payloads like live ones.
+ * A damaged or unrecognized payload blocks movement. */
+int hpclang_rpl_flash_next_retained(const struct hpclang_rpl_reader *reader,
+                                    struct hpclang_rpl_port_cursor *cursor,
+                                    struct hpclang_rpl_port_entry *entry);
+
 #endif

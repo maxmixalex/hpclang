@@ -108,6 +108,21 @@ int hpclang_rpl_flash_stage_installed_reclaim(
     const struct hpclang_rpl_flash_catalog *catalog, uint32_t target, uint8_t *scratch,
     uint32_t capacity, struct hpclang_rpl_flash_installed_recovery *installed);
 
+/* Stage the journals for a new backup or library under an installed batch
+ * root. The trusted layout names both HPCBTCH1 fields in the expected native
+ * library. Require identical bindings, the exact registered root outside the
+ * target bank, and matching request placement and donor tails before writing.
+ * Hold the input record, layout, catalog and mapping stable and disjoint from
+ * scratch (one sector record) and output. Publish staged only on success.
+ * The caller owns the installation and fresh reservations throughout. Retain
+ * ownership after DIRTY. No activation, target erase or startup authorization. */
+int hpclang_rpl_flash_stage_installed_batch(const struct hpclang_rpl_flash_io *io,
+                                            const struct hpclang_rpl_flash_recovery_layout *layout,
+                                            const struct hpclang_rpl_flash_catalog *catalog,
+                                            const uint8_t *record, uint32_t bytes, uint8_t *scratch,
+                                            uint32_t capacity,
+                                            struct hpclang_rpl_flash_batch *staged);
+
 /* Read-only validation of a complete staged (7F) authority and READY journal
  * addressed by the trusted executing layout. Validate both actual allocation
  * boundaries, the intact current port and the proposed target image, with the
@@ -206,6 +221,15 @@ int hpclang_rpl_flash_sector_replay(const struct hpclang_rpl_flash_replay_io *io
  * This does not discover or arm a batch at startup or retire its journals. */
 int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
                                              uint32_t target, const uint32_t *slots, uint32_t count,
+                                             uint8_t *scratch, uint32_t capacity);
+
+/* Startup for a trusted, one-use binding. The installed command owns the
+ * decoded batch and all its reserved slots. The first READY journal commits
+ * the request. An erased first status returns NOT_FOUND without touching the
+ * target or filling a partial body. A partial first status requires explicit
+ * cleanup by the owner. The binding alone never starts a new transaction. */
+int hpclang_rpl_flash_resume_published_batch(const struct hpclang_rpl_flash_replay_io *io,
+                                             const struct hpclang_rpl_flash_batch *batch,
                                              uint8_t *scratch, uint32_t capacity);
 
 /* Complete an authorized reclamation from any phase, including unpublished

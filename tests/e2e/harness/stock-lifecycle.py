@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 
@@ -95,6 +96,10 @@ def main() -> None:
     target = os.environ["TARGET"]
     state = root / "build" / f"{target}-state"
     verify_result(Path(os.environ["HPCLANG_X50NG_E2E_JSON"]), contract["initial_phase"])
+    if os.environ.get("HPCLANG_E2E_KEEP_INITIAL_STATE") == "1":
+        # A later phase can add opaque library references. Keep the initial
+        # occupied state available for the ordinary installation path.
+        shutil.copytree(state, state.with_name(f"{target}-initial-state"))
     for index, step in enumerate(contract["relaunches"], 2):
         prefix = root / "build" / f"{target}-lifecycle-{index}"
         result = Path(f"{prefix}.json")

@@ -809,6 +809,24 @@ static void reclaim_suffix_test(void)
     assert(!hpclang_rpl_flash_prepare_reclaim_sectors(&io.flash, FIRST, 2, (uint8_t *)journals,
                                                       sizeof journals, slots));
     assert(slots[0] == SLOT && slots[1] == SLOT + sizeof journals[0]);
+    const struct hpclang_rpl_flash_batch published = {
+        .append_slot = FIRST + live_end, .count = 2, .journals = {slots[0], slots[1]}};
+    /* Configuration may run before the installing application has ever
+     * made a request. Even a nearly written first body is not a commit. */
+    reset_counters();
+    assert(hpclang_rpl_flash_resume_published_batch(&io, &published, scratch, sizeof scratch) ==
+           HPCLANG_RPL_FLASH_NOT_FOUND);
+    memcpy(flash + SLOT - FIRST + 1, journals[0] + 1, sizeof journals[0] - 1);
+    assert(hpclang_rpl_flash_resume_published_batch(&io, &published, scratch, sizeof scratch) ==
+           HPCLANG_RPL_FLASH_NOT_FOUND);
+    const uint8_t torn[] = {0x7f, 0xfe, 0x00, 0x53};
+    for (unsigned i = 0; i < sizeof torn; ++i) {
+        flash[SLOT - FIRST] = torn[i];
+        assert(hpclang_rpl_flash_resume_published_batch(&io, &published, scratch, sizeof scratch) ==
+               HPCLANG_RPL_FLASH_DIRTY);
+    }
+    assert(!erases && !programs);
+    memset(flash + SLOT - FIRST, 0xff, sizeof journals[0]);
     memcpy(original, flash, sizeof flash);
     publishing = 1;
     for (unsigned i = 0; i < 2; ++i) {
@@ -941,6 +959,7 @@ static void reclaim_suffix_test(void)
     reset_counters();
     assert(!hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,
                                                        sizeof scratch));
+    assert(!hpclang_rpl_flash_resume_published_batch(&resume, &published, scratch, sizeof scratch));
     assert(!erases && !programs && !memcmp(flash + live_end, library, sizeof library));
     flash[slots[0] - FIRST + 24] ^= 1;
     assert(hpclang_rpl_flash_complete_reclaim_sectors(&resume, FIRST, slots, 2, scratch,

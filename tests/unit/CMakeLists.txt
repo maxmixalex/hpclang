@@ -194,19 +194,23 @@ hpclang_unit(rpl_recovery_identity test_rpl_recovery_identity.c
     "${HPCLANG_ROOT}/runtime/core/rpl-recovery-identity.c")
 target_include_directories(test_rpl_recovery_identity PRIVATE
     "${HPCLANG_ROOT}/runtime/core" "${CMAKE_CURRENT_BINARY_DIR}")
-hpclang_unit(rpl_recovery_installation test_rpl_recovery_installation.c
-    "${CMAKE_CURRENT_BINARY_DIR}/recovery-identity-vectors.h"
-    "${HPCLANG_ROOT}/runtime/core/rpl-object-store.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-recovery-installation.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-recovery-identity.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-flash-replay.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-flash-record.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-backup.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-port.c"
-    "${HPCLANG_ROOT}/runtime/core/rpl-object-span.c")
-target_include_directories(test_rpl_recovery_installation PRIVATE
-    "${HPCLANG_ROOT}/runtime/core" "${CMAKE_CURRENT_BINARY_DIR}")
+foreach(test IN ITEMS rpl_recovery_installation rpl_flash_service)
+    hpclang_unit(${test} test_${test}.c
+        "${HPCLANG_ROOT}/runtime/core/rpl-flash-guard.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-flash-service.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/recovery-identity-vectors.h"
+        "${HPCLANG_ROOT}/runtime/core/rpl-object-store.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-recovery-installation.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-recovery-identity.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-flash-replay.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-flash-record.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-backup.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-port.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-object-span.c")
+    target_include_directories(test_${test} PRIVATE
+        "${HPCLANG_ROOT}/runtime/core" "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
 
 hpclang_unit(rpl_flash_write test_rpl_flash_write.c
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
@@ -239,9 +243,12 @@ hpclang_unit(stage_register test_stage_register.c "${HPCLANG_ROOT}/platform/armt
 target_include_directories(test_stage_register PRIVATE "${HPCLANG_ROOT}/platform/armtoolbox")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    hpclang_unit(port1_bounds test_port1_bounds.c "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c")
-    target_include_directories(test_port1_bounds PRIVATE
-        "${HPCLANG_ROOT}/include" "${HPCLANG_ROOT}/runtime/core")
+    foreach(test IN ITEMS port1_bounds port1_resident)
+        hpclang_unit(${test} test_port1_bounds.c "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c")
+        target_include_directories(test_${test} PRIVATE
+            "${HPCLANG_ROOT}/include" "${HPCLANG_ROOT}/runtime/core")
+    endforeach()
+    target_compile_definitions(test_port1_resident PRIVATE HPCLANG_PORT1_RESIDENT=1)
 endif()
 
 
@@ -254,12 +261,12 @@ target_compile_options(stage_image_driver PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stage_image COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_LIST_DIR}/stage_image_cases.py" $<TARGET_FILE:stage_image_driver>)
 
-hpclang_unit(notebook_store test_notebook_store.c
-    "${HPCLANG_ROOT}/examples/notebook/store.c"
-    "${HPCLANG_ROOT}/examples/notebook/export.c")
-target_include_directories(test_notebook_store PRIVATE "${HPCLANG_ROOT}/include")
-target_compile_definitions(test_notebook_store PRIVATE
-    open=notebook_test_open write=notebook_test_write close=notebook_test_close)
+foreach(suite IN ITEMS notebook_store notebook_recovery_store)
+    hpclang_unit(${suite} test_notebook_store.c
+        "${HPCLANG_ROOT}/examples/notebook/store.c")
+    target_include_directories(test_${suite} PRIVATE "${HPCLANG_ROOT}/include")
+endforeach()
+target_compile_definitions(test_notebook_recovery_store PRIVATE HPCLANG_FLASH_RECOVERY=1)
 
 hpclang_unit(hpgcc_system test_hpgcc_system.c
     "${HPCLANG_ROOT}/runtime/core/hpgcc-system.c"
@@ -401,9 +408,12 @@ hpclang_unit(ui_demo test_ui_demo.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
     "${HPCLANG_ROOT}/examples/declarative-ui/app.c")
 target_include_directories(test_ui_demo PRIVATE "${HPCLANG_ROOT}/include")
 
-hpclang_unit(notebook_ui test_notebook_ui.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
-    "${HPCLANG_ROOT}/examples/notebook/app.c")
-target_include_directories(test_notebook_ui PRIVATE "${HPCLANG_ROOT}/include")
+foreach(suite IN ITEMS notebook_ui notebook_recovery_ui)
+    hpclang_unit(${suite} test_notebook_ui.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
+        "${HPCLANG_ROOT}/examples/notebook/app.c")
+    target_include_directories(test_${suite} PRIVATE "${HPCLANG_ROOT}/include")
+endforeach()
+target_compile_definitions(test_notebook_recovery_ui PRIVATE HPCLANG_FLASH_RECOVERY=1)
 
 if(UNIX)
     hpclang_unit(ui_cpp_lifecycle test_ui_cpp_lifecycle.cpp ${HPCLANG_UI_SURFACE_TEST_SOURCES}
@@ -760,6 +770,9 @@ target_compile_options(test_object_store PRIVATE
 hpclang_unit(port
     test_port.c
     test_port_cpp.cpp
+    "${HPCLANG_ROOT}/runtime/core/rpl-shift-ports.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-rom-profile.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-toolbox.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-reference.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-record.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"
@@ -815,6 +828,8 @@ target_include_directories(test_object PRIVATE
 hpclang_unit(rpl_mutation
     test_rpl_mutation.c
     "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-toolbox.c"
+    "${HPCLANG_ROOT}/runtime/core/rpl-rom-profile.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-reference.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-recovery-reservation.c"
     "${HPCLANG_ROOT}/runtime/core/rpl-flash-write.c"

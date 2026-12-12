@@ -15,9 +15,11 @@ MODELS = {"hp49gplus": 5, "hp50g": 6}
 EDITOR_RW_BYTES = 32768
 
 
-def editor_rw_bytes(static_bytes):
-    # Leave room for the editor's heap as well as its stack and boot page.
-    return max(EDITOR_RW_BYTES, (static_bytes + 24576 + 4095) & ~4095)
+def editor_rw_bytes(static_bytes, *, flash_recovery=False):
+    # The optional recovery service needs a sector of scratch RAM while
+    # the editor, its input buffer and the old note are all live.
+    normal = max(EDITOR_RW_BYTES, (static_bytes + 24576 + 4095) & ~4095)
+    return normal + (4096 if flash_recovery else 0)
 
 
 def pack(nibbles):
@@ -98,6 +100,9 @@ def main():
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--notebook", type=Path, required=True)
     parser.add_argument("--port1-offset", type=int, default=0)
+    parser.add_argument(
+        "--flash-recovery", action="store_true", help="reserve a 4 KiB recovery buffer"
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     at = args.port1_offset
@@ -107,7 +112,9 @@ def main():
     page = ((payload_start + 8191) // 8192) * 8192
     hpc = args.notebook.read_bytes()
     image, checksum, entry = read_image(hpc, EDITOR_RW_BYTES)
-    rw_bytes = editor_rw_bytes(struct.unpack_from("<I", hpc, 12)[0])
+    rw_bytes = editor_rw_bytes(
+        struct.unpack_from("<I", hpc, 12)[0], flash_recovery=args.flash_recovery
+    )
     image_capacity = (len(image) + 4095) & ~4095
     # A Stock string contains whole bytes. On an odd start the leading
     # alignment pad and one trailing nibble together make a whole byte.

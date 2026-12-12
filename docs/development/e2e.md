@@ -100,8 +100,9 @@ focused payloads through the shared Direct/Stock family harness:
 - `ui`: declarative input, layout, rendering and application interaction.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
-- `notebook-backup`: Stock-only Port 0 backup/restore/replacement/removal across
-  three launches on HP48gII/HP49g+/HP50g, without the UI renderer's allocation.
+- `notebook-backup` checks Stock backup, restore, replacement and removal over
+  three launches. HP48gII uses Port 0. HP49g+ and HP50g save distinct notes
+  with the same name in all three ports and verify that HOME is unchanged.
 - `notebook-export`: Stock-only native save and UTF-8 file export on HP49g+/HP50g,
   with a second launch checking persistence and exclusive-create refusal.
 - `port-library`: Stock-only Port 0 creation of a minimal CRC-valid library,
@@ -156,6 +157,41 @@ focused payloads through the shared Direct/Stock family harness:
   and explicitly orders HPCLANG/SETUP for the existing installation sequence.
   Remote HOST commands are grouped so RPL operators cannot become local output
   redirection. This fixture retains its backup in the disposable test image.
+
+The separate `Stock ports / application` jobs build
+`tests/e2e/port-recovery/application` against the verified, unpacked SDK on
+HP49g+ and HP50g. Run `tests/e2e/port-recovery/run.py` with
+`--suite application --flash-busy-reads 64`, the model, emulator distribution,
+application build directory, output directory and LLVM nm path. The original
+OS installs the library and recalls the old and new 1 KiB strings. Assertions
+cover full-port writes, rejection of a referenced region without programming,
+torn erases including the bank identity, rediscovery of library 1023 in
+the repaired sector, cleared RAM and preserved user STARTUP. A retained
+21,500-element array triggers a low-memory refusal before any write. A
+21,000-element array survives restart during recovery. The same jobs
+cover interruption of replacement and reuse of a full 64-entry log.
+A Port 0 CONFIG registered ahead of recovery must block reclamation without
+a write. Explicit retirement changes one bit and the next boot is read-only.
+
+The harness runs the ordinary and resident launchers concurrently on independent
+copies of the clean image. In the ordinary case it installs ARMToolbox
+first, runs the application, and checks the Port 2 copy and removal of the
+Port 1 copy through Stock. It then interrupts erasure of a sector shared with
+the launcher. The user's own STARTUP must recall the old note on the recovery
+boot. The harness then compares the full Flash and catalog, recalls the old
+value again, relaunches via ARMToolbox, checks the same placement as an
+uninterrupted save and reads the new value. Only disposable emulator images
+change.
+
+The same build enables the installed Notebook example with library 1701.
+Both launchers must produce the same library as the recovery fixture. In
+independent copies of the installation, keyboard events enter `2` and
+activate **Port 2 backup**. Stock then starts with all user tails occupied.
+It recalls the first value before the editor backs up `0`. Tests compare
+all Flash bytes, the catalog and the old HOME copy, then read the new value
+through Stock after restart. The Port 1 launcher reserves an extra 4 KiB page
+when recovery is selected. At 32 KiB the editor enrolled successfully but ran
+out of heap before writing the first note.
 
 `tools/e2e-runtime-plan.py` validates the registry before building. Each entry
 requires `mode` and boolean `keyboard`, with optional `verifier`, `contexts`
@@ -660,6 +696,10 @@ before/PASS/return images so later shards cannot hide the failing screen.
 
 ### Native launcher observation in call-root cases
 
+Each call-root case starts from a separate copy of the same Stock state.
+Up to three cases run concurrently on a runner. A case's launches remain
+sequential, and the report keeps the order of the declared cases.
+
 `tests/e2e/code-relocation/call_roots.py` creates a fixed 128-byte `ENTRYOBS`
 string before launching its two original-return cases and five controlled call-root
 cases. The native
@@ -669,7 +709,9 @@ table, saved Saturn PC/IP/caller, machine-stack cursor, hidden launcher root,
 R0–R4 and the stage0 source prefix. Recording does not resize the string.
 
 The verifier requires a complete versioned record and matches 32 source bytes
-against the current model's generated stage0 image. `entry.json` keeps the
+against the current model's generated stage0 image. It checks the three
+continuation offsets relative to the same cached PrRUN command, including
+the return selected by the saved cursor. `entry.json` keeps the
 observed values separately from the later controlled mutation results. C still
 names the ARMToolbox helper at `0x1596fc` in the Flash fixture or at its verified
 library-relative address in Port 1. R3.H identifies the stage0 source. These fields must
@@ -796,6 +838,18 @@ HOME wrapper target and bank selector, then compares the catalog and HOME
 entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
 Execution of library configuration code remains open.
+
+The `port-library` job runs both installer examples. The native variant
+starts with the occupied port after the first launch and calls the C create,
+register and attach functions. The UserRPL variant runs `1 STO` and `1023. ATTACH` after
+C returns. Both must preserve the caller's stack, previous Port 1 records,
+Port 0 and Flash, resolve the expected message and skip a repeat install.
+Only Stock's `STO` can add other previously stored libraries to the catalog.
+The native case also detaches 1023 in Stock and reruns the installer to
+restore the HOME attachment without appending another copy. The final
+lifecycle state contains deliberately unresolved references. In that state
+the native installer must report `Stored only`, preserving the original
+catalog and HOME bindings. The UserRPL example completes through Stock.
 
 The detach case accepts library 275 in Flash or Port 1. For the Port 1
 fixture, store the same ARMToolbox library in Port 1 on a clean ROM and

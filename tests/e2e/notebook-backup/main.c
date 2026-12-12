@@ -28,8 +28,12 @@ static int cleanup(void)
 
 static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
 {
-    const char *first = index == 2 ? "First flash backup" : "First saved note";
-    const char *second = index == 2 ? "Second flash backup" : "Second saved note";
+    static const char *const first_text[] = {"First saved note", "Port 1 copy",
+                                             "First flash backup"};
+    static const char *const second_text[] = {"Second saved note", "Changed draft on Port 1",
+                                              "Second flash backup"};
+    const char *first = first_text[index];
+    const char *second = second_text[index];
     struct hpclang_port_info port = {.size = sizeof(port), .version = HPCLANG_PORT_INFO_VERSION};
     if (hpclang_port_query(index, &port))
         return -1;
@@ -40,6 +44,14 @@ static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
     if ((port.available & required) != required)
         return -1;
     char value[NOTEBOOK_CAPACITY];
+    if (!phase && index == 1) {
+        const struct hpclang_ui_event restore = {.kind = HPCLANG_UI_ACTIVATE,
+                                                 .action = {RESTORE, index}};
+        strcpy(note->text, "Unsaved draft");
+        if (notebook_update(note, &restore) || strcmp(note->status, "No backup on this port") ||
+            strcmp(note->text, "Unsaved draft"))
+            return -1;
+    }
     if (phase == 2) {
         if (notebook_backup_load(index, value) || strcmp(value, second) ||
             hpclang_port_backup_remove(index, (const uint8_t *)"HPCNOTE", 7))
@@ -51,12 +63,15 @@ static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
         if (notebook_update(note, &restore) || strcmp(note->text, first) || notebook_load(value) ||
             strcmp(value, "Second saved note"))
             return -1;
+        /* Identical saves must also succeed across launches. */
+        if (notebook_backup_save(index, note->text))
+            return -1;
         /* Restore changes the edit buffer, while the primary save survives. */
         struct hpclang_ui_event reload = {.kind = HPCLANG_UI_ACTIVATE, .action = {LOAD, 0}};
         if (notebook_update(note, &reload) || strcmp(note->text, "Second saved note"))
             return -1;
     }
-    if (index == 2)
+    if (index)
         strcpy(note->text, phase ? second : first);
     struct hpclang_ui_event backup = {.kind = HPCLANG_UI_ACTIVATE, .action = {BACKUP, index}};
     if (notebook_update(note, &backup) || strcmp(note->status, "Backup saved"))
@@ -65,38 +80,6 @@ static int backup_cycle(struct notebook *note, unsigned phase, unsigned index)
         notebook_backup_load(index, value) || strcmp(value, note->text))
         return -1;
     return 0;
-}
-
-static int retained_port1_backup(struct notebook *note, unsigned phase)
-{
-    const char *text = "Port 1 copy";
-    char value[NOTEBOOK_CAPACITY];
-    if (!phase) {
-        const struct hpclang_ui_event restore = {.kind = HPCLANG_UI_ACTIVATE,
-                                                 .action = {RESTORE, 1}};
-        strcpy(note->text, "Unsaved draft");
-        if (notebook_update(note, &restore) || strcmp(note->status, "No backup on this port") ||
-            strcmp(note->text, "Unsaved draft"))
-            return -1;
-    }
-    if (phase && (notebook_backup_load(1, value) || strcmp(value, text)))
-        return -1;
-    if (notebook_backup_save(1, text))
-        return -1;
-    if (phase == 1) {
-        struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
-        if (hpclang_port_query(1, &info))
-            return -1;
-        if (!(info.available & HPCLANG_PORT_REPLACE_BACKUP)) {
-            const struct hpclang_ui_event backup = {.kind = HPCLANG_UI_ACTIVATE,
-                                                    .action = {BACKUP, 1}};
-            strcpy(note->text, "Changed draft");
-            if (notebook_update(note, &backup) || strcmp(note->status, "Backup already exists") ||
-                strcmp(note->text, "Changed draft"))
-                return -1;
-        }
-    }
-    return notebook_backup_load(1, value) || strcmp(value, text) ? -1 : 0;
 }
 
 int main(void)
@@ -126,7 +109,7 @@ int main(void)
     failure = 3;
     if (backup_cycle(&note, phase, 0) ||
         (hpclang_device_info()->family == HPCLANG_FAMILY_HP4950 &&
-         (retained_port1_backup(&note, phase) || backup_cycle(&note, phase, 2))))
+         (backup_cycle(&note, phase, 1) || backup_cycle(&note, phase, 2))))
         goto done;
     failure = 4;
     if (notebook_load(previous) ||

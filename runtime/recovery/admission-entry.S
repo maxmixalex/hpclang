@@ -36,6 +36,9 @@ entry:
  ldr r2,end_offset
  add r2,r7,r2
  bl admission
+#ifdef HPCLANG_RECOVERY_BOOT
+ mov r6,r0
+#endif
  cmp r0,#0
  beq .Lfailed
  ldr r2,low_offset
@@ -56,6 +59,18 @@ entry:
  mov sp,r4
  mov r0,r5
  bl hpclang_irq_restore
+#ifdef HPCLANG_RECOVERY_BOOT
+ /* Stock enumerated the damaged banks before calling CONFIG. A successful
+  * repair requires a fresh catalog before user STARTUP runs. A clean boot
+  * returns 1 and never requests another reset. */
+ cmp r6,#2
+ bne .Lreturn
+ mov r0,#1
+ adr lr,.Lfailed
+ swi 0
+ b .Lfailed
+.Lreturn:
+#endif
  ldmia sp!,{r0-r12,lr}
  bx lr
 .Lfailed:

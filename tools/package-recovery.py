@@ -423,7 +423,13 @@ def elf_symbols(elf: Path, nm: str) -> dict[str, int]:
 
 
 def recovery_layout(
-    library, images, *, identity_offset=None, creation_offset=None, reservation_offset=None
+    library,
+    images,
+    *,
+    identity_offset=None,
+    creation_offset=None,
+    reservation_offset=None,
+    service=False,
 ):
     """Locate owned ELF descriptors through generated command links, never signatures.
 
@@ -441,8 +447,8 @@ def recovery_layout(
 
     fields = 17 + 2 * word(10, 2)
     links = fields + 10 + word(fields + 10)
-    if word(links) != 0x2A4E or word(links + 5) != 40:
-        raise ValueError("Recovery layout requires the seven-command guarded library")
+    if word(links) != 0x2A4E or word(links + 5) != (10 if service else 40):
+        raise ValueError("Unexpected recovery command table")
     layout = dict(
         version=1, library_id=word(fields - 3, 3), record_bytes=((5 + word(5) + 15) & ~7) // 2
     )
@@ -648,6 +654,51 @@ def package_elf(
     return package(initialized, end, model=model, fresh_copy=fresh_copy), initialized
 
 
+def service_library(program, initialized, symbols, library_id):
+    """Pair an immutable one-command recovery library with its application header."""
+    offset = symbols.get("hpclang_recovery_identity")
+    number = symbols.get("hpclang_recovery_library_id")
+    if (
+        offset is None
+        or number is None
+        or initialized[number : number + 4] != library_id.to_bytes(4, "little")
+    ):
+        raise ValueError("Missing or unbound service identity")
+    # Use Stock to obtain a fresh CODE copy on every boot, without a HOME
+    # STARTUP variable or a result on the user stack.
+    word = immediate
+    configuration = (
+        word(0x2D9D)
+        + word(0x389B9)
+        + word(0x2E92)
+        + word(library_id, 3)
+        + word(0, 3)
+        + word(0x389D4)
+        + word(0x312B)
+    )
+    library = _configuration_library(configuration, library_id, (_recovery_program(program),))
+    layout = recovery_layout(
+        library,
+        (("admission", 0, initialized, offset, True),),
+        identity_offset=offset,
+        service=True,
+    )
+    at = layout["identity_object_nibble"]
+    sealed = seal_recovery_identity(library, at)
+    data = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in sealed[8:])
+    identity = bytes(int(data[i : i + 2][::-1], 16) for i in range(at, at + 96, 2))
+    header = (
+        "/* Generated with the matching Stock recovery library. */\n"
+        "#ifndef HPCLANG_RECOVERY_BINDING_H\n#define HPCLANG_RECOVERY_BINDING_H\n"
+        "#include <stdint.h>\n"
+        f"#define HPCLANG_RECOVERY_NUMBER {library_id}u\n"
+        "static const uint8_t hpclang_recovery_pin[48] = {\n    "
+        + ", ".join(f"0x{b:02x}" for b in identity)
+        + "\n};\n#endif\n"
+    )
+    return sealed, header
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, choices=MODELS)
@@ -659,6 +710,11 @@ def main() -> None:
     )
     mode.add_argument(
         "--elf", action="store_true", help="validate and package an owned recovery ELF"
+    )
+    parser.add_argument(
+        "--service-header",
+        type=Path,
+        help="generate a sealed boot service and its matching application pin",
     )
     parser.add_argument("--binary-output", type=Path, help="optional extracted image in ELF mode")
     parser.add_argument(
@@ -749,7 +805,18 @@ def main() -> None:
         parser.error("--layout-output requires --admission-elf")
     if args.creation_claim_slot is not None and args.admission_elf is None:
         parser.error("--creation-claim-slot requires --admission-elf")
+    if args.service_header is not None and (
+        not args.flash_copy
+        or not args.elf
+        or args.library_id is None
+        or guarded
+        or binding is not None
+        or args.program_output
+        or args.binary_output
+    ):
+        parser.error("--service-header requires a separate --elf --flash-copy --library-id build")
     paths = [
+        args.service_header,
         args.input,
         args.output,
         args.binary_output,
@@ -821,6 +888,11 @@ def main() -> None:
             prefix=args.reservation_prefix.encode("utf-8"),
             admission=admission,
         )
+    elif args.service_header is not None:
+        result, header = service_library(
+            result, initialized, elf_symbols(args.input, args.nm), args.library_id
+        )
+        args.service_header.write_bytes(header.encode("ascii"))
     elif args.library_id is not None:
         result = configuration_library(result, args.library_id)
     if args.layout_output is not None or identity_offset is not None:

@@ -26,15 +26,18 @@ uint32_t hpclang_e2e_port_discovery(void)
                        HPCLANG_PORT_DETACH_LIBRARY;
             medium = HPCLANG_PORT_MAIN_RAM;
         } else if (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G) {
-            expected = reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_CREATE_LIBRARY;
+            expected = reads | writes | HPCLANG_PORT_CREATE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY |
+                       HPCLANG_PORT_REPLACE_LIBRARY;
             if (port == 1)
-                expected |= HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
+                expected |= HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY |
+                            HPCLANG_PORT_EDIT_NEW_RECORDS;
             if (port == 2)
-                expected |= HPCLANG_PORT_REMOVE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP |
-                            HPCLANG_PORT_RECOVER | HPCLANG_PORT_REMOVE_LIBRARY |
-                            HPCLANG_PORT_REPLACE_LIBRARY;
+                expected |= HPCLANG_PORT_RECOVER;
             medium = port == 1 ? HPCLANG_PORT_EXTENDED_RAM : HPCLANG_PORT_FLASH;
         }
+        if (port < 2 &&
+            (boot->model == HPCLANG_MODEL_HP49GPLUS || boot->model == HPCLANG_MODEL_HP50G))
+            expected |= HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
         if (info.port != port || info.medium != medium)
             return 0x520u | port;
         if (info.implemented != expected)

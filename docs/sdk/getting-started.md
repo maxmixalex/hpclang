@@ -325,12 +325,73 @@ name requires `HPCLANG_PORT_REPLACE_BACKUP`. For example, Notebook can store
 its first backup on a create-only port, then restore it or repeat a backup of
 the same text. To keep a changed draft, use another writable destination.
 
-### Find a classic Stock library
+### Recover Port 2 writes
 
-On HP49g+ and HP50g, call `hpclang_port2_recover()` to finish recognized
-interrupted Flash writes before opening a Port 2 object. Check the
-`HPCLANG_PORT_RECOVER` bit in the port's available operations. A clean port
-returns zero without writing Flash. Deleted records continue to occupy Flash space. Normal Port 2 access already performs this recovery.
+Normal Port 2 access on HP49g+ and HP50g finishes recognized interrupted
+writes. Check `HPCLANG_PORT_RECOVER` before requesting the same check explicitly
+with `hpclang_port2_recover()`. A clean port needs no Flash writes. Deletion
+alone leaves the old bytes in place.
+
+#### Experimental automatic space recovery
+
+For Stock **emulation** on HP49g+ or HP50g, add this call after
+`hpclang_add_application`. Here the application target is `autosave` and the
+selected calculator is HP50g.
+
+```cmake
+hpclang_target_flash_recovery(autosave hp50g 1701)
+```
+
+Choose an unused library number from 769 through 1791. The build produces
+`autosave-recovery.hp` alongside the application. Keep this pair together.
+Start with a disposable emulator image. If you use ARMToolbox, install it
+**first**, with the first user bank free. On both tested ROMs, installing
+ARMToolbox in the last bank prevented the application from starting. The
+Port 1 resident launcher can run independently of ARMToolbox.
+
+Install the recovery library in Port 2, restart Stock and call
+`hpclang_port2_enroll()` once from the application. This reserves a
+blank area of about 8–12 KiB in addition to the library. An occupied slot
+returns `EEXIST`, even after a successful enrollment. The write path checks the
+installed library and reservation independently. A different build may require
+a different library. Keep the enrolled library and reservation in place.
+
+Use the ordinary backup and inactive library APIs. An enrolled create or
+replacement can free a run of deleted records at the end of a bank if a direct
+write runs out of space. It leaves live records in place, needs a 4 KiB scratch
+buffer and can refuse a referenced region with `EBUSY`. An unknown mapping or
+a run of bytes resembling a native pointer can also prevent reclamation.
+Stock may run another library's configuration program before recovery.
+If an unrecognized earlier program is stored in any port, reclamation returns
+`EBUSY`. Choose an unused number below that library's number when setting up
+a fresh image. Scattered gaps and the banks holding the recovery service are excluded.
+Handle `ENOSPC` even if some records were deleted. Before starting a reclaim,
+the service checks that Stock reports enough free RAM for a copy of the
+recovery library plus 4 KiB. If that check fails with `ENOMEM`, free some RAM
+and retry.
+
+On restart, the library's configuration program can finish an interrupted
+erase or replacement. After a repair Stock restarts once to rebuild the
+library list. Stock must have enough free RAM to run recovery. The user's
+`STARTUP` remains available. Read the saved value again after interruption
+before deciding whether to retry. These tests use the original ROMs in
+emulation. Physical Flash timing and recovery on real hardware remain unverified.
+
+To stop automatic recovery permanently for this installation, call
+`hpclang_port2_unenroll()` from its matching application. Allow recovery to
+finish first. A pending operation can return `EBUSY`. A successful call
+disables the service and leaves the library, reserved space and user data in
+place. Repeating it returns `ENOENT`. The same occupied slot cannot be enrolled
+again. Use an application built without the recovery helper for ordinary
+append-only writes after retirement.
+
+To try this with the installed Notebook example, add
+`-DHPCLANG_NOTEBOOK_RECOVERY_ID=1701` to its HP49g+ or HP50g configuration.
+Use the matching `notebook-recovery.hp` or `notebook_port1-recovery.hp` from
+that build. Follow the installation order above. The first changed **Port 2
+backup** requests enrollment. Normal downloads leave this option disabled.
+
+### Find a classic Stock library
 
 On HP48gII, HP49g+ and HP50g, `hpclang_library_query(number)` returns flags
 for a 12-bit library number. Check for `-1` before testing
@@ -365,15 +426,44 @@ and HOME attachment are separate operations. To check which RAM copy Stock
 uses, call `hpclang_port_library_is_registered(port, id)`. It returns 1 for
 the registered copy, 0 for a missing or different copy, and -1 on error.
 Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
-When Port 0 advertises `HPCLANG_PORT_ATTACH_LIBRARY`, call
-`hpclang_port_library_attach(0, id)` to attach its registered library to HOME.
-On HP49g+ and HP50g, `hpclang_port_library_attach(1, id)` also supports
-registered Port 1 libraries with no tables or with their hash and message
-tables already cached. A missing required wrapper returns -1 with
-`errno == ENOENT`. An existing attachment returns -1 with `errno == EEXIST`.
-Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment
-for the registered Port 0 or Port 1 copy. The library stays registered. Port 1
-table caches remain available for reuse.
+
+On HP49g+ and HP50g, check `HPCLANG_PORT_REGISTER_LIBRARY` in the port’s
+available flags before calling `hpclang_port_library_register(port, id)`.
+It adds the stored Port 0 or Port 1 copy to the running system’s catalog.
+It leaves configuration code untouched. An occupied ID gives `EEXIST`.
+Finish edits to that library before registering it. A registered library
+cannot be replaced or removed. Registration also ends the fast path for
+editing newly appended Port 1 records.
+
+Use `hpclang_port_library_attach(port, id)` to attach a registered RAM copy
+to HOME when the port advertises `HPCLANG_PORT_ATTACH_LIBRARY`. Port 1
+reuses cached hash and message tables and can now create missing wrappers.
+An existing attachment gives `EEXIST`. A missing binding gives `ENOENT`.
+
+Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment.
+The binding and cached tables remain. Where the port advertises
+`HPCLANG_PORT_UNREGISTER_LIBRARY`, call
+`hpclang_port_library_unregister(port, id)` after detaching to remove the
+binding while keeping the stored copy. Stock can rediscover it on a later
+catalog rebuild. An attached library or the active ARMToolbox returns `EBUSY`.
+
+Registration, unregistration and allocating wrappers move system data.
+On HP49g+ and HP50g, use the current SDK launcher through ARMToolbox 275
+PrRUN. The same return checks apply when editing an existing Port 1 record
+from an earlier launch. Older launchers can lack the information needed
+to move data safely. Check for
+`ENOTSUP` if the runtime cannot verify the ROM, launcher or live references. `ENOMEM`
+means the C heap cannot fit the plan. `ENOSPC` means Stock lacks space for
+the change.
+
+For a complete example, build `examples/port1-install` from the installed
+SDK for HP49g+ or HP50g. The `port1_native` launcher stores library 1023,
+registers it and attaches it to HOME from C. It reports each partial result
+on the stack and can resume with the same library file. The smaller
+`port1_install` launcher prepares the file for a UserRPL program that runs
+`STO` and `ATTACH` after C exits. Follow the matching instructions in the
+example's README.
+
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
@@ -384,11 +474,30 @@ A changed record needs erased space for the replacement and its 44-byte journal.
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
 
-On HP49g+/HP50g Stock Port 1, replacing an inactive library with its
-identical snapshot succeeds without writing ERAM. Both replace and remove report
-`ENOENT` for a missing inactive ID and `EBUSY` for a registered or attached ID.
-Changes that require full reference coverage can return `ENOTSUP`. The general
-library replacement and removal capability bits remain clear for this port.
+On HP49g+ and HP50g, call `hpclang_port_query(1, &info)` and check the
+operation in `info.available`. For example, `HPCLANG_PORT_REPLACE_BACKUP`
+lets you replace a self-contained Port 1 backup saved by Stock or by an
+earlier launch. The remove flag and the two library edit flags work the
+same way for backups and inactive data libraries. A size change moves the
+following records, so a reference to a later record can also give `EBUSY`.
+If the runtime cannot establish what an object or program references, it
+leaves the records unchanged and returns `ENOTSUP`.
+
+For an application that runs directly from a Port 1 record, call
+`hpclang_target_port1_resident(my_app)` after `hpclang_add_application`.
+That target can read Port 1 and omits record writes to its own port.
+The independent Notebook uses this setting. Other targets in the same
+build retain the usual launcher checks.
+
+If only `HPCLANG_PORT_EDIT_NEW_RECORDS` is available for edits, finish
+editing new self-contained backups and inactive data libraries during
+the launch that appended them. Do this before writing to the calculator
+stack, HOME, Port 0 or Flash, or appending a record with unclassified
+references. A clean Port 2 read leaves this access intact.
+
+An identical replacement needs no allocation in the port. A missing
+name or inactive library ID gives `ENOENT`. Registered or attached
+libraries give `EBUSY`.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use

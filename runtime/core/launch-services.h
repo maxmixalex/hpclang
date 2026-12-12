@@ -54,15 +54,27 @@ static inline uint32_t *hpclang_launch_execution_pc(const struct hpclang_boot_in
     return bounds->execution_pc;
 }
 
+/* A zero-sized window is a supported but full port. A resident program
+ * reserves the mapping itself, so no Port 1 record mutation is available. */
+static inline int hpclang_launch_has_port1_window(const struct hpclang_rpl_memory_bounds *bounds)
+{
+#ifdef HPCLANG_PORT1_RESIDENT
+    (void)bounds;
+    return 0;
+#else
+    return bounds &&
+           (bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
+            bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
+            bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
+           bounds->port1_limit <= 0x40000u;
+#endif
+}
+
 static inline uint32_t hpclang_launch_port1_limit(const struct hpclang_boot_info *boot)
 {
     const struct hpclang_rpl_memory_bounds *bounds = hpclang_launch_rpl_bounds(boot);
-    if (!bounds ||
-        (bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC &&
-         bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC_V4 &&
-         bounds->magic != HPCLANG_RPL_BOUNDS_MAGIC_V5) ||
-        (boot->model != HPCLANG_MODEL_HP49GPLUS && boot->model != HPCLANG_MODEL_HP50G) ||
-        bounds->port1_limit > 0x40000u)
+    if (!hpclang_launch_has_port1_window(bounds) ||
+        (boot->model != HPCLANG_MODEL_HP49GPLUS && boot->model != HPCLANG_MODEL_HP50G))
         return 0;
     return bounds->port1_limit;
 }

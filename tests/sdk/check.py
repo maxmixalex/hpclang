@@ -27,7 +27,7 @@ def run(*args, env):
 def check_notebook_port1_data(directory, append_nibbles):
     """Decode the transfer object at its configured Stock installation address."""
     data = (directory / "notebook-independent/DATA.HP").read_bytes()
-    image = (directory / "notebook.hpc").read_bytes()[16:]
+    image = (directory / "notebook_port1.hpc").read_bytes()[16:]
     # HP binary header followed by the five-nibble DOCSTR tag and length.
     header = int.from_bytes(data[8:13], "little")
     payload = data[13:]
@@ -428,6 +428,11 @@ def main():
         shutil.copytree(package / "examples/notebook", application / "notebook")
         shutil.copyfile(root / "tests/sdk/numeric-input.cpp", application / "numeric-input.cpp")
         shutil.copyfile(root / "tests/sdk/library-file.cpp", application / "library-file.cpp")
+        (application / "recovery.cpp").write_text(
+            "#include <hpclang/port.h>\n"
+            "int main() { return hpclang_port2_enroll() || hpclang_port2_unenroll(); }\n",
+            encoding="utf-8",
+        )
         for suffix in ("c", "cpp"):
             shutil.copyfile(
                 root / "tests/sdk/formatted-input.c",
@@ -464,6 +469,8 @@ def main():
                 "target_compile_features(widget_cpp PRIVATE cxx_std_23)\n"
                 "hpclang_target_launchers(widget_c)\n"
                 "hpclang_target_launchers(widget_cpp)\n"
+                "hpclang_add_application(recovery_cpp recovery.cpp)\n"
+                "hpclang_target_flash_recovery(recovery_cpp hp50g 1701)\n"
             )
         if args.aplet_tool:
             with (application / "CMakeLists.txt").open("a") as source:
@@ -532,7 +539,20 @@ endforeach()
             for forbidden in map(str, (root, *prefixes)):
                 if forbidden in serialized:
                     raise AssertionError(f"Nonrelocatable build dependency: {forbidden}")
-        reproducible_outputs = []
+        recovery = Path("recovery_cpp-recovery.hp")
+        binding = Path("recovery_cpp-recovery/hpclang-recovery-binding.h")
+        client = Path("recovery_cpp.hpc")
+        header = (build / binding).read_text()
+        pin = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", header))
+        if (
+            "#define HPCLANG_RECOVERY_NUMBER 1701u" not in header
+            or len(pin) != 48
+            or not pin.startswith(b"HPCROOT1")
+            or (build / recovery).read_bytes().count(pin) != 1
+            or (build / client).read_bytes().count(pin) != 1
+        ):
+            raise AssertionError("Installed application and Stock service identities differ")
+        reproducible_outputs = [client, recovery, binding]
         for name, output in (
             ("hello_c", build),
             ("hello_cpp", build),
@@ -696,6 +716,8 @@ endforeach()
         missing = [
             build / "hello_c-launchers/hp50g.hp",
             build / "hello_cpp-launchers/memory.json",
+            build / recovery,
+            build / binding,
         ]
         if args.aplet_tool:
             missing.append(build / "hello_cpp-aplet/hp39gs/HPCRESET.000")
@@ -713,6 +735,10 @@ endforeach()
             selected_source = work / f"model-{model}-source"
             shutil.copytree(package / "examples/notebook", selected_source)
             aplet_options = []
+            if model in ("hp49gplus", "hp50g"):
+                shutil.copytree(package / "examples/port1-install", selected_source / "port1")
+                with (selected_source / "CMakeLists.txt").open("a") as source:
+                    source.write("\nadd_subdirectory(port1)\n")
             if args.aplet_tool and model in ("hp39gplus", "hp39gs", "hp40gs"):
                 with (selected_source / "CMakeLists.txt").open("a") as source:
                     source.write(
@@ -787,6 +813,19 @@ endforeach()
                     )
                 transfers = (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
             if model in ("hp49gplus", "hp50g"):
+                outputs.add(Path("notebook_port1.hpc"))
+                for target in ("port1_install", "port1_native"):
+                    installer = Path(f"port1/{target}-launchers")
+                    outputs.update(
+                        (
+                            Path(f"port1/{target}.hpc"),
+                            installer / f"{model}.hp",
+                            installer / "memory.json",
+                        )
+                    )
+                    for directory in (selected, repeated):
+                        if {p.stem for p in (directory / installer).glob("*.hp")} != {model}:
+                            raise AssertionError(f"{model}: unexpected {target} launchers")
                 for directory in (selected, repeated):
                     run(
                         "cmake",
@@ -976,7 +1015,7 @@ endforeach()
                     if prepared.read_bytes() != (selected / transfer / name).read_bytes():
                         raise AssertionError(f"{model}: prepared download differs in {name}")
                 # A page-aligned image ending at the bank boundary leaves no trailer space.
-                image_path = selected / "notebook.hpc"
+                image_path = selected / "notebook_port1.hpc"
                 pages = (image_path.stat().st_size - 16 + 4095) // 4096
                 no_trailer = (32 - pages) * 8192 - 34
                 output = selected / "overflow"

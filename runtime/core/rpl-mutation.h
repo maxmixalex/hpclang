@@ -15,6 +15,13 @@ extern "C"
     typedef int (*hpclang_rpl_write_nibble_fn)(void *context, uint32_t nibble_address,
                                                uint8_t value);
 
+    /* ERAM-relative interval allocated from free space by this invocation.
+     * A zero end means that there is no private suffix. */
+    struct hpclang_rpl_port1_tail
+    {
+        uint32_t first, end;
+    };
+
     struct hpclang_rpl_mutation_io
     {
         /* Production uses an invocation-local writable main-RAM view while
@@ -53,6 +60,8 @@ extern "C"
          * Caller proves address provenance; masks do not discover pointers.
          * Root/mask arrays must remain stable and disjoint from writable state. */
         const uint32_t *native_root_masks;
+        /* Set only for an exclusive, invocation-local Port 1 mapping. */
+        struct hpclang_rpl_port1_tail *port1_tail;
     };
 
     enum hpclang_rpl_mutation_result

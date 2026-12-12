@@ -40,10 +40,13 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
         const uint32_t edit = HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
                               HPCLANG_PORT_REPLACE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY;
         const uint32_t attach = HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
-        result.implemented = reads | create;
-        if (port != 1)
-            result.implemented |= edit;
+        result.implemented = reads | create | edit;
+        if (port == 1)
+            result.implemented |= HPCLANG_PORT_EDIT_NEW_RECORDS;
         result.implemented |= port == 2 ? HPCLANG_PORT_RECOVER : attach;
+        const uint32_t catalog = HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
+        if (port < 2 && device->model != HPCLANG_MODEL_HP48GII)
+            result.implemented |= catalog;
         const struct hpclang_boot_info *boot = hpclang_boot_info();
         if (boot && boot->model == device->model && boot->saturn_state) {
             result.available = reads;
@@ -53,13 +56,15 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                 (port == 0 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT))
                 result.available = result.implemented;
             if (port == 1 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT) {
-                result.available |= attach;
-                if ((bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
-                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
-                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
-                    bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES)
-                    result.available |= create;
+                result.available |= attach | catalog;
+                if (hpclang_launch_has_port1_window(bounds)) {
+                    result.available |= create | HPCLANG_PORT_EDIT_NEW_RECORDS;
+                    if (hpclang_launch_execution_pc(boot))
+                        result.available |= edit;
+                }
             }
+            if ((result.available & catalog) && !hpclang_launch_execution_pc(boot))
+                result.available &= ~catalog;
         }
     }
     *info = result;

@@ -27,28 +27,9 @@ get_filename_component(TOOL_BIN "${CMAKE_C_COMPILER}" DIRECTORY)
 find_program(LLVM_NM llvm-nm HINTS "${TOOL_BIN}" REQUIRED)
 find_program(LLVM_READELF llvm-readelf HINTS "${TOOL_BIN}" REQUIRED)
 find_program(LLVM_OBJCOPY llvm-objcopy HINTS "${TOOL_BIN}" REQUIRED)
-execute_process(
-    COMMAND "${CMAKE_C_COMPILER}" --target=arm-none-eabi -march=armv4t -mthumb
-        -print-libgcc-file-name
-    OUTPUT_VARIABLE BUILTINS OUTPUT_STRIP_TRAILING_WHITESPACE
-    COMMAND_ERROR_IS_FATAL ANY)
-if(NOT EXISTS "${BUILTINS}")
-    message(FATAL_ERROR "The ARMv4T compiler runtime is unavailable: ${BUILTINS}")
-endif()
-
 set(CORE "${HPCLANG_ROOT}/runtime/core")
-function(configure_recovery_image target)
-    target_include_directories(${target} PRIVATE "${CORE}" "${HPCLANG_ROOT}/include")
-    target_compile_features(${target} PRIVATE c_std_11)
-    target_compile_options(${target} PRIVATE -Oz -ffreestanding -fno-builtin -fpie
-        -fvisibility=hidden -ffunction-sections -fdata-sections
-        "$<$<COMPILE_LANGUAGE:C>:-Werror=array-bounds>")
-    target_link_options(${target} PRIVATE -nostdlib -Wl,--gc-sections -Wl,--emit-relocs
-        -Wl,--pic-veneer -Wl,--orphan-handling=error "-Wl,-T,${CMAKE_CURRENT_LIST_DIR}/link.ld")
-    target_link_libraries(${target} PRIVATE "${BUILTINS}")
-    set_target_properties(${target} PROPERTIES SUFFIX ".elf"
-        LINK_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/link.ld")
-endfunction()
+set(RECOVERY "${HPCLANG_ROOT}/runtime/recovery")
+include("${HPCLANG_ROOT}/cmake/flash-recovery.cmake")
 add_executable(recovery
     entry.S main.c "${CORE}/flash-mapping.S"
     "${HPCLANG_ROOT}/runtime/bootstrap/sync.S")
@@ -56,7 +37,7 @@ foreach(module IN ITEMS rpl-flash-record rpl-flash-write rpl-flash-replay
         rpl-backup rpl-port rpl-object-span time time-math rtc rtc-decode datetime sst-flash)
     target_sources(recovery PRIVATE "${CORE}/${module}.c")
 endforeach()
-configure_recovery_image(recovery)
+_hpclang_recovery_image(recovery)
 if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
     target_compile_definitions(recovery PRIVATE
         HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT=${HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT})
@@ -97,14 +78,14 @@ if(HPCLANG_RECOVERY_RESTART_AFTER_REPAIR)
 endif()
 
 if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
-    add_executable(admission admission-entry.S admission.c predicate.c "${CORE}/flash-mapping.S"
+    add_executable(admission "${RECOVERY}/admission-entry.S" admission.c predicate.c "${RECOVERY}/memory.c" "${CORE}/flash-mapping.S"
         "${HPCLANG_ROOT}/runtime/bootstrap/sync.S")
     foreach(module IN ITEMS rpl-stock-memory rpl-mutation rpl-stack-view rpl-flash-record
             rpl-flash-replay rpl-port rpl-backup rpl-object-span rpl-flash-write
             rpl-recovery-installation rpl-recovery-identity rpl-recovery-reservation rpl-object-store)
         target_sources(admission PRIVATE "${CORE}/${module}.c")
     endforeach()
-    configure_recovery_image(admission)
+    _hpclang_recovery_image(admission)
     # The predicate must fit before it can release the low-memory reservation.
     # Fold only functions whose address identity is insignificant; retain the
     # same validation, 4 KiB stack and strict position-relative relocation gate.
@@ -177,7 +158,7 @@ if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
         installation-template-creation-reclaim-store installation-template-creation-reclaim-root-store)
 endif()
 foreach(witness IN LISTS installation_witnesses)
-    add_executable(${witness} EXCLUDE_FROM_ALL admission-entry.S installation.c predicate.c memory.c
+    add_executable(${witness} EXCLUDE_FROM_ALL "${RECOVERY}/admission-entry.S" installation.c predicate.c "${RECOVERY}/memory.c"
         "${CORE}/flash-mapping.S" "${HPCLANG_ROOT}/runtime/bootstrap/sync.S")
     foreach(module IN ITEMS rpl-stock-memory rpl-mutation rpl-stack-view rpl-flash-record
             rpl-flash-write rpl-port rpl-backup rpl-object-span rpl-object-store)
@@ -197,7 +178,7 @@ foreach(witness IN LISTS installation_witnesses)
     endif()
     if(witness STREQUAL "installation-store" OR witness STREQUAL "installation-cleanup" OR
             witness MATCHES "^installation-reclaim" OR witness MATCHES "^installation-template.*-store$")
-        target_sources(${witness} PRIVATE store.c predicate-tls.S)
+        target_sources(${witness} PRIVATE store.c "${RECOVERY}/predicate-tls.S")
         foreach(module IN ITEMS time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
         endforeach()
@@ -221,7 +202,7 @@ foreach(witness IN LISTS installation_witnesses)
             "${CORE}/rpl-recovery-installation.c")
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_RETIREMENT)
         if(witness STREQUAL "installation-retirement-close")
-            target_sources(${witness} PRIVATE retirement.c predicate-tls.S)
+            target_sources(${witness} PRIVATE retirement.c "${RECOVERY}/predicate-tls.S")
             foreach(module IN ITEMS time time-math rtc rtc-decode datetime sst-flash)
                 target_sources(${witness} PRIVATE "${CORE}/${module}.c")
             endforeach()
@@ -238,6 +219,10 @@ foreach(witness IN LISTS installation_witnesses)
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_REPLAY_BATCH)
         elseif(witness STREQUAL "installation-reclaim-batch-append")
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_APPEND_BATCH)
+        else()
+            target_sources(${witness} PRIVATE "${CORE}/rpl-flash-replay.c"
+                "${CORE}/rpl-recovery-installation.c" "${CORE}/rpl-recovery-identity.c")
+            target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_STAGE_BATCH)
         endif()
     elseif(witness STREQUAL "installation-transaction" OR witness STREQUAL "installation-reclaim")
         if(witness STREQUAL "installation-reclaim")
@@ -250,7 +235,7 @@ foreach(witness IN LISTS installation_witnesses)
             witness STREQUAL "installation-staging" OR witness STREQUAL "installation-abort" OR
             witness STREQUAL "installation-activation-reject" OR
             witness STREQUAL "installation-creation" OR witness STREQUAL "installation-creation-abort")
-        target_sources(${witness} PRIVATE publication.c predicate-tls.S)
+        target_sources(${witness} PRIVATE publication.c "${RECOVERY}/predicate-tls.S")
         foreach(module IN ITEMS rpl-flash-replay rpl-object-store object-snapshot rpl-recovery-reservation
                 time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
@@ -271,13 +256,13 @@ foreach(witness IN LISTS installation_witnesses)
             target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_ABORT)
         endif()
     elseif(witness STREQUAL "installation-cancellation")
-        target_sources(${witness} PRIVATE cancellation.c predicate-tls.S)
+        target_sources(${witness} PRIVATE cancellation.c "${RECOVERY}/predicate-tls.S")
         foreach(module IN ITEMS rpl-flash-replay time time-math rtc rtc-decode datetime sst-flash)
             target_sources(${witness} PRIVATE "${CORE}/${module}.c")
         endforeach()
         target_compile_definitions(${witness} PRIVATE HPCLANG_INSTALLATION_CANCELLATION)
     endif()
-    configure_recovery_image(${witness})
+    _hpclang_recovery_image(${witness})
     target_include_directories(${witness} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     if(witness STREQUAL "installation-template-creation-cancel-store" OR
             witness STREQUAL "installation-template-creation-registered-store")

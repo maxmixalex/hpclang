@@ -1509,9 +1509,9 @@ int hpclang_rpl_ram_library_attachment_targets(
                                                   ram_library_header(&source), number, targets);
 }
 
-int hpclang_rpl_flash_next(const struct hpclang_rpl_reader *reader,
-                           struct hpclang_rpl_port_cursor *cursor,
-                           struct hpclang_rpl_port_entry *entry)
+static int flash_next(const struct hpclang_rpl_reader *reader,
+                      struct hpclang_rpl_port_cursor *cursor, struct hpclang_rpl_port_entry *entry,
+                      int retained)
 {
     if (!reader || !reader->read_nibble || !cursor || !entry)
         return HPCLANG_RPL_SPAN_MALFORMED;
@@ -1547,7 +1547,7 @@ int hpclang_rpl_flash_next(const struct hpclang_rpl_reader *reader,
             return HPCLANG_RPL_SPAN_MALFORMED;
         if (extent > available - 2u)
             return HPCLANG_RPL_SPAN_BOUNDS;
-        if (status == 0u) {
+        if (status == 0u && !retained) {
             /* PURGE hides the entry from enumeration. Existing references can
              * still target its retained payload; this is not a reclaim test. */
             scan.address += 2u + extent;
@@ -1563,4 +1563,18 @@ int hpclang_rpl_flash_next(const struct hpclang_rpl_reader *reader,
         *entry = next;
         return 1;
     }
+}
+
+int hpclang_rpl_flash_next(const struct hpclang_rpl_reader *reader,
+                           struct hpclang_rpl_port_cursor *cursor,
+                           struct hpclang_rpl_port_entry *entry)
+{
+    return flash_next(reader, cursor, entry, 0);
+}
+
+int hpclang_rpl_flash_next_retained(const struct hpclang_rpl_reader *reader,
+                                    struct hpclang_rpl_port_cursor *cursor,
+                                    struct hpclang_rpl_port_entry *entry)
+{
+    return flash_next(reader, cursor, entry, 1);
 }

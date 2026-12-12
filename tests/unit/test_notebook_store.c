@@ -32,7 +32,7 @@ int hpclang_stream_path_query(const char *path, struct hpclang_stream_path_info 
     return path_error ? -1 : 0;
 }
 
-int open(const char *path, int flags, ...)
+static int notebook_test_open(const char *path, int flags, ...)
 {
     assert(!strcmp(path, "/HPCNOTE.TXT"));
     assert(flags == (O_WRONLY | O_CREAT | O_EXCL));
@@ -43,7 +43,7 @@ int open(const char *path, int flags, ...)
     }
     return 42;
 }
-ssize_t write(int fd, const void *bytes, size_t length)
+static ssize_t notebook_test_write(int fd, const void *bytes, size_t length)
 {
     assert(fd == 42);
     if (newline_error && length == 1 && *(const char *)bytes == '\n') {
@@ -67,13 +67,23 @@ ssize_t write(int fd, const void *bytes, size_t length)
     exported_length += count;
     return (ssize_t)count;
 }
-int close(int fd)
+static int notebook_test_close(int fd)
 {
     assert(fd == 42);
     ++closes;
     errno = close_error;
     return close_error ? -1 : 0;
 }
+
+/* Apply the mocks after libc headers. Renaming open on the compiler
+ * command line can leave fortified inline calls bound to the real file. */
+#define open notebook_test_open
+#define write notebook_test_write
+#define close notebook_test_close
+#include "../../examples/notebook/export.c"
+#undef close
+#undef write
+#undef open
 
 static void files(void)
 {
@@ -288,6 +298,48 @@ int hpclang_port_backup_replace(uint32_t port, const uint8_t *name, uint32_t len
     return hpclang_aplet_data_set(object);
 }
 
+#ifdef HPCLANG_FLASH_RECOVERY
+static int enrollment_calls, enrollment_error;
+
+int hpclang_port2_enroll(void)
+{
+    assert(selected_port == 2);
+    ++enrollment_calls;
+    if (!enrollment_error)
+        return 0;
+    errno = enrollment_error;
+    return -1;
+}
+
+static void check_enrollment(void)
+{
+    selected_port = 2;
+    present = writes = enrollment_calls = 0;
+    port_operations =
+        HPCLANG_PORT_READ_BACKUP | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REPLACE_BACKUP;
+    char text[NOTEBOOK_CAPACITY] = "kept";
+    enrollment_error = ENOENT;
+    assert(notebook_backup_load(2, text) == -1 && errno == ENOENT && !enrollment_calls);
+    assert(notebook_backup_save(2, "first") == -1 && errno == ENOENT);
+    assert(!present && !writes && !owners && !handles && enrollment_calls == 1);
+    enrollment_error = 0;
+    assert(!notebook_backup_save(2, "first") && enrollment_calls == 2 && writes == 1);
+    enrollment_error = EIO;
+    assert(!notebook_backup_save(2, "first") && enrollment_calls == 2 && writes == 1);
+    assert(notebook_backup_save(2, "second") == -1 && errno == EIO);
+    assert(!notebook_backup_load(2, text) && !strcmp(text, "first") && enrollment_calls == 3);
+    enrollment_error = EEXIST;
+    write_fault = EILSEQ;
+    assert(notebook_backup_save(2, "second") == -1 && errno == EILSEQ && enrollment_calls == 4);
+    assert(!notebook_backup_load(2, text) && !strcmp(text, "first") && writes == 1);
+    write_fault = 0;
+    assert(!notebook_backup_save(2, "second") && enrollment_calls == 5 && writes == 2);
+    saved.bytes[0] = '!';
+    assert(notebook_backup_save(2, "third") == -1 && errno == EILSEQ);
+    assert(enrollment_calls == 5 && !owners && !handles);
+}
+#endif
+
 static void ports(void)
 {
     aplet = 0;
@@ -434,6 +486,9 @@ int main(void)
     run(0);
     run(1);
     ports();
+#ifdef HPCLANG_FLASH_RECOVERY
+    check_enrollment();
+#endif
     files();
     return 0;
 }

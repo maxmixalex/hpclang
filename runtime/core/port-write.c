@@ -18,6 +18,10 @@
 #include "saturn-view.h"
 #include "stock-flash.h"
 #include "runtime-stop.h"
+#include "irq.h"
+#include "rpl-stock-shift.h"
+#include "rpl-toolbox.h"
+#include "rpl-shift-ports.h"
 
 static int snapshot_read(void *context, uint32_t offset, uint8_t *value)
 {
@@ -28,7 +32,13 @@ static int snapshot_read(void *context, uint32_t offset, uint8_t *value)
 static int mutation_result(int result);
 static int flash_result(int result);
 
-static int writable_port(uint32_t port)
+/* Keep the family check visible to size-optimized callers. Otherwise a
+ * dynamic port number can retain the entire Port 1 relocation path in a
+ * Port 0-only HP48gII build even though validation rejects that path. */
+#ifdef HPCLANG_COMPILED_MODEL
+__attribute__((always_inline))
+#endif
+static inline int writable_port(uint32_t port)
 {
     if (port > 2) {
         errno = EINVAL;
@@ -82,6 +92,12 @@ static int flash_result(int result)
     case HPCLANG_RPL_FLASH_NOT_FOUND:
         errno = ENOENT;
         break;
+    case HPCLANG_RPL_FLASH_BUSY:
+        errno = EBUSY;
+        break;
+    case HPCLANG_RPL_FLASH_NOMEM:
+        errno = ENOMEM;
+        break;
     case HPCLANG_RPL_FLASH_NOSPACE:
         errno = ENOSPC;
         break;
@@ -132,9 +148,99 @@ static int check_flash_record_references(const struct port1_address_range *range
     return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
 
-static int check_port1_references(void *context, uint32_t first, uint32_t end)
+struct port1_preflight
+{
+    const struct hpclang_rpl_mutation_io *ram;
+    const struct port1_address_range *range;
+    struct hpclang_rpl_stock_shift *shift;
+    uint32_t toolbox_entry;
+};
+
+static int check_selector(void *context, enum hpclang_rpl_root_source source, uint32_t slot,
+                          uint32_t value)
+{
+    (void)slot;
+    struct port1_preflight *scan = context;
+    if (source != HPCLANG_RPL_ROOT_LIBRARY_SWITCH)
+        return 0;
+    int result = hpclang_rpl_stock_shift_switch(scan->shift, value);
+    return !result                                  ? 0
+           : result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
+                                                    : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+}
+
+static int check_eram_edge(void *context, const struct hpclang_rpl_reference *edge)
+{
+    struct port1_preflight *scan = context;
+    switch (edge->kind) {
+    case HPCLANG_RPL_REFERENCE_INLINE:
+    case HPCLANG_RPL_REFERENCE_COMPACT:
+        return 0;
+    case HPCLANG_RPL_REFERENCE_ROMP:
+    case HPCLANG_RPL_REFERENCE_FLASHP:
+        /* ID-based links remain stationary. Their bindings were checked
+         * against the whole displaced range before this traversal. */
+        return 0;
+    case HPCLANG_RPL_REFERENCE_OPAQUE:
+        return hpclang_rpl_toolbox_object(scan->ram, edge, scan->toolbox_entry);
+    case HPCLANG_RPL_REFERENCE_EXECUTION:
+        return hpclang_rpl_stock_shift_switch(scan->shift, edge->target);
+    case HPCLANG_RPL_REFERENCE_DIRECT:
+    case HPCLANG_RPL_REFERENCE_ATTACHMENT:
+    case HPCLANG_RPL_REFERENCE_ACPTR:
+        if (edge->target >= scan->range->first && edge->target < scan->range->end)
+            return 1;
+        return 0;
+    default:
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    }
+}
+
+static int stationary_ram(void *context, uint32_t address, uint8_t value)
 {
     (void)context;
+    (void)value;
+    /* This walk only reads main RAM. Stock stays suspended and no write
+     * to that mapping takes place during a Port 1 edit. */
+    return address >= 0x80000u && address < 0x100000u ? 0 : HPCLANG_RPL_SPAN_BOUNDS;
+}
+
+static int check_existing_records(const struct hpclang_rpl_mutation_io *io,
+                                  const struct port1_address_range *range)
+{
+    struct port1_preflight scan = {.ram = io, .range = range};
+    int result = hpclang_rpl_stock_shift_begin(&scan.shift, io);
+    if (result)
+        return result;
+    result = hpclang_rpl_mutation_visit_root_sources(io, check_selector, &scan);
+    if (!result)
+        result = hpclang_rpl_shift_check_eram(io, range->first, range->end, &scan.toolbox_entry);
+    if (!result) {
+        enum
+        {
+            nodes = 512
+        };
+        struct hpclang_rpl_reference_node *work = malloc(nodes * sizeof *work);
+        if (!work)
+            result = HPCLANG_RPL_MUTATION_NOMEM;
+        else {
+            int walked = hpclang_rpl_mutation_visit_home_temp_cache(
+                io, work, nodes, 10000, check_eram_edge, stationary_ram, &scan);
+            free(work);
+            if (walked)
+                result = walked == 1                              ? HPCLANG_RPL_MUTATION_BUSY
+                         : walked == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
+                         : walked == HPCLANG_RPL_SPAN_MALFORMED ? HPCLANG_RPL_MUTATION_MALFORMED
+                                                                : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+        }
+    }
+    hpclang_rpl_stock_shift_end(scan.shift);
+    return result;
+}
+
+static int check_port1_references(void *context, uint32_t first, uint32_t end)
+{
+    const struct hpclang_rpl_port1_tail *tail = context;
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io roots;
     if (!hpclang_rpl_stock_mutation_io(&roots, &memory))
@@ -190,11 +296,40 @@ static int check_port1_references(void *context, uint32_t first, uint32_t end)
         return HPCLANG_RPL_MUTATION_IO;
     if (flash < 0 && flash != HPCLANG_RPL_SPAN_UNSUPPORTED)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    /* Other native reference sources still need to be checked before writing ERAM. */
-    return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    /* Pre-existing opaque code cannot own a live object in what was free
+     * space at allocation. Stock stays suspended, and writes to other
+     * native stores revoke the allocation before publishing new references.
+     * Still reject every concrete alias and failed read above. */
+    if (tail->first <= first && end <= tail->end)
+        return HPCLANG_RPL_MUTATION_OK;
+    /* A previous launch can have left live references in any native store.
+     * Revisit opaque payloads with the actual ROM and launcher identity and
+     * inspect retained Flash records, including those hidden by PURGE. */
+    if (tables < 0 || stack < 0 || cpu < 0)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    return check_existing_records(&roots, &range);
 }
 
-static const struct hpclang_rpl_port1_guard port1_guard = {check_port1_references, NULL};
+static const struct hpclang_rpl_port1_guard port1_guard = {check_port1_references,
+                                                           &hpclang_rpl_stock_port1_tail};
+
+static int finish_port1_edit(uint32_t irq, int result)
+{
+    if (result == HPCLANG_RPL_MUTATION_INCOMPLETE)
+        hpclang_runtime_stop();
+    hpclang_irq_restore(irq);
+    return result;
+}
+
+/* Only SDK operations can extend this launch's editable range. Raw
+ * writers invalidate it and may use their own independent guard. */
+static int port1_mutation_io(struct hpclang_rpl_mutation_io *io, uint32_t *limit)
+{
+    if (!hpclang_rpl_stock_port1_mutation_io(io, limit))
+        return 0;
+    io->port1_tail = &hpclang_rpl_stock_port1_tail;
+    return 1;
+}
 
 static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length,
                         const struct hpclang_object *value, int replace)
@@ -219,16 +354,19 @@ static int write_backup(uint32_t port, const uint8_t *name, uint32_t name_length
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
     uint32_t limit;
-    int available = port == 1 ? hpclang_rpl_stock_port1_mutation_io(&io, &limit)
-                              : hpclang_rpl_stock_mutation_io(&io, &memory);
+    int available =
+        port == 1 ? port1_mutation_io(&io, &limit) : hpclang_rpl_stock_mutation_io(&io, &memory);
     if (!available) {
         free(packed);
         errno = ENOSYS;
         return -1;
     }
-    if (port == 1)
-        result = replace ? hpclang_rpl_port1_replace_backup(&io, limit, packed, span, &port1_guard)
-                         : hpclang_rpl_port1_create_backup(&io, limit, packed, span);
+    if (port == 1 && replace) {
+        uint32_t irq = hpclang_irq_save_disable();
+        result = finish_port1_edit(
+            irq, hpclang_rpl_port1_replace_backup(&io, limit, packed, span, &port1_guard));
+    } else if (port == 1)
+        result = hpclang_rpl_port1_create_backup(&io, limit, packed, span);
     else
         result = replace ? hpclang_rpl_port0_replace_backup(&io, packed, span)
                          : hpclang_rpl_port0_create_backup(&io, packed, span);
@@ -407,8 +545,8 @@ int hpclang_port_library_create(uint32_t port, const struct hpclang_object *libr
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
     uint32_t limit;
-    int available = port == 1 ? hpclang_rpl_stock_port1_mutation_io(&io, &limit)
-                              : hpclang_rpl_stock_mutation_io(&io, &memory);
+    int available =
+        port == 1 ? port1_mutation_io(&io, &limit) : hpclang_rpl_stock_mutation_io(&io, &memory);
     if (!available) {
         errno = ENOSYS;
         return -1;
@@ -425,10 +563,9 @@ static int editable_library(uint32_t port, uint32_t library_number, uint32_t ope
         errno = EINVAL;
         return -1;
     }
-    /* Guarded Port 1 edits use the launcher-owned ERAM mapping. The full
-     * replace/remove capabilities remain clear until relocation is supported. */
+    /* Earlier launchers can still edit this invocation's new records. */
     if (port == 1)
-        operation = HPCLANG_PORT_CREATE_LIBRARY;
+        operation |= HPCLANG_PORT_EDIT_NEW_RECORDS;
     struct hpclang_port_info info = {.size = sizeof info, .version = HPCLANG_PORT_INFO_VERSION};
     if (hpclang_port_query(port, &info))
         return -1;
@@ -456,12 +593,14 @@ int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *lib
     if (port == 1) {
         struct hpclang_rpl_mutation_io eram;
         uint32_t limit;
-        if (!hpclang_rpl_stock_port1_mutation_io(&eram, &limit)) {
+        if (!port1_mutation_io(&eram, &limit)) {
             errno = ENOSYS;
             return -1;
         }
-        return mutation_result(hpclang_rpl_port1_replace_library(
-            &eram, limit, (uint32_t)number, library->data, library->nibble_count, &port1_guard));
+        uint32_t irq = hpclang_irq_save_disable();
+        return mutation_result(finish_port1_edit(
+            irq, hpclang_rpl_port1_replace_library(&eram, limit, (uint32_t)number, library->data,
+                                                   library->nibble_count, &port1_guard)));
     }
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -473,24 +612,137 @@ int hpclang_port_library_replace(uint32_t port, const struct hpclang_object *lib
         hpclang_rpl_port0_replace_library(&io, library->data, library->nibble_count));
 }
 
-static int attach_port1_library(const struct hpclang_rpl_mutation_io *io, uint32_t number)
+struct catalog_change
 {
+    const struct hpclang_rpl_mutation_io *io;
+    struct hpclang_rpl_stock_shift *shift;
+    uint32_t toolbox_entry;
+    struct hpclang_rpl_catalog_repairs repairs;
+};
+
+static int resolve_catalog_edge(void *context, const struct hpclang_rpl_reference *edge)
+{
+    struct catalog_change *change = context;
+    if (edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION)
+        return hpclang_rpl_stock_shift_switch(change->shift, edge->target);
+    if (edge->kind == HPCLANG_RPL_REFERENCE_OPAQUE)
+        return hpclang_rpl_toolbox_object(change->io, edge, change->toolbox_entry);
+    return HPCLANG_RPL_SPAN_UNSUPPORTED;
+}
+
+/* Stock remains suspended and the same IRQ owner holds every mapping through
+ * the final catalog or HOME publication. Only a resize needs this work. */
+static int plan_catalog_change(struct catalog_change *change, uint32_t first, int32_t delta)
+{
+    int result = hpclang_rpl_stock_shift_begin(&change->shift, change->io);
+    if (!result)
+        result = hpclang_rpl_shift_check_ports(change->io, first, delta, &change->toolbox_entry);
+    if (!result)
+        result = hpclang_rpl_mutation_plan_ram_repairs(
+            change->io, first, delta, resolve_catalog_edge, change, &change->repairs);
+    return result;
+}
+
+static int plan_cache_growth(void *context, uint32_t first, uint32_t width,
+                             struct hpclang_rpl_catalog_repairs *repairs)
+{
+    struct catalog_change *change = context;
+    int result = plan_catalog_change(change, first, (int32_t)width);
+    if (!result)
+        *repairs = change->repairs;
+    return result;
+}
+
+enum catalog_operation
+{
+    REGISTER,
+    UNREGISTER,
+    ATTACH_ERAM
+};
+
+static int update_catalog(struct catalog_change *change, uint32_t port, uint32_t number,
+                          enum catalog_operation operation)
+{
+    const struct hpclang_rpl_mutation_io *io = change->io;
     struct hpclang_rpl_reader eram;
-    if (!hpclang_rpl_stock_port1_reader(&eram)) {
-        errno = ENOSYS;
+    const struct hpclang_rpl_reader *source = port ? &eram : NULL;
+    const uint32_t limit = HPCLANG_RPL_PORT1_NIBBLES;
+    uint32_t bank = 0;
+    int result;
+    if (port) {
+        if (!hpclang_rpl_stock_port1_reader(&eram))
+            return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+        const struct hpclang_rpl_reader stock = {stock_reference_nibble, NULL};
+        result = hpclang_rpl_stock_eram_selector(&stock, &bank);
+        if (result)
+            return result == HPCLANG_RPL_SPAN_UNAVAILABLE   ? HPCLANG_RPL_MUTATION_IO
+                   : result == HPCLANG_RPL_SPAN_UNSUPPORTED ? HPCLANG_RPL_MUTATION_UNSUPPORTED
+                                                            : HPCLANG_RPL_MUTATION_MALFORMED;
+    }
+    if (operation == ATTACH_ERAM)
+        return hpclang_rpl_port1_attach_library_repaired(io, source, limit, bank, number,
+                                                         plan_cache_growth, change);
+    if (operation == UNREGISTER) {
+        /* The suspended launcher still needs its own library on return. */
+        if (number == 275)
+            return HPCLANG_RPL_MUTATION_BUSY;
+        struct hpclang_rpl_catalog_removal plan;
+        result =
+            hpclang_rpl_ram_library_plan_unregistration(io, source, limit, bank, number, &plan);
+        if (!result)
+            result = plan_catalog_change(change, plan.slot + 16u, -16);
+        if (result)
+            return result;
+        return hpclang_rpl_ram_library_unregister_repaired(io, source, limit, bank, number, &plan,
+                                                           &change->repairs);
+    }
+    struct hpclang_rpl_library_registration plan;
+    result = hpclang_rpl_ram_library_plan_registration(io, source, limit, number, &plan);
+    if (!result)
+        result = plan_catalog_change(change, plan.insertion.slot, 16);
+    if (result)
+        return result;
+    if (port)
+        return hpclang_rpl_port1_register_library_repaired(io, source, limit, bank, number, &plan,
+                                                           &change->repairs);
+    return hpclang_rpl_port0_register_library_repaired(io, number, &plan, &change->repairs);
+}
+
+static int change_catalog(uint32_t port, uint32_t number, enum catalog_operation operation)
+{
+    if (port > 2 || number > 0xfffu) {
+        errno = EINVAL;
         return -1;
     }
-    const struct hpclang_rpl_reader stock = {stock_reference_nibble, NULL};
-    uint32_t bank;
-    int result = hpclang_rpl_stock_eram_selector(&stock, &bank);
-    if (result) {
-        errno = result == HPCLANG_RPL_SPAN_UNAVAILABLE   ? EIO
-                : result == HPCLANG_RPL_SPAN_UNSUPPORTED ? ENOTSUP
-                                                         : EILSEQ;
+    if (port == 2) {
+        errno = ENOTSUP;
         return -1;
     }
-    return mutation_result(hpclang_rpl_port1_attach_library_repaired(
-        io, &eram, HPCLANG_RPL_PORT1_NIBBLES, bank, number, NULL, NULL));
+    if (writable_port(0) || writable_port(1))
+        return -1;
+    uint32_t irq = hpclang_irq_save_disable();
+    struct hpclang_rpl_stock_memory memory;
+    struct hpclang_rpl_mutation_io io;
+    struct catalog_change change = {.io = &io};
+    int result = hpclang_rpl_stock_mutation_io(&io, &memory)
+                     ? update_catalog(&change, port, number, operation)
+                     : HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    if (result == HPCLANG_RPL_MUTATION_INCOMPLETE)
+        hpclang_runtime_stop();
+    hpclang_rpl_mutation_free_ram_repairs(&change.repairs);
+    hpclang_rpl_stock_shift_end(change.shift);
+    hpclang_irq_restore(irq);
+    return mutation_result(result);
+}
+
+int hpclang_port_library_register(uint32_t port, uint32_t library_number)
+{
+    return change_catalog(port, library_number, REGISTER);
+}
+
+int hpclang_port_library_unregister(uint32_t port, uint32_t library_number)
+{
+    return change_catalog(port, library_number, UNREGISTER);
 }
 
 static int set_library_attachment(uint32_t port, uint32_t library_number, int attach)
@@ -503,6 +755,8 @@ static int set_library_attachment(uint32_t port, uint32_t library_number, int at
         errno = ENOTSUP;
         return -1;
     }
+    if (attach && port == 1)
+        return change_catalog(port, library_number, ATTACH_ERAM);
     /* The HOME attachment record lives in main RAM for both RAM ports. */
     if (writable_port(0))
         return -1;
@@ -512,8 +766,6 @@ static int set_library_attachment(uint32_t port, uint32_t library_number, int at
         errno = ENOSYS;
         return -1;
     }
-    if (attach && port == 1)
-        return attach_port1_library(&io, library_number);
     if (attach)
         return mutation_result(hpclang_rpl_port0_attach_library(&io, library_number));
     int registered = hpclang_port_library_is_registered(port, library_number);
@@ -545,12 +797,13 @@ int hpclang_port_library_remove(uint32_t port, uint32_t library_number)
     if (port == 1) {
         struct hpclang_rpl_mutation_io eram;
         uint32_t limit;
-        if (!hpclang_rpl_stock_port1_mutation_io(&eram, &limit)) {
+        if (!port1_mutation_io(&eram, &limit)) {
             errno = ENOSYS;
             return -1;
         }
-        return mutation_result(
-            hpclang_rpl_port1_remove_library(&eram, limit, library_number, &port1_guard));
+        uint32_t irq = hpclang_irq_save_disable();
+        return mutation_result(finish_port1_edit(
+            irq, hpclang_rpl_port1_remove_library(&eram, limit, library_number, &port1_guard)));
     }
     struct hpclang_rpl_stock_memory memory;
     struct hpclang_rpl_mutation_io io;
@@ -581,12 +834,13 @@ int hpclang_port_backup_remove(uint32_t port, const uint8_t *name, uint32_t name
     struct hpclang_rpl_mutation_io io;
     if (port == 1) {
         uint32_t limit;
-        if (!hpclang_rpl_stock_port1_mutation_io(&io, &limit)) {
+        if (!port1_mutation_io(&io, &limit)) {
             errno = ENOSYS;
             return -1;
         }
-        return mutation_result(
-            hpclang_rpl_port1_remove_backup(&io, limit, name, name_length, &port1_guard));
+        uint32_t irq = hpclang_irq_save_disable();
+        return mutation_result(finish_port1_edit(
+            irq, hpclang_rpl_port1_remove_backup(&io, limit, name, name_length, &port1_guard)));
     }
     if (!hpclang_rpl_stock_mutation_io(&io, &memory)) {
         errno = ENOSYS;
