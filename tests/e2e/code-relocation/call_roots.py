@@ -157,9 +157,11 @@ def verify_entry(observation, stage0, helper_address):
         or words[6] & 3
         or words[1] & 3
         or not 0x08000000 <= words[1] <= 0x0807F000
-        or not 0 < words[2] < 0x100000
-        or not 0 < words[10] < 0x100000
-        or not 0 < words[11] < 0x100000
+        # The post-ARMSYS RTN, its caller and the RPL stream all belong to
+        # the same cached PrRUN command, independently of the stack cursor.
+        or not 0x80000 <= words[2] - 627 <= 0x100000 - 1175
+        or words[10] != words[2] - 451
+        or words[11] != words[2] + 543
         or not 0x08000000 <= words[6] <= 0x0807FFE0
     ):
         raise ValueError("Invalid native entry state")

@@ -3324,6 +3324,59 @@ static struct hpclang_rpl_reference opaque_object(uint32_t at, uint32_t type, ui
     return (struct hpclang_rpl_reference){HPCLANG_RPL_REFERENCE_OPAQUE, at, at, extent, type};
 }
 
+static void test_toolbox_caller(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(0);
+    const uint32_t command = 0x83007;
+    uint32_t pc = command + 627, descriptor = 0x84200;
+    uint32_t cpu[0x99c / 4] = {0};
+    uint32_t *stack = cpu + 0x978 / 4;
+    uint32_t *roots[] = {&pc, stack + 7, &descriptor};
+    uint32_t masks[] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    io.native_roots = roots;
+    io.native_root_count = 3;
+    io.native_root_masks = masks;
+    put_word(TEMPTOP - 5, 5, command - 6);
+    put_word(TEMPTOP, 5, command + 1175 + 5);
+    put_word(command + 1175, 5, 1181);
+    put_word(0x8076b, 5, command + 1170);
+    stack[7] = stack[6] = command + 176;
+
+    /* All eight cursor positions reach the last digest input only when
+     * the launcher's consumed root matches the top by identity. */
+    rejected_read = command + 1174;
+    for (unsigned i = 0; i < 8; ++i) {
+        cpu[0x998 / 4] = i;
+        stack[(i + 7) & 7] = stack[(i + 6) & 7] = command + 176;
+        roots[1] = stack + ((i + 7) & 7);
+        assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+        roots[1] = stack + ((i + 6) & 7);
+        assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    }
+    cpu[0x998 / 4] = 8;
+    roots[1] = stack + 7;
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    cpu[0x998 / 4] = 0;
+    uint32_t duplicate = pc;
+    assert(hpclang_rpl_toolbox_caller(&io, &duplicate, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    masks[1] = 0xfffff;
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    masks[1] = UINT32_MAX;
+    roots[2] = &pc;
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    roots[2] = &descriptor;
+    ++stack[7];
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    --stack[7];
+    put_word(0x8076b, 5, command + 1171);
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    put_word(0x8076b, 5, command + 1170);
+    rejected_read = UINT32_MAX;
+    /* Correct geometry and register values do not authenticate an unknown program. */
+    assert(hpclang_rpl_toolbox_caller(&io, &pc, cpu) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(!writes);
+}
+
 static void test_toolbox_objects(void)
 {
     struct hpclang_rpl_mutation_io io = setup(0);
@@ -5678,6 +5731,7 @@ int main(void)
     test_catalog_switch_growth();
     test_temp_allocation_visit();
     test_toolbox_objects();
+    test_toolbox_caller();
     test_port1_temp_references();
     test_read_only_root_visit();
     test_root_sources();

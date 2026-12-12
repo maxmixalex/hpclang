@@ -68,18 +68,23 @@ static int read_code(void *context, uint32_t offset, uint8_t *bytes, uint32_t le
     return 0;
 }
 
+static int check_digest(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles,
+                        const uint8_t expected[32])
+{
+    struct code_reader reader = {io, at, nibbles};
+    uint8_t digest[32];
+    int result = hpclang_rpl_rom_digest(read_code, &reader, (nibbles + 1) / 2, digest);
+    if (result)
+        return result;
+    return memcmp(digest, expected, sizeof digest) ? HPCLANG_RPL_SPAN_UNSUPPORTED : 0;
+}
+
 static int check_code(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles)
 {
     for (unsigned i = 0; i < sizeof setup_code / sizeof setup_code[0]; ++i) {
         if (nibbles != setup_code[i].nibbles)
             continue;
-        struct code_reader reader = {io, at, nibbles};
-        uint8_t digest[32];
-        int result = hpclang_rpl_rom_digest(read_code, &reader, (nibbles + 1) / 2, digest);
-        if (result)
-            return result;
-        return memcmp(digest, setup_code[i].digest, sizeof digest) ? HPCLANG_RPL_SPAN_UNSUPPORTED
-                                                                   : 0;
+        return check_digest(io, at, nibbles, setup_code[i].digest);
     }
     return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
@@ -104,6 +109,21 @@ static int check_descriptor(const struct hpclang_rpl_mutation_io *io, uint32_t a
     return 0;
 }
 
+static int check_temp(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles)
+{
+    uint32_t value;
+    int result = hpclang_rpl_mutation_find_temp(io, at, &value);
+    if (result == HPCLANG_RPL_MUTATION_IO || result == HPCLANG_RPL_MUTATION_UNAVAILABLE)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (result == HPCLANG_RPL_MUTATION_NOT_FOUND)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    if (result)
+        return HPCLANG_RPL_SPAN_MALFORMED;
+    if (value != nibbles)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    return 0;
+}
+
 static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles,
                         uint32_t toolbox_entry)
 {
@@ -117,15 +137,9 @@ static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, u
     }
     if (nibbles != 50 && nibbles != 798)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
-    int result = hpclang_rpl_mutation_find_temp(io, at, &value);
-    if (result == HPCLANG_RPL_MUTATION_IO || result == HPCLANG_RPL_MUTATION_UNAVAILABLE)
-        return HPCLANG_RPL_SPAN_UNAVAILABLE;
-    if (result == HPCLANG_RPL_MUTATION_NOT_FOUND)
-        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    int result = check_temp(io, at, nibbles);
     if (result)
-        return HPCLANG_RPL_SPAN_MALFORMED;
-    if (value != nibbles)
-        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        return result;
     if (nibbles == 50)
         return check_descriptor(io, at, toolbox_entry);
 
@@ -160,4 +174,68 @@ int hpclang_rpl_toolbox_object(const struct hpclang_rpl_mutation_io *io,
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     return prologue == 0x2dcc ? check_code(io, at, nibbles)
                               : check_binary(io, at, nibbles, toolbox_entry);
+}
+
+/* The reviewed PrRUN cache contains ROMPTR 275:4, its complete DOCOL,
+ * the inline 1124-nibble CODE and SEMI. For the digest, prepend the
+ * 11 ROMPTR nibbles to 1164 nibbles at SETUP.BIN payload offset 0x101e.
+ * Pack low nibble first and zero the last high nibble. The offsets name the
+ * post-ARMSYS RTN, the destination of that RTN and the saved RPL stream.
+ * Establish ownership from the entry frame before comparing any bytes.
+ * Lower stack words can contain ordinary numbers and are never searched. */
+int hpclang_rpl_toolbox_caller(const struct hpclang_rpl_mutation_io *io, const uint32_t *pc,
+                               const uint32_t *cpu)
+{
+    enum
+    {
+        extent = 1175,
+        resume = 627,
+        caller = 176,
+        stream = 1170
+    };
+    static const uint8_t expected[32] = {0x59, 0x76, 0xcd, 0x18, 0xe2, 0x8b, 0xc2, 0x6e,
+                                         0xf9, 0x76, 0x02, 0xac, 0x63, 0xbf, 0x35, 0xd7,
+                                         0xa1, 0x77, 0x17, 0xec, 0xad, 0x0c, 0x78, 0x34,
+                                         0x5f, 0x5d, 0x52, 0x46, 0x0a, 0x69, 0xd8, 0x5d};
+    if (!io || !io->read_nibble || !pc || !cpu || !io->native_roots || io->native_root_count != 3 ||
+        cpu[0x998 / 4] >= 8)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    const uint32_t *top = cpu + 0x978 / 4 + ((cpu[0x998 / 4] + 7u) & 7u);
+    const uint32_t *descriptor = NULL;
+    unsigned seen_pc = 0, seen_top = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        const uint32_t *root = io->native_roots[i];
+        if (!root || (io->native_root_masks && io->native_root_masks[i] != UINT32_MAX))
+            return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        if (root == pc)
+            ++seen_pc;
+        else if (root == top)
+            ++seen_top;
+        else
+            descriptor = root;
+    }
+    if (seen_pc != 1 || seen_top != 1 || !descriptor || *pc < 0x80000u + resume ||
+        *pc > 0x100000u - extent + resume)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+
+    uint32_t command = *pc - resume, ip;
+    if (*top != command + caller)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    int result = word(io, 0x8076b, 5, &ip);
+    if (result || ip != command + stream)
+        return result ? result : HPCLANG_RPL_SPAN_UNSUPPORTED;
+    result = check_temp(io, command, extent);
+    if (result)
+        return result;
+    result = check_digest(io, command, extent, expected);
+    if (result)
+        return result;
+    /* The separate port scan validates the physical helper against the
+     * installed library. Here the hidden TEMP object must match saved C. */
+    struct hpclang_rpl_reference edge = {.kind = HPCLANG_RPL_REFERENCE_OPAQUE,
+                                         .auxiliary = 0x2a4e,
+                                         .field = *descriptor,
+                                         .target = *descriptor,
+                                         .extent = 50};
+    return hpclang_rpl_toolbox_object(io, &edge, cpu[0x91c / 4]);
 }

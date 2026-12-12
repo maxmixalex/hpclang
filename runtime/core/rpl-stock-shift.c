@@ -2,6 +2,7 @@
 #include "rpl-bank-plan.h"
 #include "launch-services.h"
 #include "rpl-stock-view.h"
+#include "rpl-toolbox.h"
 #include <hpclang/abi.h>
 #include <hpclang/target.h>
 #include <stdlib.h>
@@ -82,23 +83,14 @@ static int qualify_switches(struct hpclang_rpl_stock_shift *shift,
     return 0;
 }
 
-int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out)
+int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out,
+                                  const struct hpclang_rpl_mutation_io *io)
 {
     if (!out)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     const struct hpclang_boot_info *boot = hpclang_boot_info();
     const uint32_t *pc = hpclang_launch_execution_pc(boot);
-    const struct hpclang_rpl_memory_bounds *bounds = hpclang_launch_rpl_bounds(boot);
-    /* Older frames can expose writable RAM without identifying the saved
-     * continuation. Require the PC and the followed return in the repair set
-     * alongside the private launcher value. Never infer the PC by position. */
-    if (!pc || !bounds || !bounds->native_roots || bounds->native_root_count < 3)
-        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
-    unsigned matches = 0;
-    for (uint32_t i = 0; i < bounds->native_root_count; ++i)
-        matches += bounds->native_roots[i] == pc &&
-                   (!bounds->native_root_masks || bounds->native_root_masks[i] == UINT32_MAX);
-    if (matches != 1)
+    if (!pc || !io)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     struct hpclang_rpl_stock_shift *shift = malloc(sizeof *shift);
     if (!shift)
@@ -111,6 +103,8 @@ int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out)
     }
     int result = qualify_switches(shift, workspace, boot);
     free(workspace);
+    if (!result)
+        result = hpclang_rpl_toolbox_caller(io, pc, (const uint32_t *)boot->saturn_state);
     if (result) {
         free(shift);
         return result == HPCLANG_RPL_SPAN_UNAVAILABLE   ? HPCLANG_RPL_MUTATION_IO

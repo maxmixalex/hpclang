@@ -42,9 +42,10 @@ void hpclang_irq_restore(uint32_t state)
     irq_locked = 0;
 }
 
-int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out)
+int hpclang_rpl_stock_shift_begin(struct hpclang_rpl_stock_shift **out,
+                                  const struct hpclang_rpl_mutation_io *io)
 {
-    assert(irq_locked && !qualification.active);
+    assert(io && irq_locked && !qualification.active);
     if (shift_status)
         return shift_status;
     qualification.active = 1;

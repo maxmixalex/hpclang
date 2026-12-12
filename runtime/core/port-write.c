@@ -203,7 +203,7 @@ static int check_existing_records(const struct hpclang_rpl_mutation_io *io,
                                   const struct port1_address_range *range)
 {
     struct port1_preflight scan = {.ram = io, .range = range};
-    int result = hpclang_rpl_stock_shift_begin(&scan.shift);
+    int result = hpclang_rpl_stock_shift_begin(&scan.shift, io);
     if (result)
         return result;
     result = hpclang_rpl_mutation_visit_root_sources(io, check_selector, &scan);
@@ -628,7 +628,7 @@ static int resolve_catalog_edge(void *context, const struct hpclang_rpl_referenc
  * the final catalog or HOME publication. Only a resize needs this work. */
 static int plan_catalog_change(struct catalog_change *change, uint32_t first, int32_t delta)
 {
-    int result = hpclang_rpl_stock_shift_begin(&change->shift);
+    int result = hpclang_rpl_stock_shift_begin(&change->shift, change->io);
     if (!result)
         result = hpclang_rpl_shift_check_ports(change->io, first, delta, &change->toolbox_entry);
     if (!result)
