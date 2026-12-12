@@ -632,6 +632,7 @@ jobs:
           printf '%s  build/release/hpclang-sdk.zip\n' "$SDK_SHA256" | sha256sum --check --strict -
           unzip -q build/release/hpclang-sdk.zip -d "$RUNNER_TEMP/port-sdk"
           sdk="$RUNNER_TEMP/port-sdk/share/hpclang"
+          export PATH="$ATFE/bin:$PATH"
           cmake -S tests/e2e/port-recovery/application -B build/port-recovery/application \
             -DCMAKE_TOOLCHAIN_FILE="$sdk/cmake/toolchains/hpclang-armv4t.cmake" \
             -Dhpclang_DIR="$sdk/cmake" -DCMAKE_BUILD_TYPE=MinSizeRel \
