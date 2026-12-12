@@ -643,6 +643,68 @@ static int plan_catalog_change(struct catalog_change *change, uint32_t first, in
     return result;
 }
 
+static void release_catalog_plan(struct catalog_change *change)
+{
+    hpclang_rpl_mutation_free_ram_repairs(&change->repairs);
+    hpclang_rpl_stock_shift_end(change->shift);
+    change->shift = NULL;
+}
+
+/* Unregistering a detached Port 1 library can leave a bank pointer in
+ * Stock's object cache. That pointer would correctly block later replacement
+ * or removal. Resolve the wrapper while the original binding still proves
+ * both its table and its bank. Each shrink must also prove the cache object
+ * boundary and the absence of live references into the wrapper itself. */
+static int release_library_tables(struct catalog_change *change,
+                                  const struct hpclang_rpl_reader *source, uint32_t limit,
+                                  uint32_t bank, uint32_t number, uint32_t slot)
+{
+    const enum hpclang_rpl_library_cache_table tables[] = {HPCLANG_RPL_LIBRARY_HASH_TABLE,
+                                                           HPCLANG_RPL_LIBRARY_MESSAGE_TABLE};
+    uint32_t positions[2] = {0};
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t position;
+        int cached;
+        int result = hpclang_rpl_port1_plan_library_cache(change->io, source, limit, bank, number,
+                                                          tables[i], &position, &cached);
+        if (result == HPCLANG_RPL_MUTATION_NOT_FOUND || (!result && !cached))
+            continue;
+        if (result)
+            return result;
+        result = hpclang_rpl_mutation_check_root_range(change->io, position, position + 15u);
+        if (result)
+            return result;
+        positions[i] = position;
+    }
+    if (!positions[0] && !positions[1])
+        return HPCLANG_RPL_MUTATION_OK;
+    /* The catalog shrink checks these native roots at commit. Check them
+     * here too, before removing any wrapper from a pinned catalog entry. */
+    int result = hpclang_rpl_mutation_check_root_range(change->io, slot, slot + 16u);
+    if (result)
+        return result;
+    /* Remove the higher address first. The lower position stays valid,
+     * and two fields sharing a wrapper only need one contraction. */
+    while (positions[0] || positions[1]) {
+        unsigned i = positions[1] > positions[0];
+        uint32_t position = positions[i];
+        if (positions[0] == positions[1])
+            positions[1] = 0;
+        positions[i] = 0;
+        release_catalog_plan(change);
+        result = plan_catalog_change(change, position + 15u, -15);
+        if (!result)
+            result = hpclang_rpl_port1_uncache_library_table(
+                change->io, source, limit, bank, number, tables[i], position, &change->repairs);
+        if (result)
+            return result;
+    }
+    /* The catalog is below the cache. Its slot is stable, but the initial
+     * plan cannot be reused after moving the surviving objects. */
+    release_catalog_plan(change);
+    return plan_catalog_change(change, slot + 16u, -16);
+}
+
 static int plan_cache_growth(void *context, uint32_t first, uint32_t width,
                              struct hpclang_rpl_catalog_repairs *repairs)
 {
@@ -691,6 +753,8 @@ static int update_catalog(struct catalog_change *change, uint32_t port, uint32_t
             hpclang_rpl_ram_library_plan_unregistration(io, source, limit, bank, number, &plan);
         if (!result)
             result = plan_catalog_change(change, plan.slot + 16u, -16);
+        if (!result && port)
+            result = release_library_tables(change, source, limit, bank, number, plan.slot);
         if (result)
             return result;
         return hpclang_rpl_ram_library_unregister_repaired(io, source, limit, bank, number, &plan,
@@ -729,8 +793,7 @@ static int change_catalog(uint32_t port, uint32_t number, enum catalog_operation
                      : HPCLANG_RPL_MUTATION_UNAVAILABLE;
     if (result == HPCLANG_RPL_MUTATION_INCOMPLETE)
         hpclang_runtime_stop();
-    hpclang_rpl_mutation_free_ram_repairs(&change.repairs);
-    hpclang_rpl_stock_shift_end(change.shift);
+    release_catalog_plan(&change);
     hpclang_irq_restore(irq);
     return mutation_result(result);
 }

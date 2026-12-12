@@ -142,8 +142,11 @@ extern "C"
     int hpclang_port_library_register(uint32_t port, uint32_t library_number);
 
     /* Remove the matching catalog binding, preserving the stored object.
-     * Detach from HOME first (EBUSY). Stock may discover the library again
-     * during a later catalog rebuild. The active ARMToolbox is reserved. */
+     * Detach from HOME first. Port 1 releases unused cached table pointers
+     * before removing the binding. Live references can return EBUSY. If a
+     * later step fails, a future attachment can rebuild released pointers.
+     * Stock may rediscover the stored library during a catalog rebuild.
+     * The active ARMToolbox is reserved. */
     int hpclang_port_library_unregister(uint32_t port, uint32_t library_number);
 
     /* Attach a registered RAM library to HOME. Port 1 reuses cached hash

@@ -363,6 +363,8 @@ static void test_library_registration(void)
         put_word(0x806f8, 0x90000);
         put_word(0x806fd, 0x90005);
         put_word(0x80e9b, (0x90000 - 0x86125) / 5 - 7);
+        uint8_t bounds[15];
+        memcpy(bounds, memory + 0x806e9, sizeof bounds);
         /* Library 123 with a one-dimensional string message array. */
         const char library[] =
             "04b2027000108510b7000000f000000000000008e92074000c2a20100001000033000860736c616e676"
@@ -387,7 +389,24 @@ static void test_library_registration(void)
         assert(hpclang_port_library_unregister(port, 123) == -1 && errno == EBUSY);
         assert(!hpclang_port_library_detach(port, 123));
         check_catalog_pin(port, 1);
+        if (port) {
+            /* The detached message wrapper is still a real cache object.
+             * A caller using it prevents both eviction and unregistration. */
+            const uint32_t pins[] = {0xa0086135, 0xa0086122};
+            for (unsigned i = 0; i < 2; ++i) {
+                uint32_t pinned = pins[i];
+                port1_test_root = &pinned;
+                port1_test_root_mask = 0xfffff;
+                reject_next_write = 1;
+                assert(hpclang_port_library_unregister(1, 123) == -1 && errno == EBUSY);
+                assert(reject_next_write && pinned == pins[i] &&
+                       hpclang_port_library_is_registered(1, 123) == 1);
+            }
+            reject_next_write = 0;
+            port1_test_root = NULL;
+        }
         assert(!hpclang_port_library_unregister(port, 123));
+        assert(!memcmp(memory + 0x806e9, bounds, sizeof bounds));
         assert(!hpclang_port_library_is_registered(port, 123));
         assert(hpclang_port_library_unregister(port, 123) == -1 && errno == ENOENT);
         assert(!irq_locked && !qualification.active && !memory[0x8611d]);
