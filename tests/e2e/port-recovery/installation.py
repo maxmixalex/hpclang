@@ -8,7 +8,7 @@ import struct
 import zlib
 from types import SimpleNamespace
 
-from prepare import armed_authority, free_tail, prepare
+from prepare import armed_authority, changed_library_title, free_tail, prepare, reserve_bank_tail
 from reservation import packager, reader
 from verify import (
     installed_recovery,
@@ -321,7 +321,7 @@ def verify_probe(
     return base
 
 
-def installed_baseline(args, clean, root, *, transfer, emulator, completed):
+def installed_baseline(args, clean, root, *, transfer, emulator, completed, target=TARGET):
     build = args.build
     setup = SimpleNamespace(**(vars(args) | {"flash_busy_reads": 0}))
     installed = root / "installed"
@@ -348,14 +348,76 @@ def installed_baseline(args, clean, root, *, transfer, emulator, completed):
         (before / "flash").read_bytes(),
         (build / "expected-library.hp").read_bytes(),
         LIBRARY_ID,
-        TARGET,
+        target,
         read=reader(before),
     )
     return before, slot, size
 
 
+def batch_library(model, images, symbols, binding):
+    """Seal the real replay and staging commands into a native library.
+
+    Configuration stays empty. Only the explicit staging invocation is admitted
+    here. In particular this does not install an automatic erase callback.
+    """
+    pack = packager()
+    empty = pack.immediate(0x2D9D) + pack.immediate(0x312B)
+    admission = images[""]
+    identity = symbols[""]["reclaim_identity"]
+    coordinates = symbols[""]["reclaim_layout"]
+
+    def build():
+        def command(suffix):
+            return pack._recovery_program(
+                pack.package(
+                    bytes(images[suffix]),
+                    symbols[suffix]["__image_end"],
+                    model=model,
+                    fresh_copy=True,
+                )
+            )
+
+        library = pack._configuration_library(
+            empty, LIBRARY_ID, (command("-replay"),) + (empty,) * 5 + (command(""),)
+        )
+        layout = pack.recovery_layout(
+            library,
+            (
+                ("recovery", 0, images["-replay"], symbols["-replay"]["reclaim_binding"], True),
+                ("admission", 6, admission, symbols[""]["reclaim_binding"], True),
+            ),
+            identity_offset=identity,
+        )
+        return library, layout
+
+    # Layout depends on CODE extents, not field values. Derive it from the
+    # actual command links, then seal the final layout and both full bindings.
+    _, layout = build()
+    require(admission[coordinates : coordinates + 12] == bytes([255]) * 12, "Bad layout slot")
+    struct.pack_into(
+        "<3I",
+        admission,
+        coordinates,
+        layout["record_bytes"],
+        layout["recovery_binding_nibble"],
+        layout["admission_binding_nibble"],
+    )
+    library, final = build()
+    require(final == layout, "Batch command layout moved")
+    library = pack.seal_recovery_identity(library, layout["identity_object_nibble"])
+    data = nibbles(library[8:])
+    for key in ("recovery_binding_nibble", "admission_binding_nibble"):
+        at = layout[key] - 8
+        require(data[at : at + len(binding) * 2] == nibbles(binding), "Batch binding differs")
+    at = layout["identity_object_nibble"]
+    admission[identity : identity + 48] = bytes(
+        int(data[i : i + 2][::-1], 16) for i in range(at, at + 96, 2)
+    )
+    return library
+
+
 def bind_batch(args, root, flash, tail, count):
-    """Bind every command before staging, from the intact original bank layout."""
+    """Bind every command before installation, from the intact original bank layout."""
     slots = []
     for bank in range(0x140000, 0x200000, 0x20000):
         if bank == tail & ~0x1FFFF:
@@ -370,19 +432,38 @@ def bind_batch(args, root, flash, tail, count):
     binding += struct.pack("<I", zlib.crc32(binding))
     package = root / "batch-package"
     package.mkdir()
+    images, symbols = {}, {}
     for suffix in ("", "-replay", "-append"):
         image = "installation-reclaim-batch" + suffix
-        symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
+        symbols[suffix] = symbol_offsets(args.build / (image + ".elf"), args.nm)
         initialized = bytearray((args.build / (image + ".bin")).read_bytes())
-        at = symbols["reclaim_binding"]
+        at = symbols[suffix]["reclaim_binding"]
         require(
             initialized[at : at + len(binding)] == b"HPCBTCH1" + bytes(len(binding) - 8),
             "Missing owned batch binding in initialized ELF data",
         )
         initialized[at : at + len(binding)] = binding
+        images[suffix] = initialized
+    library = batch_library(args.model, images, symbols, binding)
+    (package / "expected-library.hp").write_bytes(library)
+    # Only a DOCOL / ROMPTR / SEMI caller is transferred to initiate staging.
+    # The executable and both bindings must come from the registered library.
+    pack = packager()
+    word = pack.immediate
+    call = word(0x2D9D) + word(0x2E92) + word(LIBRARY_ID, 3) + word(6, 3) + word(0x312B) + "0"
+    (package / "invoke-batch.hp").write_bytes(
+        b"HPHP49-C" + bytes(int(call[i : i + 2][::-1], 16) for i in range(0, len(call), 2))
+    )
+    for suffix, initialized in images.items():
+        image = "installation-reclaim-batch" + suffix
         (package / (image + ".bin")).write_bytes(initialized)
         (package / (image + ".hp")).write_bytes(
-            packager().package(bytes(initialized), symbols["__image_end"], model=args.model)
+            pack.package(
+                bytes(initialized),
+                symbols[suffix]["__image_end"],
+                model=args.model,
+                fresh_copy=suffix == "",
+            )
         )
         shutil.copyfile(args.build / (image + ".elf"), package / (image + ".elf"))
     return SimpleNamespace(
@@ -485,20 +566,71 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
     )
 
 
-def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulator, completed):
+def verify_batch_rejections(args, source, root, library_slot, transfer, verify_busy_reads):
+    from template import retry_library
+
+    for label, result in (("duplicate", -6), ("changed-library", -4)):
+        conflict = root / f"batch-{label}-source"
+        shutil.copytree(source, conflict)
+        flash = bytearray((conflict / "flash").read_bytes())
+        if label == "duplicate":
+            existing = retry_library(123, 28)
+            donor = free_tail(flash, args.journals[0] & ~0x1FFFF)
+            flash[donor : donor + len(existing)] = existing
+        else:
+            # The same registered ID and a valid native CRC are insufficient.
+            # Keep both commands intact but break the sealed content identity.
+            altered = changed_library_title((args.build / "expected-library.hp").read_bytes())
+            body = altered[8:]
+            flash[library_slot + 4 : library_slot + 4 + len(body)] = body
+        (conflict / "flash").write_bytes(flash)
+        if label == "changed-library":
+            installed_recovery(flash, altered, LIBRARY_ID, None, read=reader(conflict))
+        rejected = root / f"batch-{label}"
+        transfer(args, rejected, conflict, args.build, "RCBATCH", package_name="invoke-batch.hp")
+        verify_probe(
+            conflict,
+            rejected / "state",
+            args.build,
+            args.nm,
+            result,
+            0xFFFFFFFF,
+            image="installation-reclaim-batch",
+            fresh_copy=True,
+        )
+        require(verify_busy_reads(args, rejected) == 0, f"{label} programmed Flash")
+
+
+def verify_batch_staging(args, clean, root, transfer, verify_busy_reads, emulator, completed):
     from template import retry_backup, retry_library
 
-    source = root / "batch-suffix"
-    shutil.copytree(before, source)
-    supply_batch_request(source, retry_library(123, BATCH_APPEND_BYTES))
-    flash = bytearray((source / "flash").read_bytes())
+    flash = (clean / "flash").read_bytes()
     target = next(
         bank
         for bank in range(0x140000, 0x200000, 0x20000)
         if free_tail(flash, bank) == bank + 0x105
     )
     tail = free_tail(flash, target)
-    original = bytes(flash[target : target + 3 * 4096])
+    original = flash[target : target + 3 * 4096]
+    args = bind_batch(args, root, flash, tail, 3)
+    baseline = root / "batch-installation"
+    baseline.mkdir()
+    reserve_bank_tail(clean, baseline / "reserved", target)
+    before, slot, _ = installed_baseline(
+        args,
+        baseline / "reserved",
+        baseline,
+        transfer=transfer,
+        emulator=emulator,
+        completed=completed,
+        target=target,
+    )
+    require(slot >> 17 != target >> 17, "Stock placed the recovery root in the target bank")
+    source = root / "batch-suffix"
+    shutil.copytree(before, source)
+    supply_batch_request(source, retry_library(123, BATCH_APPEND_BYTES))
+    flash = bytearray((source / "flash").read_bytes())
+    # Shorten the fixture reservation to the three-sector deleted suffix.
     size = 2 * 4096 + 40
     flash[tail : tail + size] = b"\0" + (2 * size - 2).to_bytes(3, "little") + b"R" * (size - 4)
     # Keep the request from fitting directly in another empty bank. A live
@@ -509,22 +641,11 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
             backup = retry_backup(64, f"B{bank // 0x20000:X}".encode("ascii"))
             flash[end : end + len(backup)] = backup
     (source / "flash").write_bytes(flash)
-    args = bind_batch(args, root, flash, tail, 3)
     first, second, last = args.journals
     dest = root / "batch-staged"
     image = "installation-reclaim-batch"
-    conflict = root / "batch-duplicate-source"
-    shutil.copytree(source, conflict)
-    duplicate_flash = bytearray(flash)
-    existing = retry_library(123, 28)
-    donor = free_tail(duplicate_flash, first & ~0x1FFFF)
-    duplicate_flash[donor : donor + len(existing)] = existing
-    (conflict / "flash").write_bytes(duplicate_flash)
-    rejected = root / "batch-duplicate"
-    transfer(args, rejected, conflict, args.build, "RCBATCH", package_name=image + ".hp")
-    verify_probe(conflict, rejected / "state", args.build, args.nm, -6, 0xFFFFFFFF, image=image)
-    require(verify_busy_reads(args, rejected) == 0, "Duplicate request programmed Flash")
-    transfer(args, dest, source, args.build, "RCBATCH", package_name=image + ".hp")
+    verify_batch_rejections(args, source, root, slot, transfer, verify_busy_reads)
+    transfer(args, dest, source, args.build, "RCBATCH", package_name="invoke-batch.hp")
     for i, slot in enumerate(args.journals):
         address = target + 4096 * i
         record = bytearray.fromhex("7e362030") + b"HPCSECT1"
@@ -532,7 +653,15 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
         record += struct.pack("<I", zlib.crc32(record[1:]))
         flash[slot : slot + len(record)] = record
     base = verify_probe(
-        source, dest / "state", args.build, args.nm, 0, first, image=image, expected_flash=flash
+        source,
+        dest / "state",
+        args.build,
+        args.nm,
+        0,
+        first,
+        image=image,
+        expected_flash=flash,
+        fresh_copy=True,
     )
     symbols = symbol_offsets(args.build / (image + ".elf"), args.nm)
     ram = (dest / "state/sram").read_bytes()
@@ -553,7 +682,7 @@ def verify_batch_staging(args, before, root, transfer, verify_busy_reads, emulat
             args.build,
             "RCBATCH",
             (first_writes + 2, args.flash_busy_reads // 2, 0x5555),
-            package_name=image + ".hp",
+            package_name="invoke-batch.hp",
         )
         torn = (cut / "state/flash").read_bytes()
         initial = (source / "flash").read_bytes()
@@ -912,7 +1041,7 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
         args, clean, root, transfer=transfer, emulator=emulator, completed=completed
     )
     batch_writes, batch_replay = verify_batch_staging(
-        args, before, root, transfer, verify_busy_reads, emulator, completed
+        args, clean, root, transfer, verify_busy_reads, emulator, completed
     )
     run_publication(
         args,
@@ -930,6 +1059,8 @@ def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_
                 model=args.model,
                 suite="publication",
                 batch_append_request_bytes=BATCH_APPEND_BYTES,
+                batch_installed_command=True,
+                batch_changed_library_rejected=True,
                 batch_staging_flash_operations=batch_writes,
                 batch_replay_flash_operations=batch_replay,
                 batch_retirement_flash_operations=3,

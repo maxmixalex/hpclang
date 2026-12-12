@@ -131,6 +131,13 @@ static int program_owned(void *context, uint32_t address, uint16_t value)
 const volatile uint8_t reclaim_binding[HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES] = "HPCBTCH1";
 static struct hpclang_rpl_flash_batch batch;
 
+#ifdef HPCLANG_INSTALLATION_STAGE_BATCH
+#include "rpl-recovery-installation.h"
+/* Stock copies this sealed command from the installed library on invocation. */
+_Alignas(4) const volatile uint8_t reclaim_identity[48] = "HPCROOT1";
+const volatile uint32_t reclaim_layout[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
+#endif
+
 #ifndef HPCLANG_INSTALLATION_APPEND_BATCH
 static int program_batch(void *context, uint32_t address, uint16_t value)
 {
@@ -158,8 +165,11 @@ static int erase_owned(void *context, uint32_t address)
     return status == HPCLANG_SST_OK;
 }
 #endif
-int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source, uint32_t *slot)
+int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source,
+                                       const struct hpclang_rpl_flash_catalog *catalog,
+                                       uint32_t *slot)
 {
+    (void)catalog;
     uint8_t binding[sizeof reclaim_binding];
     for (unsigned i = 0; i < sizeof binding; ++i)
         binding[i] = reclaim_binding[i];
@@ -207,8 +217,20 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
         return create ? create : HPCLANG_RPL_FLASH_INVALID;
     if (owned.slot != batch.append_slot || owned.sector_count != batch.count)
         return HPCLANG_RPL_FLASH_INVALID;
-    int result = hpclang_rpl_flash_stage_append_reclaim(&io, record, BATCH_APPEND_BYTES, &owned,
-                                                        batch.journals, scratch, sizeof scratch);
+    uint8_t identity[sizeof reclaim_identity];
+    for (unsigned i = 0; i < sizeof identity; ++i)
+        identity[i] = reclaim_identity[i];
+    uint32_t root;
+    int result =
+        hpclang_rpl_recovery_installation_match(&io, EXPECTED_LIBRARY_ID, catalog, identity, &root);
+    if (result)
+        return result;
+    /* Flash stays mapped and stable until staging. The verified native record
+     * is consumed before the first program, avoiding a second library in RAM. */
+    const struct hpclang_rpl_flash_recovery_layout layout = {
+        (const uint8_t *)root, reclaim_layout[0], reclaim_layout[1], reclaim_layout[2]};
+    result = hpclang_rpl_flash_stage_installed_batch(
+        &io, &layout, catalog, record, BATCH_APPEND_BYTES, scratch, sizeof scratch, &batch);
 #else
     uint32_t target = batch.append_slot & ~(HPCLANG_RPL_FLASH_SECTOR_BYTES - 1u);
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
