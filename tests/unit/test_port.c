@@ -112,7 +112,7 @@ int hpclang_stock_flash_create_backup(const uint8_t *record, uint32_t bytes)
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
     const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
                                             0x200000u};
-    return hpclang_rpl_flash_create_backup(&io, record, bytes, NULL);
+    return hpclang_rpl_flash_create_owned(&io, record, bytes, 0, NULL);
 }
 int hpclang_stock_flash_create_library(const uint8_t *record, uint32_t bytes)
 {
@@ -120,7 +120,7 @@ int hpclang_stock_flash_create_library(const uint8_t *record, uint32_t bytes)
         return HPCLANG_RPL_FLASH_UNSUPPORTED;
     const struct hpclang_rpl_flash_io io = {0, flash_word_read, flash_word_program, 0x140000u,
                                             0x200000u};
-    return hpclang_rpl_flash_create_library(&io, record, bytes, NULL);
+    return hpclang_rpl_flash_create_owned(&io, record, bytes, 1, NULL);
 }
 int hpclang_stock_flash_remove_backup(const uint8_t *name, uint32_t name_length)
 {
@@ -524,6 +524,14 @@ static void test_flash_read_recovery(const struct hpclang_object *original)
             assert(!hpclang_port_backup_get(2, (const uint8_t *)"PORTZERO", 8));
             assert(errno == EILSEQ && flash_writes == before);
             flash[5][0x202] ^= 1u;
+        }
+        if (scenario == 0) {
+            /* A create encountering an interrupted replacement must finish its
+             * recovery before reporting the existing backup to the application. */
+            unsigned before = flash_writes;
+            assert(hpclang_port_backup_create(2, (const uint8_t *)"PORTZERO", 8, original) == -1 &&
+                   errno == EEXIST);
+            assert(flash_writes > before);
         }
         unsigned explicit_writes = 0;
         if (scenario == 2) {

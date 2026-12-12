@@ -174,7 +174,10 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     owned_end = target_slot + BATCH_APPEND_BYTES;
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
-    result = hpclang_rpl_flash_create_library_at(&io, record, BATCH_APPEND_BYTES, space.slot);
+    /* Retry the same Stock create transaction that requested reclamation. */
+    result = hpclang_rpl_flash_create_owned(&io, record, BATCH_APPEND_BYTES, 1, &space);
+    if (!result && (space.slot != target_slot || space.sector_count))
+        return HPCLANG_RPL_FLASH_INVALID;
     if (!result)
         *slot = space.slot;
     return result;
@@ -189,7 +192,12 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     struct hpclang_rpl_flash_io io = *source;
     io.program16 = program_owned;
 #ifndef HPCLANG_INSTALLATION_REPLAY_BATCH
-    const struct hpclang_rpl_flash_append_space owned = {target + 0x105u, 3};
+    struct hpclang_rpl_flash_append_space owned;
+    int create = hpclang_rpl_flash_create_owned(&io, record, BATCH_APPEND_BYTES, 1, &owned);
+    if (create != HPCLANG_RPL_FLASH_RECLAIM_REQUIRED)
+        return create ? create : HPCLANG_RPL_FLASH_INVALID;
+    if (owned.slot != target + 0x105u || owned.sector_count != 3)
+        return HPCLANG_RPL_FLASH_INVALID;
     for (unsigned i = 0; i < 3; ++i)
         slots[i] = first + i * sizeof scratch;
     owned_first = first;
@@ -266,9 +274,9 @@ int hpclang_installation_store(const struct hpclang_rpl_flash_io *source, const 
     io.program16 = program_owned;
     int result;
 #ifdef HPCLANG_INSTALLATION_RECLAIM_IMAGE
-    uint32_t written;
+    struct hpclang_rpl_flash_append_space written;
     result = hpclang_rpl_flash_create_owned(&io, record, bytes, record[4] != 0x62, &written);
-    if (!result && written != slot)
+    if (!result && written.slot != slot)
         result = HPCLANG_RPL_FLASH_INVALID;
 #else
     result = hpclang_rpl_flash_create_library_at(&io, record, bytes, slot);

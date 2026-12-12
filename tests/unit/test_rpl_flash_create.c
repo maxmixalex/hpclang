@@ -473,9 +473,14 @@ static void stage_backup_reclaim(const struct hpclang_rpl_flash_io *io)
     uint8_t *duplicate = named_string_record(4, "REQUEST", &duplicate_bytes);
     for (unsigned i = 0; i < 6; ++i)
         memcpy(flash + i * 0x20000u + 0x105u, filler, filler_bytes);
+    struct hpclang_rpl_flash_append_space plan = {12, 34};
+    assert(hpclang_rpl_flash_create_owned(io, request, request_bytes, 0, &plan) ==
+           HPCLANG_RPL_FLASH_NOSPACE);
+    assert(plan.slot == 12 && plan.sector_count == 34 && !writes);
     flash[0x105u] = 0;
-    struct hpclang_rpl_flash_append_space plan;
-    assert(!hpclang_rpl_flash_plan_backup_append(io, request, request_bytes, &plan));
+    assert(hpclang_rpl_flash_create_owned(io, request, request_bytes, 0, &plan) ==
+           HPCLANG_RPL_FLASH_RECLAIM_REQUIRED);
+    assert(!writes);
     assert(plan.slot == base + 0x105u && plan.sector_count == 3);
     uint8_t scratch[HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES];
     uint32_t slots[3];
@@ -1380,17 +1385,18 @@ int main(void)
     assert(!writes);
     init();
     uint32_t attempted = UINT32_MAX;
+    struct hpclang_rpl_flash_append_space actual = {UINT32_MAX, 19};
     fail_write_at = 2;
-    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted) ==
+    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &actual) ==
            HPCLANG_RPL_FLASH_FAILED);
-    assert(attempted == UINT32_MAX && flash[0x105] == 0);
-    assert(!hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted));
-    assert(attempted == base + 0x105u + sizeof record);
-    attempted = UINT32_MAX;
+    assert(actual.slot == UINT32_MAX && actual.sector_count == 19 && flash[0x105] == 0);
+    assert(!hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &actual));
+    assert(actual.slot == base + 0x105u + sizeof record && !actual.sector_count);
+    actual = (struct hpclang_rpl_flash_append_space){UINT32_MAX, 19};
     unsigned after_retry = writes;
-    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted) ==
+    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &actual) ==
            HPCLANG_RPL_FLASH_EXISTS);
-    assert(attempted == UINT32_MAX && writes == after_retry);
+    assert(actual.slot == UINT32_MAX && actual.sector_count == 19 && writes == after_retry);
     init();
     flash[5u * 0x20000u + 0x110u] = 0;
     assert(hpclang_rpl_flash_create_backup(&io, record, sizeof record, &attempted) ==
