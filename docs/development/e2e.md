@@ -102,10 +102,11 @@ focused payloads through the shared Direct/Stock family harness:
   allow its next command to run.
 - `display`: display sessions, restoration and pixel verification described above.
 - `ui` covers declarative input, layout, rendering and application interaction.
-  On HP49g+ and HP50g the Stock job also launches the C++ counter twice.
-  It checks six full LCD frames per launch, including focus-only moves.
-  After both Enter and ON exits, a UserRPL command must run with its two
-  original stack values intact.
+  On HP49g+ and HP50g the Stock job also operates both standalone examples.
+  The C device manager must connect, show the simulated scan error, retry
+  and redraw only the waveform. The C++ counter has six full LCD checks per
+  launch, including focus-only moves. After Enter and ON exits from each
+  example, a UserRPL command must run with its two original stack values intact.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
 - `notebook-backup` checks Stock backup, restore, replacement and removal over

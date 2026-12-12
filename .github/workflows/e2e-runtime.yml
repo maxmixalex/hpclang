@@ -154,7 +154,7 @@ jobs:
       - name: Build the SDK examples and startup probe for HP49g+ and HP50g
         run: |
           export PATH="$ATFE/bin:$PATH"
-          mkdir -p build/e2e/{port1-install,port1-native,port1-remove,library-startup,counter,window-example}/launchers
+          mkdir -p build/e2e/{port1-install,port1-native,port1-remove,library-startup,counter,window-example,manager}/launchers
           build_example() {
             local model="$1" example="$2" target="$3" dest="$4"
             local output="build/$dest-$model"
@@ -179,6 +179,7 @@ jobs:
               -Dhpclang_DIR="$PWD/cmake" -DHPCLANG_BUILD_MODEL="$model"
             cmake --build "$output" --parallel 2
             cp "$output/library_startup-launchers/$model.hp" build/e2e/library-startup/launchers/
+            build_example "$model" declarative-ui declarative_ui manager
             build_example "$model" declarative-ui-cpp declarative_ui_cpp counter
             build_example "$model" hpgcc-window hpgcc_window window-example
           done
@@ -446,9 +447,14 @@ jobs:
             test -s "$HPCLANG_X50NG_STACK_BANKS"
           fi
 
-      - name: Check the C++ counter, monochrome focus and Stock caller after Enter and ON
+      - name: Operate the C device manager and C++ counter and check Stock return
         if: matrix.suite.mode == 'ui' && matrix.model.family == 'hp4950'
         run: |
+          python3 tests/e2e/ui/verify-manager.py \
+            --target "$HPCLANG_E2E_TARGET" --state "build/$HPCLANG_E2E_TARGET-state" \
+            --dist build/x50ng/dist \
+            --launcher "build/e2e/manager/launchers/$HPCLANG_E2E_TARGET.hp" \
+            --output "build/$HPCLANG_E2E_TARGET-manager"
           python3 tests/e2e/ui/verify-counter.py \
             --target "$HPCLANG_E2E_TARGET" --state "build/$HPCLANG_E2E_TARGET-state" \
             --dist build/x50ng/dist \
@@ -612,6 +618,8 @@ jobs:
             build/*-port1-install/result.json
             build/*-port1-native/result.json
             build/*-library-startup/result.json
+            build/*-manager/result.json
+            build/*-manager/*/stock-*.pgm
             build/*-counter/result.json
             build/*-counter/*/stock-*.pgm
             build/*-window-example/result.json

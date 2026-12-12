@@ -25,14 +25,14 @@ def read_frame(path: Path, height: int) -> bytes:
     return pixels
 
 
-def waveform(pixels: bytes, top: int, prefix: Path) -> None:
+def waveform(pixels: bytes, top: int, prefix: Path, *, stride=132, revision=2) -> None:
     for i in range(32):
-        phase = (i + 6) % 32
+        phase = (i + 3 * revision) % 32
         sample = min(phase, 31 - phase) * 64
         x = i * 130 // 31
         y = top + 23 - sample * 23 // 1023
-        assert pixels[y * 132 + x] == 0, f"{prefix}: missing wave vertex {i} at {x},{y}"
-    assert pixels[top * 132 + 65] == 255, f"{prefix}: canvas background overwritten"
+        assert pixels[y * stride + x] == 0, f"{prefix}: missing wave vertex {i} at {x},{y}"
+    assert pixels[top * stride + 65] == 255, f"{prefix}: canvas background overwritten"
 
 
 def verify_memory(prefix: Path) -> tuple[int, int, int, int]:
