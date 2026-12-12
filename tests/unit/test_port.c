@@ -873,7 +873,7 @@ static void check_port0_terminal(const struct hpclang_object *value,
 static void check_port1_terminal(const struct hpclang_object *value,
                                  const struct hpclang_object *library)
 {
-    for (unsigned kind = 0; kind < 2; ++kind) {
+    for (volatile unsigned kind = 0; kind < 2; ++kind) {
         /* Each prologue publication boundary must take the terminal path. */
         for (failed_write = 0; failed_write < 5; ++failed_write) {
             memset(memory, 0, port1_limit);

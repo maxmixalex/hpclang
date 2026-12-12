@@ -17,6 +17,9 @@ class NotebookResourcesTests(unittest.TestCase):
         for static, mapping in ((4320, 32768), (8192, 32768), (8193, 36864), (20480, 45056)):
             with self.subTest(static=static):
                 self.assertEqual(builder["editor_rw_bytes"](static), mapping)
+                self.assertEqual(
+                    builder["editor_rw_bytes"](static, flash_recovery=True), mapping + 4096
+                )
         for budget in (20480, builder["EDITOR_RW_BYTES"]):
             with self.subTest(budget=budget):
                 static = budget - 8192 - 4096

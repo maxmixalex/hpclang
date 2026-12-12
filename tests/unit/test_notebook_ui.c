@@ -178,6 +178,15 @@ static void run(unsigned height, unsigned ports, int files, unsigned expected_no
     save_error = 12345;
     assert(!activate(&note, ui, SAVE) && !strcmp(note.status, "Save error 12345"));
     if (ports) {
+#ifdef HPCLANG_FLASH_RECOVERY
+        struct hpclang_ui_event backup = {.action = {BACKUP, 2}};
+        save_error = ENOENT;
+        assert(!notebook_update(&note, &backup) &&
+               !strcmp(note.status, "Port 2 recovery unavailable"));
+        save_error = EBUSY;
+        assert(!notebook_update(&note, &backup) && !strcmp(note.status, "Port 2 recovery blocked"));
+        assert(!strcmp(note.text, "restored!") && !strcmp(saved, "restored"));
+#endif
         save_error = EEXIST;
         assert(!activate(&note, ui, BACKUP) && !strcmp(note.status, "Backup already exists"));
         load_error = ENOENT;

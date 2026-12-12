@@ -261,12 +261,12 @@ target_compile_options(stage_image_driver PRIVATE -Wall -Wextra -Werror)
 add_test(NAME stage_image COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_LIST_DIR}/stage_image_cases.py" $<TARGET_FILE:stage_image_driver>)
 
-hpclang_unit(notebook_store test_notebook_store.c
-    "${HPCLANG_ROOT}/examples/notebook/store.c"
-    "${HPCLANG_ROOT}/examples/notebook/export.c")
-target_include_directories(test_notebook_store PRIVATE "${HPCLANG_ROOT}/include")
-target_compile_definitions(test_notebook_store PRIVATE
-    open=notebook_test_open write=notebook_test_write close=notebook_test_close)
+foreach(suite IN ITEMS notebook_store notebook_recovery_store)
+    hpclang_unit(${suite} test_notebook_store.c
+        "${HPCLANG_ROOT}/examples/notebook/store.c")
+    target_include_directories(test_${suite} PRIVATE "${HPCLANG_ROOT}/include")
+endforeach()
+target_compile_definitions(test_notebook_recovery_store PRIVATE HPCLANG_FLASH_RECOVERY=1)
 
 hpclang_unit(hpgcc_system test_hpgcc_system.c
     "${HPCLANG_ROOT}/runtime/core/hpgcc-system.c"
@@ -408,9 +408,12 @@ hpclang_unit(ui_demo test_ui_demo.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
     "${HPCLANG_ROOT}/examples/declarative-ui/app.c")
 target_include_directories(test_ui_demo PRIVATE "${HPCLANG_ROOT}/include")
 
-hpclang_unit(notebook_ui test_notebook_ui.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
-    "${HPCLANG_ROOT}/examples/notebook/app.c")
-target_include_directories(test_notebook_ui PRIVATE "${HPCLANG_ROOT}/include")
+foreach(suite IN ITEMS notebook_ui notebook_recovery_ui)
+    hpclang_unit(${suite} test_notebook_ui.c ${HPCLANG_UI_SURFACE_TEST_SOURCES}
+        "${HPCLANG_ROOT}/examples/notebook/app.c")
+    target_include_directories(test_${suite} PRIVATE "${HPCLANG_ROOT}/include")
+endforeach()
+target_compile_definitions(test_notebook_recovery_ui PRIVATE HPCLANG_FLASH_RECOVERY=1)
 
 if(UNIX)
     hpclang_unit(ui_cpp_lifecycle test_ui_cpp_lifecycle.cpp ${HPCLANG_UI_SURFACE_TEST_SOURCES}
