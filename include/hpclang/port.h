@@ -236,11 +236,12 @@ extern "C"
     int hpclang_port_library_create(uint32_t port, const struct hpclang_object *library);
 
     /* Remove an inactive data library by ID from classic Stock Port 0, or
-     * logically remove a library from HP49g+/HP50g Stock Port 2. Port 0
-     * returns ENOTSUP if another library would move or the target contains
-     * tables that prevent safe relocation. Port 0 resident launchers cannot
-     * edit their own storage. For either port the
-     * native catalog and HOME attachment table must both be clear for this
+     * logically remove a library from HP49g+/HP50g Stock Port 2. On Port 0,
+     * only supported HP49g+/HP50g launches can move other inactive data
+     * libraries. Active IDs and known references block movement (EBUSY).
+     * Unsupported tables or movement return ENOTSUP. Port 0 resident
+     * launchers cannot edit their own storage. For either port the native
+     * catalog and HOME attachment table must both be clear for this
      * ID (EBUSY even if the ID is registered in another port). In Flash the
      * payload stays at its original address. An absent inactive ID
      * returns ENOENT, invalid IDs EINVAL, unsupported ports ENOSYS.
@@ -252,8 +253,9 @@ extern "C"
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
      * accepts inactive data libraries, including a trailing configuration program
-     * made up of inline characters, strings, or standard/extended real and complex literals. A size
-     * change requiring relocation of an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses
+     * made up of inline characters, strings, or standard/extended real and complex
+     * literals. Size changes follow the Port 0 removal rules for displaced
+     * libraries. HP49g+/HP50g Port 2 uses
      * Flash. The title may change. Registered or HOME-attached IDs return EBUSY. Missing IDs return
      * ENOENT, insufficient erased space for both allocations ENOSPC. In Flash the journal resolves
      * interrupted writes. The old bytes remain until a later eligible reclamation.
@@ -273,13 +275,16 @@ extern "C"
     /* Claim a blank tail after installing this application's matching recovery
      * library in Port 2 and restarting Stock. Run once on HP49g+/HP50g.
      * Returns 0 or -1 with EEXIST for an occupied tail (including a prior
-     * enrollment), ENOENT for no registered library, ENOSPC for insufficient
-     * room, ENOSYS for unsupported hardware, EIO or EILSEQ for invalid state.
+     * enrollment), ENOENT for no registered library, EBUSY for an earlier
+     * conflicting CONFIG, ENOMEM for insufficient Stock RAM, ENOSPC for
+     * insufficient Flash, ENOSYS for unsupported hardware, EIO or EILSEQ
+     * for invalid state.
      * Never use EEXIST as evidence that an enrollment is valid.
      * Enrolled creates and replacements need one 4096-byte scratch buffer
-     * in addition to the input. They fail with ENOMEM if allocation fails.
-     * A reference into a region to reclaim returns EBUSY. If no eligible
-     * region provides enough space, the write returns ENOSPC. */
+     * in addition to the input. Before publishing a new record, even in
+     * erased space, Stock must have room for the recovery library plus
+     * 4 KiB (ENOMEM). A conflicting earlier CONFIG or a reference into a
+     * region to reclaim gives EBUSY. No suitable space gives ENOSPC. */
     int hpclang_port2_enroll(void);
 
     /* Permanently disable this enrollment once all writes have settled.
@@ -312,8 +317,8 @@ extern "C"
      * Unrecoverable existing Flash data is rejected before writing. Returned
      * Flash IO errors leave the attempted slot absent/deleted; permanently busy or
      * unrepairable hardware retains RAM execution instead of resuming Stock.
-     * Reclamation can return ENOMEM for a missing 4 KiB scratch buffer or
-     * insufficient free Stock RAM for the recovery library plus 4 KiB.
+     * Enrolled writes can return ENOMEM for a missing 4 KiB scratch buffer
+     * or insufficient free Stock RAM, and EBUSY for an earlier CONFIG.
      * Startup recovery requires the enrolled library and enough RAM to run
      * its CONFIG. Check the stored value after an interruption. */
     int hpclang_port_backup_create(uint32_t port, const uint8_t *name, uint32_t name_length,
@@ -326,8 +331,9 @@ extern "C"
      * backups from Stock and earlier launches. Known references from launcher roots, saved Saturn
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or other stored objects return EBUSY when they point into a changed or
-     * displaced record. Unresolved references give ENOTSUP. Port 0 operations requiring
-     * relocation of a preceding library return ENOTSUP.
+     * displaced record. Unresolved references give ENOTSUP. On Port 0 a
+     * size change or removal can move inactive libraries under the same
+     * restrictions as hpclang_port_library_remove.
      * Port 2 normally reserves a 44-byte intent plus the new backup. It
      * writes the intent and new value before marking the old one deleted.
      * With the opt-in service, a final live backup can also be replaced

@@ -9,9 +9,12 @@ can resume the caller without acting on the same key. The counter uses
 unsigned arithmetic and wraps at the type's maximum.
 
 Configure with the installed SDK's toolchain and `hpclang_DIR`, as described
-in the SDK getting-started guide. Build target `declarative_ui_cpp` and
-`declarative_ui_cpp_launchers`. The generated application uses explicit ASCII
-font packaging and builds without exceptions or RTTI.
+in the SDK getting-started guide. The default build includes the counter
+and launchers. For HP39g+, HP39gs and HP40gs, add
+`-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` when configuring.
+Transfer `declarative_ui_cpp-aplet/<model>/` from the build directory and
+open **HP Counter**. The program uses an explicit ASCII font and builds
+without exceptions or RTTI.
 
 `counter` is an ordinary reusable component function. Early returns close its
 scope; a failed view aborts the candidate without replacing the accepted tree.

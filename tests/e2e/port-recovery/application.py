@@ -58,13 +58,15 @@ def fill_tails(before, full):
     return bytes(flash)
 
 
-def check_early_configuration(args, prepared, *, transfer, verify_busy_reads):
+def check_early_configuration(
+    args, prepared, operation, *, transfer, verify_busy_reads, enrolling=False
+):
     """Stock registers a Port 0 library whose CONFIG runs before 1701."""
     pack = packager()
     library = pack._configuration_library(pack.immediate(0x2D9D) + pack.immediate(0x312B), 1024)
     root = args.output
     (root / "early.hp").write_bytes(library)
-    phase = root / "early"
+    phase = root / f"early-{operation}"
     transfer(
         args,
         phase,
@@ -80,7 +82,7 @@ def check_early_configuration(args, prepared, *, transfer, verify_busy_reads):
     )
     state = phase / "state"
     require_stock_pc(state)
-    require_return(state, 400 + errno.EBUSY)
+    require_return(state, (100 if enrolling else 400) + errno.EBUSY)
     read = reader(state)
     port = read(0x80716)
     size = 5 + read(port + 5)
@@ -100,9 +102,9 @@ def check_early_configuration(args, prepared, *, transfer, verify_busy_reads):
     require(
         (state / "flash").read_bytes() == (prepared / "flash").read_bytes()
         and verify_busy_reads(args, phase) == 0,
-        "Earlier CONFIG did not prevent reclamation",
+        f"Earlier CONFIG did not prevent {operation}",
     )
-    print("Earlier Port 0 CONFIG blocked reclamation", flush=True)
+    print(f"Earlier Port 0 CONFIG blocked {operation}", flush=True)
 
 
 def pin_target(full, destination):
@@ -258,6 +260,93 @@ def fill_history(state, output, old, end):
     return bytes(flash)
 
 
+def later_library():
+    # Both Stock ROMs compile the same UserRPL CONFIG program for library 1702.
+    # « CFGLOG "C" + 'CFGLOG' STO :2:HPCNOTE RCL 'CFGNOTE' STO »
+    # Log before RCL so a failed read followed by a second boot is visible.
+    program = (
+        "d9d209b98384e2060346474c4f474c2a20700003485b93fe98384e2060346474c4f47441a8"
+        "3937e3cfa20102384e2070840534e4f445541f6e3fe98384e2070346474e4f4455441a8393"
+        "7e34d983b2130"
+    )
+    return packager()._configuration_library(program, 1702)
+
+
+def verify_consumer(state, log, value):
+    read = reader(state)
+    require(home_string(read, b"CFGLOG") == log, "Missing or repeated CONFIG")
+    require(home_string(read, b"CFGNOTE") == value, "CONFIG read a stale or torn backup")
+
+
+def check_direct_replacement(
+    args, source, old, *, transfer, emulator, completed, verify_busy_reads
+):
+    """Power loss between publishing the new value and deleting the old one."""
+    root = args.output
+    check_early_configuration(
+        args, source, "direct", transfer=transfer, verify_busy_reads=verify_busy_reads
+    )
+    original = (source / "flash").read_bytes()
+    intent = free_tail(original, FIRST)
+    (root / "later.hp").write_bytes(later_library())
+
+    def save(phase, cut=None):
+        transfer(
+            args,
+            phase,
+            source,
+            root,
+            "LATER",
+            package_name="later.hp",
+            remote_commands=[
+                "-95 CF HOME CLEAR 'LATER' RCL 0 STO 'LATER' PURGE",
+                "\"\" 'CFGLOG' STO \"wait\" 'CFGNOTE' STO",
+                "HOME 'AUTONOTE' RCL CKCOPY",
+            ],
+            execution_ms=19500,
+            power_cut=(cut, args.flash_busy_reads // 2, 0) if cut else None,
+        )
+        verify_consumer(phase / "state", b"", b"wait")
+        return (phase / "state/flash").read_bytes()
+
+    normal = root / "direct"
+    saved = save(normal)
+    require_stock_pc(normal / "state")
+    require_return(normal / "state", 0)
+    operations = verify_busy_reads(args, normal)
+    end = free_tail(saved, FIRST)
+    expected = bytearray(original)
+    expected[old] = 0
+    expected[intent:end] = saved[intent:end]
+    require(
+        operations > 1
+        and saved == expected
+        and saved[intent] == 0
+        and saved[intent + 44] == 0x53
+        and b"B" * 1024 in saved[intent:end],
+        "Direct replacement changed unrelated Flash or reclaimed space",
+    )
+
+    # Leave both copies live. An earlier CONFIG would execute once before
+    # repair and again when Stock rebuilds the catalog.
+    cut = root / "direct-cut"
+    expected[old] = 0x53
+    expected[intent] = 0x7E
+    require(save(cut, operations - 1) == expected, "Missed the direct replacement cut")
+    boot = root / "direct-boot"
+    state = boot / "state"
+    shutil.copytree(cut / "state", state)
+    reset_stock(args, boot, emulator=emulator, completed=completed)
+    verify_rebuilt_catalog(normal / "state", state)
+    verify_user_startup(state, 2)
+    verify_consumer(state, b"C", b"B" * 1024)
+    require(
+        verify_busy_reads(args, boot) == 2 and (state / "flash").read_bytes() == saved,
+        "Direct replacement did not close exactly the old copy and its intent",
+    )
+    print("Stock repaired a direct replacement before the next CONFIG", flush=True)
+
+
 def check_history(
     args, root, state, launch, old, end, log, replacement, *, emulator, completed, verify_busy_reads
 ):
@@ -265,6 +354,7 @@ def check_history(
     full = fill_history(state, prepared, old, end)
     reset_stock(args, prepared.parent, emulator=emulator, completed=completed)
     verify_user_startup(prepared, 2)
+    verify_consumer(prepared, b"C", b"A" * 1024)
     require((prepared / "flash").read_bytes() == full, "History setup changed Flash")
     updated = launch("compact", prepared, recall=True)
     require(
@@ -283,7 +373,7 @@ def check_history(
     for name, committed in (("unpublished", False), ("published", True)):
         # The 0x5555 mask leaves the descriptor's publish bit set if power
         # fails on that command. The next command erases the old value.
-        torn = launch(name, prepared, cut=operations + int(committed))
+        torn = launch(name, prepared, cut=operations + int(committed), consumer=True)
         damaged = bytearray(staged)
         if committed:
             damaged[TARGET - SECTOR : TARGET] = bytes(
@@ -292,18 +382,23 @@ def check_history(
         else:
             damaged[log] = 0xFF
         require(torn == damaged, f"Missed the {name} compaction cut")
+        verify_consumer(root / name / "state", b"C", b"wait")
         restored = root / f"{name}-boot/state"
         shutil.copytree(root / name / "state", restored)
         reset_stock(args, restored.parent, emulator=emulator, completed=completed)
         verify_rebuilt_catalog(prepared, restored)
         verify_user_startup(restored, 3)
+        expected_note = (b"B" if committed else b"A") * 1024
+        verify_consumer(restored, b"CC", expected_note)
         require(
-            home_string(reader(restored), b"BOOTNOTE") == (b"B" if committed else b"A") * 1024
+            home_string(reader(restored), b"BOOTNOTE") == expected_note
             and (restored / "flash").read_bytes() == (expected if committed else damaged)
             and bool(verify_busy_reads(args, restored.parent)) == committed,
             f"Wrong backup or unrelated writes after the {name} compaction cut",
         )
-    print("Stock STARTUP recalled the old or new last backup across compaction cuts", flush=True)
+    print(
+        "Stock CONFIG and STARTUP recalled the expected backup across compaction cuts", flush=True
+    )
 
 
 def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
@@ -347,9 +442,12 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     before = (source / "flash").read_bytes()
     require(slot == 0x1E0105, "Unexpected Stock placement after ARMToolbox")
 
-    def launch(name, source, *, initial=False, recall=False, cut=None):
+    def launch(name, source, *, initial=False, recall=False, cut=None, consumer=False):
         phase = root / name
         commands = []
+        if consumer:
+            # Do not let a failed recall pass by retaining the setup boot's value.
+            commands.append("\"wait\" 'CFGNOTE' STO")
         if cut is not None:
             # The user program must read the torn sector on this very boot,
             # before any application or later host request can repair it.
@@ -392,18 +490,24 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     require(saved == expected, "Regular launcher changed unrelated Flash")
     # The client only writes Flash after creating its Port 1 copy. A successful
     # deletion must therefore survive invalidation of the new-record shortcut.
+    # Register a separate consumer in Port 0. Its CONFIG number sorts after
+    # the recovery library in Port 2, despite Port 0 being scanned first.
+    (root / "later.hp").write_bytes(later_library())
     transfer(
         args,
         root / "check",
         state,
-        build,
+        root,
         "AUTONOTE",
         installed=True,
         execute=False,
+        extra_files=[("later.hp", "LATER")],
         remote_commands=[
             "-95 CF HOME CLEAR",
             """IFERR :1:HPCNOTE RCL THEN "none" END 'P1RESULT' STO""",
             ":2:HPCNOTE RCL 'P2RESULT' STO",
+            "\"\" 'CFGLOG' STO \"wait\" 'CFGNOTE' STO",
+            "'LATER' RCL 0 STO 'LATER' PURGE",
         ],
         execution_ms=5400,
     )
@@ -414,6 +518,7 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
         home_string(read, b"P1RESULT") == b"none" and home_string(read, b"P2RESULT") == b"A" * 1024,
         "RAM and Flash backups did not remain independent",
     )
+    verify_consumer(checked, b"", b"wait")
     verify_user_startup(checked, 1)
     require(
         (checked / "flash").read_bytes() == saved and verify_busy_reads(args, root / "check") == 0,
@@ -445,7 +550,7 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     check_history(
         args,
         root,
-        state,
+        checked,
         launch,
         old,
         start,
@@ -599,6 +704,14 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
             "Recall changed Flash",
         )
 
+    check_early_configuration(
+        args,
+        root / "loaded/state",
+        "enrollment",
+        transfer=transfer,
+        verify_busy_reads=verify_busy_reads,
+        enrolling=True,
+    )
     created = execute(root / "loaded/state", "created")
     old = free_tail(original, FIRST)
     require(created[old] == 0x53 and b"A" * 1024 in created[old:TARGET], "First save failed")
@@ -607,6 +720,15 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
         created[LOG : IMAGE + SECTOR] == b"\xff" * (2 * SECTOR), "Direct create reclaimed space"
     )
     print("Public Port 2 create enrolled the installed recovery library", flush=True)
+    check_direct_replacement(
+        args,
+        root / "created/state",
+        old,
+        transfer=transfer,
+        emulator=emulator,
+        completed=completed,
+        verify_busy_reads=verify_busy_reads,
+    )
     phase = root / "prepared"
     prepared = phase / "state"
     full = fill_tails(root / "created/state", prepared)
@@ -628,7 +750,7 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
         "Reclaimed a referenced suffix",
     )
     check_early_configuration(
-        args, prepared, transfer=transfer, verify_busy_reads=verify_busy_reads
+        args, prepared, "reclamation", transfer=transfer, verify_busy_reads=verify_busy_reads
     )
     saved = execute(prepared, "saved")
     require(b"B" * 1024 in saved[TARGET : TARGET + BANK], "Wrong new backup")
@@ -760,8 +882,11 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         bytes=size,
         automatic_replacement=True,
         last_backup_compaction=True,
+        later_config_recall=True,
+        direct_replacement_order=True,
         refused_pinned_target=True,
         refused_earlier_configuration=True,
+        refused_unusable_reservation=True,
         retired_enrollment=True,
         stock_recall=["old", "new"],
         warm_and_cold=True,

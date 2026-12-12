@@ -96,12 +96,17 @@ focused payloads through the shared Direct/Stock family harness:
 - `system-services`: RTC read/set, deadline continuity, timers, sound, contrast,
   USB detection, bounded input and owned power policy.
 - `hpgcc-system`: historical timing/calendar adapters and the timed client.
+- `hpgcc-window` also runs the SDK timer example on Stock HP49g+ and HP50g.
+  Check the moving rectangle, a six-pixel move on **2**, early return on ON
+  and normal timeout. Both exits must leave the caller's stack intact and
+  allow its next command to run.
 - `display`: display sessions, restoration and pixel verification described above.
 - `ui` covers declarative input, layout, rendering and application interaction.
-  On HP49g+ and HP50g the Stock job also launches the C++ counter twice.
-  It checks six full LCD frames per launch, including focus-only moves.
-  After both Enter and ON exits, a UserRPL command must run with its two
-  original stack values intact.
+  On HP49g+ and HP50g the Stock job also operates both standalone examples.
+  The C device manager must connect, show the simulated scan error, retry
+  and redraw only the waveform. The C++ counter has six full LCD checks per
+  launch, including focus-only moves. After Enter and ON exits from each
+  example, a UserRPL command must run with its two original stack values intact.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
 - `notebook-backup` checks Stock backup, restore, replacement and removal over
@@ -174,8 +179,12 @@ the repaired sector, cleared RAM and preserved user STARTUP. A retained
 21,500-element array triggers a low-memory refusal before any write. A
 21,000-element array survives restart during recovery. The same jobs
 cover interruption of replacement and reuse of a full 64-entry log.
-A Port 0 CONFIG registered ahead of recovery must block reclamation without
-a write. Explicit retirement changes one bit and the next boot is read-only.
+A Port 0 CONFIG registered ahead of recovery must block initial enrollment,
+ordinary replacement and reclamation without a write. With a later CONFIG, the test
+cuts power while both copies are live. On restart, Stock must close exactly
+the old copy and the intent, run the later CONFIG once and return the new note.
+The entire Flash must match an uninterrupted save. Explicit retirement changes
+one bit and the next boot is read-only.
 
 The harness runs the ordinary and resident launchers concurrently on independent
 copies of the clean image. In the ordinary case it installs ARMToolbox
@@ -189,9 +198,11 @@ uninterrupted save and reads the new value.
 A second full image places a live backup at each bank end. Stock must read
 the previous note before saving over deleted history. The harness checks
 the entire Flash after compaction, interrupts publication and the first
-erase separately, then lets Stock run the user's STARTUP. It must read the
-old note before publication and the new note after publication. Only the
-disposable emulator images change.
+erase separately, then restarts Stock. Library 1702 logs entry to CONFIG
+and recalls the note after recovery library 1701. The test checks that this
+happens once on the first restart. Both that read and the user's STARTUP
+must see the old note before publication and the new note after publication.
+Only the disposable emulator images change.
 
 The same build enables the installed Notebook example with library 1701.
 Both launchers must produce the same library as the recovery fixture. In
@@ -848,8 +859,11 @@ HOME wrapper target and bank selector, then compares the catalog and HOME
 entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
 
-The `port-library` startup test uses the public C API to import three library
-files and store one per port on HP49g+ and HP50g. Each CONFIG program stores
+The `port-library` startup test puts a Port 0 message library above an older
+backup on HP49g+ and HP50g. Registration must block resizing and deleting
+that backup. After unregistering, the program grows, shrinks and removes
+the backup, comparing the library bytes after each move. It then uses the
+public C API to import three library files and store one per port. Each CONFIG program stores
 `"done"` in its own HOME variable and attaches its library. Before reset, the
 caller sees all three original markers, its stack, catalog and HOME bindings.
 Stock then runs the programs on startup. A separate reset without the application

@@ -62,6 +62,12 @@ extern "C"
         const uint32_t *native_root_masks;
         /* Set only for an exclusive, invocation-local Port 1 mapping. */
         struct hpclang_rpl_port1_tail *port1_tail;
+        /* Optional preflight for a Port 0 resize across a library. Prove
+         * that the entire affected range contains movable records and no
+         * library is active or pinned. An incoming backup is mapped at
+         * its final address. Keep Stock suspended through commit. */
+        int (*check_port0_libraries)(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                     uint32_t end, struct hpclang_rpl_banked_backup_view *backup);
     };
 
     enum hpclang_rpl_mutation_result

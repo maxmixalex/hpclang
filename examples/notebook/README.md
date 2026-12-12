@@ -87,16 +87,17 @@ from 769 through 1791. Start with a disposable Stock 2.15 emulator image.
    `2 STO`, then restart Stock. Both targets share the same library when
    built with the same model, number and SDK.
 3. Launch the editor, enter a note and activate **Port 2 backup**. The
-   first changed backup requests a reservation of about 8–12 KiB. Loading,
-   restoring and repeating identical text skip this step.
+   first changed backup requests a reservation of about 8–12 KiB. A conflicting
+   startup program or insufficient Stock RAM blocks the reservation before it
+   consumes Flash. Loading, restoring and repeating identical text skip this step.
 4. On a full port, a changed backup can reuse a deleted tail while keeping
    live objects in place. Leave the library and reservation installed. If
    interrupted, let Stock finish restarting and use **Port 2 restore** to
    check which value survived.
 
 `Port 2 recovery unavailable` means the matching installation could not be
-found. `Port 2 recovery blocked` can indicate an earlier configuration
-program or a live reference. Keep the current edit and use a different
+found. `Port 2 recovery blocked` can indicate a live reference or an earlier
+configuration program, even with free space. Keep the current edit and use a different
 destination if automatic recovery cannot proceed. Scattered gaps may still
 leave the port full. The default downloadable bundles omit this option.
 

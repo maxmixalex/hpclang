@@ -422,7 +422,7 @@ static int port0_data_library(const struct hpclang_rpl_reader *reader,
  * mutation walks and relocates native references on the application stack. */
 struct port0_extent
 {
-    uint32_t address, span;
+    uint32_t address, span, first_library;
 };
 
 static __attribute__((noinline)) int find_port0_removal(const struct hpclang_rpl_mutation_io *io,
@@ -460,14 +460,12 @@ static __attribute__((noinline)) int find_port0_removal(const struct hpclang_rpl
         return parse_error(result);
     if (!target.span)
         return HPCLANG_RPL_MUTATION_NOT_FOUND;
-    if (first_library < target.address)
-        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (key->library_number) {
         result = port0_data_library(&reader, &target);
         if (result)
             return result;
     }
-    *extent = (struct port0_extent){target.address, target.span};
+    *extent = (struct port0_extent){target.address, target.span, first_library};
     return HPCLANG_RPL_MUTATION_OK;
 }
 
@@ -594,8 +592,6 @@ find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *
             return HPCLANG_RPL_MUTATION_OK;
         }
     }
-    if (target.span != span && first_library < target.address)
-        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (prologue == 0x02b40u) {
         result = port0_data_library(&input, &replacement);
         if (result)
@@ -604,7 +600,7 @@ find_port0_replacement(const struct hpclang_rpl_mutation_io *io, const uint8_t *
         if (result)
             return result;
     }
-    *extent = (struct port0_extent){target.address, target.span};
+    *extent = (struct port0_extent){target.address, target.span, first_library};
     return HPCLANG_RPL_MUTATION_OK;
 }
 
@@ -1015,6 +1011,40 @@ static int port0_observed_write(void *context, uint32_t at, uint8_t value)
     return observer->source->write_nibble(observer->source->context, at, value);
 }
 
+/* Find the record before entering the reference walk. This releases the
+ * directory parsing frames and leaves only the bounds needed for commit. */
+static int edit_port0_record(const struct hpclang_rpl_mutation_io *io,
+                             enum port0_operation operation, const uint8_t *packed, uint32_t span,
+                             const struct port0_remove_key *key)
+{
+    struct port0_extent extent;
+    int result;
+    if (operation == PORT0_REMOVE)
+        result = find_port0_removal(io, key, &extent);
+    else
+        result = find_port0_replacement(
+            io, packed, span, operation == PORT0_REPLACE_LIBRARY ? 0x02b40u : 0x02b62u, &extent);
+    if (result || !extent.span)
+        return result;
+    if (span != extent.span && extent.first_library < extent.address) {
+        if (!io->check_port0_libraries)
+            return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+        uint32_t end = extent.address + extent.span;
+        if (span > end || end - span < 0x80000u)
+            return HPCLANG_RPL_MUTATION_NOSPACE;
+        struct packed_source source = {packed, span};
+        const struct hpclang_rpl_reader input = {read_packed, &source};
+        struct hpclang_rpl_banked_backup_view view = {&input, end - span, 0, span};
+        result = io->check_port0_libraries(io, extent.first_library, extent.address,
+                                           operation == PORT0_REPLACE_BACKUP ? &view : NULL);
+        if (result)
+            return result;
+    }
+    if (operation == PORT0_REMOVE)
+        return hpclang_rpl_mutation_port0_remove_record(io, extent.address, extent.span);
+    return hpclang_rpl_mutation_port0_replace_record(io, extent.address, extent.span, packed, span);
+}
+
 static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_operation operation,
                        const uint8_t *packed, uint32_t span, const struct port0_remove_key *key)
 {
@@ -1039,22 +1069,11 @@ static int port0_apply(const struct hpclang_rpl_mutation_io *io, enum port0_oper
     observed.write_nibble = port0_observed_write;
     observed.context = &observer;
     int result;
-    struct port0_extent extent;
-    if (operation == PORT0_REMOVE) {
-        result = find_port0_removal(&observed, key, &extent);
-        if (!result)
-            result =
-                hpclang_rpl_mutation_port0_remove_record(&observed, extent.address, extent.span);
-    } else if (operation == PORT0_REPLACE_BACKUP || operation == PORT0_REPLACE_LIBRARY) {
-        result = find_port0_replacement(&observed, packed, span,
-                                        operation == PORT0_REPLACE_LIBRARY ? 0x02b40u : 0x02b62u,
-                                        &extent);
-        if (!result && extent.span)
-            result = hpclang_rpl_mutation_port0_replace_record(&observed, extent.address,
-                                                               extent.span, packed, span);
-    } else
+    if (operation == PORT0_CREATE_LIBRARY || operation == PORT0_CREATE_BACKUP)
         result = prepend_record(&observed, packed, span,
                                 operation == PORT0_CREATE_LIBRARY ? 0x02b40u : 0x02b62u);
+    else
+        result = edit_port0_record(&observed, operation, packed, span, key);
     /* Native roots can change before the first Saturn write. Both are commit
      * effects; neither may be hidden behind a recoverable preflight error. */
     int changed = observer.attempted;

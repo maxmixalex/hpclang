@@ -107,6 +107,13 @@ cmake --build build/hello
 
 This produces `hello_c.elf`, `hello_c.hpc`, `hello_cpp.elf` and `hello_cpp.hpc`,
 plus `hello_c-launchers/` and `hello_cpp-launchers/` with all six model launchers.
+For HP39g+, HP39gs or HP40gs, [prepare the Aplet assets](#package-an-hp39-aplet)
+and add `-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` when configuring.
+The default build then also produces `hello_c-aplet/<model>/` and
+`hello_cpp-aplet/<model>/`. Transfer one complete folder for your calculator. When you run the example,
+look for **Hello C** or **Hello C++** for about two seconds. The calculator
+then returns to the original system automatically.
+
 HPC1 is the common application format, not a calculator transfer file. A
 model-specific build uses the same format but is not portable to another model.
 Each launcher directory contains raw `.bin` images and wrapped `.hp` objects.
@@ -130,9 +137,8 @@ HP48gII/HP49g+/HP50g use the wrapped object with the corresponding installed
 ARMToolbox library. HP39g+/HP39gs/HP40gs need an additional Aplet envelope;
 the `.hp` file is an intermediate input, not a directly installable Aplet.
 `hpclang_target_aplet` creates that envelope when supplied with the prepared
-historical Aplet resources described below. The small examples
-draw a greeting and return immediately; they are build examples, not interactive
-applications or calculator execution acceptance tests.
+historical Aplet resources described below. For a first interactive program,
+try the keyboard-driven counter in `examples/declarative-ui-cpp`.
 
 The installed `examples/hpgcc-timer` directory demonstrates the supported
 historical `hpsys.h` timing calls with an ordinary external CMake application.
@@ -364,17 +370,20 @@ helps when repeated saves of the same note have filled the port. The new
 backup and end marker must fit in the first 4 KiB sector of the reclaimed
 region. Other live records keep their addresses.
 
-Reclamation needs a 4 KiB scratch buffer. A reference into the region can
-give `EBUSY`. An unknown mapping or bytes resembling a native pointer can
-also prevent reclamation.
-Stock may run another library's configuration program before recovery.
-If an unrecognized earlier program is stored in any port, reclamation returns
-`EBUSY`. Choose an unused number below that library's number when setting up
-a fresh image. Scattered gaps and the banks holding the recovery service are excluded.
-Handle `ENOSPC` even if some records were deleted. Before starting a reclaim,
-the service checks that Stock reports enough free RAM for a copy of the
-recovery library plus 4 KiB. If that check fails with `ENOMEM`, free some RAM
-and retry.
+Even with free space, a power cut during replacement can leave two copies
+until recovery completes. Stock can then run an earlier CONFIG twice. Before
+reserving space and again before creating or changing a record, the service
+checks all three ports and returns
+`EBUSY` for an unrecognized earlier configuration program. The same check
+covers a replacement library introducing such a program. On a fresh image,
+choose an unused number below that library's number.
+
+The application needs a 4 KiB scratch buffer. Stock needs enough free RAM for
+the recovery library plus 4 KiB. If enrollment or a write fails with `ENOMEM`,
+free some RAM and retry. A reference into a region to reclaim can give `EBUSY`. An unknown
+mapping or a possible native pointer can also prevent reclamation. Scattered
+gaps and the banks holding the recovery service are excluded. Handle
+`ENOSPC` even when some records have been deleted.
 
 On restart, the library's configuration program can finish an interrupted
 erase or replacement. After a repair Stock restarts once to rebuild the
@@ -522,13 +531,20 @@ name or inactive library ID gives `ENOENT`. Registered or attached
 libraries give `EBUSY`.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
-data library when earlier library records can stay in place. Use
+data library. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
 changing its title. An empty library or a string-message library may include a
 configuration program containing inline characters, strings, reals or complex numbers.
 Both standard and extended precision are supported for reals and complex numbers. The SDK can
 replace or remove these inactive libraries without executing the program. Check the port
 capabilities first, including when launching from Port 0.
+
+Resizing or deleting an older Port 0 backup or library can move newer records.
+On HP49g+ and HP50g, a supported Stock launch can move a self-contained data
+library if its ID is inactive and nothing refers to it. Expect `EBUSY` for a
+registered or attached ID, even in another port, or a known live reference.
+Unsupported layouts and library movement on HP48gII give `ENOTSUP`.
+A same-size replacement leaves the newer records in place.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling
 `hpclang_port_library_remove(2, id)` to remove a stored Flash library. A registered
@@ -637,9 +653,36 @@ The installed Python packager writes the transfer bundle. The historical binary
 resources, including library 275, retain their original redistribution terms. The SDK helper adds the native Aplet Start/Reset views
 and the companion Reset program.
 
-For an application you develop, enable its launcher once, then add the Aplet
-target. If the project already calls `hpclang_target_launchers`, adjust that
-call if necessary instead of adding a second one:
+The installed examples below accept the prepared assets directly. For example,
+to try the C++ counter, copy `share/hpclang/examples/declarative-ui-cpp` out of
+the SDK and run the following commands from the parent of the copy.
+
+```sh
+cmake -S declarative-ui-cpp -B build/counter -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/sdk/share/hpclang/cmake/toolchains/hpclang-armv4t.cmake \
+  -DCMAKE_PREFIX_PATH=/path/to/sdk -DHPCLANG_BUILD_MODEL=hp39gs \
+  -DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data
+cmake --build build/counter
+```
+
+Transfer `build/counter/declarative_ui_cpp-aplet/hp39gs/` and open **HP Counter**.
+For HP39g+ or HP40gs, select `hp39gplus` or `hp40gs` in a fresh build directory.
+
+| Example directory | Aplet name | Folder under the build directory |
+| --- | --- | --- |
+| `hello` | Hello C or Hello C++ | `hello_c-aplet/<model>/` or `hello_cpp-aplet/<model>/` |
+| `declarative-ui` | HP Devices | `declarative_ui-aplet/<model>/` |
+| `declarative-ui-cpp` | HP Counter | `declarative_ui_cpp-aplet/<model>/` |
+| `hpgcc-window` | HP Window | `hpgcc_window-aplet/<model>/` |
+| `tone` | Tone | `tone-aplet/<model>/` |
+
+For your own project, add `APLET_NAME "My application"` to the existing
+`hpclang_target_launchers(my_application ...)` call. When `HP39_APLET_ASSETS`
+is set, the build packages each selected HP39/40 model. Without the assets
+you can still build the launchers.
+
+For per-model settings, a custom author or a historical writer, omit
+`APLET_NAME` and use the explicit helper once per model.
 
 ```cmake
 hpclang_target_launchers(my_application MODELS hp39gs)
@@ -648,10 +691,9 @@ hpclang_target_aplet(my_application
     ASSETS "${HP39_APLET_ASSETS}")
 ```
 
-Configure with `-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data`. Existing
-projects can select a compiled historical writer with the optional CMake
-`TOOL` argument or the packaging script's `--tool` option. `NAME` accepts 1–48
-printable ASCII characters; `AUTHOR` defaults to `hpclang` and accepts 1–33.
+The helper accepts a compiled historical writer via `TOOL`. The packaging
+script takes `--tool`. Both `APLET_NAME` and `NAME` accept 1–48 printable
+ASCII characters. `AUTHOR` defaults to `hpclang` and accepts 1–33.
 The author bound prevents the historical splash renderer from drawing before
 the screen's left edge.
 

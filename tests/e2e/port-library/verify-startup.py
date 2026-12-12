@@ -155,9 +155,16 @@ def check(args):
     verify(boot, b"Stored", configured=True, caller=False)
     checked = execute(args, boot, active=True)
     verify(checked, b"Active", configured=True, caller=True)
-    result = dict(model=args.model, configured=list(IDS), protected_after_restart=True)
+    result = dict(
+        model=args.model,
+        configured=list(IDS),
+        protected_after_restart=True,
+        resized_older_backup=True,
+    )
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-    print(f"PASS: {args.model} Stock CONFIG, HOME attachment and active library protection")
+    print(
+        f"PASS: {args.model} Port 0 resize, Stock CONFIG, HOME attachment and active library protection"
+    )
 
 
 if __name__ == "__main__":

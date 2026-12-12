@@ -3,6 +3,7 @@
 #include <winkeys.h>
 #include <hpkeyb49.h>
 #include <hpgraphics.h>
+#include <hpclang/keyboard.h>
 
 static int frame, row = 12;
 static int paint(void *event, void *context)
@@ -47,6 +48,9 @@ int main(void)
     win_repaint();
     win_event_loop();
     int failed = hpclang_win_error() != 0;
+    /* Let Stock resume the caller without seeing the exit key. */
+    if (hpclang_keyboard_wait_release(2000000))
+        failed = 1;
     hpg_cleanup();
     return failed;
 }

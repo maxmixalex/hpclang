@@ -365,8 +365,8 @@ int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint
     return check_ports(&ram, port, scan, toolbox_entry);
 }
 
-int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint32_t first,
-                                 uint32_t end, uint32_t *toolbox_entry)
+int hpclang_rpl_shift_check_records(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                    uint32_t end, uint32_t *toolbox_entry)
 {
     if (!io || !io->read_nibble || !toolbox_entry)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
@@ -375,7 +375,8 @@ int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint3
     int result = read_field(&ram, 0x80716u, 5, &port);
     if (result)
         return result;
-    if (first < 0x40000u || first >= end || end > 0x80000u || port < 0x80000u || port > 0xffffbu)
+    if (first >= end || port < 0x80000u || port > 0xffffbu ||
+        !((first >= 0x40000u && end <= 0x80000u) || (first >= port && end <= 0xffffbu)))
         return HPCLANG_RPL_MUTATION_MALFORMED;
     return check_ports(&ram, port, (struct port_scan){.first = first, .end = end}, toolbox_entry);
 }

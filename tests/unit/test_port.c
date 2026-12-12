@@ -896,6 +896,8 @@ static void check_port0_terminal(const struct hpclang_object *value,
             assert(!"Incomplete Port0 mutation returned to the application");
         }
         assert(!reject_next_write);
+        assert(irq_locked == (operation == 1 || operation == 2));
+        irq_locked = 0; /* The terminal-path mock returns to this harness. */
         expect_terminal = 0;
     }
     memcpy(memory, before, sizeof memory);
@@ -977,6 +979,125 @@ static void port1_edit_fixture(void)
     put_word(0x806f8, 0x89000);
     put_word(0x806fd, 0x89005);
     hpclang_rpl_stock_port1_tail = (struct hpclang_rpl_port1_tail){0};
+}
+
+static void test_port0_backup_below_library(void)
+{
+    static const uint8_t name[] = "NOTE";
+    static const uint8_t packed[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x58, 0x01,
+                                     0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0xd0, 0xc5, 0x02};
+    /* The older library (124) can change title. Library 125 has an
+     * executable CONFIG and must block movement, even when inactive. */
+    static const uint8_t older[] = {0x40, 0x2b, 0x60, 0x02, 0x00, 0x01, 0x59, 0x01,
+                                    0x7c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                    0x00, 0x00, 0x00, 0x20, 0x38, 0x09};
+    static const uint8_t renamed[] = {0x40, 0x2b, 0x80, 0x02, 0x00, 0x02, 0x59, 0x58,
+                                      0x02, 0x7c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                      0x00, 0x00, 0x00, 0x00, 0x20, 0x8a, 0x03};
+    static const uint8_t executable[] = {0x40, 0x2b, 0xa0, 0x03, 0x00, 0x01, 0x5a, 0x01,
+                                         0x7d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                         0x00, 0x05, 0x00, 0xd0, 0xd9, 0x02, 0xb9, 0x89,
+                                         0x43, 0x9d, 0x38, 0x2b, 0x31, 0x00, 0x38, 0x03};
+    port1_edit_fixture();
+    boot.model = device.model = HPCLANG_MODEL_HP50G;
+    put_word(0x80716, 0x9000d);
+    put_word(0x80e9b, (0x89000 - 0x86125) / 5 - 7);
+
+    struct hpclang_object *small = NULL, *large = NULL;
+    assert(!hpclang_object_create_string((const uint8_t *)"A", 1, &small));
+    assert(!hpclang_object_create_string((const uint8_t *)"notebook", 8, &large));
+    struct hpclang_object *library = hpclang_port_library_import(packed, 43);
+    struct hpclang_object *other = hpclang_port_library_import(older, 43);
+    assert(library && other);
+    assert(!hpclang_port_backup_create(0, name, 4, small));
+    assert(!hpclang_port_library_create(0, other));
+    hpclang_object_release(other);
+    assert(!hpclang_port_library_create(0, library));
+    uint32_t first = 0;
+    for (unsigned i = 0; i < 5; ++i)
+        first |= (uint32_t)memory[0x80716 + i] << (4 * i);
+    assert(memory[first] == 0 && memory[first + 1] == 4);
+    /* Every failing case must precede the first RAM write. */
+    reject_next_write = 1;
+    shift_status = HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    assert(hpclang_port_backup_replace(0, name, 4, large) == -1 && errno == ENOTSUP);
+    shift_status = 0;
+    uint32_t tagged = 0x80000000u | (first + 9);
+    port1_test_root = &tagged;
+    port1_test_root_mask = 0xfffffu;
+    assert(hpclang_port_backup_remove(0, name, 4) == -1 && errno == EBUSY);
+    port1_test_root = NULL;
+    port1_cpu_address = first + 42;
+    assert(hpclang_port_backup_replace(0, name, 4, large) == -1 && errno == EBUSY);
+    port1_cpu_address = 0;
+    missing_flash_bank = 5;
+    assert(hpclang_port_backup_remove(0, name, 4) == -1 && errno == EIO);
+    missing_flash_bank = UINT32_MAX;
+    /* A catalog binding in a different bank still makes this ID active. */
+    put_word(0x8611d, 1);
+    put_word(0x86120, 123);
+    put_word(0x86123, 0x40100);
+    put_word(0x86128, 0x23c21);
+    assert(hpclang_port_backup_remove(0, name, 4) == -1 && errno == EBUSY);
+    put_word(0x8611d, 0);
+    memset(memory + 0x86120, 0, 16);
+    /* A live pointer in a backup can pin the library from a different port. */
+    const struct hpclang_rpl_reader reader = {mapped_read, NULL};
+    put_word(0x97000, 0x2baa);
+    put_word(0x97005, first + 10);
+    put_word(0x9700a, 0x23c21);
+    uint8_t *record;
+    uint32_t bytes;
+    assert(!hpclang_rpl_flash_encode_backup(&reader, 0x97000, 15, NULL, 0, &record, &bytes));
+    for (uint32_t n = 0; n < bytes * 2u; ++n)
+        flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
+    free(record);
+    assert(hpclang_port_backup_replace(0, name, 4, large) == -1 && errno == EBUSY);
+    format_empty_flash();
+    /* The same alias in the incoming backup has no native slot to scan. */
+    struct hpclang_object *alias = NULL;
+    assert(!hpclang_object_snapshot_copy_encoded(&reader, 0x97000, 15, &alias));
+    assert(hpclang_port_backup_replace(0, name, 4, alias) == -1 && errno == EBUSY);
+    hpclang_object_release(alias);
+    device.family = HPCLANG_FAMILY_HP48;
+    boot.model = device.model = HPCLANG_MODEL_HP48GII;
+    assert(hpclang_port_backup_remove(0, name, 4) == -1 && errno == ENOTSUP);
+    boot.model = device.model = HPCLANG_MODEL_HP50G;
+    device.family = HPCLANG_FAMILY_HP4950;
+    assert(reject_next_write && !irq_locked && !qualification.active);
+    reject_next_write = 0;
+    assert(!hpclang_port_backup_replace(0, name, 4, large));
+    struct hpclang_object *copy = hpclang_port_backup_get(0, name, 4);
+    uint8_t text[8];
+    assert(copy && !hpclang_object_string_copy(copy, text, sizeof text));
+    assert(!memcmp(text, "notebook", sizeof text));
+    hpclang_object_release(copy);
+    assert(!hpclang_port_backup_replace(0, name, 4, small));
+    assert(!hpclang_port_backup_remove(0, name, 4));
+    assert(!hpclang_port_backup_get(0, name, 4) && errno == ENOENT);
+    other = hpclang_port_library_import(renamed, 45);
+    assert(other && !hpclang_port_library_replace(0, other));
+    hpclang_object_release(other);
+    copy = hpclang_port_library_get(0, 124);
+    assert(copy && copy->nibble_count == 45 && !memcmp(copy->data, renamed, sizeof renamed));
+    hpclang_object_release(copy);
+    assert(!hpclang_port_library_remove(0, 124));
+    copy = hpclang_port_library_get(0, 123);
+    assert(copy && copy->nibble_count == 43 && !memcmp(copy->data, packed, sizeof packed));
+    hpclang_object_release(copy);
+    assert(!hpclang_port_library_remove(0, 123));
+    other = hpclang_port_library_import(executable, 63);
+    assert(other && !hpclang_port_backup_create(0, name, 4, small));
+    assert(!hpclang_port_library_create(0, other));
+    reject_next_write = 1;
+    assert(hpclang_port_backup_remove(0, name, 4) == -1 && errno == ENOTSUP);
+    assert(reject_next_write && !irq_locked && !qualification.active);
+    reject_next_write = 0;
+    hpclang_object_release(other);
+    hpclang_object_release(small);
+    hpclang_object_release(large);
+    hpclang_object_release(library);
 }
 
 static void test_startup_order(void)
@@ -1759,5 +1880,6 @@ int main(void)
     test_port1_existing_records();
     test_port1_live_pins();
     test_library_registration();
+    test_port0_backup_below_library();
     return 0;
 }

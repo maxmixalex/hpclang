@@ -102,6 +102,13 @@ an application IDLE handler may be called during a slider update. Account for
 reentry when driving a state machine. Keep callback data alive through dispatch,
 and defer operations that the headers prohibit during lifecycle callbacks.
 
+If a key exits your application, wait for its release before returning to Stock.
+An ON press can cancel the caller's next command. Include
+`<hpclang/keyboard.h>` and call `hpclang_keyboard_wait_release(2000000)`
+after `win_event_loop()`. This waits up to two seconds. Release the HPG
+display with `hpg_cleanup()` even on failure. The installed
+`examples/hpgcc-window` demonstrates the complete sequence.
+
 Use `hpg_get_height(NULL)` for 64/80-line layouts. The original HPGCC 1.1
 `examples/win/simple.c` places its bottom slider at y=65. Its minimal migration
 uses height minus 15 for that y coordinate and height minus 40 for the two
@@ -113,8 +120,6 @@ From a source checkout, `tests/compat/check-win-simple.py` extracts the supplied
 preserves original geometry; `--layout responsive` applies those three edits.
 `--native` additionally builds an instrumented artifact for the Direct/Stock
 harnesses. The output `application` directory builds with the installed SDK.
-The headers and local gates establish implementation; broader release and
-original-application acceptance remain tracked separately.
 
 ## Preserve numbers and text deliberately
 
@@ -307,7 +312,11 @@ return to the calculator OS. Inspect the launcher's `memory.json` alongside
 runtime observations; serialized file size and reserved RAM measure different
 things. A passing build or host test alone does not establish calculator behavior.
 
-Port 2 automatic startup recovery and space reclamation remain M8 work. Existing
-append/replace/delete and explicit recovery paths do not establish those future
-guarantees. Keep full-media and interrupted-write behavior in the application's
-acceptance plan when it relies on native Flash persistence.
+On HP49g+ and HP50g, deleting a Port 2 record leaves its bytes in place.
+Plan for `ENOSPC` even after deletion. To test automatic reclamation and
+startup recovery in emulation, build a matching application and recovery
+library with `hpclang_target_flash_recovery`, install the library, restart
+Stock and call `hpclang_port2_enroll()`. An earlier configuration program
+or low RAM can block enrollment before it writes Flash. Follow the
+[installation and recovery instructions](getting-started.md#experimental-automatic-space-recovery)
+on a disposable image. Physical Flash recovery remains unverified.

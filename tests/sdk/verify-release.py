@@ -27,25 +27,44 @@ def api(repo, endpoint):
     return subprocess.check_output(["gh", "api", f"repos/{repo}/{endpoint}"])
 
 
-def verify_stock_notebook(repo, commit):
-    endpoint = "actions/workflows/e2e-runtime.yml/runs"
-    runs = json.loads(api(repo, f"{endpoint}?head_sha={commit}&branch=main&event=push"))[
-        "workflow_runs"
+def workflow_jobs(repo, run):
+    jobs = {}
+    for job in pages(repo, f"actions/runs/{run['id']}/jobs", "jobs"):
+        if job["head_sha"] != run["head_sha"]:
+            raise ValueError(f"{job['name']}: job belongs to a different commit")
+        jobs[job["name"]] = job
+    return jobs
+
+
+def companion_jobs(repo, core, workflow):
+    """Use the same branch, event and commit as Core, even for a PR build."""
+    endpoint = f"actions/workflows/{workflow}/runs"
+    query = f"head_sha={core['head_sha']}&event={core['event']}"
+    runs = [
+        run
+        for run in json.loads(api(repo, f"{endpoint}?{query}"))["workflow_runs"]
+        if run["path"] == f".github/workflows/{workflow}"
+        and all(run[key] == core[key] for key in ("head_sha", "head_branch", "event"))
     ]
     if not runs:
-        raise ValueError(f"no E2E / Runtime push on main for {commit}")
+        raise ValueError(f"no matching {workflow} run for Core run {core['id']}")
     run = max(runs, key=lambda item: item["run_number"])
-    if (
-        run["head_sha"] != commit
-        or run["event"] != "push"
-        or run["head_branch"] != "main"
-        or run["conclusion"] != "success"
-    ):
-        raise ValueError(f"E2E / Runtime run {run['id']} has not passed for main at {commit}")
-    jobs = {
-        job["name"]: job["conclusion"]
-        for job in pages(repo, f"actions/runs/{run['id']}/jobs", "jobs")
-    }
+    if run["conclusion"] != "success":
+        raise ValueError(f"{workflow} run {run['id']} has not passed")
+    print(f"Checking {workflow} run {run['id']}")
+    return workflow_jobs(repo, run)
+
+
+def require_job(jobs, name, steps=()):
+    job = jobs.get(name)
+    if not job or job["conclusion"] != "success":
+        raise ValueError(f"{name}: required job did not pass")
+    for step in steps:
+        if not any(s["name"] == step and s["conclusion"] == "success" for s in job["steps"]):
+            raise ValueError(f"{name}: required step did not pass: {step}")
+
+
+def verify_stock_notebook(jobs):
     suites = {
         "notebook": MODELS,
         "notebook-entry": MODELS,
@@ -54,10 +73,46 @@ def verify_stock_notebook(repo, commit):
     }
     for suite, models in suites.items():
         for model in models:
-            name = f"Stock / {suite} / {model}"
-            if jobs.get(name) != "success":
-                raise ValueError(f"{name}: application regression did not pass")
-    print(f"E2E / Runtime run {run['id']}: Stock Notebook application regressions passed")
+            require_job(jobs, f"Stock / {suite} / {model}")
+    print("Stock Notebook application regressions passed")
+
+
+PORT_SUITES = (
+    "recovery",
+    "installation",
+    "template",
+    "creation",
+    "reclamation",
+    "backup-reclamation",
+    "registration",
+    "retirement",
+    "publication",
+    "application",
+    "identity",
+)
+RAM_STEPS = (
+    "Check Stock Port 1 installation, removal and conflict handling",
+    "Check library initialization during Stock startup",
+)
+
+
+def verify_native_ports(core, runtime, objects):
+    for model in MODELS:
+        require_job(objects, f"Stock object-mutation / {model}")
+    require_job(runtime, "Stock / port-library / hp48gii")
+    for model in ("hp49gplus", "hp50g"):
+        for suite in PORT_SUITES:
+            require_job(core, f"Stock ports / {model} / {suite}", ("Execute native port suite",))
+        require_job(runtime, f"Stock / port-library / {model}", RAM_STEPS)
+        for suite in (
+            "code-relocation",
+            "port-flash",
+            "port-flash-backup",
+            "port-flash-replace",
+            "port-flash-remove",
+        ):
+            require_job(runtime, f"Stock / {suite} / {model}")
+    print("Stock Port 0/1/2 regressions passed on the supported models")
 
 
 def download(repo, artifacts, name):
@@ -91,7 +146,9 @@ def verify_transfers(model, files, manifest, source):
         raise ValueError(f"{model}: unexpected entries in {source} manifest")
 
 
-def verify(repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=None):
+def verify(
+    repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=None, native_ports=False
+):
     if final and (not expected_sdk or local_notebooks is None):
         raise ValueError(
             "--final requires both --sdk-sha256 and --local-notebooks from the matching local build"
@@ -106,17 +163,20 @@ def verify(repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=N
         raise ValueError("expected a successful Core runtime run for the specified head commit")
     if final and (run["event"] != "push" or run["head_branch"] != "main"):
         raise ValueError("final qualification requires a push run on main")
-    if final:
-        verify_stock_notebook(repo, commit)
-    jobs = {job["name"]: job["conclusion"] for job in pages(repo, endpoint + "/jobs", "jobs")}
+    jobs = workflow_jobs(repo, run)
+    if final or native_ports:
+        runtime = companion_jobs(repo, run, "e2e-runtime.yml")
+        verify_stock_notebook(runtime)
+        if native_ports:
+            objects = companion_jobs(repo, run, "e2e-object-mutation.yml")
+            verify_native_ports(jobs, runtime, objects)
     for model in MODELS:
         name = (
             "HP48gII independent Stock entry and return"
             if model == "hp48gii"
             else f"{model} independent Notebook save and relaunch"
         )
-        if jobs.get(name) != "success":
-            raise ValueError(f"{name}: original-ROM job did not pass")
+        require_job(jobs, name)
 
     artifacts = list(pages(repo, endpoint + "/artifacts", "artifacts"))
     sdk = download(repo, artifacts, "verified-sdk")
@@ -186,6 +246,11 @@ def main():
         help="verify a main push against the local SDK archive and Notebook manifests",
     )
     parser.add_argument(
+        "--native-ports",
+        action="store_true",
+        help="also check Stock Notebook and native port jobs in Core, Runtime and Objects",
+    )
+    parser.add_argument(
         "--local-notebooks", type=Path, help="compare with check.py --independent-notebooks output"
     )
     parser.add_argument(
@@ -207,6 +272,7 @@ def main():
             args.commit,
             args.sdk_sha256,
             final=args.final,
+            native_ports=args.native_ports,
             local_notebooks=args.local_notebooks,
         )
         if args.output_dir:

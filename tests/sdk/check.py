@@ -18,6 +18,18 @@ import zipfile
 import zlib
 
 
+# These projects package HP39 Aplets directly, without injecting a target
+# into the installed examples. Other clients exercise the explicit writer.
+APLET_NAMES = {
+    "hello_c": b"Hello C",
+    "hello_cpp": b"Hello C++",
+    "declarative_ui": b"HP Devices",
+    "declarative_ui_cpp": b"HP Counter",
+    "hpgcc_window": b"HP Window",
+    "tone": b"Tone",
+}
+
+
 def run(*args, env):
     result = subprocess.run(args, env=env, capture_output=True, text=True)
     if result.returncode:
@@ -410,13 +422,13 @@ def main():
         shutil.copytree(package / "examples/declarative-ui-cpp", application / "counter")
         counter_cmake = application / "counter/CMakeLists.txt"
         counter_source = counter_cmake.read_text()
-        launcher_call = "hpclang_target_launchers(declarative_ui_cpp)"
+        launcher_call = "hpclang_target_launchers(declarative_ui_cpp "
         if counter_source.count(launcher_call) != 1:
             raise AssertionError("C++ counter launcher declaration changed")
         counter_cmake.write_text(
             counter_source.replace(
                 launcher_call,
-                "hpclang_target_launchers(declarative_ui_cpp MIN_RW_BYTES 36864 MAX_RW_BYTES 36864)",
+                launcher_call + "MIN_RW_BYTES 36864 MAX_RW_BYTES 36864 ",
             )
         )
         shutil.copytree(package / "examples/object-cpp", application / "objects")
@@ -475,7 +487,7 @@ def main():
         if args.aplet_tool:
             with (application / "CMakeLists.txt").open("a") as source:
                 source.write("""
-foreach(application IN ITEMS hello_c hello_cpp numeric_input formatted_input_c formatted_input_cpp sound_c sound_cpp window_cpp widget_c widget_cpp)
+foreach(application IN ITEMS numeric_input formatted_input_c formatted_input_cpp sound_c sound_cpp window_cpp widget_c widget_cpp)
     foreach(model IN ITEMS hp39gplus hp39gs hp40gs)
         hpclang_target_aplet(${application} MODEL ${model} NAME "SDK example"
             AUTHOR hpclang TOOL "${APLET_TOOL}" ASSETS "${APLET_ASSETS}")
@@ -483,13 +495,10 @@ foreach(application IN ITEMS hello_c hello_cpp numeric_input formatted_input_c f
 endforeach()
 """)
             for directory, target in (
-                ("devices", "declarative_ui"),
-                ("counter", "declarative_ui_cpp"),
                 ("objects", "object_cpp"),
                 ("storage", "storage_cpp"),
                 ("timer", "hpgcc_timer"),
                 ("timer-cpp", "timer_cpp"),
-                ("window", "hpgcc_window"),
                 ("console", "hpgcc_console"),
                 ("notebook", "notebook"),
             ):
@@ -635,8 +644,8 @@ endforeach()
                     raise AssertionError(
                         f"{name}/{model}: application missing from native launcher"
                     )
+                bundle = output / f"{name}-aplet" / model
                 if args.aplet_tool and model in ("hp39gplus", "hp39gs", "hp40gs"):
-                    bundle = output / f"{name}-aplet" / model
                     reproducible_outputs.extend(
                         (bundle / filename).relative_to(build)
                         for filename in (
@@ -649,7 +658,7 @@ endforeach()
                         )
                     )
                     aplet = (bundle / "HPGCC000.000").read_bytes()
-                    title = b"Tone" if name == "tone" else b"SDK example"
+                    title = APLET_NAMES.get(name, b"SDK example")
                     header = b"HP39BinB" + bytes([len(title)]) + title
                     verify_aplet(wrapped, aplet)
                     if not aplet.startswith(header):
@@ -684,6 +693,8 @@ endforeach()
                         or not footprint["excludes"]
                     ):
                         raise AssertionError(f"{name}/{model}: Aplet footprint accounting mismatch")
+                elif bundle.exists():
+                    raise AssertionError(f"{name}/{model}: unexpected Aplet")
         # Clean builds in distinct source/output directories must publish the
         # same resources. CMake caches, debug/ELF metadata and dependency files
         # are not portable release artifacts and are deliberately excluded.
