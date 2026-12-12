@@ -1,20 +1,21 @@
 cmake_minimum_required(VERSION 3.20)
 project(hpclang_notebook LANGUAGES C ASM)
 find_package(hpclang CONFIG REQUIRED)
-hpclang_add_application(notebook main.c app.c store.c export.c)
-# Status messages need only unpadded strings and integers.
-target_link_options(notebook PRIVATE "LINKER:--defsym=vfprintf=__m_vfprintf")
-if(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
-    # Fold identical functions with interchangeable addresses to fit the Port 1 image.
-    target_link_options(notebook PRIVATE "LINKER:--icf=safe")
-endif()
+function(add_notebook target)
+    hpclang_add_application(${target} main.c app.c store.c export.c)
+    # Status messages need only unpadded strings and integers.
+    target_link_options(${target} PRIVATE "LINKER:--defsym=vfprintf=__m_vfprintf")
+    if(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
+        target_link_options(${target} PRIVATE "LINKER:--icf=safe")
+    endif()
+    foreach(codepoint RANGE 32 126)
+        list(APPEND notebook_ascii ${codepoint})
+    endforeach()
+    hpclang_target_font(${target} NAME notebook_font FONT @mini MODE STATIC_EXPLICIT
+        CODEPOINTS ${notebook_ascii} FALLBACK 63)
+endfunction()
+add_notebook(notebook)
 hpclang_target_launchers(notebook)
-set(notebook_ascii)
-foreach(codepoint RANGE 32 126)
-    list(APPEND notebook_ascii ${codepoint})
-endforeach()
-hpclang_target_font(notebook NAME notebook_font FONT @mini MODE STATIC_EXPLICIT
-    CODEPOINTS ${notebook_ascii} FALLBACK 63)
 
 set(HPCLANG_NOTEBOOK_APLET_ASSETS "" CACHE PATH "Stock assets for the experimental independent HP39/40 Notebook")
 if(HPCLANG_NOTEBOOK_APLET_ASSETS)
@@ -82,10 +83,12 @@ if(HPCLANG_BUILD_MODEL STREQUAL "hp48gii")
     add_independent_program(notebook_independent_program notebook-independent.hp)
     add_independent_program(notebook_independent_port0_program notebook-independent-port0.hp --port0)
 elseif(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
+    add_notebook(notebook_port1)
+    hpclang_target_port1_resident(notebook_port1)
     set(HPCLANG_NOTEBOOK_PORT1_OFFSET 0 CACHE STRING "Port 1 append offset in nibbles")
     set(builder "${HPCLANG_ROOT}/tools/experimental/independent-notebook")
     set(entry "${builder}/../independent-entry")
-    set(image "${CMAKE_CURRENT_BINARY_DIR}/notebook.hpc")
+    set(image "${CMAKE_CURRENT_BINARY_DIR}/notebook_port1.hpc")
     set(stage "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/notebook-independent")
     set(bundle "${CMAKE_CURRENT_BINARY_DIR}/notebook-independent")
     get_filename_component(tool_bin "${CMAKE_C_COMPILER}" DIRECTORY)
@@ -98,7 +101,7 @@ elseif(HPCLANG_BUILD_MODEL MATCHES "^(hp49gplus|hp50g)$")
             --output "${stage}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bundle}"
         COMMAND "${CMAKE_COMMAND}" -E copy "${stage}/USER.HP" "${stage}/DATA.HP" "${stage}/COPY.HP" "${bundle}"
-        DEPENDS notebook_hpc "${image}" "${builder}/build.py" "${builder}/acquire.c" "${builder}/loader.h"
+        DEPENDS notebook_port1_hpc "${image}" "${builder}/build.py" "${builder}/acquire.c" "${builder}/loader.h"
             "${entry}/build.py" "${entry}/entry.S" "${entry}/link.ld"
             "${HPCLANG_ROOT}/platform/armtoolbox/stage-stack.c" "${HPCLANG_ROOT}/platform/armtoolbox/stage-stack.h"
             "${HPCLANG_ROOT}/runtime/bootstrap/sync.S" "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/notebook-port1-offset.txt"

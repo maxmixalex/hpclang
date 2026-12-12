@@ -418,6 +418,12 @@ following records, so a reference to a later record can also give `EBUSY`.
 If the runtime cannot establish what an object or program references, it
 leaves the records unchanged and returns `ENOTSUP`.
 
+For an application that runs directly from a Port 1 record, call
+`hpclang_target_port1_resident(my_app)` after `hpclang_add_application`.
+That target can read Port 1 and omits record writes to its own port.
+The independent Notebook uses this setting. Other targets in the same
+build retain the usual launcher checks.
+
 If only `HPCLANG_PORT_EDIT_NEW_RECORDS` is available for edits, finish
 editing new self-contained backups and inactive data libraries during
 the launch that appended them. Do this before writing to the calculator

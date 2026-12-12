@@ -27,7 +27,7 @@ def run(*args, env):
 def check_notebook_port1_data(directory, append_nibbles):
     """Decode the transfer object at its configured Stock installation address."""
     data = (directory / "notebook-independent/DATA.HP").read_bytes()
-    image = (directory / "notebook.hpc").read_bytes()[16:]
+    image = (directory / "notebook_port1.hpc").read_bytes()[16:]
     # HP binary header followed by the five-nibble DOCSTR tag and length.
     header = int.from_bytes(data[8:13], "little")
     payload = data[13:]
@@ -794,6 +794,7 @@ endforeach()
                 installer = Path("port1/port1_install-launchers")
                 outputs.update(
                     (
+                        Path("notebook_port1.hpc"),
                         Path("port1/port1_install.hpc"),
                         installer / f"{model}.hp",
                         installer / "memory.json",
@@ -990,7 +991,7 @@ endforeach()
                     if prepared.read_bytes() != (selected / transfer / name).read_bytes():
                         raise AssertionError(f"{model}: prepared download differs in {name}")
                 # A page-aligned image ending at the bank boundary leaves no trailer space.
-                image_path = selected / "notebook.hpc"
+                image_path = selected / "notebook_port1.hpc"
                 pages = (image_path.stat().st_size - 16 + 4095) // 4096
                 no_trailer = (32 - pages) * 8192 - 34
                 output = selected / "overflow"

@@ -57,8 +57,10 @@ An existing foreign record is rejected. A port with creation but no replacement
 reports `Backup already exists` when the note has changed. Choose another writable
 port to keep the new version. Restoring from an empty port reports `No backup on this port`. There is no
 delete-and-recreate fallback. These controls follow the public Port capability
-mask; they do not add missing native write support. Port 1 replacement remains
-unavailable. HP49g+/HP50g Stock Port 2 supports backup creation and transactional
+mask. On HP49g+ and HP50g the current ARMToolbox launcher supports replacing
+a self-contained Port 1 note from an earlier launch. The independent editor
+can restore a Port 1 note while its own image occupies that port.
+HP49g+/HP50g Stock Port 2 supports backup creation and transactional
 replacement when reported by the capability query. These operations consume
 erased tail space; logically deleted records do not reclaim space, and a full
 port returns `ENOSPC`. This does not provide automatic power-on recovery or
@@ -69,7 +71,7 @@ indices using simulated service capabilities. The `notebook-backup` Stock fixtur
 relaunch, replaces it and removes it on a third launch. It checks that HOME
 retains the primary note and that the removed backup can no longer be read.
 HP48gII exercises Port 0. HP49g+ and HP50g use distinct texts under the same
-backup name in Port 0 and Port 2, checking that each restore reads its own port.
+backup name in Ports 0, 1 and 2, checking that each restore reads its own port.
 The UI fixture separately checks primary persistence and pixels,
 including all three HP39g+ launches with the model-specific build;
 this example does not establish completion of M8.6.
@@ -89,7 +91,7 @@ cmake --build build/notebook-hp39gs
 ```
 
 Use the corresponding model name for another calculator. `notebook.hpc`,
-the raw `.bin` and `notebook-launchers/memory.json` are not transfer files.
+`notebook_port1.hpc`, the raw `.bin` and `notebook-launchers/memory.json` are not transfer files.
 
 ### Install on the calculator
 
@@ -216,6 +218,11 @@ Stock 2.15. It defaults to an empty Port 1. For an occupied Port 1, set
 terminator from the start of Port 1. An SDK application can read this value
 with `hpclang_port1_append_offset()` from `<hpclang/port.h>`. Supply the exact
 offset, including an odd value. The packager pads the image to the next page.
+
+The independent editor runs from Port 1. Its `notebook_port1.hpc` build uses
+`hpclang_target_port1_resident` to keep Restore available and disable Port 1
+record writes while the image is mapped. Use the normal ARMToolbox launcher
+if you need to save a backup on Port 1.
 
 1. Transfer `DATA.HP` in binary mode to HOME as `LEASRC`. In RPN mode run
    `HOME LEASRC :1:NBLSE STO`. After a successful store, run `'LEASRC' PURGE`

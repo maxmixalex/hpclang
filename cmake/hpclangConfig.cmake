@@ -36,3 +36,13 @@ function(hpclang_add_application target)
         VERBATIM)
     add_custom_target(${target}_hpc ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${target}.hpc")
 endfunction()
+
+# A program executing from a Port 1 image cannot edit the records containing
+# that image. Supply the two specialized objects before the runtime archive
+# so the other launchers in this build retain their normal Port 1 services.
+function(hpclang_target_port1_resident target)
+    target_sources(${target} PRIVATE
+        "${HPCLANG_ROOT}/runtime/core/port.c"
+        "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c")
+    target_compile_definitions(${target} PRIVATE HPCLANG_PORT1_RESIDENT=1)
+endfunction()

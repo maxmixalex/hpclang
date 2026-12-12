@@ -79,6 +79,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
                 "\nset_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "
                 '"notebook_update=notebook_live_update")\n'
                 "target_sources(notebook PRIVATE live-update.c)\n"
+                "target_sources(notebook_port1 PRIVATE live-update.c)\n"
             )
     for cmd in [
         [
@@ -105,7 +106,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
         ],
     ]:
         subprocess.run(cmd, env=env, check=True)
-    hpc = (dest / "app/notebook.hpc").read_bytes()
+    hpc = (dest / "app/notebook_port1.hpc").read_bytes()
     # The normal regression also builds LOWMEM.HP using a smaller mapping.
     rw_bytes = EDITOR_RW_BYTES if live_editor or user_only else LOW_MEMORY_RW_BYTES
     image, checksum, offset = builder["read_image"](hpc, rw_bytes)

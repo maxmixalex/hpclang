@@ -57,10 +57,7 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                 result.available = result.implemented;
             if (port == 1 && bounds && bounds->magic != HPCLANG_RPL_BOUNDS_PORT0_RESIDENT) {
                 result.available |= attach | catalog;
-                if ((bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
-                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
-                     bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
-                    bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES) {
+                if (hpclang_launch_has_port1_window(bounds)) {
                     result.available |= create | HPCLANG_PORT_EDIT_NEW_RECORDS;
                     if (hpclang_launch_execution_pc(boot))
                         result.available |= edit;

@@ -239,9 +239,12 @@ hpclang_unit(stage_register test_stage_register.c "${HPCLANG_ROOT}/platform/armt
 target_include_directories(test_stage_register PRIVATE "${HPCLANG_ROOT}/platform/armtoolbox")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    hpclang_unit(port1_bounds test_port1_bounds.c "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c")
-    target_include_directories(test_port1_bounds PRIVATE
-        "${HPCLANG_ROOT}/include" "${HPCLANG_ROOT}/runtime/core")
+    foreach(test IN ITEMS port1_bounds port1_resident)
+        hpclang_unit(${test} test_port1_bounds.c "${HPCLANG_ROOT}/runtime/core/rpl-stock-memory.c")
+        target_include_directories(test_${test} PRIVATE
+            "${HPCLANG_ROOT}/include" "${HPCLANG_ROOT}/runtime/core")
+    endforeach()
+    target_compile_definitions(test_port1_resident PRIVATE HPCLANG_PORT1_RESIDENT=1)
 endif()
 
 
