@@ -1380,6 +1380,18 @@ int main(void)
     assert(!writes);
     init();
     uint32_t attempted = UINT32_MAX;
+    fail_write_at = 2;
+    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted) ==
+           HPCLANG_RPL_FLASH_FAILED);
+    assert(attempted == UINT32_MAX && flash[0x105] == 0);
+    assert(!hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted));
+    assert(attempted == base + 0x105u + sizeof record);
+    attempted = UINT32_MAX;
+    unsigned after_retry = writes;
+    assert(hpclang_rpl_flash_create_owned(&io, record, sizeof record, 0, &attempted) ==
+           HPCLANG_RPL_FLASH_EXISTS);
+    assert(attempted == UINT32_MAX && writes == after_retry);
+    init();
     flash[5u * 0x20000u + 0x110u] = 0;
     assert(hpclang_rpl_flash_create_backup(&io, record, sizeof record, &attempted) ==
            HPCLANG_RPL_FLASH_DIRTY);

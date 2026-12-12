@@ -1153,12 +1153,12 @@ remaining integer literals. A separate program halted through the calculator
 UI retains a return-stack address inside a main-RAM copy of the program.
 These probes cover ordinary program execution; library and other banked
 references still require their own checks before public replacement/removal.
-Internal ERAM edit primitives now validate complete backup chains, resize or
-remove records within the launcher ownership fence, and can move a following
-library with an empty body or a single inline, one-dimensional string message array.
-The classifier verifies that the message offset points to the array, the other three
-offsets are zero and the string bodies exactly fill the record up to its CRC. The
-same layouts are accepted as replacement libraries of the same ID. The old target
+Internal ERAM edit primitives validate the backup chain before resizing or removing
+a record within the launcher ownership fence. A moving library may contain an
+inline, one-dimensional string message array and a configuration program made up
+of character and string literals. The classifier checks the relative table
+offsets, complete array and program extents, and final SEMI before the CRC.
+The same layouts are accepted as replacement libraries of the same ID. The old target
 may have a different body. The caller must establish that the library is unregistered
 and unattached and guard the entire affected range for live references. These
 internal operations still require a public mutation backend. Host/sanitizer tests cover growth,

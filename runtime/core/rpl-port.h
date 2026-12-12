@@ -32,8 +32,9 @@ int hpclang_rpl_port_next(const struct hpclang_rpl_reader *reader,
                           struct hpclang_rpl_port_entry *entry);
 
 /* For a CRC-validated library entry from port_next: 1 for a self-contained
- * empty or string-message library, optionally ending with an empty configuration
- * program. Other layouts return 0, unreadable fields return a negative span error. */
+ * empty or string-message library, optionally ending with a configuration program
+ * containing only inline characters or strings. Other layouts return 0;
+ * unreadable fields return a negative span error. */
 int hpclang_rpl_library_data_movable(const struct hpclang_rpl_reader *reader,
                                      const struct hpclang_rpl_port_entry *entry);
 

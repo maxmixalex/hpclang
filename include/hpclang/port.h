@@ -227,8 +227,8 @@ extern "C"
     int hpclang_port_library_remove(uint32_t port, uint32_t library_number);
 
     /* Replace an existing library by its embedded ID. Classic Stock Port 0
-     * accepts inactive data libraries, including a trailing empty configuration
-     * program. A size change requiring relocation of
+     * accepts inactive data libraries, including a trailing configuration program
+     * made up of inline character and string literals. A size change requiring relocation of
      * an earlier library returns ENOTSUP. HP49g+/HP50g Port 2 uses Flash.
      * The title may change. Registered or HOME-attached IDs return EBUSY. Missing
      * IDs return ENOENT, insufficient erased space for both allocations ENOSPC.

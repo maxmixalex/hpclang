@@ -393,8 +393,9 @@ library replacement and removal capability bits remain clear for this port.
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
-changing its title. An empty library or a string-message library may end with an
-empty native configuration program (DOCOL followed by SEMI). Check the port
+changing its title. An empty library or a string-message library may include a
+configuration program containing only character or string literals. The SDK can
+replace or remove these inactive libraries without executing the program. Check the port
 capabilities first, including when launching from Port 0.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling
