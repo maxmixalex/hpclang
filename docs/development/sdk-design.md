@@ -1134,6 +1134,66 @@ their explicit erased-header-sector scenario. It does not provide user-facing
 installation/error handling, HP48/HP39 entry support or busy-chip power-loss
 coverage.
 
+### Application recovery library on HP49g+ and HP50g
+
+The installed SDK's `hpclang_target_flash_recovery` builds a position-independent
+Stock configuration library and embeds its 48-byte identity in the calling
+application. The normal launcher and Port 1 resident launcher have different RAM
+permissions. Both use the same Flash service. Builds without the helper retain
+the ordinary append path.
+
+Enrollment starts from the active native catalog binding and the complete
+library at that physical allocation. The identity includes a SHA-256 digest
+of the normalized image. Enrollment checks all six banks and claims a blank
+tail immediately after the library. If two aligned sectors cannot fit, it
+uses the first slot in the penultimate bank, or the preceding bank if the
+library itself occupies the penultimate bank. An occupied slot is a conflict.
+For mixed use, install ARMToolbox 275 first while the first user bank has
+room. In emulation, PrRUN failed before application entry on both ROMs when
+SETUP placed ARMToolbox in the last bank. A deleted record in the first bank
+also reproduced this failure without a recovery library on HP50g. The
+Port 1 resident launcher has no such installation dependency. The location is
+fixed by the library address, so an unrelated magic string cannot redirect
+replay. A partially programmed enrollment can consume the slot without
+granting permission to erase.
+
+An ordinary write first validates its input and tries the available tails.
+On insufficient space it can reclaim a deleted suffix outside the library
+and reservation banks. The check uses the ROM profile, CPU maps, registered
+libraries and bank-qualified native pointers in retained RAM and Flash.
+The scan conservatively includes opaque bytes. A reference or an unknown
+selector can stop the operation. Live records keep their physical addresses.
+The service checks its current binding again on each launch. Before starting
+reclamation it also compares Stock's count of free five-nibble cells with the
+return/data stack gap. It requires room for the full library copy plus 4096
+bytes for startup. This check applies to the current launch. Changes to the
+available space before the next boot are outside this measurement.
+
+The application owns a 4 KiB RAM buffer and retains the Flash mapping while
+it stages the retained prefix of the first sector. It verifies this copy
+in the reserved image sector before publishing a log entry in the other
+sector. Each entry binds the library identity, log address, physical suffix,
+sector count and image checksum. Recovery validates the resulting complete
+Flash view, restores higher sectors first and writes the bank identity last.
+Retirement precedes the ordinary write retry. With 64 consumed entries and
+no pending replay, an independent marker in the image sector permits the
+log erase to resume after an interruption. A new verified image must replace
+the marker before the next publication.
+
+Stock runs CONFIG from its own RAM copy with a private stack and scratch
+space. The service also finishes recognized append and replacement intents
+after a cut following retirement. Stock may already have skipped a library
+when the identity of its bank was torn. Returning directly after a repair
+left its bytes intact but its catalog binding missing. After successful writes
+the entry restores the Stock stack, mapping and interrupt state and requests
+one more initialization through Stock's reset service. The clean invocation
+returns normally. The user's HOME and STARTUP remain in place. Applications
+may still need to retry a request.
+
+The service assumes a trusted calculator environment and an intact installed
+program. Ordering with other configuration programs and installation
+lifetime across native maintenance still need qualification.
+
 ### Catalog relocation plans
 
 The internal `hpclang_rpl_catalog_plan_relocation()` assembles the catalog part
@@ -1233,7 +1293,10 @@ checks the displaced interval against the native roots, saved CPU, stack,
 catalog, HOME, TEMP, cache and all three ports. The Flash walk includes
 payloads retained by PURGE. The scanner skips closed Port 2 replacement
 intents only after verifying the physical slot, checksum and retirement
-status. Other hidden records still need a known representation.
+status. An application paired with the optional recovery service can also
+exclude its two exact allocations after checking the live catalog, program
+identity, enrollment and closed log. Other hidden records still need a known
+representation.
 The three factory libraries and ARMToolbox 275
 are verified separately, so records stored before ARMToolbox installation
 are checked individually. The verified slot determines the physical entry

@@ -158,6 +158,22 @@ focused payloads through the shared Direct/Stock family harness:
   Remote HOST commands are grouped so RPL operators cannot become local output
   redirection. This fixture retains its backup in the disposable test image.
 
+The separate `Stock ports / application` jobs build
+`tests/e2e/port-recovery/application` against the verified, unpacked SDK on
+HP49g+ and HP50g. Run `tests/e2e/port-recovery/run.py` with
+`--suite application --flash-busy-reads 64`, the model, emulator distribution,
+application build directory, output directory and LLVM nm path. The original
+OS installs the library and recalls the old and new 1 KiB strings. Assertions
+cover full-port writes, rejection of a referenced region without programming,
+torn erases including the bank identity, rediscovery of library 1023 in
+the repaired sector, cleared RAM and preserved user STARTUP. A retained
+21,500-element array triggers a low-memory refusal before any write. A
+21,000-element array survives restart during recovery. The same jobs
+cover interruption of replacement and reuse of
+a full 64-entry log. In a separate image the harness installs ARMToolbox
+first, runs the ordinary application, and checks the Port 2 copy and removal
+of the Port 1 copy through Stock. Only disposable emulator images change.
+
 `tools/e2e-runtime-plan.py` validates the registry before building. Each entry
 requires `mode` and boolean `keyboard`, with optional `verifier`, `contexts`
 (`direct`/`stock`), `families` and `build` (`universal`/`model`). Defaults preserve
@@ -660,6 +676,10 @@ screen that never recovers. Gallery artifacts retain each shard's result and
 before/PASS/return images so later shards cannot hide the failing screen.
 
 ### Native launcher observation in call-root cases
+
+Each call-root case starts from a separate copy of the same Stock state.
+Up to three cases run concurrently on a runner. A case's launches remain
+sequential, and the report keeps the order of the declared cases.
 
 `tests/e2e/code-relocation/call_roots.py` creates a fixed 128-byte `ENTRYOBS`
 string before launching its two original-return cases and five controlled call-root

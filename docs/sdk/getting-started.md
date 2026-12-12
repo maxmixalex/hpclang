@@ -325,12 +325,56 @@ name requires `HPCLANG_PORT_REPLACE_BACKUP`. For example, Notebook can store
 its first backup on a create-only port, then restore it or repeat a backup of
 the same text. To keep a changed draft, use another writable destination.
 
-### Find a classic Stock library
+### Recover Port 2 writes
 
-On HP49g+ and HP50g, call `hpclang_port2_recover()` to finish recognized
-interrupted Flash writes before opening a Port 2 object. Check the
-`HPCLANG_PORT_RECOVER` bit in the port's available operations. A clean port
-returns zero without writing Flash. Deleted records continue to occupy Flash space. Normal Port 2 access already performs this recovery.
+Normal Port 2 access on HP49g+ and HP50g finishes recognized interrupted
+writes. Check `HPCLANG_PORT_RECOVER` before requesting the same check explicitly
+with `hpclang_port2_recover()`. A clean port needs no Flash writes. Deletion
+alone leaves the old bytes in place.
+
+#### Experimental automatic space recovery
+
+For Stock **emulation** on HP49g+ or HP50g, add this call after
+`hpclang_add_application`. Here the application target is `autosave` and the
+selected calculator is HP50g.
+
+```cmake
+hpclang_target_flash_recovery(autosave hp50g 1701)
+```
+
+Choose an unused library number from 769 through 1791. The build produces
+`autosave-recovery.hp` alongside the application. Keep this pair together.
+Start with a disposable emulator image. If you use ARMToolbox, install it
+**first**, with the first user bank free. On both tested ROMs, installing
+ARMToolbox in the last bank prevented the application from starting. The
+Port 1 resident launcher can run independently of ARMToolbox.
+
+Install the recovery library in Port 2, restart Stock and call
+`hpclang_port2_enroll()` once from the application. This reserves a
+blank area of about 8–12 KiB in addition to the library. An occupied slot
+returns `EEXIST`, even after a successful enrollment. The write path checks the
+installed library and reservation independently. A different build may require
+a different library. Keep the enrolled library and reservation in place.
+
+Use the ordinary backup and inactive library APIs. An enrolled create or
+replacement can free a run of deleted records at the end of a bank if a direct
+write runs out of space. It leaves live records in place, needs a 4 KiB scratch
+buffer and can refuse a referenced region with `EBUSY`. An unknown mapping or
+a run of bytes resembling a native pointer can also prevent reclamation.
+Scattered gaps and the banks holding the recovery service are excluded.
+Handle `ENOSPC` even if some records were deleted. Before starting a reclaim,
+the service checks that Stock reports enough free RAM for a copy of the
+recovery library plus 4 KiB. If that check fails with `ENOMEM`, free some RAM
+and retry.
+
+On restart, the library's configuration program can finish an interrupted
+erase or replacement. After a repair Stock restarts once to rebuild the
+library list. Stock must have enough free RAM to run recovery. The user's
+`STARTUP` remains available. Read the saved value again after interruption
+before deciding whether to retry. These tests use the original ROMs in
+emulation. Physical Flash timing and recovery on real hardware remain unverified.
+
+### Find a classic Stock library
 
 On HP48gII, HP49g+ and HP50g, `hpclang_library_query(number)` returns flags
 for a 12-bit library number. Check for `-1` before testing
