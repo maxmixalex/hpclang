@@ -61,10 +61,9 @@ mask. On HP49g+ and HP50g the current ARMToolbox launcher supports replacing
 a self-contained Port 1 note from an earlier launch. The independent editor
 can restore a Port 1 note while its own image occupies that port.
 HP49g+/HP50g Stock Port 2 supports backup creation and transactional
-replacement when reported by the capability query. These operations consume
-erased tail space; logically deleted records do not reclaim space, and a full
-port returns `ENOSPC`. This does not provide automatic power-on recovery or
-compaction. The example preserves the editable note when an operation fails.
+replacement. The default build consumes erased tail space. A full port
+returns `ENOSPC` even if it contains deleted records. The example preserves
+the editable note on failure.
 
 Host tests cover operation selection and rejected writes for all three port
 indices using simulated service capabilities. The `notebook-backup` Stock fixture creates a backup, restores it after
@@ -73,8 +72,33 @@ retains the primary note and that the removed backup can no longer be read.
 HP48gII exercises Port 0. HP49g+ and HP50g use distinct texts under the same
 backup name in Ports 0, 1 and 2, checking that each restore reads its own port.
 The UI fixture separately checks primary persistence and pixels,
-including all three HP39g+ launches with the model-specific build;
-this example does not establish completion of M8.6.
+including all three HP39g+ launches with the model-specific build.
+
+### Optional Port 2 recovery in emulation
+
+For HP49g+ or HP50g, add `-DHPCLANG_NOTEBOOK_RECOVERY_ID=1701` to the
+model-specific CMake configuration below. Choose an unused library number
+from 769 through 1791. Start with a disposable Stock 2.15 emulator image.
+
+1. For the ordinary launcher, install ARMToolbox first with space in the
+   first user bank. The independent version runs from Port 1 without it.
+2. Transfer the matching `notebook-recovery.hp` or
+   `notebook_port1-recovery.hp` to HOME. Store the library in Port 2 using
+   `2 STO`, then restart Stock. Both targets share the same library when
+   built with the same model, number and SDK.
+3. Launch the editor, enter a note and activate **Port 2 backup**. The
+   first changed backup requests a reservation of about 8–12 KiB. Loading,
+   restoring and repeating identical text skip this step.
+4. On a full port, a changed backup can reuse a deleted tail while keeping
+   live objects in place. Leave the library and reservation installed. If
+   interrupted, let Stock finish restarting and use **Port 2 restore** to
+   check which value survived.
+
+`Port 2 recovery unavailable` means the matching installation could not be
+found. `Port 2 recovery blocked` can indicate an earlier configuration
+program or a live reference. Keep the current edit and use a different
+destination if automatic recovery cannot proceed. Scattered gaps may still
+leave the port full. The default downloadable bundles omit this option.
 
 ## Build resources
 
@@ -231,7 +255,7 @@ if you need to save a backup on Port 1.
 3. Run `HOME 'NBUSER' RCL CKCOPY EVAL` to open the editor. Save a note, exit
    with ON and repeat the command to reopen it with the caller's stack preserved.
 
-On HP49g+ and HP50g Stock 2.15, the bundled independent editor requests nine aligned
+On HP49g+ and HP50g Stock 2.15, the default independent editor requests nine aligned
 RAM pages for writable data and page tables. The launcher tries one KOS block
 first, then smaller blocks if allocation or alignment requires it. In the
 fresh-ROM emulator tests, Save and reopen each used 40,980 bytes of KOS heap
@@ -241,6 +265,8 @@ additional Port 1 space, with padding determined by its installation offset.
 For a customized editor, the packager accepts up to 20 KiB of HPC1 static data.
 The writable mapping starts at 32 KiB and grows in 4 KiB pages to leave at least
 24 KiB beyond static data for startup, the stack and the application heap.
+The optional recovery build reserves one additional 4 KiB page for a sector
+buffer during backup. Its writable mapping starts at 36 KiB.
 Larger builds require more free calculator RAM at launch. The separate
 low-memory regression uses a 20 KiB mapping.
 

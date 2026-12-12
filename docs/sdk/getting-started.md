@@ -385,6 +385,12 @@ place. Repeating it returns `ENOENT`. The same occupied slot cannot be enrolled
 again. Use an application built without the recovery helper for ordinary
 append-only writes after retirement.
 
+To try this with the installed Notebook example, add
+`-DHPCLANG_NOTEBOOK_RECOVERY_ID=1701` to its HP49g+ or HP50g configuration.
+Use the matching `notebook-recovery.hp` or `notebook_port1-recovery.hp` from
+that build. Follow the installation order above. The first changed **Port 2
+backup** requests enrollment. Normal downloads leave this option disabled.
+
 ### Find a classic Stock library
 
 On HP48gII, HP49g+ and HP50g, `hpclang_library_query(number)` returns flags

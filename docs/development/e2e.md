@@ -183,6 +183,16 @@ value again, relaunches via ARMToolbox, checks the same placement as an
 uninterrupted save and reads the new value. Only disposable emulator images
 change.
 
+The same build enables the installed Notebook example with library 1701.
+Both launchers must produce the same library as the recovery fixture. In
+independent copies of the installation, keyboard events enter `2` and
+activate **Port 2 backup**. Stock then starts with all user tails occupied.
+It recalls the first value before the editor backs up `0`. Tests compare
+all Flash bytes, the catalog and the old HOME copy, then read the new value
+through Stock after restart. The Port 1 launcher reserves an extra 4 KiB page
+when recovery is selected. At 32 KiB the editor enrolled successfully but ran
+out of heap before writing the first note.
+
 `tools/e2e-runtime-plan.py` validates the registry before building. Each entry
 requires `mode` and boolean `keyboard`, with optional `verifier`, `contexts`
 (`direct`/`stock`), `families` and `build` (`universal`/`model`). Defaults preserve
