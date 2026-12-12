@@ -578,6 +578,20 @@ static void test_discovery(void)
     assert(hpclang_port_library_attach(3, 123) == -1 && errno == EINVAL);
     assert(hpclang_port_library_attach(1, 123) == -1 && errno == ENOSYS);
     assert(hpclang_port_library_attach(2, 123) == -1 && errno == ENOTSUP);
+
+    /* A normal launch with writable Port 0 must still reject both missing
+     * ports on HP48gII, including requests through a runtime port number. */
+    bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC;
+    assert(!hpclang_port_query(0, &info) && (info.available & HPCLANG_PORT_CREATE_BACKUP));
+    for (uint32_t port = 1; port <= 3; ++port) {
+        int expected = port == 3 ? EINVAL : ENOSYS;
+        errno = 0;
+        assert(hpclang_port_backup_create(port, NULL, 0, &library) == -1 && errno == expected);
+        errno = 0;
+        assert(hpclang_port_backup_replace(port, NULL, 0, &library) == -1 && errno == expected);
+        errno = 0;
+        assert(hpclang_port_backup_remove(port, NULL, 0) == -1 && errno == expected);
+    }
     device.model = boot.model = HPCLANG_MODEL_HP50G;
     device.family = HPCLANG_FAMILY_HP4950;
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC;

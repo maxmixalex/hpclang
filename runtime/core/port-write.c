@@ -32,7 +32,13 @@ static int snapshot_read(void *context, uint32_t offset, uint8_t *value)
 static int mutation_result(int result);
 static int flash_result(int result);
 
-static int writable_port(uint32_t port)
+/* Keep the family check visible to size-optimized callers. Otherwise a
+ * dynamic port number can retain the entire Port 1 relocation path in a
+ * Port 0-only HP48gII build even though validation rejects that path. */
+#ifdef HPCLANG_COMPILED_MODEL
+__attribute__((always_inline))
+#endif
+static inline int writable_port(uint32_t port)
 {
     if (port > 2) {
         errno = EINVAL;
