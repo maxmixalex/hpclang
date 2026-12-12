@@ -813,18 +813,20 @@ endforeach()
                     )
                 transfers = (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
             if model in ("hp49gplus", "hp50g"):
-                installer = Path("port1/port1_install-launchers")
-                outputs.update(
-                    (
-                        Path("notebook_port1.hpc"),
-                        Path("port1/port1_install.hpc"),
-                        installer / f"{model}.hp",
-                        installer / "memory.json",
+                outputs.add(Path("notebook_port1.hpc"))
+                for target in ("port1_install", "port1_native"):
+                    installer = Path(f"port1/{target}-launchers")
+                    outputs.update(
+                        (
+                            Path(f"port1/{target}.hpc"),
+                            installer / f"{model}.hp",
+                            installer / "memory.json",
+                        )
                     )
-                )
+                    for directory in (selected, repeated):
+                        if {p.stem for p in (directory / installer).glob("*.hp")} != {model}:
+                            raise AssertionError(f"{model}: unexpected {target} launchers")
                 for directory in (selected, repeated):
-                    if {p.stem for p in (directory / installer).glob("*.hp")} != {model}:
-                        raise AssertionError(f"{model}: unexpected Port 1 installer launchers")
                     run(
                         "cmake",
                         "--build",
