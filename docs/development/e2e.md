@@ -189,8 +189,11 @@ uninterrupted save and reads the new value.
 A second full image places a live backup at each bank end. Stock must read
 the previous note before saving over deleted history. The harness checks
 the entire Flash after compaction, interrupts publication and the first
-erase separately, then lets Stock run the user's STARTUP. It must read the
-old note before publication and the new note after publication. Only the
+erase separately, then restarts Stock. Library 1702 logs entry to CONFIG
+and recalls the note after recovery library 1701. The test checks that this
+happens once on the first restart. Both that read and the user's STARTUP
+must see the old note before publication and the new note after publication.
+An earlier CONFIG blocks the operation before the first write. Only the
 disposable emulator images change.
 
 The same build enables the installed Notebook example with library 1701.
@@ -848,8 +851,11 @@ HOME wrapper target and bank selector, then compares the catalog and HOME
 entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
 
-The `port-library` startup test uses the public C API to import three library
-files and store one per port on HP49g+ and HP50g. Each CONFIG program stores
+The `port-library` startup test puts a Port 0 message library above an older
+backup on HP49g+ and HP50g. Registration must block resizing and deleting
+that backup. After unregistering, the program grows, shrinks and removes
+the backup, comparing the library bytes after each move. It then uses the
+public C API to import three library files and store one per port. Each CONFIG program stores
 `"done"` in its own HOME variable and attaches its library. Before reset, the
 caller sees all three original markers, its stack, catalog and HOME bindings.
 Stock then runs the programs on startup. A separate reset without the application

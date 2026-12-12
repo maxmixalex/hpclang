@@ -522,13 +522,20 @@ name or inactive library ID gives `ENOENT`. Registered or attached
 libraries give `EBUSY`.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
-data library when earlier library records can stay in place. Use
+data library. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
 changing its title. An empty library or a string-message library may include a
 configuration program containing inline characters, strings, reals or complex numbers.
 Both standard and extended precision are supported for reals and complex numbers. The SDK can
 replace or remove these inactive libraries without executing the program. Check the port
 capabilities first, including when launching from Port 0.
+
+Resizing or deleting an older Port 0 backup or library can move newer records.
+On HP49g+ and HP50g, a supported Stock launch can move a self-contained data
+library if its ID is inactive and nothing refers to it. Expect `EBUSY` for a
+registered or attached ID, even in another port, or a known live reference.
+Unsupported layouts and library movement on HP48gII give `ENOTSUP`.
+A same-size replacement leaves the newer records in place.
 
 Check for `HPCLANG_PORT_REMOVE_LIBRARY` before calling
 `hpclang_port_library_remove(2, id)` to remove a stored Flash library. A registered
