@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from run import transfer
 from verify import home_string, nibbles, require
 from call_roots import attachment_records, catalog_records, verify_bindings
-from stock_caller import occupied, snapshot, verify_stack
+from stock_caller import attachment_bindings, occupied, snapshot, verify_stack
 
 
 E2E = Path(__file__).resolve().parents[1]
@@ -26,11 +26,7 @@ PROGRAM = r"""\{171} "HPCP1" 0. IF 'XYZP1' RCL PrRUN THEN 1 STO 1023. ATTACH ELS
 
 
 def other_bindings(read):
-    # Growing the catalog can move RAM wrappers. Compare their contents.
-    def table(field):
-        return read(field, 15) if field >= 0x80000 else field
-
-    return [(n, table(a), table(b)) for n, a, b in attachment_records(read) if n != 1023]
+    return attachment_bindings(read, exclude=(1023,))
 
 
 def install_commands(step, native):

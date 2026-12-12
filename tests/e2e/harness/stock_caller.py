@@ -1,7 +1,7 @@
 """Inspect the suspended Stock caller around an HP49g+ or HP50g application."""
 
 from verify import native_words, require, require_stock_pc
-from call_roots import port1_word
+from call_roots import attachment_records, port1_word
 
 
 def snapshot(state, flash):
@@ -9,6 +9,14 @@ def snapshot(state, flash):
     require((state / "flash").read_bytes() == flash, "Application changed Flash")
     ram = (state / "sram").read_bytes()
     return native_words(ram, flash), ram[0x20000:0x40000]
+
+
+def attachment_bindings(read, exclude=()):
+    # Growing the catalog can move RAM wrappers. Compare their contents.
+    def table(field):
+        return read(field, 15) if field >= 0x80000 else field
+
+    return [(n, table(a), table(b)) for n, a, b in attachment_records(read) if n not in exclude]
 
 
 def occupied(bank):
