@@ -456,11 +456,13 @@ to move data safely. Check for
 means the C heap cannot fit the plan. `ENOSPC` means Stock lacks space for
 the change.
 
-For a first installation on HP49g+ or HP50g, see
-`examples/port1-install/README.md` in the installed SDK. The C application
-checks for conflicts and prepares the library on the stack. After C exits,
-the supplied UserRPL program asks Stock to store, register and attach the
-library. Check the Stock result separately from the C exit status.
+For a complete example, build `examples/port1-install` from the installed
+SDK for HP49g+ or HP50g. The `port1_native` launcher stores library 1023,
+registers it and attaches it to HOME from C. It reports each partial result
+on the stack and can resume with the same library file. The smaller
+`port1_install` launcher prepares the file for a UserRPL program that runs
+`STO` and `ATTACH` after C exits. Follow the matching instructions in the
+example's README.
 
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by

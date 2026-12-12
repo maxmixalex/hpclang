@@ -1,10 +1,9 @@
 # Install a Port 1 library on HP49g+ or HP50g
 
 This example installs library 1023, titled `X`, with one message and no
-commands or configuration program. A C application prepares the library.
-After `PrRUN` returns, the calculator's UserRPL program stores, registers and
-attaches it. Registration and attachment happen **after C exits**. The return
-value of `main` only describes preparation.
+commands or configuration program. Choose one of the two launchers. The
+native example stores, registers and attaches the library in C. The smaller
+UserRPL example hands the last two commands to the calculator.
 
 ## Build and transfer
 
@@ -18,13 +17,44 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel \
 cmake --build build
 ```
 
-Use a calculator with ARMToolbox library 275 installed and `PrRUN` available.
+Use Stock 2.15 with ARMToolbox library 275 installed and `PrRUN` available.
+Choose the file named after your model. In both examples, checking Port 2 for
+conflicts can finish an interrupted Flash write.
+
+## Install directly from C
+
+Transfer `build/port1_native-launchers/hp49gplus.hp` or
+`build/port1_native-launchers/hp50g.hp` in binary mode to an unused name
+such as `XYZP1` in HOME. In RPN mode, run
+
+```text
+HOME 'XYZP1' RCL PrRUN
+```
+
+The example leaves a status string above your previous stack entries.
+
+| Status | Meaning |
+| --- | --- |
+| `Installed` | Library 1023 is stored, registered and attached to HOME. |
+| `Already attached` | This exact copy is already active. |
+| `Check library 1023` | A copy conflicts or the catalog or port could not be verified. Inspect the existing library before proceeding. |
+| `Port 1 unavailable` | The current launch lacks a required Port 1 operation. |
+| `Not stored` | The application could not create the record. Check free space. |
+| `Stored only` | The library was stored, but registration failed. |
+| `Registered only` | The library is registered, but attachment failed. |
+
+The three operations commit separately. Fix the problem and run the same
+installer again. It resumes only if the Port 1 file matches byte for byte,
+no other port holds that number and any registration points to this copy.
+It never replaces another library. If there is too little memory to push
+a status string, check the result below before retrying.
+
+## Install through UserRPL
+
 Transfer `build/port1_install-launchers/hp49gplus.hp` or
 `build/port1_install-launchers/hp50g.hp` in binary mode to HOME under the
 unused name `XYZP1`. If you choose another name, change the quoted name in
 the program below. The application includes the library file.
-
-## Run from HOME
 
 In RPN mode, select HOME. Enter this UserRPL program and press EVAL.
 
@@ -40,8 +70,7 @@ In RPN mode, select HOME. Enter this UserRPL program and press EVAL.
 The program puts a marker and a real zero above the caller's stack. C checks
 both values and looks for 1023 in the catalog, HOME and all three ports. A
 stored copy can exist without a catalog entry. Any conflict or lookup error
-stops preparation. Reading Port 2 can trigger recovery of an earlier interrupted
-Flash write.
+stops preparation.
 
 C validates the embedded transfer file, replaces the marker with the library,
 then sets the flag to real one. UserRPL consumes the flag. With a zero it drops
@@ -67,7 +96,6 @@ Message lookup checks registration. To exercise attachment separately, run
 `1023. DETACH` and then `1023. ATTACH` for the copy you installed. Detaching
 leaves the library in Port 1.
 
-The two Stock commands can fail separately. If `STO` fails, execution stops
+In the UserRPL example the two Stock commands can fail separately. If `STO` fails, execution stops
 before `ATTACH`. If `ATTACH` fails after storage, check which copy is registered
-before retrying attachment. Running the installer again skips an existing
-library and leaves it in place.
+before retrying attachment. The UserRPL example skips any existing library.

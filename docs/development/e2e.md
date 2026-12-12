@@ -839,6 +839,18 @@ entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
 Execution of library configuration code remains open.
 
+The `port-library` job runs both installer examples. The native variant
+starts with the occupied port after the first launch and calls the C create,
+register and attach functions. The UserRPL variant runs `1 STO` and `1023. ATTACH` after
+C returns. Both must preserve the caller's stack, previous Port 1 records,
+Port 0 and Flash, resolve the expected message and skip a repeat install.
+Only Stock's `STO` can add other previously stored libraries to the catalog.
+The native case also detaches 1023 in Stock and reruns the installer to
+restore the HOME attachment without appending another copy. The final
+lifecycle state contains deliberately unresolved references. In that state
+the native installer must report `Stored only`, preserving the original
+catalog and HOME bindings. The UserRPL example completes through Stock.
+
 The detach case accepts library 275 in Flash or Port 1. For the Port 1
 fixture, store the same ARMToolbox library in Port 1 on a clean ROM and
 warm-start Stock to rebuild its catalog. The probe validates each ERAM HOME
