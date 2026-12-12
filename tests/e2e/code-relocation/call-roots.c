@@ -240,12 +240,14 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
     if (probe_read_word(io, home + 5, 3, &count))
         return -1;
     unsigned matches = 0;
+    uint32_t original_slot = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t slot = home + 8 + 13 * i, id;
         if (probe_read_word(io, slot, 3, &id))
             return -1;
         if (id == 275) {
             ++matches;
+            original_slot = slot;
             if (probe_read_word(io, slot + 3, 5, fields) ||
                 probe_read_word(io, slot + 8, 5, fields + 1))
                 return -1;
@@ -279,8 +281,9 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
     /* Prove HOME now owns the new wrappers, not the original cached pointers. */
     uint32_t value;
     if (probe_read_word(io, 0x80711, 5, &value) || value != home ||
-        probe_read_word(io, home + 8 + 13 * (count - 1) + 3, 5, &value) || value != bottom ||
-        probe_read_word(io, home + 8 + 13 * (count - 1) + 8, 5, &value) || value != bottom + 15)
+        probe_read_word(io, original_slot, 3, &value) || value != 275 ||
+        probe_read_word(io, original_slot + 3, 5, &value) || value != bottom ||
+        probe_read_word(io, original_slot + 8, 5, &value) || value != bottom + 15)
         goto done;
     for (unsigned i = 0; i < 2; ++i) {
         struct rejected_removal probe = {io, 0};

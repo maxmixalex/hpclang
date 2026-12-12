@@ -1,5 +1,6 @@
 """Run controlled direct-call continuations through the standard Stock launcher."""
 
+from bisect import insort
 import json
 import struct
 
@@ -13,6 +14,7 @@ CASES = {
     "native-new-message": b"",
     "native-port0-attach": b"\5",
     "native-port1-user": b"",
+    "native-port1-user-attach": b"\5",
     "native-port1-message": b"",
     "native-port1-attach": b"\5",
     "native-missing-message": b"\0",
@@ -195,13 +197,18 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
     original_ids = [before(0x86120 + 16 * i, 3) for i in range(before(0x8611D, 3))]
     original_records = catalog_records(before)
     original_attachments = attachment_records(before)
+    home_ids = [row[0] for row in original_attachments]
+    if home_ids != sorted(set(home_ids)):
+        raise ValueError("Expected Stock HOME attachments in increasing library number order")
     if sum(record[0] == 275 for record in original_attachments) != 1:
         raise ValueError("Call-root fixture requires one genuine library-275 attachment")
     if 123 in original_ids:
         raise ValueError("Call-root fixture requires an unregistered library 123")
     results = []
     for name, encoding in CASES.items():
-        user = name == "native-port1-user"
+        stock_user_attach = name == "native-port1-user"
+        sdk_user_attach = name == "native-port1-user-attach"
+        user = stock_user_attach or sdk_user_attach
         number = 1023 if user else 123
         banked = name.startswith("native-port1-")
         program = "CALLBANK" if banked else "CALLROOT"
@@ -247,8 +254,13 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 selector=before(0x26C39),
                 number=number,
             )
-            if any(row[0] == number for row in attachment_records(registered)):
-                raise ValueError("The SDK registration already attached the user library")
+            initial_rows = attachment_records(registered)
+            if initial_rows != sorted(initial_rows):
+                raise ValueError("The SDK did not preserve Stock HOME attachment order")
+            user_rows = [row for row in initial_rows if row[0] == number]
+            expected_rows = [(number, 0, before(0x806E9) + 16)] if sdk_user_attach else []
+            if user_rows != expected_rows:
+                raise ValueError("Unexpected user library attachment after the SDK call")
         if registered_message or name == "native-missing-message":
             transfer(
                 args,
@@ -262,7 +274,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     f"IFERR #{number:X}01h DOERR THEN ERRM 'NEWMSG' STO END",
                     *(
                         [f"IFERR {number}. ATTACH THEN DROP ERRM ELSE \"OK\" END 'ATTRESULT' STO"]
-                        if user or name == "native-port1-message"
+                        if stock_user_attach or name == "native-port1-message"
                         else []
                     ),
                 ],
@@ -382,6 +394,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             "native-new-message",
             "native-port0-attach",
             "native-port1-user",
+            "native-port1-user-attach",
             "native-port1-message",
             "native-port1-attach",
             "native-missing-message",
@@ -439,17 +452,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
         else:
             verify_bindings(original_records, read, removed=removed)
         expected_attachments = [
-            record
-            for record in original_attachments
-            if name
-            not in (
-                "native-detach",
-                "native-reattach",
-                "native-cache",
-                "native-cache-lookup",
-                "native-cache-message",
-            )
-            or record[0] != 275
+            record for record in original_attachments if name != "native-detach" or record[0] != 275
         ]
         if not removed:
             cache_start = 0x86120 + 16 * len(original_ids)
@@ -466,13 +469,6 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 (number, relocated(first), relocated(second))
                 for number, first, second in expected_attachments
             ]
-        if name in (
-            "native-reattach",
-            "native-cache",
-            "native-cache-lookup",
-            "native-cache-message",
-        ):
-            expected_attachments += [record for record in original_attachments if record[0] == 275]
         if name in ("native-cache-lookup", "native-cache-message"):
             original = next(r for r in original_attachments if r[0] == 275)
             current = next(r for r in attachment_records(read) if r[0] == 275)
@@ -488,7 +484,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     or read(new + 10) != before(old + 10)
                 ):
                     raise ValueError("New wrapper differs from original table/switch identity")
-            expected_attachments[-1] = current
+            expected_attachments[expected_attachments.index(original)] = current
             if name == "native-cache-lookup":
                 verify_cache_lookup_program(read)
             else:
@@ -497,26 +493,26 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             binding = next(record for record in catalog_records(read) if record[0] == 123)
             if binding[2] or not 0x80000 <= binding[1] < 0x100000:
                 raise ValueError("Expected a direct Port 0 catalog binding")
-            expected_attachments.append((123, 0, binding[1] + 8 + 15))
-        if name == "native-port1-attach":
+            insort(expected_attachments, (123, 0, binding[1] + 8 + 15))
+        if name == "native-port1-attach" or sdk_user_attach:
             wrapper = before(0x806E9) + 16
-            header = next(record[1] for record in catalog_records(read) if record[0] == 123)
-            # Fixture 123 has no hash table. Its message offset is fifteen nibbles.
+            header = next(record[1] for record in catalog_records(read) if record[0] == number)
+            # Both fixtures have no hash table and a fifteen-nibble message offset.
             if (read(wrapper), read(wrapper + 5), read(wrapper + 10)) != (
                 0x2BAA,
                 header + 8 + 15,
                 before(0x26C39),
             ):
                 raise ValueError("HOME message wrapper does not refer to the Port 1 message table")
-            expected_attachments.append((123, 0, wrapper))
+            insort(expected_attachments, (number, 0, wrapper))
         if (
             name == "native-port1-message"
             and home_string(read, b"ATTRESULT") != b"Bad Argument Value"
         ):
             raise ValueError("Unexpected Stock ATTACH outcome for library 123")
-        if user:
-            if bank != registered_ram[0x20000:0x40000]:
-                raise ValueError("Stock ATTACH modified the Port 1 library storage")
+        if user and bank != registered_ram[0x20000:0x40000]:
+            raise ValueError("Stock modified the Port 1 library storage")
+        if stock_user_attach:
             if home_string(read, b"ATTRESULT") != b"OK":
                 raise ValueError("Stock refused the registered Port 1 user library")
             row = next(row for row in attachment_records(read) if row[0] == number)
@@ -528,8 +524,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 != (0x2BAA, header + 8 + 15, before(0x26C39))
             ):
                 raise ValueError("Stock did not bind the registered Port 1 message table")
-            expected_attachments.append(row)
-            expected_attachments.sort(key=lambda entry: entry[0])
+            insort(expected_attachments, row)
         if attachment_records(read) != expected_attachments:
             raise ValueError("Native call did not preserve the expected HOME attachments")
         if registered_message or name == "native-missing-message":
@@ -557,12 +552,17 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             ram = (snapshot / "sram").read_bytes()
             flash = (snapshot / "flash").read_bytes()
             after = native_words(ram, flash)
+            if home_string(after, b"DETRESULT") != b"OK":
+                raise ValueError("Stock refused to detach the Port 1 user library")
+            # Stock may report success but leave an out-of-order attachment in HOME.
+            detached_rows = attachment_records(after)
+            if any(row[0] == number for row in detached_rows):
+                raise ValueError("Stock DETACH returned OK but left the user library attached")
             if (
                 flash != original_flash
                 or ram[0x20000:0x40000] != bank
-                or home_string(after, b"DETRESULT") != b"OK"
                 or catalog_records(after) != catalog_records(registered)
-                or attachment_records(after) != attachment_records(registered)
+                or detached_rows != [row for row in initial_rows if row[0] != number]
             ):
                 raise ValueError("Stock DETACH did not restore the registration-only state")
         if name == "native-detach":
@@ -629,6 +629,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                     "native-new-message",
                     "native-port0-attach",
                     "native-port1-user",
+                    "native-port1-user-attach",
                     "native-port1-message",
                     "native-port1-attach",
                     "native-missing-message",
@@ -644,7 +645,9 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 new_library_message=registered_message,
                 missing_library_message=name == "native-missing-message",
                 home_detached=name == "native-detach",
-                stock_attached_user_library=user,
+                stock_attached_user_library=stock_user_attach,
+                sdk_attached_user_library=sdk_user_attach,
+                stock_detached_user_library=user,
                 stock_reattached=name == "native-detach",
                 cache_roundtrip=name == "native-cache",
                 cache_lookup=name == "native-cache-lookup",

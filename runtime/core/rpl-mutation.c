@@ -2248,6 +2248,9 @@ static int home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number
         return result;
     if (count > (RPL_MAIN_END - home - 8) / 13)
         return HPCLANG_RPL_MUTATION_MALFORMED;
+    /* Stock can report a successful DETACH without finding an entry placed
+     * after a higher library number. Open the gap in native lookup order. */
+    uint32_t insertion = count;
     int exists = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t at = home + 8 + 13 * i, id, ignored;
@@ -2259,12 +2262,14 @@ static int home_attach(const struct hpclang_rpl_mutation_io *io, uint32_t number
         if (result)
             return result;
         exists |= id == number;
+        if (id > number && insertion == count)
+            insertion = i;
     }
     if (exists)
         return HPCLANG_RPL_MUTATION_EXISTS;
     if (count == 0xfffu)
         return HPCLANG_RPL_MUTATION_NOSPACE;
-    uint32_t body = home + 8 + 13 * count;
+    uint32_t body = home + 8 + 13 * insertion;
     struct userob_shift_geometry geometry;
     struct directory_patch_plan directories;
     result = plan_userob_shift(io, body, 13, &geometry, &directories, NULL, 0);

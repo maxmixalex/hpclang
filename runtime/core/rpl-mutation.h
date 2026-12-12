@@ -333,7 +333,7 @@ extern "C"
     int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_io *io,
                                                  uint32_t position, int32_t delta);
 
-    /* Internal HOME attachment: append a 13-nibble record, moving the earlier
+    /* Insert a 13-nibble HOME record in library-number order, moving the earlier
      * HOME/stack prefix downward while leaving directory objects fixed. Both
      * pointer fields are caller-proven native references in the current mapping
      * (zero is allowed), translated if their target moves. Caller proves library

@@ -3597,6 +3597,29 @@ static void test_port1_attach_cached(void)
 static void test_home_attach(void)
 {
     uint32_t successful_writes = 0;
+    /* Native DETACH looks up by ID. Exercise every insertion gap, including
+     * a middle entry followed by an existing reference to the moved HOME. */
+    for (unsigned gap = 0; gap <= 3; ++gap) {
+        struct hpclang_rpl_mutation_io io = setup_home_attachments(3);
+        uint32_t number = 5 + gap * 10;
+        uint32_t port = get_word(0x80716, 5), body = 0x90048 + 3 * 13;
+        uint8_t before[160];
+        assert(port - 0x90000 < sizeof before);
+        memcpy(before, memory + 0x90000, port - 0x90000);
+        assert(!hpclang_rpl_mutation_home_attach(&io, number, 0, 0x94000));
+        uint32_t home = get_word(USEROB, 5);
+        assert(home == 0x90033 && get_word(home + 5, 3) == 4);
+        for (unsigned i = 0; i < 4; ++i) {
+            uint32_t slot = home + 8 + 13 * i;
+            uint32_t id = i == gap ? number : 10 * (i + (i < gap));
+            assert(get_word(slot, 3) == id);
+            assert(get_word(slot + 3, 5) == (i == gap ? 0 : home));
+            assert(get_word(slot + 8, 5) == (i == gap ? 0x94000 : 0x93000));
+        }
+        assert(!memcmp(before + body - 0x90000, memory + body, port - body));
+        assert(!hpclang_rpl_mutation_home_detach(&io, number));
+        assert(!memcmp(before, memory + 0x90000, port - 0x90000));
+    }
     for (unsigned count = 0; count <= 3; ++count) {
         struct hpclang_rpl_mutation_io io = setup_home_attachments(count);
         uint32_t body = 0x90048 + 13 * count, port = get_word(0x80716, 5);
