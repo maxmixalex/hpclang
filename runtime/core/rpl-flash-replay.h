@@ -223,6 +223,15 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
                                              uint32_t target, const uint32_t *slots, uint32_t count,
                                              uint8_t *scratch, uint32_t capacity);
 
+/* Startup for a trusted, one-use binding. The installed command owns the
+ * decoded batch and all its reserved slots. The first READY journal commits
+ * the request. An erased first status returns NOT_FOUND without touching the
+ * target or filling a partial body. A partial first status requires explicit
+ * cleanup by the owner. The binding alone never starts a new transaction. */
+int hpclang_rpl_flash_resume_published_batch(const struct hpclang_rpl_flash_replay_io *io,
+                                             const struct hpclang_rpl_flash_batch *batch,
+                                             uint8_t *scratch, uint32_t capacity);
+
 /* Complete an authorized reclamation from any phase, including unpublished
  * journal bodies. The caller must have retained exclusive ownership of the
  * ordered donor records since planning, and the target until retirement, and

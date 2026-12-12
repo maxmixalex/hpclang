@@ -1038,6 +1038,42 @@ int hpclang_rpl_flash_replay_reclaim_sectors(const struct hpclang_rpl_flash_repl
     return replay_checked_sectors(io, slots, count, scratch, capacity);
 }
 
+int hpclang_rpl_flash_resume_published_batch(const struct hpclang_rpl_flash_replay_io *io,
+                                             const struct hpclang_rpl_flash_batch *batch,
+                                             uint8_t *scratch, uint32_t capacity)
+{
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    if (!io || !io->flash.read16 || !batch || !batch->count ||
+        batch->count > HPCLANG_RPL_FLASH_BATCH_MAX || !scratch ||
+        capacity < HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES)
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint32_t target = batch->append_slot & ~(sector - 1u);
+    uint32_t first = batch->journals[0];
+    if (!hpclang_rpl_flash_sector_bounds(io->flash.first, io->flash.end, first, target))
+        return HPCLANG_RPL_FLASH_INVALID;
+    uint8_t status;
+    if (!load_bytes(&io->flash, first, &status, 1))
+        return HPCLANG_RPL_FLASH_FAILED;
+    if (status == 0xffu)
+        return HPCLANG_RPL_FLASH_NOT_FOUND;
+    if (status & ~0x7eu)
+        return HPCLANG_RPL_FLASH_DIRTY;
+    if (status != 0x7eu) {
+        /* Retirement can only follow a fully staged batch. Do not fill in
+         * blank later slots when the first record has already been closed. */
+        uint32_t last = batch->journals[batch->count - 1];
+        uint8_t final;
+        if (last < io->flash.first || last >= io->flash.end)
+            return HPCLANG_RPL_FLASH_INVALID;
+        if (!load_bytes(&io->flash, last, &final, 1))
+            return HPCLANG_RPL_FLASH_FAILED;
+        if (final & ~0x7eu)
+            return HPCLANG_RPL_FLASH_DIRTY;
+    }
+    return hpclang_rpl_flash_complete_reclaim_sectors(io, target, batch->journals, batch->count,
+                                                      scratch, capacity);
+}
+
 int hpclang_rpl_flash_complete_reclaim_sectors(const struct hpclang_rpl_flash_replay_io *io,
                                                uint32_t target, const uint32_t *slots,
                                                uint32_t count, uint8_t *scratch, uint32_t capacity)

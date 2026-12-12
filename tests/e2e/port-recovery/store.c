@@ -236,12 +236,12 @@ int hpclang_installation_reclaim_batch(const struct hpclang_rpl_flash_io *source
     const struct hpclang_rpl_flash_replay_io replay = {io, erase_owned};
     owned_first = target;
     owned_end = target + batch.count * HPCLANG_RPL_FLASH_SECTOR_BYTES;
-    int result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, batch.journals,
-                                                            batch.count, scratch, sizeof scratch);
+    int result = hpclang_rpl_flash_resume_published_batch(&replay, &batch, scratch, sizeof scratch);
+    if (result == HPCLANG_RPL_FLASH_NOT_FOUND)
+        return HPCLANG_RPL_FLASH_WRITTEN;
     if (!result) {
         uint32_t operations = storage_result[1];
-        result = hpclang_rpl_flash_complete_reclaim_sectors(&replay, target, batch.journals,
-                                                            batch.count, scratch, sizeof scratch);
+        result = hpclang_rpl_flash_resume_published_batch(&replay, &batch, scratch, sizeof scratch);
         if (!result && storage_result[1] != operations)
             result = HPCLANG_RPL_FLASH_DIRTY;
     }
