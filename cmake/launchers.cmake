@@ -1,8 +1,8 @@
 # Package an application through the production ARMToolbox bootstrap.
 function(hpclang_target_launchers target)
-    cmake_parse_arguments(PARSE_ARGV 1 launcher "" "MIN_RW_BYTES;MAX_RW_BYTES" "MODELS")
+    cmake_parse_arguments(PARSE_ARGV 1 launcher "" "MIN_RW_BYTES;MAX_RW_BYTES;APLET_NAME" "MODELS")
     if(launcher_UNPARSED_ARGUMENTS OR launcher_KEYWORDS_MISSING_VALUES)
-        message(FATAL_ERROR "hpclang_target_launchers expects MODELS, MIN_RW_BYTES and/or MAX_RW_BYTES")
+        message(FATAL_ERROR "hpclang_target_launchers expects MODELS, MIN_RW_BYTES, MAX_RW_BYTES or APLET_NAME")
     endif()
     if(NOT TARGET ${target}_hpc)
         message(FATAL_ERROR "Create ${target} with hpclang_add_application first")
@@ -61,6 +61,20 @@ function(hpclang_target_launchers target)
             "${HPCLANG_ROOT}/tools/armtoolbox-wrap.py" "${launcher_args_file}" ${bootstrap_sources}
         VERBATIM)
     add_custom_target(${target}_launchers ALL DEPENDS ${outputs})
+
+    # Only projects that declare an Aplet name opt in to this shortcut.
+    # Keep normal launcher builds independent of historical assets.
+    if(DEFINED launcher_APLET_NAME)
+        set(HP39_APLET_ASSETS "${HP39_APLET_ASSETS}" CACHE PATH "Prepared HPGCC39 data directory")
+        if(HP39_APLET_ASSETS)
+            foreach(model IN ITEMS hp39gplus hp39gs hp40gs)
+                if(model IN_LIST launcher_MODELS)
+                    hpclang_target_aplet(${target} MODEL ${model}
+                        NAME "${launcher_APLET_NAME}" ASSETS "${HP39_APLET_ASSETS}")
+                endif()
+            endforeach()
+        endif()
+    endif()
 endfunction()
 
 # Historical code and calculator assets are caller-supplied dependencies.
