@@ -354,9 +354,8 @@ jobs:
     name: Stock / ${{ matrix.suite.mode }} / ${{ matrix.model.target }}
     needs: [build, x50ng, stock-assets]
     runs-on: ubuntu-24.04
-    # Code relocation includes 14 independent native call/catalog launches;
-    # a passing HP50g job took nearly 25 minutes including setup.
-    # Each relocation case transfers and runs a fresh program on the original ROM.
+    # Code relocation runs 20 independent call and catalog cases in groups
+    # of up to three, with sequential Stock relaunches inside each case.
     timeout-minutes: ${{ matrix.suite.mode == 'code-relocation' && 60 || 25 }}
     strategy:
       fail-fast: false
