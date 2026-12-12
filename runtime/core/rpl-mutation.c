@@ -1312,14 +1312,47 @@ struct object_reference_scan
     hpclang_rpl_reference_visit_fn visit;
     hpclang_rpl_reference_dependency_fn dependency;
     void *context;
+    /* Span and mutation results share numeric values. Preserve the source of a
+     * failure while the low-level visitors propagate callback errors verbatim. */
+    int span_result;
 };
 
 static int visit_payload_references(void *context, uint32_t address, uint32_t length)
 {
     struct object_reference_scan *scan = context;
-    return hpclang_rpl_reference_visit_guarded_objects(
+    scan->span_result = hpclang_rpl_reference_visit_guarded_objects(
         &scan->reader, address, length, scan->workspace, scan->capacity, scan->budget, scan->visit,
         scan->dependency, scan->context);
+    return scan->span_result;
+}
+
+static int visit_home_temp_cache(const struct hpclang_rpl_mutation_io *io,
+                                 struct object_reference_scan *scan)
+{
+    if (!io_ready(io) || !scan->workspace || !scan->capacity || !scan->budget || !scan->visit ||
+        !scan->dependency)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    struct guarded_root_scan guard = {io, scan->dependency, scan->context, 0};
+    const struct hpclang_rpl_reader guarded = {guarded_root_read, &guard};
+    uint32_t home;
+    int result = hpclang_rpl_store_home_object(&guarded, &home);
+    if (result)
+        return guard.error ? guard.error : store_result_to_mutation(result);
+    scan->reader = (struct hpclang_rpl_reader){io->read_nibble, io->context};
+    const struct hpclang_rpl_reference_node root = {home, 0x100000u - home, 0};
+    scan->span_result = hpclang_rpl_reference_visit_guarded_nested(
+        &scan->reader, &root, scan->workspace, scan->capacity, scan->budget, scan->visit,
+        scan->dependency, scan->context);
+    if (scan->span_result)
+        return scan->span_result;
+    struct hpclang_rpl_mutation_io observed = *io;
+    observed.read_nibble = guarded_root_read;
+    observed.write_nibble = guarded_root_write;
+    observed.context = &guard;
+    result = hpclang_rpl_mutation_visit_temp(&observed, visit_payload_references, scan);
+    if (!result)
+        result = hpclang_rpl_mutation_visit_cache(&observed, visit_payload_references, scan);
+    return guard.error ? guard.error : result;
 }
 
 int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation_io *io,
@@ -1329,41 +1362,32 @@ int hpclang_rpl_mutation_visit_home_temp_cache(const struct hpclang_rpl_mutation
                                                hpclang_rpl_reference_dependency_fn dependency,
                                                void *context)
 {
-    if (!io_ready(io) || !workspace || !capacity || !budget || !visit || !dependency)
-        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
-    struct guarded_root_scan guard = {io, dependency, context, 0};
-    const struct hpclang_rpl_reader guarded = {guarded_root_read, &guard};
-    uint32_t home;
-    int result = hpclang_rpl_store_home_object(&guarded, &home);
-    if (result)
-        return guard.error ? guard.error : store_result_to_mutation(result);
-    struct object_reference_scan scan = {
-        {io->read_nibble, io->context}, workspace, capacity, budget, visit, dependency, context};
-    const struct hpclang_rpl_reference_node root = {home, 0x100000u - home, 0};
-    result = hpclang_rpl_reference_visit_guarded_nested(&scan.reader, &root, workspace, capacity,
-                                                        budget, visit, dependency, context);
-    if (result)
-        return result;
-    struct hpclang_rpl_mutation_io observed = *io;
-    observed.read_nibble = guarded_root_read;
-    observed.write_nibble = guarded_root_write;
-    observed.context = &guard;
-    result = hpclang_rpl_mutation_visit_temp(&observed, visit_payload_references, &scan);
-    if (!result)
-        result = hpclang_rpl_mutation_visit_cache(&observed, visit_payload_references, &scan);
-    return guard.error ? guard.error : result;
+    struct object_reference_scan scan = {.workspace = workspace,
+                                         .capacity = capacity,
+                                         .budget = budget,
+                                         .visit = visit,
+                                         .dependency = dependency,
+                                         .context = context};
+    return visit_home_temp_cache(io, &scan);
 }
 
 static int collect_shift_root(void *context, enum hpclang_rpl_root_source source, uint32_t slot,
                               uint32_t value)
 {
-    /* Guard every traversal read. The commit pass already enumerates the roots
-     * and merges any identical object edit before writing its field once. */
-    (void)context;
-    (void)source;
-    (void)slot;
-    (void)value;
-    return 0;
+    /* The commit pass repairs ordinary roots. A catalog switch can execute
+     * even when no HOME attachment or cache object refers to it. */
+    if (source != HPCLANG_RPL_ROOT_LIBRARY_SWITCH)
+        return 0;
+    struct object_reference_scan *objects = context;
+    const struct hpclang_rpl_reference edge = {HPCLANG_RPL_REFERENCE_EXECUTION, slot, value, 0, 0};
+    objects->span_result = objects->visit(objects->context, &edge);
+    return objects->span_result;
+}
+
+static int guard_shift_root_read(void *context, uint32_t address, uint8_t value)
+{
+    struct object_reference_scan *objects = context;
+    return objects->dependency(objects->context, address, value);
 }
 
 static int collect_shift_edge(void *context, const struct hpclang_rpl_reference *edge)
@@ -1384,12 +1408,11 @@ static int guard_shift_read(void *context, uint32_t address, uint8_t value)
     return hpclang_rpl_reference_guards_observe(&scan->guards, 1, address, value);
 }
 
-int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
-                                           struct hpclang_rpl_ram_shift_scan *scan,
-                                           struct hpclang_rpl_reference_node *workspace,
-                                           uint32_t capacity, uint32_t budget)
+static int collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
+                             struct hpclang_rpl_ram_shift_scan *scan,
+                             struct object_reference_scan *objects)
 {
-    if (!scan || !workspace || !capacity || !budget)
+    if (!scan || !objects->workspace || !objects->capacity || !objects->budget)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     int result = read_word(io, RPL_RSKTOP, 5, &scan->end);
     if (result)
@@ -1398,12 +1421,24 @@ int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io 
         (int64_t)scan->first + scan->delta < RPL_MAIN_FIRST ||
         (int64_t)scan->end + scan->delta > RPL_MAIN_END)
         return HPCLANG_RPL_MUTATION_MALFORMED;
-    result =
-        hpclang_rpl_mutation_visit_guarded_roots(io, collect_shift_root, guard_shift_read, scan);
+    objects->visit = collect_shift_edge;
+    objects->dependency = guard_shift_read;
+    objects->context = scan;
+    result = hpclang_rpl_mutation_visit_guarded_roots(io, collect_shift_root, guard_shift_root_read,
+                                                      objects);
     if (result)
         return result;
-    return hpclang_rpl_mutation_visit_home_temp_cache(io, workspace, capacity, budget,
-                                                      collect_shift_edge, guard_shift_read, scan);
+    return visit_home_temp_cache(io, objects);
+}
+
+int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
+                                           struct hpclang_rpl_ram_shift_scan *scan,
+                                           struct hpclang_rpl_reference_node *workspace,
+                                           uint32_t capacity, uint32_t budget)
+{
+    struct object_reference_scan objects = {
+        .workspace = workspace, .capacity = capacity, .budget = budget};
+    return collect_ram_shift(io, scan, &objects);
 }
 
 void hpclang_rpl_mutation_free_ram_repairs(struct hpclang_rpl_catalog_repairs *repairs)
@@ -1420,6 +1455,8 @@ static int read_ram_repair(void *context, uint32_t mapping, uint32_t at, uint8_t
     const struct hpclang_rpl_mutation_io *io = context;
     return mapping == 1 && io->read_nibble(io->context, at, value);
 }
+
+static int object_span_result_to_mutation(int result);
 
 int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io, uint32_t first,
                                           int32_t delta, hpclang_rpl_reference_visit_fn resolve,
@@ -1454,10 +1491,15 @@ int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *
             .first = first, .delta = delta, .resolve = resolve, .resolve_context = context};
         hpclang_rpl_reference_edits_begin(&scan.edits, edits, edit_capacity);
         hpclang_rpl_reference_guards_begin(&scan.guards, guards, guard_capacity);
-        result = hpclang_rpl_mutation_collect_ram_shift(io, &scan, workspace, nodes, 10000);
+        struct object_reference_scan objects = {
+            .workspace = workspace, .capacity = nodes, .budget = 10000};
+        result = collect_ram_shift(io, &scan, &objects);
+        if (objects.span_result || scan.guards.error)
+            result = object_span_result_to_mutation(result);
         if (!result) {
             const struct hpclang_rpl_reference_reader reader = {read_ram_repair, (void *)io};
-            result = hpclang_rpl_reference_edits_validate(&reader, edits, scan.edits.count);
+            result = object_span_result_to_mutation(
+                hpclang_rpl_reference_edits_validate(&reader, edits, scan.edits.count));
         }
         if (!result) {
             *repairs = (struct hpclang_rpl_catalog_repairs){.main_mapping = 1,
