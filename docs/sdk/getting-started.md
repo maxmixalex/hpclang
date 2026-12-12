@@ -110,7 +110,9 @@ plus `hello_c-launchers/` and `hello_cpp-launchers/` with all six model launcher
 For HP39g+, HP39gs or HP40gs, [prepare the Aplet assets](#package-an-hp39-aplet)
 and add `-DHP39_APLET_ASSETS=/path/to/prepared-hpgcc39/data` when configuring.
 The default build then also produces `hello_c-aplet/<model>/` and
-`hello_cpp-aplet/<model>/`. Transfer one complete folder for your calculator.
+`hello_cpp-aplet/<model>/`. Transfer one complete folder for your calculator. When you run the example,
+look for **Hello C** or **Hello C++** for about two seconds. The calculator
+then returns to the original system automatically.
 
 HPC1 is the common application format, not a calculator transfer file. A
 model-specific build uses the same format but is not portable to another model.
@@ -135,9 +137,8 @@ HP48gII/HP49g+/HP50g use the wrapped object with the corresponding installed
 ARMToolbox library. HP39g+/HP39gs/HP40gs need an additional Aplet envelope;
 the `.hp` file is an intermediate input, not a directly installable Aplet.
 `hpclang_target_aplet` creates that envelope when supplied with the prepared
-historical Aplet resources described below. The small examples
-draw a greeting and return immediately; they are build examples, not interactive
-applications or calculator execution acceptance tests.
+historical Aplet resources described below. For a first interactive program,
+try the keyboard-driven counter in `examples/declarative-ui-cpp`.
 
 The installed `examples/hpgcc-timer` directory demonstrates the supported
 historical `hpsys.h` timing calls with an ordinary external CMake application.
