@@ -40,10 +40,8 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
         const uint32_t edit = HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
                               HPCLANG_PORT_REPLACE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY;
         const uint32_t attach = HPCLANG_PORT_ATTACH_LIBRARY | HPCLANG_PORT_DETACH_LIBRARY;
-        result.implemented = reads | create;
-        if (port != 1)
-            result.implemented |= edit;
-        else
+        result.implemented = reads | create | edit;
+        if (port == 1)
             result.implemented |= HPCLANG_PORT_EDIT_NEW_RECORDS;
         result.implemented |= port == 2 ? HPCLANG_PORT_RECOVER : attach;
         const uint32_t catalog = HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
@@ -62,8 +60,11 @@ int hpclang_port_query(uint32_t port, struct hpclang_port_info *info)
                 if ((bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC ||
                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V4 ||
                      bounds->magic == HPCLANG_RPL_BOUNDS_MAGIC_V5) &&
-                    bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES)
+                    bounds->port1_limit <= HPCLANG_RPL_PORT1_NIBBLES) {
                     result.available |= create | HPCLANG_PORT_EDIT_NEW_RECORDS;
+                    if (hpclang_launch_execution_pc(boot))
+                        result.available |= edit;
+                }
             }
             if ((result.available & catalog) && !hpclang_launch_execution_pc(boot))
                 result.available &= ~catalog;

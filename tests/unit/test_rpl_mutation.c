@@ -3330,17 +3330,17 @@ static void test_toolbox_objects(void)
     const uint32_t at = 0x83007;
     struct hpclang_rpl_reference edge = opaque_object(at, 0x2a4e, 14);
     put_word(at + 10, 4, 0x75e6);
-    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    assert(!hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc));
     memory[at + 13] ^= 1;
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
 
     /* A known CODE length at an odd address still needs an exact digest.
      * Read the final nibble but leave the next object's first nibble alone. */
     edge = opaque_object(at, 0x2dcc, 973);
     rejected_read = at + edge.extent;
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     --rejected_read;
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNAVAILABLE);
     rejected_read = UINT32_MAX;
 
     put_word(TEMPTOP - 5, 5, at - 6);
@@ -3348,31 +3348,36 @@ static void test_toolbox_objects(void)
     put_word(at + 798, 5, 804);
     edge = opaque_object(at, 0x2a4e, 798);
     put_word(0x8078e, 5, at);
-    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    assert(!hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc));
     put_word(0x8078e, 5, at + 1);
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
 
     edge = opaque_object(at, 0x2a4e, 50);
     const uint32_t fields[] = {0x0fc00000, 0x08040000, 0x10000, 0x08040000, 0x001596fc};
     for (unsigned i = 0; i < 5; ++i)
         put_word(at + 10 + 8 * i, 8, fields[i]);
     /* The descriptor must occupy its entire TEMP allocation. */
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     put_word(TEMPTOP, 5, at + 55);
     put_word(at + 50, 5, 56);
-    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    assert(!hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc));
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x15973c) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    put_word(at + 42, 8, 0x15973c);
+    assert(!hpclang_rpl_toolbox_object(&io, &edge, 0x15973c));
+    put_word(at + 42, 8, fields[4]);
     put_word(at + 10, 8, 0x01c00000);
-    assert(!hpclang_rpl_toolbox_object(&io, &edge));
+    assert(!hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc));
     for (unsigned i = 0; i < 5; ++i) {
         memory[at + 10 + 8 * i] ^= 1;
-        assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+        assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
         memory[at + 10 + 8 * i] ^= 1;
     }
     rejected_read = at + 50;
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNAVAILABLE);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNAVAILABLE);
     rejected_read = UINT32_MAX;
     edge.kind = HPCLANG_RPL_REFERENCE_EXECUTION;
-    assert(hpclang_rpl_toolbox_object(&io, &edge) == HPCLANG_RPL_SPAN_UNSUPPORTED);
+    assert(hpclang_rpl_toolbox_object(&io, &edge, 0x1596fc) == HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(!writes);
 }
 

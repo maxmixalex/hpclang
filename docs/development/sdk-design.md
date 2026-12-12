@@ -1217,6 +1217,18 @@ binding after checking the port and attachment state. Port 1 can reserve
 affected references before writing. A failed commit with partial changes
 stops the runtime because the suspended Stock state may no longer be usable.
 
+Port 1 replacement and removal can also edit existing self-contained
+records on a launch with a writable ERAM boundary and a saved execution PC.
+The runtime suspends interrupts through validation and publication. It
+checks the displaced interval against the native roots, saved CPU, stack,
+catalog, HOME, TEMP, cache and all three ports. The Flash walk includes
+payloads retained by PURGE. The three factory libraries and ARMToolbox 275
+are verified separately, so records stored before ARMToolbox installation
+are checked individually. The verified slot determines the physical entry
+address in the launch descriptor. A changed program or unknown reference
+can prevent the edit. An edit of an older record never grants ownership
+of the following records.
+
 For Port 1, `HPCLANG_PORT_EDIT_NEW_RECORDS` uses the lifetime of a new
 allocation. Stock stays suspended while hpclang appends records at the free
 end of ERAM. A pair of offsets in application BSS tracks the contiguous

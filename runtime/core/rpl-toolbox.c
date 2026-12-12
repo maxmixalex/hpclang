@@ -84,7 +84,8 @@ static int check_code(const struct hpclang_rpl_mutation_io *io, uint32_t at, uin
     return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
 
-static int check_descriptor(const struct hpclang_rpl_mutation_io *io, uint32_t at)
+static int check_descriptor(const struct hpclang_rpl_mutation_io *io, uint32_t at,
+                            uint32_t toolbox_entry)
 {
     /* V3 PrLNK has already consumed these ARM values. The descriptor's
      * Saturn object address, when live, remains a separate launcher root.
@@ -98,12 +99,13 @@ static int check_descriptor(const struct hpclang_rpl_mutation_io *io, uint32_t a
     uint32_t request = fields[0], base = fields[1], nibbles = fields[2];
     if ((request != 0x01c00000 && request != 0x0fc00000) || base != fields[3] || (base & 3) ||
         base < 0x08000000 || base >= 0x08080000 || !nibbles || (nibbles & 1) ||
-        nibbles / 2 > 0x08080000 - base || fields[4] != 0x001596fc)
+        nibbles / 2 > 0x08080000 - base || !toolbox_entry || fields[4] != toolbox_entry)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     return 0;
 }
 
-static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles)
+static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, uint32_t nibbles,
+                        uint32_t toolbox_entry)
 {
     uint32_t value;
     if (nibbles == 14) {
@@ -125,7 +127,7 @@ static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, u
     if (value != nibbles)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
     if (nibbles == 50)
-        return check_descriptor(io, at);
+        return check_descriptor(io, at, toolbox_entry);
 
     /* Native GC preserves the contents of the leeway scratch buffer. Its
      * SYSUPD root moves with the allocation and is repaired by the caller. */
@@ -136,7 +138,7 @@ static int check_binary(const struct hpclang_rpl_mutation_io *io, uint32_t at, u
 }
 
 int hpclang_rpl_toolbox_object(const struct hpclang_rpl_mutation_io *io,
-                               const struct hpclang_rpl_reference *edge)
+                               const struct hpclang_rpl_reference *edge, uint32_t toolbox_entry)
 {
     if (!io || !io->read_nibble || !edge)
         return HPCLANG_RPL_SPAN_UNAVAILABLE;
@@ -156,5 +158,6 @@ int hpclang_rpl_toolbox_object(const struct hpclang_rpl_mutation_io *io,
         return result;
     if (prologue != edge->auxiliary || length != nibbles - 5)
         return HPCLANG_RPL_SPAN_UNSUPPORTED;
-    return prologue == 0x2dcc ? check_code(io, at, nibbles) : check_binary(io, at, nibbles);
+    return prologue == 0x2dcc ? check_code(io, at, nibbles)
+                              : check_binary(io, at, nibbles, toolbox_entry);
 }

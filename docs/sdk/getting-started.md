@@ -370,8 +370,9 @@ On HP49g+ and HP50g, check `HPCLANG_PORT_REGISTER_LIBRARY` in the port’s
 available flags before calling `hpclang_port_library_register(port, id)`.
 It adds the stored Port 0 or Port 1 copy to the running system’s catalog.
 It leaves configuration code untouched. An occupied ID gives `EEXIST`.
-Finish editing new Port 1 records first. Registration writes main RAM,
-which ends the opportunity to edit those new records in this launch.
+Finish edits to that library before registering it. A registered library
+cannot be replaced or removed. Registration also ends the fast path for
+editing newly appended Port 1 records.
 
 Use `hpclang_port_library_attach(port, id)` to attach a registered RAM copy
 to HOME when the port advertises `HPCLANG_PORT_ATTACH_LIBRARY`. Port 1
@@ -408,20 +409,24 @@ A changed record needs erased space for the replacement and its 44-byte journal.
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.
 
-On HP49g+ and HP50g, check `hpclang_port_query(1, &info)` for
-`info.available & HPCLANG_PORT_EDIT_NEW_RECORDS`. During a single launch
-you can replace or remove a self-contained backup or inactive data library
-you just created in Port 1. For example, append two string backups, change
-the length of the first and remove it. The second keeps its value.
-Complete these edits before writing to the calculator stack, HOME, Port 0
-or Flash. Returning to Stock or adding a record with unclassified references
-also ends this access. A clean Port 2 read leaves it intact.
+On HP49g+ and HP50g, call `hpclang_port_query(1, &info)` and check the
+operation in `info.available`. For example, `HPCLANG_PORT_REPLACE_BACKUP`
+lets you replace a self-contained Port 1 backup saved by Stock or by an
+earlier launch. The remove flag and the two library edit flags work the
+same way for backups and inactive data libraries. A size change moves the
+following records, so a reference to a later record can also give `EBUSY`.
+If the runtime cannot establish what an object or program references, it
+leaves the records unchanged and returns `ENOTSUP`.
 
-Known references to a record that would change or move give `EBUSY`.
-Older records and unclassified Port 1 contents can still give `ENOTSUP`.
-Replacing an inactive library with identical bytes needs no write. Both
-replace and remove report `ENOENT` for a missing inactive ID and `EBUSY`
-for a registered or attached ID. The general edit capability bits stay clear.
+If only `HPCLANG_PORT_EDIT_NEW_RECORDS` is available for edits, finish
+editing new self-contained backups and inactive data libraries during
+the launch that appended them. Do this before writing to the calculator
+stack, HOME, Port 0 or Flash, or appending a record with unclassified
+references. A clean Port 2 read leaves this access intact.
+
+An identical replacement needs no allocation in the port. A missing
+name or inactive library ID gives `ENOENT`. Registered or attached
+libraries give `EBUSY`.
 
 On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactive
 data library when earlier library records can stay in place. Use

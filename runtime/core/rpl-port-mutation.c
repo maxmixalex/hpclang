@@ -282,7 +282,7 @@ static int port1_edit(const struct hpclang_rpl_mutation_io *io, uint32_t limit, 
     if (io->port1_tail && io->port1_tail->end == old_end &&
         io->port1_tail->first <= target.address && io->port1_tail->first < new_end)
         next = (struct hpclang_rpl_port1_tail){io->port1_tail->first, new_end};
-    if (io->port1_tail && io->port1_tail->end != old_end && !coverage)
+    if (io->port1_tail && io->port1_tail->end && io->port1_tail->end != old_end && !coverage)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (target.span != old_end) {
         int overlap = hpclang_rpl_port1_record_overlap(&reader, target.address, invalid_end);

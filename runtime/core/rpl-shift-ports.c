@@ -8,6 +8,7 @@ struct port_scan
 {
     const struct hpclang_rpl_reader *reader;
     uint32_t first, end;
+    uint32_t toolbox_entry;
     int unresolved;
 };
 
@@ -30,23 +31,31 @@ static int read_field(const struct hpclang_rpl_reader *reader, uint32_t at, unsi
 enum
 {
     first_slot = 0x20a,
-    stock_bytes = 0x19828
+    factory_bytes = 0x17d70,
+    toolbox_bytes = 0x1ab8,
+    toolbox_entry_offset = 0x1887
+};
+
+struct flash_slice
+{
+    const struct hpclang_rpl_reader *reader;
+    uint32_t first;
 };
 
 static int stock_bytes_read(void *context, uint32_t offset, uint8_t *bytes, uint32_t length)
 {
+    const struct flash_slice *slice = context;
     for (unsigned i = 0; i < length; ++i) {
         uint32_t value;
-        if (read_field(context, first_slot + 2u * (offset + i), 2, &value))
+        if (read_field(slice->reader, slice->first + 2u * (offset + i), 2, &value))
             return HPCLANG_RPL_SPAN_UNAVAILABLE;
         bytes[i] = (uint8_t)value;
     }
     return 0;
 }
 
-/* The reviewed HP49g+/50g factory libraries 226, 227, 229 and ARMToolbox
- * 275 occupy Flash bytes [0x140105,0x15992d), including all slot headers.
- * A different prefix goes through the ordinary record checks. */
+/* These three Stock libraries (226, 227, 229) precede the user's
+ * records. ARMToolbox can be installed later, at a different slot. */
 static int flash_start(struct hpclang_rpl_reader *reader, unsigned bank, uint32_t *start)
 {
     uint32_t header;
@@ -58,16 +67,38 @@ static int flash_start(struct hpclang_rpl_reader *reader, unsigned bank, uint32_
     *start = first_slot;
     if (bank)
         return 0;
-    static const uint8_t expected[32] = {0x9a, 0x94, 0x4c, 0xa4, 0x5f, 0x06, 0xb4, 0x00,
-                                         0x6a, 0xf3, 0x14, 0xad, 0xc2, 0x11, 0xec, 0x67,
-                                         0x0f, 0xf1, 0x3c, 0x4a, 0xc6, 0x1a, 0xe6, 0x2a,
-                                         0xbd, 0xb1, 0x7b, 0xd9, 0xe4, 0x0b, 0x64, 0x44};
+    static const uint8_t expected[32] = {0x8a, 0x55, 0x98, 0xa7, 0x2d, 0xe6, 0xb3, 0x9d,
+                                         0x3e, 0x38, 0xf5, 0x7e, 0x7a, 0xf1, 0xb9, 0xd5,
+                                         0x00, 0x59, 0x42, 0xca, 0xb3, 0x81, 0x7f, 0xb4,
+                                         0xf5, 0x90, 0x9d, 0x90, 0x19, 0x03, 0x87, 0x6e};
     uint8_t digest[32];
-    if (hpclang_rpl_rom_digest(stock_bytes_read, reader, stock_bytes, digest))
+    struct flash_slice prefix = {reader, first_slot};
+    if (hpclang_rpl_rom_digest(stock_bytes_read, &prefix, factory_bytes, digest))
         return HPCLANG_RPL_MUTATION_IO;
     if (!memcmp(digest, expected, sizeof digest))
-        *start += 2u * stock_bytes;
+        *start += 2u * factory_bytes;
     return 0;
+}
+
+/* Match the complete live slot, including status and length. Retain the
+ * physical address of the reviewed ARM entry for the PrLNK descriptor. */
+static int match_toolbox(struct port_scan *scan, unsigned bank, uint32_t slot)
+{
+    static const uint8_t expected[32] = {0x62, 0x5b, 0xb7, 0x70, 0x95, 0x2f, 0x86, 0xd3,
+                                         0xce, 0x05, 0xad, 0x09, 0xed, 0x2f, 0xd0, 0x7c,
+                                         0x08, 0x8f, 0xeb, 0x0e, 0x66, 0x12, 0x6e, 0x9d,
+                                         0xfb, 0x45, 0x30, 0xf4, 0x86, 0x40, 0x43, 0x67};
+    uint8_t digest[32];
+    struct flash_slice body = {scan->reader, slot};
+    if (hpclang_rpl_rom_digest(stock_bytes_read, &body, toolbox_bytes, digest))
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (memcmp(digest, expected, sizeof digest))
+        return 0;
+    if (scan->toolbox_entry)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    scan->toolbox_entry =
+        0x140000u + bank * 0x20000u + (slot - 0x40000u) / 2u + toolbox_entry_offset;
+    return 1;
 }
 
 static int check_edge(void *context, const struct hpclang_rpl_reference *edge)
@@ -110,23 +141,30 @@ static int check_program(void *context, enum hpclang_rpl_library_reference_kind 
 }
 
 static int check_chain(const struct hpclang_rpl_reader *reader,
-                       struct hpclang_rpl_port_cursor cursor, int flash, struct port_scan *scan)
+                       struct hpclang_rpl_port_cursor cursor, int bank, struct port_scan *scan)
 {
     struct hpclang_rpl_port_entry entry;
     scan->reader = reader;
     for (;;) {
-        uint32_t before = cursor.address;
-        int result = flash ? hpclang_rpl_flash_next(reader, &cursor, &entry)
-                           : hpclang_rpl_port_next(reader, &cursor, &entry);
+        uint32_t slot = cursor.address;
+        int result = bank >= 0 ? hpclang_rpl_flash_next_retained(reader, &cursor, &entry)
+                               : hpclang_rpl_port_next(reader, &cursor, &entry);
         if (result < 0)
             return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
                                                           : HPCLANG_RPL_MUTATION_UNSUPPORTED;
-        /* A skipped tombstone can retain a referenced payload. */
-        if (flash && (result ? entry.address != before + 8u : cursor.address != before))
-            scan->unresolved = 1;
         if (!result)
             return 0;
         if (entry.prologue == 0x2b40u) {
+            if (bank >= 0 && entry.library_number == 275 && !(slot & 1u) &&
+                cursor.address - slot == 2u * toolbox_bytes) {
+                result = match_toolbox(scan, (unsigned)bank, slot);
+                if (result == 1)
+                    continue;
+                if (result < 0)
+                    return result == HPCLANG_RPL_SPAN_UNAVAILABLE
+                               ? HPCLANG_RPL_MUTATION_IO
+                               : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+            }
             result = hpclang_rpl_library_data_movable(reader, &entry);
             if (result == 1)
                 continue;
@@ -144,10 +182,43 @@ static int check_chain(const struct hpclang_rpl_reader *reader,
     }
 }
 
-int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint32_t first,
-                                  int32_t delta)
+static int check_ports(const struct hpclang_rpl_reader *ram, uint32_t port, struct port_scan scan,
+                       uint32_t *toolbox_entry)
 {
-    if (!io || !io->read_nibble)
+    int result = check_chain(ram, (struct hpclang_rpl_port_cursor){port, 0x100000u, 0}, -1, &scan);
+    if (result)
+        return result;
+
+    /* Parse all banked records at their Saturn addresses, including nested
+     * directory entries whose traversal needs a separate HOME identity. */
+    struct hpclang_rpl_reader source;
+    struct hpclang_rpl_banked_backup_view view = {&source, 0x40000u, 0, 0x40000u};
+    const struct hpclang_rpl_reader banked = {hpclang_rpl_banked_backup_read, &view};
+    if (!hpclang_rpl_stock_port1_reader(&source))
+        return HPCLANG_RPL_MUTATION_IO;
+    result =
+        check_chain(&banked, (struct hpclang_rpl_port_cursor){0x40000u, 0x80000u, 0}, -1, &scan);
+    for (unsigned bank = 0; !result && bank < HPCLANG_RPL_PORT2_BANKS; ++bank) {
+        if (!hpclang_rpl_stock_port2_reader(bank, &source))
+            return HPCLANG_RPL_MUTATION_IO;
+        uint32_t start;
+        result = flash_start(&source, bank, &start);
+        if (!result)
+            result = check_chain(&banked,
+                                 (struct hpclang_rpl_port_cursor){0x40000u + start, 0x80000u, 0},
+                                 (int)bank, &scan);
+    }
+    if (!result && scan.unresolved)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    if (!result)
+        *toolbox_entry = scan.toolbox_entry;
+    return result;
+}
+
+int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                  int32_t delta, uint32_t *toolbox_entry)
+{
+    if (!io || !io->read_nibble || !toolbox_entry)
         return HPCLANG_RPL_MUTATION_UNAVAILABLE;
     const struct hpclang_rpl_reader ram = {io->read_nibble, io->context};
     struct port_scan scan = {.first = first};
@@ -162,27 +233,20 @@ int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint
         return HPCLANG_RPL_MUTATION_MALFORMED;
     if (delta < 0)
         scan.first = (uint32_t)((int64_t)first + delta);
-    result = check_chain(&ram, (struct hpclang_rpl_port_cursor){port, 0x100000u, 0}, 0, &scan);
+    return check_ports(&ram, port, scan, toolbox_entry);
+}
+
+int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint32_t first,
+                                 uint32_t end, uint32_t *toolbox_entry)
+{
+    if (!io || !io->read_nibble || !toolbox_entry)
+        return HPCLANG_RPL_MUTATION_UNAVAILABLE;
+    const struct hpclang_rpl_reader ram = {io->read_nibble, io->context};
+    uint32_t port;
+    int result = read_field(&ram, 0x80716u, 5, &port);
     if (result)
         return result;
-
-    /* Parse all banked records at their Saturn addresses, including nested
-     * directory entries whose traversal needs a separate HOME identity. */
-    struct hpclang_rpl_reader source;
-    struct hpclang_rpl_banked_backup_view view = {&source, 0x40000u, 0, 0x40000u};
-    const struct hpclang_rpl_reader banked = {hpclang_rpl_banked_backup_read, &view};
-    if (!hpclang_rpl_stock_port1_reader(&source))
-        return HPCLANG_RPL_MUTATION_IO;
-    result =
-        check_chain(&banked, (struct hpclang_rpl_port_cursor){0x40000u, 0x80000u, 0}, 0, &scan);
-    for (unsigned bank = 0; !result && bank < HPCLANG_RPL_PORT2_BANKS; ++bank) {
-        if (!hpclang_rpl_stock_port2_reader(bank, &source))
-            return HPCLANG_RPL_MUTATION_IO;
-        uint32_t start;
-        result = flash_start(&source, bank, &start);
-        if (!result)
-            result = check_chain(
-                &banked, (struct hpclang_rpl_port_cursor){0x40000u + start, 0x80000u, 0}, 1, &scan);
-    }
-    return !result && scan.unresolved ? HPCLANG_RPL_MUTATION_UNSUPPORTED : result;
+    if (first < 0x40000u || first >= end || end > 0x80000u || port < 0x80000u || port > 0xffffbu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    return check_ports(&ram, port, (struct port_scan){.first = first, .end = end}, toolbox_entry);
 }

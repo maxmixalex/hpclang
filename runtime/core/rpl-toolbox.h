@@ -5,9 +5,10 @@
 
 /* Classify a complete OPAQUE object for a RAM catalog/cache shift on the
  * reviewed HP49g+/HP50g Stock and Launcher V3 path. Returns a span result.
+ * toolbox_entry is the verified physical PrLNK code address, or zero.
  * The caller keeps the mapping and all observed contents stable through
  * commit and separately handles execution roots, bank switches and edits. */
 int hpclang_rpl_toolbox_object(const struct hpclang_rpl_mutation_io *io,
-                               const struct hpclang_rpl_reference *edge);
+                               const struct hpclang_rpl_reference *edge, uint32_t toolbox_entry);
 
 #endif

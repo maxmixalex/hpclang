@@ -312,8 +312,8 @@ static void fixture(void)
 static void format_empty_flash(void);
 
 /* A reference in the final Flash bank must veto both an insertion and
- * removing the slot itself. Clearing just the status byte leaves an
- * unclassified payload, so neither case permits a RAM write. */
+ * removing the slot itself. Clearing just the status byte leaves the
+ * reference intact, so neither case permits a RAM write. */
 static void check_catalog_pin(uint32_t port, int removing)
 {
     const struct hpclang_rpl_reader reader = {mapped_read, NULL};
@@ -331,7 +331,7 @@ static void check_catalog_pin(uint32_t port, int removing)
     reject_next_write = 1;
     assert(operation(port, 123) == -1 && errno == EBUSY);
     flash[5][0x20a] = flash[5][0x20b] = 0;
-    assert(operation(port, 123) == -1 && errno == ENOTSUP);
+    assert(operation(port, 123) == -1 && errno == EBUSY);
     assert(reject_next_write && !irq_locked && !qualification.active);
     reject_next_write = 0;
     format_empty_flash();
@@ -524,6 +524,8 @@ static void test_discovery(void)
                                                .user_limit = 0xb0000u,
                                                .port1_limit = 0};
     const uint32_t catalog = HPCLANG_PORT_REGISTER_LIBRARY | HPCLANG_PORT_UNREGISTER_LIBRARY;
+    const uint32_t edits = HPCLANG_PORT_REPLACE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
+                           HPCLANG_PORT_REPLACE_LIBRARY | HPCLANG_PORT_REMOVE_LIBRARY;
     uint32_t reads = HPCLANG_PORT_ENUMERATE | HPCLANG_PORT_READ_BACKUP | HPCLANG_PORT_READ_LIBRARY;
     for (uint32_t model = HPCLANG_MODEL_HP39GPLUS; model <= HPCLANG_MODEL_HP50G; ++model) {
         device.model = boot.model = model;
@@ -548,7 +550,8 @@ static void test_discovery(void)
                 assert(info.medium == port + HPCLANG_PORT_MAIN_RAM);
             boot.saturn_state = 1;
             assert(hpclang_port_query(port, &info) == 0);
-            assert(info.available == (info.implemented & ~catalog));
+            assert((info.implemented & edits) == (present ? edits : 0));
+            assert(info.available == (info.implemented & ~(catalog | (port == 1 ? edits : 0))));
             if (present && port == 2)
                 assert(info.available ==
                        (reads | HPCLANG_PORT_CREATE_BACKUP | HPCLANG_PORT_REMOVE_BACKUP |
@@ -582,10 +585,10 @@ static void test_discovery(void)
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
     assert(hpclang_port_query(0, &info) == 0 && info.available == (info.implemented & ~catalog));
     bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V5;
-    assert(!hpclang_port_query(1, &info) && !(info.available & catalog));
+    assert(!hpclang_port_query(1, &info) && !(info.available & (catalog | edits)));
     uint32_t pc = 0x86120;
     bounds.execution_pc = &pc;
-    assert(!hpclang_port_query(1, &info) && (info.available & catalog) == catalog);
+    assert(!hpclang_port_query(1, &info) && info.available == info.implemented);
     assert(hpclang_port_query(1, &info) == 0 && (info.available & HPCLANG_PORT_CREATE_BACKUP));
     assert(hpclang_port_query(0, &info) == 0 && info.available == info.implemented);
     bounds.port1_limit = HPCLANG_RPL_PORT1_NIBBLES + 1;
@@ -923,7 +926,7 @@ static void test_maximum_flash_backup(void)
     hpclang_object_release(value);
 }
 
-static void test_port1_new_records(void)
+static void port1_edit_fixture(void)
 {
     fixture();
     device.family = HPCLANG_FAMILY_HP4950;
@@ -938,6 +941,12 @@ static void test_port1_new_records(void)
     put_word(0x806f3, 0x86125);
     put_word(0x806f8, 0x89000);
     put_word(0x806fd, 0x89005);
+    hpclang_rpl_stock_port1_tail = (struct hpclang_rpl_port1_tail){0};
+}
+
+static void test_port1_new_records(void)
+{
+    port1_edit_fixture();
     const uint8_t *a = (const uint8_t *)"A", *b = (const uint8_t *)"B";
     struct hpclang_object *short_value, *long_value;
     assert(!hpclang_object_create_character('a', &short_value));
@@ -988,6 +997,59 @@ static void test_port1_new_records(void)
     assert(hpclang_port_backup_remove(1, c, 1) == -1 && errno == ENOTSUP);
     hpclang_object_release(short_value);
     hpclang_object_release(long_value);
+    port2_available = 0;
+}
+
+static void test_port1_existing_records(void)
+{
+    port1_edit_fixture();
+    const uint8_t name[] = "A", tail[] = "Z";
+    struct hpclang_object *initial, *replacement;
+    assert(!hpclang_object_create_character('a', &initial));
+    assert(!hpclang_object_create_string((const uint8_t *)"longer", 6, &replacement));
+    assert(!hpclang_port_backup_create(1, name, 1, initial));
+    int first_end = hpclang_port1_append_offset();
+    assert(first_end > 0 && !hpclang_port_backup_create(1, tail, 1, initial));
+    hpclang_rpl_stock_port1_tail = (struct hpclang_rpl_port1_tail){0};
+    reject_next_write = 1;
+    shift_status = HPCLANG_RPL_MUTATION_IO;
+    assert(hpclang_port_backup_remove(1, name, 1) == -1 && errno == EIO);
+    shift_status = 0;
+    /* The purged slot no longer appears in ordinary enumeration. Its
+     * physical payload can still pin the neighbour displaced by a resize. */
+    const struct hpclang_rpl_reader reader = {mapped_read, NULL};
+    put_word(0x97000, 0x2baa);
+    put_word(0x97005, 0x40000u + (unsigned)first_end);
+    put_word(0x9700a, 0x23c21);
+    uint8_t *record;
+    uint32_t bytes;
+    assert(!hpclang_rpl_flash_encode_backup(&reader, 0x97000, 15, NULL, 0, &record, &bytes));
+    for (uint32_t n = 0; n < bytes * 2u; ++n)
+        flash[5][0x20au + n] = (record[n / 2u] >> (4u * (n & 1u))) & 15u;
+    free(record);
+    flash[5][0x20a] = flash[5][0x20b] = 0;
+    assert(hpclang_port_backup_replace(1, name, 1, replacement) == -1 && errno == EBUSY);
+    assert(hpclang_port_backup_remove(1, name, 1) == -1 && errno == EBUSY);
+    flash[5][0x20c] ^= 8;
+    assert(hpclang_port_backup_remove(1, name, 1) == -1 && errno == ENOTSUP);
+    assert(reject_next_write && !irq_locked && !qualification.active);
+    assert(hpclang_port1_append_offset() == first_end * 2);
+    reject_next_write = 0;
+    format_empty_flash();
+    assert(!hpclang_port_backup_replace(1, name, 1, replacement));
+    assert(hpclang_port1_append_offset() > first_end * 2 && !hpclang_rpl_stock_port1_tail.end);
+    assert(!hpclang_port_backup_replace(1, name, 1, initial));
+    assert(hpclang_port1_append_offset() == first_end * 2);
+    assert(!hpclang_port_backup_remove(1, name, 1));
+    struct hpclang_object *copy = hpclang_port_backup_get(1, tail, 1);
+    uint8_t value;
+    assert(copy && !hpclang_object_character_value(copy, &value) && value == 'a');
+    hpclang_object_release(copy);
+    assert(!hpclang_port_backup_remove(1, tail, 1));
+    assert(!hpclang_port1_append_offset() && !irq_locked && !qualification.active);
+    hpclang_object_release(initial);
+    hpclang_object_release(replacement);
+    shift_status = HPCLANG_RPL_MUTATION_UNSUPPORTED;
     port2_available = 0;
 }
 
@@ -1597,6 +1659,7 @@ int main(void)
     hpclang_object_release(dir);
     test_maximum_flash_backup();
     test_port1_new_records();
+    test_port1_existing_records();
     test_port1_live_pins();
     test_library_registration();
     return 0;
