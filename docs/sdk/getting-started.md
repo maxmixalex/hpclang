@@ -358,9 +358,15 @@ a different library. Keep the enrolled library and reservation in place.
 
 Use the ordinary backup and inactive library APIs. An enrolled create or
 replacement can free a run of deleted records at the end of a bank if a direct
-write runs out of space. It leaves live records in place, needs a 4 KiB scratch
-buffer and can refuse a referenced region with `EBUSY`. An unknown mapping or
-a run of bytes resembling a native pointer can also prevent reclamation.
+write runs out of space. When a backup is the last live record in its bank,
+a replacement can also reuse the deleted space immediately before it. This
+helps when repeated saves of the same note have filled the port. The new
+backup and end marker must fit in the first 4 KiB sector of the reclaimed
+region. Other live records keep their addresses.
+
+Reclamation needs a 4 KiB scratch buffer. A reference into the region can
+give `EBUSY`. An unknown mapping or bytes resembling a native pointer can
+also prevent reclamation.
 Stock may run another library's configuration program before recovery.
 If an unrecognized earlier program is stored in any port, reclamation returns
 `EBUSY`. Choose an unused number below that library's number when setting up
@@ -427,6 +433,13 @@ uses, call `hpclang_port_library_is_registered(port, id)`. It returns 1 for
 the registered copy, 0 for a missing or different copy, and -1 on error.
 Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
 
+Only install libraries you trust. On HP49g+ and HP50g, Stock can discover
+a new library in any of the three ports during restart and run its
+configuration program. That program can change HOME and attach the library.
+Storing the file in C leaves its configuration dormant until Stock runs it.
+After a restart, check the current state with `hpclang_library_query(id)`
+before attempting an edit.
+
 On HP49g+ and HP50g, check `HPCLANG_PORT_REGISTER_LIBRARY` in the port’s
 available flags before calling `hpclang_port_library_register(port, id)`.
 It adds the stored Port 0 or Port 1 copy to the running system’s catalog.
@@ -444,8 +457,13 @@ Use `hpclang_port_library_detach(port, id)` to remove the HOME attachment.
 The binding and cached tables remain. Where the port advertises
 `HPCLANG_PORT_UNREGISTER_LIBRARY`, call
 `hpclang_port_library_unregister(port, id)` after detaching to remove the
-binding while keeping the stored copy. Stock can rediscover it on a later
-catalog rebuild. An attached library or the active ARMToolbox returns `EBUSY`.
+binding while keeping the stored copy. On Port 1, unregistration releases
+unused cached table pointers while the catalog still identifies the library.
+A live reference to a cached pointer can give `EBUSY`. If unregistration
+stops after releasing a table, the library remains registered and a later
+attachment can recreate the table pointer. Stock can rediscover a stored
+copy on a catalog rebuild. An attached library or the active ARMToolbox
+returns `EBUSY`.
 
 Registration, unregistration and allocating wrappers move system data.
 On HP49g+ and HP50g, use the current SDK launcher through ARMToolbox 275
@@ -462,14 +480,18 @@ registers it and attaches it to HOME from C. It reports each partial result
 on the stack and can resume with the same library file. The smaller
 `port1_install` launcher prepares the file for a UserRPL program that runs
 `STO` and `ATTACH` after C exits. Follow the matching instructions in the
-example's README.
+example's README. To uninstall this example, use the separate `port1_remove`
+launcher. It checks the exact file, detaches the library, unregisters it
+and removes its Port 1 record. You can repeat it after a partial uninstall.
 
 On HP49g+ and HP50g, `HPCLANG_PORT_REPLACE_LIBRARY` enables
 `hpclang_port_library_replace(2, snapshot)`. The existing library is selected by
 its embedded number, even when the new title differs. A registered or HOME-attached
 library returns `EBUSY`. Replacing a Port 2 library or named backup with its
 exact encoded bytes reuses the existing record, even when the port is full.
-A changed record needs erased space for the replacement and its 44-byte journal.
+A changed record normally needs erased space for the replacement and its
+44-byte journal. An enrolled application can also replace a final backup
+using the [automatic recovery service](#experimental-automatic-space-recovery).
 
 On Stock Port 0, an exact reinstall of an inactive library succeeds even when it
 contains a configuration program or executable tables.

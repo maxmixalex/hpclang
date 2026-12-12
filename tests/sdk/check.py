@@ -814,7 +814,7 @@ endforeach()
                 transfers = (Path("notebook-independent.hp"), Path("notebook-independent-port0.hp"))
             if model in ("hp49gplus", "hp50g"):
                 outputs.add(Path("notebook_port1.hpc"))
-                for target in ("port1_install", "port1_native"):
+                for target in ("port1_install", "port1_native", "port1_remove"):
                     installer = Path(f"port1/{target}-launchers")
                     outputs.update(
                         (

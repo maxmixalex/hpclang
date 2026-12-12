@@ -142,8 +142,11 @@ extern "C"
     int hpclang_port_library_register(uint32_t port, uint32_t library_number);
 
     /* Remove the matching catalog binding, preserving the stored object.
-     * Detach from HOME first (EBUSY). Stock may discover the library again
-     * during a later catalog rebuild. The active ARMToolbox is reserved. */
+     * Detach from HOME first. Port 1 releases unused cached table pointers
+     * before removing the binding. Live references can return EBUSY. If a
+     * later step fails, a future attachment can rebuild released pointers.
+     * Stock may rediscover the stored library during a catalog rebuild.
+     * The active ARMToolbox is reserved. */
     int hpclang_port_library_unregister(uint32_t port, uint32_t library_number);
 
     /* Attach a registered RAM library to HOME. Port 1 reuses cached hash
@@ -275,8 +278,8 @@ extern "C"
      * Never use EEXIST as evidence that an enrollment is valid.
      * Enrolled creates and replacements need one 4096-byte scratch buffer
      * in addition to the input. They fail with ENOMEM if allocation fails.
-     * A reference into a candidate suffix returns EBUSY. If no eligible
-     * suffix provides enough space, the write returns ENOSPC. */
+     * A reference into a region to reclaim returns EBUSY. If no eligible
+     * region provides enough space, the write returns ENOSPC. */
     int hpclang_port2_enroll(void);
 
     /* Permanently disable this enrollment once all writes have settled.
@@ -324,14 +327,15 @@ extern "C"
      * address or return registers, the user stack, TEMP, HOME, the library catalog
      * or other stored objects return EBUSY when they point into a changed or
      * displaced record. Unresolved references give ENOTSUP. Port 0 operations requiring
-     * relocation of a preceding library return ENOTSUP. Port 2 reserves a 44-byte transaction
-     * record plus the new backup, records the intent before writing the new
-     * value, then tombstones the old one, preserving its payload and pointers.
-     * Insufficient erased tail space returns ENOSPC without deleting the old
-     * value. Recovery determines whether an uncertain write retained the old
-     * value or committed the new one before returning that outcome. Permanent
-     * hardware failure retains RAM execution as with creation. Reclamation
-     * and startup recovery require the opt-in service described above.
+     * relocation of a preceding library return ENOTSUP.
+     * Port 2 normally reserves a 44-byte intent plus the new backup. It
+     * writes the intent and new value before marking the old one deleted.
+     * With the opt-in service, a final live backup can also be replaced
+     * together with any preceding deleted run. The new allocation and end
+     * marker must fit in the first reclaimed sector. Other live records
+     * stay in place. ENOSPC leaves the old value intact. After interruption,
+     * recovery resolves the write to its old or new value. Permanent
+     * hardware failure retains RAM execution as with creation.
      * Replacement never creates a missing backup. */
     int hpclang_port_backup_replace(uint32_t port, const uint8_t *name, uint32_t name_length,
                                     const struct hpclang_object *value);

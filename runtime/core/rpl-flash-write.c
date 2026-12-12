@@ -1204,6 +1204,54 @@ int hpclang_rpl_flash_plan_reserved_suffix(const struct hpclang_rpl_flash_io *io
     return best == UINT32_MAX ? HPCLANG_RPL_FLASH_NOSPACE : HPCLANG_RPL_FLASH_WRITTEN;
 }
 
+int hpclang_rpl_flash_plan_tail_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                       uint32_t bytes, struct hpclang_rpl_flash_append_space *space)
+{
+    struct hpclang_rpl_port_entry entry;
+    if (!io || (io->first & 0x1ffffu) || !space || !decode_record(record, bytes, &entry) ||
+        entry.prologue != 0x02b62u)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct record_selection selection;
+    struct hpclang_rpl_flash_tail tails[6];
+    int result = scan_records(io, entry.name, entry.name_length, entry.prologue, 0, bytes,
+                              &selection, tails, NULL);
+    if (result)
+        return result;
+    if (!selection.matches)
+        return HPCLANG_RPL_FLASH_NOT_FOUND;
+    if (selection.matches != 1u)
+        return HPCLANG_RPL_FLASH_DIRTY;
+
+    /* Only the final live allocation may disappear into its own replacement.
+     * Stop at the preceding live record, including its allocation padding.
+     * This second walk is confined to the matched bank on a full device. */
+    uint32_t bank = selection.match_slot & ~0x1ffffu;
+    struct recovery_reader mapped = {io, bank};
+    const struct hpclang_rpl_reader reader = {io_nibble, &mapped};
+    struct hpclang_rpl_port_cursor cursor = {0x20au, 0x40000u, 0};
+    uint32_t prior = 0, live = cursor.address;
+    while ((result = hpclang_rpl_flash_next(&reader, &cursor, &entry)) > 0) {
+        prior = live;
+        live = cursor.address;
+    }
+    if (result)
+        return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_FLASH_FAILED
+                                                      : HPCLANG_RPL_FLASH_DIRTY;
+    if (!prior || ((prior | live) & 1u) ||
+        bank + live / 2u != selection.match_slot + selection.match_bytes)
+        return HPCLANG_RPL_FLASH_NOSPACE;
+
+    const uint32_t sector = HPCLANG_RPL_FLASH_SECTOR_BYTES;
+    uint32_t first = prior / 2u;
+    /* The single saved sector must contain the new record and an erased
+     * marker byte. All later sectors in the transaction become blank. */
+    if (bytes >= sector - first % sector)
+        return HPCLANG_RPL_FLASH_NOSPACE;
+    uint32_t count = (cursor.address / 2u - 1u) / sector - first / sector + 1u;
+    *space = (struct hpclang_rpl_flash_append_space){bank + first, count};
+    return 0;
+}
+
 int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
                                                   uint32_t bytes,
                                                   struct hpclang_rpl_flash_append_space *space)

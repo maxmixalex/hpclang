@@ -1,4 +1,5 @@
 #include <hpclang/display.h>
+#include <hpclang/keyboard.h>
 #include <hpclang/time.h>
 #include <stdint.h>
 volatile uint32_t hpclang_e2e_result;
@@ -30,8 +31,9 @@ int __wrap_hpclang_display_present(uint32_t timeout)
 int main(void)
 {
     int status = notebook_application_main();
-    hpclang_delay_us(300000); /* Let the scheduled GPIO release finish. */
-    unsigned failure = status || !injected || !presented;
+    struct hpclang_keyboard_state state;
+    hpclang_keyboard_read(&state);
+    unsigned failure = status || !injected || !presented || state.bits;
     struct hpclang_surface *surface = hpclang_display_surface();
     hpclang_surface_clear(surface, 0);
     hpclang_surface_fill_rect(surface, 20, 28, 90, 8, 255);

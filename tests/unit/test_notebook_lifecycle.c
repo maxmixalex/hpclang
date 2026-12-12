@@ -109,7 +109,7 @@ static const struct hpclang_bitmap_font_data font_data = {.glyphs = glyphs,
 const struct hpclang_font notebook_font = HPCLANG_BITMAP_FONT(font_data);
 static struct hpclang_device_info device;
 static struct hpclang_surface *screen;
-static unsigned begins, ends, polls, presents;
+static unsigned begins, ends, polls, presents, releases;
 static unsigned capabilities;
 enum fault
 {
@@ -117,7 +117,8 @@ enum fault
     BEGIN,
     PRESENT,
     TIMEOUT,
-    KEYBOARD
+    KEYBOARD,
+    HELD
 };
 static enum fault fault;
 
@@ -279,6 +280,17 @@ int hpclang_keyboard_event_poll(struct hpclang_keyboard_event *event)
         (struct hpclang_keyboard_event){.key = HPCLANG_KEY_ON, .type = HPCLANG_KEYBOARD_EVENT_DOWN};
     return 1;
 }
+int hpclang_keyboard_wait_release(uint32_t timeout)
+{
+    assert(screen && timeout == 2000000 && !releases);
+    ++releases;
+    if (fault == HELD) {
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    return 0;
+}
+
 void hpclang_delay_us(uint64_t microseconds)
 {
     assert(microseconds == 20000);
@@ -289,11 +301,12 @@ static unsigned run(enum fault selected, int allocations, int expected)
     assert(!live && !screen);
     fault = selected;
     remaining = allocations;
-    attempts = begins = ends = polls = presents = changes = 0;
+    attempts = begins = ends = polls = presents = changes = releases = 0;
     saves = loads = 0;
     saved_note[0] = '\0';
     assert(notebook_main() == expected);
     assert(!live && !screen && ends == begins);
+    assert(releases == (!expected || selected == HELD ? 1u : 0u));
     if (!expected) {
         assert(begins == 1 && polls == (workflow ? 20u : editing ? 514u : 2u));
         if (workflow) {
@@ -324,6 +337,7 @@ int main(void)
             run(BEGIN, -1, 1);
             run(PRESENT, -1, 1);
             run(KEYBOARD, -1, 1);
+            run(HELD, -1, 1);
             run(TIMEOUT, -1, 0);
             run(NONE, -1, 0);
             /* Fill the editor, then exceed its bound without allocating in the loop. */

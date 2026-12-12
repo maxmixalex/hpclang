@@ -97,7 +97,11 @@ focused payloads through the shared Direct/Stock family harness:
   USB detection, bounded input and owned power policy.
 - `hpgcc-system`: historical timing/calendar adapters and the timed client.
 - `display`: display sessions, restoration and pixel verification described above.
-- `ui`: declarative input, layout, rendering and application interaction.
+- `ui` covers declarative input, layout, rendering and application interaction.
+  On HP49g+ and HP50g the Stock job also launches the C++ counter twice.
+  It checks six full LCD frames per launch, including focus-only moves.
+  After both Enter and ON exits, a UserRPL command must run with its two
+  original stack values intact.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
 - `notebook-backup` checks Stock backup, restore, replacement and removal over
@@ -180,8 +184,14 @@ Port 1 copy through Stock. It then interrupts erasure of a sector shared with
 the launcher. The user's own STARTUP must recall the old note on the recovery
 boot. The harness then compares the full Flash and catalog, recalls the old
 value again, relaunches via ARMToolbox, checks the same placement as an
-uninterrupted save and reads the new value. Only disposable emulator images
-change.
+uninterrupted save and reads the new value.
+
+A second full image places a live backup at each bank end. Stock must read
+the previous note before saving over deleted history. The harness checks
+the entire Flash after compaction, interrupts publication and the first
+erase separately, then lets Stock run the user's STARTUP. It must read the
+old note before publication and the new note after publication. Only the
+disposable emulator images change.
 
 The same build enables the installed Notebook example with library 1701.
 Both launchers must produce the same library as the recovery fixture. In
@@ -802,8 +812,8 @@ control, clearing that HOME field still returns the same library message, with
 the zero field and Flash preserved. Redirecting it to library 227's existing
 same-bank string array (whose first message is `Starting Solver`) also leaves
 DOERR/ERRM's library-275 result unchanged. The message lookup source path remains
-unproven. Configuration execution, complete lifetime/transaction integration and
-public library ownership remain open.
+unproven. The following tests cover public library management and Stock
+configuration separately.
 
 The Port0 library-123 fixture now contains one packed string-array message,
 `hpclang library message`, with a relative message-table offset and a valid
@@ -837,7 +847,17 @@ checks its Port 1 catalog binding and absence from HOME, then runs Stock
 HOME wrapper target and bank selector, then compares the catalog and HOME
 entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
-Execution of library configuration code remains open.
+
+The `port-library` startup test uses the public C API to import three library
+files and store one per port on HP49g+ and HP50g. Each CONFIG program stores
+`"done"` in its own HOME variable and attaches its library. Before reset, the
+caller sees all three original markers, its stack, catalog and HOME bindings.
+Stock then runs the programs on startup. A separate reset without the application
+establishes which pre-existing libraries Stock rediscovers. The test checks that
+catalog, the contents of the original HOME tables, the new RAM and Flash
+bindings, the old port records and every Flash byte. A second launch reads
+all three files back, checks their active status and must get `EBUSY` for
+each attempted removal. The application never calls a CONFIG program.
 
 The `port-library` job runs both installer examples. The native variant
 starts with the occupied port after the first launch and calls the C create,
@@ -850,6 +870,13 @@ restore the HOME attachment without appending another copy. The final
 lifecycle state contains deliberately unresolved references. In that state
 the native installer must report `Stored only`, preserving the original
 catalog and HOME bindings. The UserRPL example completes through Stock.
+
+On both HP49g+ and HP50g the native remover must refuse a library with the
+same number and a different message. Stock resolves the altered message
+before the check. Removing the original example and repeating removal must
+restore the occupied port, catalog, HOME bindings and cache to their initial
+state. The verifier compares the display object addresses and headers as
+well. Only the redrawable pixel regions are excluded from the cache check.
 
 The detach case accepts library 275 in Flash or Port 1. For the Port 1
 fixture, store the same ARMToolbox library in Port 1 on a clean ROM and

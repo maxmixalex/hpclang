@@ -72,7 +72,7 @@ const struct hpclang_font demo_font = HPCLANG_BITMAP_FONT(font_data);
 static struct hpclang_device_info device;
 static struct hpclang_surface *screen;
 static struct demo_app *active;
-static unsigned begins, ends, polls, presents, shutdowns, idle_attempts;
+static unsigned begins, ends, polls, presents, shutdowns, idle_attempts, releases;
 enum fault
 {
     NONE,
@@ -80,6 +80,7 @@ enum fault
     PRESENT,
     TIMEOUT,
     KEYBOARD,
+    HELD,
     ASYNC_ERROR,
     ASYNC_READY
 };
@@ -182,6 +183,17 @@ int hpclang_keyboard_event_poll(struct hpclang_keyboard_event *event)
         (struct hpclang_keyboard_event){.key = HPCLANG_KEY_ON, .type = HPCLANG_KEYBOARD_EVENT_DOWN};
     return 1;
 }
+int hpclang_keyboard_wait_release(uint32_t timeout)
+{
+    assert(screen && timeout == 2000000 && !releases);
+    ++releases;
+    if (fault == HELD) {
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    return 0;
+}
+
 void hpclang_delay_us(uint64_t us)
 {
     assert(us == 20000);
@@ -191,11 +203,12 @@ static int run(int fail_after, enum fault injected)
     assert(!live && !screen && !active);
     remaining = fail_after;
     fault = injected;
-    begins = ends = polls = presents = shutdowns = attempts = 0;
+    begins = ends = polls = presents = shutdowns = attempts = releases = 0;
     int result = demo_main();
     remaining = -1;
     assert(!live && !screen && !active && begins == ends);
     assert(shutdowns <= 1);
+    assert(releases == (!result || fault == HELD ? 1u : 0u));
     if (!result) {
         unsigned exit_poll = fault == ASYNC_ERROR || fault == ASYNC_READY ? 25 : 3;
         assert(begins == 1 && polls == exit_poll && shutdowns == 1);
@@ -218,6 +231,7 @@ int main(void)
         assert(run(-1, BEGIN) == 1);
         assert(run(-1, PRESENT) == 1);
         assert(run(-1, KEYBOARD) == 1);
+        assert(run(-1, HELD) == 1);
         assert(run(-1, TIMEOUT) == 0);
         assert(run(-1, ASYNC_ERROR) == 0);
         assert(run(-1, ASYNC_READY) == 0);

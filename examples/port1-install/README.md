@@ -1,9 +1,10 @@
 # Install a Port 1 library on HP49g+ or HP50g
 
 This example installs library 1023, titled `X`, with one message and no
-commands or configuration program. Choose one of the two launchers. The
+commands or configuration program. Choose one of the two installers. The
 native example stores, registers and attaches the library in C. The smaller
-UserRPL example hands the last two commands to the calculator.
+UserRPL example hands the last two commands to the calculator. A separate
+remover checks the file and uninstalls the example from C.
 
 ## Build and transfer
 
@@ -99,3 +100,33 @@ leaves the library in Port 1.
 In the UserRPL example the two Stock commands can fail separately. If `STO` fails, execution stops
 before `ATTACH`. If `ATTACH` fails after storage, check which copy is registered
 before retrying attachment. The UserRPL example skips any existing library.
+
+## Remove the example
+
+Use the remover only for the copy of library 1023 that you installed. It
+compares the whole file, including its message, and refuses a different
+library with the same ID. An identical file from another source is
+indistinguishable from the example.
+
+Transfer the file for your model from `build/port1_remove-launchers` to
+an unused HOME name such as `XYZRM`. In RPN mode run
+
+```text
+HOME 'XYZRM' RCL PrRUN
+```
+
+The remover detaches the matching copy from HOME, unregisters it and
+removes the Port 1 record. It leaves the launcher files in HOME.
+
+| Status | Meaning |
+| --- | --- |
+| `Removed` | The matching library was removed. |
+| `Already removed` | Library 1023 was absent. |
+| `Check library 1023` | The file, port or registration could not be matched. |
+| `Port 1 unavailable` | A required operation is unavailable on this launch. |
+| `Still attached` | Detachment failed. The library remains attached. |
+| `Still registered` | Detachment completed, but the catalog entry remains. |
+| `Still stored` | The inactive record remains in Port 1. |
+
+If the library is still in use, finish the operation using it before retrying.
+The remover checks the file again and resumes at the first unfinished step.

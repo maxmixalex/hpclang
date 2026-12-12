@@ -21,6 +21,13 @@ int hpclang_rpl_flash_plan_reserved_suffix(const struct hpclang_rpl_flash_io *io
                                            uint32_t root_bank, uint32_t service_bank, int replace,
                                            struct hpclang_rpl_flash_append_space *space);
 
+/* Full-media replacement only. Find a unique final live backup and the
+ * deleted run immediately before it. The caller must guard the entire run,
+ * exclude both recovery banks and publish the new value in the saved image. */
+int hpclang_rpl_flash_plan_tail_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+                                       uint32_t bytes,
+                                       struct hpclang_rpl_flash_append_space *space);
+
 int hpclang_rpl_flash_read_bytes(const struct hpclang_rpl_flash_io *io, uint32_t address,
                                  uint8_t *data, uint32_t bytes);
 int hpclang_rpl_flash_program_byte(const struct hpclang_rpl_flash_io *io, uint32_t at,

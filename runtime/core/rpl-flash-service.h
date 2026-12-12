@@ -55,8 +55,9 @@ int hpclang_rpl_flash_service_make_room(const struct hpclang_rpl_flash_replay_io
                                         uint32_t bytes, uint8_t *scratch, uint32_t capacity);
 
 /* Enrolled write path. The caller owns the complete mapping and input
- * throughout and excludes references to deleted storage. As with native
- * writes, retain control until an attempted publication has settled. */
+ * throughout. The service check must exclude references from the first
+ * byte to reclaim, including the old backup in a final-record rewrite.
+ * Retain control until an attempted publication has settled. */
 int hpclang_rpl_flash_service_write_owned(const struct hpclang_rpl_flash_replay_io *io,
                                           const struct hpclang_rpl_flash_service *service,
                                           const uint8_t *record, uint32_t bytes, int library,

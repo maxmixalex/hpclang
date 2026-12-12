@@ -549,6 +549,106 @@ static void put_pointer(uint8_t *data, unsigned odd, uint32_t address, uint32_t 
         data[i] = (uint8_t)(packed >> (8u * i));
 }
 
+/* Put a live allocation at the end of a bank, after the obsolete copies.
+ * There is no direct space even for a normal replacement intent. */
+static void history(uint32_t first, uint32_t end, uint8_t name)
+{
+    uint32_t bytes;
+    uint8_t *record = batch_backup(name, 8, &bytes);
+    uint32_t deleted = ((end - first - 1u) & ~3u) - bytes;
+    assert(deleted >= 4 && first + deleted + bytes < end);
+    hpclang_rpl_flash_record_header(flash + first, deleted);
+    flash[first] = 0;
+    memcpy(flash + first + deleted, record, bytes);
+    free(record);
+}
+
+enum
+{
+    compact_at = 0x125
+};
+
+static void full_backup_tail(void)
+{
+    enroll();
+    for (unsigned bank = 1; bank < 5; ++bank)
+        history(bank * BANK + 0x105, (bank + 1u) * BANK, 'A' + bank);
+    history(IMAGE + SECTOR + 1u, sizeof flash, 'Y');
+    uint32_t bytes;
+    uint8_t *record = batch_backup('P', 8, &bytes);
+    assert(0x105 + bytes == compact_at);
+    memcpy(flash + 0x105, record, bytes);
+    free(record);
+    history(compact_at, BANK, 'N');
+    memcpy(before, flash, sizeof before);
+}
+
+static void check_compacted(const uint8_t *request, uint32_t bytes)
+{
+    assert(!memcmp(before, flash, compact_at));
+    assert(!memcmp(flash + compact_at, request, bytes));
+    for (unsigned at = compact_at + bytes; at < BANK; ++at)
+        assert(flash[at] == 0xff);
+    assert(!memcmp(flash + BANK, before + BANK, LOG - BANK));
+    assert(!memcmp(flash + IMAGE + SECTOR, before + IMAGE + SECTOR, sizeof flash - IMAGE - SECTOR));
+    assert(!flash[LOG] && !memcmp(flash + IMAGE, flash, SECTOR));
+    reset();
+    assert(!resume() && !write_record(request, bytes, 1));
+    assert(!programs && !erases);
+}
+
+static void rewrite_last_backup(void)
+{
+    full_backup_tail();
+    uint32_t bytes;
+    /* Do not displace a later live object, touch the service bank, or
+     * reserve the last image byte used to disarm a rotating log. */
+    const uint8_t names[] = {'P', 'Y', 'N'};
+    for (unsigned i = 0; i < sizeof names; ++i) {
+        uint8_t *refused = batch_backup(names[i], i == 2 ? SECTOR - compact_at : 44u, &bytes);
+        assert(write_record(refused, bytes, 1) == HPCLANG_RPL_FLASH_NOSPACE);
+        assert(!programs && !erases && !memcmp(before, flash, sizeof before));
+        free(refused);
+    }
+    uint8_t *request = batch_backup('N', 44, &bytes);
+    assert(write_record(request, bytes, 0) == HPCLANG_RPL_FLASH_EXISTS);
+    struct hpclang_rpl_flash_service guarded = service;
+    guarded.check = check_references;
+    /* A reference inside the reclaimed run but before the new end marker
+     * must also block publication. */
+    put_pointer(ram, 0, 0x40000 + 2 * compact_at, 0x12345 + 8 * 8);
+    assert(hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                 sizeof scratch) == HPCLANG_RPL_FLASH_BUSY);
+    assert(!programs && !erases && !memcmp(before, flash, sizeof before));
+    memset(ram, 0, 8);
+    assert(!hpclang_rpl_flash_service_write_owned(&io, &guarded, request, bytes, 0, 1, scratch,
+                                                  sizeof scratch));
+    check_compacted(request, bytes);
+
+    /* Reconstruct a cut after saving the complete sector but before
+     * publishing the log cell. Even a valid staged image owns nothing. */
+    memcpy(flash, before, LOG);
+    flash[LOG] = 0xff;
+    assert(!resume() && !erases && !programs && !memcmp(before, flash, LOG));
+    flash[LOG] = 0x7f;
+    flash[IMAGE + compact_at + 12] ^= 1;
+    assert(resume() == HPCLANG_RPL_FLASH_DIRTY && !erases && !programs);
+    flash[IMAGE + compact_at + 12] ^= 1;
+
+    /* Lose power while erasing the old value, then again while restoring
+     * the shared first sector. A fresh resume owns no previous RAM. */
+    fail_erase = 1;
+    assert(resume() == HPCLANG_RPL_FLASH_DIRTY && trace[0] == FIRST + BANK - SECTOR);
+    reset();
+    fail_program = 2;
+    partial_program_mask = 0x5555;
+    assert(resume() == HPCLANG_RPL_FLASH_DIRTY && programs == 2);
+    reset();
+    assert(!resume());
+    check_compacted(request, bytes);
+    free(request);
+}
+
 static int read_memory(void *context, uint32_t at, uint8_t *nibble)
 {
     if (at < 0x80000u || at >= 0x100000u)
@@ -641,6 +741,7 @@ int main(void)
     capacity();
     references();
     automatic_writes();
+    rewrite_last_backup();
     split_intent();
     enrollment_cuts();
     unenrollment();

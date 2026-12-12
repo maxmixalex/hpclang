@@ -2,9 +2,11 @@
 
 This small counter uses the installed SDK's C++ declaration/scope guards and
 the same C layout, input and surface renderer as the larger C device-manager
-example. Up/down move focus; Enter activates Add one, Reset or Quit. ON also
-returns to the calculator. The counter uses unsigned arithmetic and wraps at
-the type's maximum.
+example. Up and Down move the outline to the selected button. Enter activates
+Add one, Reset or Quit. ON also exits. Before returning to the calculator, the
+program waits up to two seconds for you to release the keys so that Stock
+can resume the caller without acting on the same key. The counter uses
+unsigned arithmetic and wraps at the type's maximum.
 
 Configure with the installed SDK's toolchain and `hpclang_DIR`, as described
 in the SDK getting-started guide. Build target `declarative_ui_cpp` and
