@@ -1,3 +1,4 @@
+#include "../../examples/checklist/view.h"
 #include <hpclang/ui-surface.h>
 #include <hpclang/font-package.h>
 #include <hpclang/bootstrap.h>
@@ -157,6 +158,48 @@ static void run(uint32_t levels)
     hpclang_surface_destroy(target);
     free(storage);
 }
+static void checklist(void)
+{
+    struct item items[] = {{7, "Keys", 0}, {17, "Cable", 0}, {41, "Notebook", 0}};
+    const struct hpclang_ui_config config = {7, 20, 0};
+    size_t bytes = hpclang_ui_storage_size(config);
+    void *storage = malloc(bytes);
+    struct hpclang_ui *ui = hpclang_ui_init(storage, bytes, config);
+    const struct hpclang_ui_surface_style style = {.font = &font, .foreground = 255, .accent = 255};
+    struct hpclang_ui_surface *renderer = hpclang_ui_surface_create(131, 64, 2, &style, 1, 0);
+    const struct hpclang_ui_rect list = {0, 0, 131, 64};
+    assert(ui && renderer);
+    assert(checklist_view(ui, renderer, list, items, 3) == 0);
+    assert(hpclang_ui_node_count(ui) == 7);
+    const uint32_t focused = hpclang_ui_focused(ui);
+    struct hpclang_ui_event event;
+    assert(hpclang_ui_activate(ui, &event) == 1);
+    assert(event.kind == HPCLANG_UI_CHANGE && event.action.type == CHECK_ITEM &&
+           event.action.arg == 7 && event.value == 1);
+    items[0].checked = (int)event.value;
+    struct item reversed[] = {items[2], items[1], items[0]};
+    assert(checklist_view(ui, renderer, list, reversed, 3) == 0);
+    assert(hpclang_ui_focused(ui) == focused);
+    const struct hpclang_ui_node *last = hpclang_ui_node_at(ui, 6);
+    assert(last && last->kind == HPCLANG_UI_TOGGLE && last->id == focused && last->value == 1);
+    assert(hpclang_ui_surface_render(renderer, ui) == 1);
+
+    /* The guide budgets exactly 20 bytes for the three terminated labels. */
+    items[2].label = "Notebooks";
+    assert(checklist_view(ui, renderer, list, items, 3) == -1 && errno == ENOSPC);
+    items[2].label = "Notebook";
+    items[2].id = items[0].id;
+    assert(checklist_view(ui, renderer, list, items, 3) == -1 && errno == EEXIST);
+    assert(hpclang_ui_focused(ui) == focused && hpclang_ui_node_at(ui, 6) == last);
+    assert(hpclang_ui_surface_render(renderer, ui) == 0);
+    items[2].id = 41;
+    assert(checklist_view(ui, renderer, list, items, 3) == 0);
+    assert(hpclang_ui_focused(ui) == focused);
+    assert(hpclang_ui_shutdown(ui) == 0);
+    hpclang_ui_surface_destroy(renderer);
+    free(storage);
+}
+
 int main(void)
 {
     uint32_t w = 99, h = 99;
@@ -167,5 +210,6 @@ int main(void)
     run(2);
     run(4);
     run(16);
+    checklist();
     return 0;
 }

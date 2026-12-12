@@ -58,6 +58,7 @@ enum stock_mode
 struct state
 {
     hdw_t *hdw;
+    uint32_t initial_pclk_hz;
     struct hpclang_timed_sequence return_keys;
     struct hpclang_timed_sequence keyboard;
     enum stock_mode mode;
@@ -578,6 +579,7 @@ static void write_json(struct state *s, const char *status)
             "{\n"
             "  \"mode\":\"%s\",\n"
             "  \"status\":\"%s\",\n"
+            "  \"initial_pclk_hz\":%u,\n"
             "  \"saw_pass\":%s,\n"
             "  \"payload_keyboard_scheduled\":%s,\n"
             "  \"returned\":%s,\n"
@@ -588,11 +590,11 @@ static void write_json(struct state *s, const char *status)
             "  \"display_on\":%s,\n"
             "  \"sd_mounted\":%s\n"
             "}\n",
-            s->mode == MODE_INSTALL ? "install" : "run", status, s->saw_pass ? "true" : "false",
-            s->payload_keyboard_scheduled ? "true" : "false", s->returned ? "true" : "false",
-            return_is_settled(s) ? "true" : "false", s->return_quiescence.observations,
-            s->object_store_phase, s->hdw->cpu->regs[15], is_display_on() ? "true" : "false",
-            emulator_is_sd_mounted() ? "true" : "false");
+            s->mode == MODE_INSTALL ? "install" : "run", status, s->initial_pclk_hz,
+            s->saw_pass ? "true" : "false", s->payload_keyboard_scheduled ? "true" : "false",
+            s->returned ? "true" : "false", return_is_settled(s) ? "true" : "false",
+            s->return_quiescence.observations, s->object_store_phase, s->hdw->cpu->regs[15],
+            is_display_on() ? "true" : "false", emulator_is_sd_mounted() ? "true" : "false");
     fclose(f);
 }
 
@@ -1268,6 +1270,7 @@ int main(int argc, char **argv)
 
     config_t config = hpclang_x50ng_headless_config(argc, argv);
     s.hdw = emulator_init(&config);
+    s.initial_pclk_hz = s.hdw->PCLK;
 
     if (!sequence) {
         fprintf(stderr, "missing HPCLANG_E2E_SEQUENCE\n");

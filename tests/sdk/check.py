@@ -23,6 +23,7 @@ import zlib
 APLET_NAMES = {
     "hello_c": b"Hello C",
     "hello_cpp": b"Hello C++",
+    "checklist": b"Checklist",
     "declarative_ui": b"HP Devices",
     "declarative_ui_cpp": b"HP Counter",
     "hpgcc_window": b"HP Window",
@@ -62,18 +63,46 @@ def check_notebook_port1_data(directory, append_nibbles):
         raise AssertionError(f"Notebook payload mispacked for Port 1 offset {append_nibbles}")
 
 
-def check_cpp_headers(package, work, env):
-    """Compile each installed public C++ header alone with the shipped profile."""
+def ui_guide_example(package):
+    """Use the same view that readers copy from the installed guide."""
+    guide = (package / "docs/declarative-ui.md").read_text(encoding="utf-8")
+    examples = [
+        code
+        for code in re.findall(r"^```c\n(.*?)^```$", guide, re.MULTILINE | re.DOTALL)
+        if "int checklist_view(" in code
+    ]
+    if len(examples) != 1:
+        raise AssertionError("expected one C checklist view in the installed UI guide")
+    header = (package / "examples/checklist/view.h").read_text(encoding="utf-8")
+    if examples[0] not in header:
+        raise AssertionError("UI guide differs from the installed checklist example")
+    return examples[0]
+
+
+def check_public_headers(package, work, env):
+    """Compile public headers in isolated C and C++ translation units, plus the C view."""
     source = work / "public header client"
     source.mkdir()
-    headers = sorted((package / "include/hpclang").glob("*.hpp"))
-    if not headers:
-        raise AssertionError("installed SDK has no public C++ headers")
+    include = package / "include/hpclang"
+    c_headers = sorted(include.glob("*.h"))
+    cpp_headers = sorted(include.glob("*.hpp"))
+    if not c_headers or not cpp_headers:
+        raise AssertionError("installed SDK must provide both C and C++ headers")
+    c_sources = ["checklist.c"]
+    for header in c_headers:
+        client = source / (header.name + ".c")
+        client.write_text(f"#include <hpclang/{header.name}>\n", encoding="utf-8")
+        c_sources.append(client.name)
+    (source / "checklist.c").write_text(ui_guide_example(package), encoding="utf-8")
     lines = [
         "cmake_minimum_required(VERSION 3.20)",
-        "project(public_headers LANGUAGES CXX)",
+        "project(public_headers LANGUAGES C CXX)",
+        f'include_directories("{include.parent.as_posix()}")',
+        f"add_library(c_headers OBJECT {' '.join(c_sources)})",
+        "set_target_properties(c_headers PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)",
+        "target_compile_options(c_headers PRIVATE -Werror)",
     ]
-    for header in headers:
+    for header in cpp_headers:
         target = header.stem.replace("-", "_")
         standard = 20 if header.name == "display.hpp" else 17
         (source / (target + ".cpp")).write_text(
@@ -87,7 +116,6 @@ def check_cpp_headers(package, work, env):
         lines.extend(
             [
                 f"add_library({target} OBJECT {target}.cpp)",
-                f'target_include_directories({target} PRIVATE "{package.as_posix()}/include")',
                 f"set_target_properties({target} PROPERTIES CXX_STANDARD {standard} "
                 "CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)",
             ]
@@ -104,7 +132,8 @@ def check_cpp_headers(package, work, env):
         env=env,
     )
     run("cmake", "--build", str(build), "--parallel", "2", env=env)
-    print(f"Installed SDK: {len(headers)} standalone C++ headers/profile PASS")
+    print(f"Installed SDK: {len(c_headers)} standalone C headers and C checklist view PASS")
+    print(f"Installed SDK: {len(cpp_headers)} standalone C++ headers/profile PASS")
 
 
 def check_sdk_archive(sources, prefixes, sdk, work, env):
@@ -411,13 +440,14 @@ def main():
         sources = (root, args.compare_source.resolve() if args.compare_source else root)
         verified_archive = check_sdk_archive(sources, prefixes, sdk, work, env)
         package = sdk / "share/hpclang"
-        check_cpp_headers(package, work, env)
+        check_public_headers(package, work, env)
         check_public_docs(package)
         check_migration_tool(package, work, env)
         check_interworking(package, work, env)
         application = work / "external application"
         shutil.copytree(package / "examples/hello", application)
         shutil.copytree(package / "examples/tone", application / "tone")
+        shutil.copytree(package / "examples/checklist", application / "checklist")
         shutil.copytree(package / "examples/declarative-ui", application / "devices")
         shutil.copytree(package / "examples/declarative-ui-cpp", application / "counter")
         counter_cmake = application / "counter/CMakeLists.txt"
@@ -471,6 +501,7 @@ def main():
                 "hpclang_target_launchers(sound_c)\n"
                 "hpclang_target_launchers(sound_cpp)\n"
                 "add_subdirectory(tone)\n"
+                "add_subdirectory(checklist)\n"
                 "add_subdirectory(storage)\n"
                 "add_subdirectory(window)\n"
                 "hpclang_add_application(window_cpp window.cpp)\n"
@@ -571,6 +602,7 @@ endforeach()
             ("sound_c", build),
             ("sound_cpp", build),
             ("tone", build / "tone"),
+            ("checklist", build / "checklist"),
             ("storage_cpp", build / "storage"),
             ("declarative_ui", build / "devices"),
             ("declarative_ui_cpp", build / "counter"),
