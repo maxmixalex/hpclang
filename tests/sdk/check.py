@@ -428,6 +428,10 @@ def main():
         shutil.copytree(package / "examples/notebook", application / "notebook")
         shutil.copyfile(root / "tests/sdk/numeric-input.cpp", application / "numeric-input.cpp")
         shutil.copyfile(root / "tests/sdk/library-file.cpp", application / "library-file.cpp")
+        (application / "recovery.cpp").write_text(
+            "#include <hpclang/port.h>\nint main() { return hpclang_port2_enroll(); }\n",
+            encoding="utf-8",
+        )
         for suffix in ("c", "cpp"):
             shutil.copyfile(
                 root / "tests/sdk/formatted-input.c",
@@ -464,6 +468,8 @@ def main():
                 "target_compile_features(widget_cpp PRIVATE cxx_std_23)\n"
                 "hpclang_target_launchers(widget_c)\n"
                 "hpclang_target_launchers(widget_cpp)\n"
+                "hpclang_add_application(recovery_cpp recovery.cpp)\n"
+                "hpclang_target_flash_recovery(recovery_cpp hp50g 1701)\n"
             )
         if args.aplet_tool:
             with (application / "CMakeLists.txt").open("a") as source:
@@ -532,7 +538,20 @@ endforeach()
             for forbidden in map(str, (root, *prefixes)):
                 if forbidden in serialized:
                     raise AssertionError(f"Nonrelocatable build dependency: {forbidden}")
-        reproducible_outputs = []
+        recovery = Path("recovery_cpp-recovery.hp")
+        binding = Path("recovery_cpp-recovery/hpclang-recovery-binding.h")
+        client = Path("recovery_cpp.hpc")
+        header = (build / binding).read_text()
+        pin = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", header))
+        if (
+            "#define HPCLANG_RECOVERY_NUMBER 1701u" not in header
+            or len(pin) != 48
+            or not pin.startswith(b"HPCROOT1")
+            or (build / recovery).read_bytes().count(pin) != 1
+            or (build / client).read_bytes().count(pin) != 1
+        ):
+            raise AssertionError("Installed application and Stock service identities differ")
+        reproducible_outputs = [client, recovery, binding]
         for name, output in (
             ("hello_c", build),
             ("hello_cpp", build),
@@ -696,6 +715,8 @@ endforeach()
         missing = [
             build / "hello_c-launchers/hp50g.hp",
             build / "hello_cpp-launchers/memory.json",
+            build / recovery,
+            build / binding,
         ]
         if args.aplet_tool:
             missing.append(build / "hello_cpp-aplet/hp39gs/HPCRESET.000")
