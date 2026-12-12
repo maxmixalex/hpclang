@@ -362,6 +362,46 @@ def check_editor_screen(f, editor_text, font, *, saved=False):
         ui["check_line"](pixels, font, 32, "Saved; exit normally", f)
 
 
+def check_user_launcher(read, package):
+    """Check NBUSER and the private program produced by CKCOPY on these ROMs."""
+    assert package[:8] == b"HPHP49-C"
+    program = "".join(word(b, 2) for b in package[8:])
+    # DOCOL, CODE, counted ARM image, equally sized scratch plus alignment, SEMI.
+    stub = len(entry["code_for"](8, 0))
+    size, remainder = divmod(len(program) - 20 - stub - 7, 4)
+    assert not remainder and program.startswith(word(0x2D9D) + word(0x2DCC))
+    assert program[10:15] == word(len(program) - 15) and program.endswith(word(0x312B))
+    assert program[15 : 15 + stub] == entry["code_for"](size, stub - 13)
+    source = 15 + stub
+    reserve = source + 2 * size
+    assert not program[reserve:-5].strip("0")
+
+    def contents(at):
+        return "".join(word(read(at + i, 2), 2) for i in range(0, len(program), 2))
+
+    assert contents(home_object(read, b"NBUSER")) == program, "Stored Notebook launcher changed"
+    # Follow Stock TEMP allocation footers. A matching byte sequence inside
+    # another object cannot identify the independently allocated copy.
+    bottom, cursor = read(0x806E9), read(0x806EE)
+    assert 0x80000 <= bottom <= cursor - 5 <= 0xFFFFB and read(bottom) == 0
+    copies = []
+    while cursor > bottom + 5:
+        extent = read(cursor - 5)
+        assert 11 <= extent <= cursor - bottom - 5
+        cursor -= extent
+        if extent == len(program) + 6 and read(cursor + 1) == 0x2D9D:
+            copies.append(cursor + 1)
+    assert len(copies) == 1, "Expected one private Notebook launcher"
+    at = copies[0]
+    copy = contents(at)
+    start = ((at + reserve + 7) & ~7) - at
+    end = start + 2 * size
+    assert copy[:start] == program[:start] and copy[end:] == program[end:], (
+        "Notebook wrote outside its aligned ARM work area"
+    )
+    assert copy[start : start + 64] == program[source : source + 64], "ARM entry was not copied"
+
+
 def check_phase(phase, editor_text, flash, original, font, expected_result, home_text=b"20"):
     ram = (phase / "state/sram").read_bytes()
     assert (phase / "state/flash").read_bytes() == flash
@@ -370,6 +410,7 @@ def check_phase(phase, editor_text, flash, original, font, expected_result, home
     assert original == ram[0x20000:0x40000]
     stack = read(0x806F8)
     if expected_result is None:
+        check_user_launcher(read, (phase.parent / "USER.HP").read_bytes())
         assert read(0x806FD) - stack == 15  # two values and the bottom marker
         for level, value in enumerate((b"second", b"first")):
             obj = read(stack + level * 5)
