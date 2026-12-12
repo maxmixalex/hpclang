@@ -698,16 +698,25 @@ does not by itself prove which earlier factory callbacks executed or were skippe
 
 `tests/e2e/port-recovery/run.py` orchestrates the fresh firmware boot, offline
 fault preparation, hardware reset, USB transfer and independent verification.
-The `--suite` option separates independent acceptance flows: `recovery` (the
-default) tests replay and interruption; `identity` checks sealed admission;
-`installation` covers lookup, staging and creation/cancellation fixtures;
-`publication` covers resource conflicts, publication, repeat and cancellation;
-`template` tests the real recovery library's preparation, storage and recovery;
-`creation` tests its bound RAM creation, rejection and complete cancellation
-lifecycle. Each suite starts with a fresh firmware boot and writes its own
-evidence directory. CI runs all six on both models; splitting the flows does
-not remove checks or require a saved state from another job.
-The recovery suite then performs another hardware reset and compares the complete native library
+CI runs ten `--suite` choices on both models. Each starts with a fresh firmware
+boot and writes its own results. The default `recovery` suite tests interrupted
+replay. `identity` checks sealed admission and `installation` covers lookup,
+staging and cancellation. `template` exercises the recovery library itself.
+`creation` and `registration` check the RAM resource and its binding.
+`reclamation` and `backup-reclamation` exercise space recovery.
+`retirement` closes the claim. `publication` tests resource conflicts, repeat
+publication, cancellation and multi-sector recovery.
+
+The multi-sector fixture selects an append slot and journal locations
+from the original bank layout. It binds the same `HPCBTCH1` record
+to the staging, replay and retry programs before transfer. Replay can then
+find its journals even if an interrupted erase damages the target bank header.
+The decoder checks the checksum, sector bounds, journal order and separation
+from the target bank. The fixture still supplies the trusted programs and
+installs STARTUP in RAM. An ordinary application cannot use a valid checksum
+as authority to reclaim Flash.
+
+The recovery suite performs another hardware reset and compares the complete native library
 catalog against the clean boot (IDs, bindings, bank switches and flags, independent
 of ordering). The repaired Flash and retained journal must remain unchanged, the
 stack empty and execution back in Stock ROM. This catches recovery that returns
@@ -1171,8 +1180,14 @@ address of a validated EXECUTION event with separately qualified field/target
 mappings. It accepts only a nonzero five-nibble execution target with zero
 extent/auxiliary; a move to the no-function sentinel is rejected. Catalog switch
 planning uses this entry instead of reclassifying executable pointers as data.
-The ordinary planners continue rejecting EXECUTION. Planning an address does not
-resolve the target's code body or prove complete execution-reference coverage.
+Ordinary data planners still reject EXECUTION. The RAM repair scan sends
+every nonzero catalog switch to the execution resolver, even for an
+unattached library with no cached tables. Missing
+resolution stops planning with `HPCLANG_RPL_MUTATION_UNSUPPORTED`.
+For reviewed Flash switches, `hpclang_rpl_bank_check_ram_shift()` predicts
+both entry and exit. Each must preserve the read and write mappings across
+the old and new RAM intervals. The caller separately qualifies the ERAM
+routine, opaque launcher code and live return addresses.
 
 `hpclang_rpl_reference_guards_begin()` and `guards_observe()` collect those
 observations in caller-owned storage, sorted by physical mapping and address.

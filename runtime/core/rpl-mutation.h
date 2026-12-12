@@ -198,9 +198,10 @@ extern "C"
         hpclang_rpl_reference_visit_fn resolve;
         void *resolve_context;
     };
-    /* Collect data edits for HOME, TEMP and the catalog cache. An opaque object
-     * or execution entry requires explicit resolution by the caller. The scan
-     * does not establish coverage of stock execution state outside those objects. */
+    /* Collect data edits for HOME, TEMP and the catalog cache. Resolve each
+     * nonzero catalog switch as an EXECUTION edge, even for unattached libraries.
+     * Resolver errors propagate unchanged. The scan does not establish coverage
+     * of Stock execution state outside these objects and catalog entries. */
     int hpclang_rpl_mutation_collect_ram_shift(const struct hpclang_rpl_mutation_io *io,
                                                struct hpclang_rpl_ram_shift_scan *scan,
                                                struct hpclang_rpl_reference_node *workspace,
@@ -332,7 +333,7 @@ extern "C"
     int hpclang_rpl_mutation_userob_shift_before(const struct hpclang_rpl_mutation_io *io,
                                                  uint32_t position, int32_t delta);
 
-    /* Internal HOME attachment: append a 13-nibble record, moving the earlier
+    /* Insert a 13-nibble HOME record in library-number order, moving the earlier
      * HOME/stack prefix downward while leaving directory objects fixed. Both
      * pointer fields are caller-proven native references in the current mapping
      * (zero is allowed), translated if their target moves. Caller proves library
@@ -432,8 +433,10 @@ extern "C"
     /* Build the main-RAM object repairs for a catalog or cache move on a stable
      * mapping. Pass a zero-initialized output or a previous result of this call.
      * Replanning releases the old buffers. Any failure leaves the output empty.
-     * Execution and opaque edges require a caller-supplied resolver; the caller
-     * separately qualifies other mappings and execution state before committing. */
+     * Execution and opaque edges require a caller-supplied resolver returning a
+     * span result. The planner returns mutation results, including IO for unreadable
+     * objects and UNSUPPORTED for unresolved references. The caller separately
+     * qualifies other mappings and execution state before committing. */
     int hpclang_rpl_mutation_plan_ram_repairs(const struct hpclang_rpl_mutation_io *io,
                                               uint32_t first, int32_t delta,
                                               hpclang_rpl_reference_visit_fn resolve, void *context,

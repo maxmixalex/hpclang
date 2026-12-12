@@ -394,7 +394,8 @@ On classic Stock Port 0, `hpclang_port_library_remove(0, id)` removes an inactiv
 data library when earlier library records can stay in place. Use
 `hpclang_port_library_replace(0, snapshot)` to update it by number, including
 changing its title. An empty library or a string-message library may include a
-configuration program containing only character or string literals. The SDK can
+configuration program containing inline characters, strings, reals or complex numbers.
+Both standard and extended precision are supported for reals and complex numbers. The SDK can
 replace or remove these inactive libraries without executing the program. Check the port
 capabilities first, including when launching from Port 0.
 

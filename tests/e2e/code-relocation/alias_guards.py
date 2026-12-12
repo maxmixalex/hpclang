@@ -143,6 +143,15 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         plan_dependency,
         c.c_void_p,
     ]
+    lib.hpclang_rpl_bank_check_ram_shift.argtypes = [
+        c.POINTER(Sources),
+        c.c_uint32,
+        c.c_uint32,
+        c.c_uint32,
+        c.POINTER(TransitionWorkspace),
+        plan_dependency,
+        c.c_void_p,
+    ]
 
     class Guard(c.Structure):
         _fields_ = [(name, c.c_uint32) for name in ("mapping", "field", "expected", "width")]
@@ -499,7 +508,20 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         result = lib.hpclang_rpl_bank_plan_prepare(
             c.byref(sources), switch, c.byref(workspace), c.byref(plan), capture, None
         )
+        shift = TransitionWorkspace()
+        check_shift = lib.hpclang_rpl_bank_check_ram_shift
+        shift_result = check_shift(
+            c.byref(sources), switch, 0x8611D, 0x100000, c.byref(shift), capture, None
+        )
         if banks[index]["populated"]:
+            assert shift_result == 0 and shift.selected.program.selector == 0x860B8
+            assert shift.selected.bank == 2
+            assert (
+                check_shift(
+                    c.byref(sources), switch, 0x860CC, 0x100000, c.byref(shift), capture, None
+                )
+                == -3
+            )
             assert result == 0 and plan.bank == index, (index, hex(switch), result)
             assert plan.program.selector == 0x860CC + index * 5
             assert plan.configuration == read(plan.program.selector)
@@ -508,6 +530,48 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 banks[index]["valid_bytes"],
             )
             assert plan.effects.map.upper == index
+            # Remove the catalog page's RAM ownership while preserving switch
+            # code and selector bytes. An ordinary plan can still select the
+            # bank, but a move touching this page must now be refused.
+            catalog_page = 0x8611D >> 12
+            for offset, width, value in (
+                (0x808 + catalog_page, 2, 0),
+                (0xBD0, 8, (index + 1) % 14),
+            ):
+                for j in range(width):
+                    changed[(2, offset * 2 + j)] = (value >> (4 * j)) & 15
+            observed.clear()
+            assert (
+                check_shift(
+                    c.byref(sources), switch, 0x8611D, 0x100000, c.byref(shift), capture, None
+                )
+                == -3
+            )
+            assert (
+                shift.planning.prior.map.pages[catalog_page]
+                != shift.selected.effects.map.pages[catalog_page]
+            )
+            # Overlay the original read page again, with a different write
+            # mapping. Check just this page so its neighbour cannot mask a bug.
+            original = shift.planning.prior.map.pages[catalog_page]
+            for offset, value in (
+                (0xC48, catalog_page),
+                (0xC5C, original),
+                (0x404 + 4 * catalog_page, original ^ 0x800),
+            ):
+                for j in range(8):
+                    changed[(2, offset * 2 + j)] = (value >> (4 * j)) & 15
+            observed.clear()
+            assert (
+                check_shift(
+                    c.byref(sources), switch, 0x8611D, 0x87000, c.byref(shift), capture, None
+                )
+                == -3
+            )
+            assert shift.selected.effects.map.pages[catalog_page] == original
+            assert shift.selected.effects.writes[catalog_page] == original
+            assert shift.planning.prior.writes[catalog_page] == original ^ 0x800
+            changed.clear()
             # A valid predicted payload does not authorize remapping the body.
             # Force a transition and an unowned body page with a different
             # incoming physical address; all syntax and geometry stay valid.
@@ -538,7 +602,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 == 0
             )
         else:
-            assert result < 0 and bytes(plan) == before
+            assert shift_result < 0 and result < 0 and bytes(plan) == before
         entries.append(
             dict(
                 bank=index,
@@ -547,6 +611,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 populated=banks[index]["populated"],
                 dependencies=len(observed),
                 body_remap_rejected=bool(banks[index]["populated"]),
+                ram_shift_result=shift_result,
             )
         )
     # Exercise the complete exit planner against the original interpreter,

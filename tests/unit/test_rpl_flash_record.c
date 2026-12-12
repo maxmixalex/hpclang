@@ -538,8 +538,50 @@ static void test_creation_claim(void)
     }
 }
 
+static void test_batch_binding(void)
+{
+    /* Independent zlib vectors. The second journal starts in another bank. */
+    uint8_t data[HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES] = "HPCBTCH1";
+    memcpy(data + 8, "\x05\x01\x1c\0\x02\0\0\0\xb1\x80\x15\0\x05\x01\x16\0", 16);
+    memcpy(data + sizeof data - 4, "\x39\xe0\xa2\x24", 4);
+    struct hpclang_rpl_flash_batch batch;
+    assert(!hpclang_rpl_flash_batch_decode(0x140000, 0x200000, data, sizeof data, &batch));
+    assert(batch.append_slot == 0x1c0105 && batch.count == 2);
+    assert(batch.journals[0] == 0x1580b1 && batch.journals[1] == 0x160105);
+    struct hpclang_rpl_flash_batch before = batch;
+    for (unsigned i = 0; i < sizeof data; ++i) {
+        data[i] ^= 1;
+        assert(hpclang_rpl_flash_batch_decode(0x140000, 0x200000, data, sizeof data, &batch) ==
+               HPCLANG_RPL_SPAN_MALFORMED);
+        data[i] ^= 1;
+        assert(!memcmp(&before, &batch, sizeof batch));
+    }
+    /* Valid checksums cannot authorize overlapping donors, the target bank,
+     * a suffix that crosses banks or unused nonzero coordinates. */
+    static const struct
+    {
+        unsigned offset;
+        uint8_t value[4], crc[4];
+    } invalid[] = {
+        {20, {0xc1, 0x80, 0x15}, {0xe2, 0x54, 0x4e, 0xb6}},
+        {20, {0x05, 0x21, 0x1c}, {0x4d, 0xf5, 0x01, 0x2d}},
+        {8, {0x05, 0xf1, 0x1d}, {0x3a, 0x80, 0xb0, 0xb6}},
+        {12, {1}, {0x09, 0x6e, 0x0d, 0xa3}},
+    };
+    for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        uint8_t altered[sizeof data];
+        memcpy(altered, data, sizeof data);
+        memcpy(altered + invalid[i].offset, invalid[i].value, 4);
+        memcpy(altered + sizeof data - 4, invalid[i].crc, 4);
+        assert(hpclang_rpl_flash_batch_decode(0x140000, 0x200000, altered, sizeof altered,
+                                              &batch) == HPCLANG_RPL_SPAN_MALFORMED);
+        assert(!memcmp(&before, &batch, sizeof batch));
+    }
+}
+
 int main(void)
 {
+    test_batch_binding();
     test_creation_claim();
     test_authority();
     test_native_library();

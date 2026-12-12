@@ -3363,6 +3363,62 @@ static int read_guarded_object_nibble(void *context, uint32_t mapping, uint32_t 
     return mapping == *(const uint32_t *)context && read_nibble(NULL, at, value);
 }
 
+static int reject_shift_execution(void *context, const struct hpclang_rpl_reference *edge)
+{
+    assert(edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION);
+    return *(const int *)context;
+}
+
+static int resolve_catalog_switch(void *context, const struct hpclang_rpl_reference *edge)
+{
+    assert(edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION);
+    assert(edge->field == *(const uint32_t *)context && edge->target == 0x23c21);
+    assert(!edge->extent && !edge->auxiliary);
+    return HPCLANG_RPL_SPAN_OK;
+}
+
+static void test_catalog_switch_without_cache(void)
+{
+    struct hpclang_rpl_mutation_io io = setup(1);
+    prepare_named_char('A');
+    uint32_t bottom = 0x83000;
+    put_word(0x806e9, 5, bottom);
+    put_word(TEMPTOP, 5, bottom + 5);
+    put_word(RSKTOP, 5, bottom + 10);
+    io.library_table = bottom - 19;
+    put_word(io.library_table, 3, 1);
+    put_word(io.library_table + 3, 3, 123);
+    put_word(io.library_table + 6, 5, 0x40010);
+    uint32_t slot = io.library_table + 11;
+    put_word(slot, 5, 0x23c21);
+
+    int stop = 71;
+    struct hpclang_rpl_ram_shift_scan scan = {
+        .first = bottom, .delta = 15, .resolve = reject_shift_execution, .resolve_context = &stop};
+    struct hpclang_rpl_reference_node workspace[8];
+    struct hpclang_rpl_reference_guard guards[1024];
+    hpclang_rpl_reference_edits_begin(&scan.edits, NULL, 0);
+    hpclang_rpl_reference_guards_begin(&scan.guards, guards, 1024);
+    assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) == stop);
+
+    struct hpclang_rpl_catalog_repairs owned = {0};
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 15, NULL, NULL, &owned) ==
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    stop = HPCLANG_RPL_SPAN_UNAVAILABLE;
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 15, reject_shift_execution, &stop,
+                                                 &owned) == HPCLANG_RPL_MUTATION_IO);
+    assert(!owned.edits && !owned.guards && !writes);
+    assert(!hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 15, resolve_catalog_switch, &slot,
+                                                  &owned));
+    uint32_t mapping = 1;
+    const struct hpclang_rpl_reference_reader mapped = {read_guarded_object_nibble, &mapping};
+    assert(!hpclang_rpl_reference_guards_validate(&mapped, owned.guards, owned.guard_count));
+    memory[slot] ^= 1;
+    assert(hpclang_rpl_reference_guards_validate(&mapped, owned.guards, owned.guard_count));
+    assert(!writes);
+    hpclang_rpl_mutation_free_ram_repairs(&owned);
+}
+
 static void test_home_temp_cache_dependencies(void)
 {
     struct hpclang_rpl_mutation_io io = setup(1);
@@ -3435,7 +3491,31 @@ static void test_home_temp_cache_dependencies(void)
     assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) ==
            HPCLANG_RPL_SPAN_UNSUPPORTED);
     assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
-           HPCLANG_RPL_SPAN_UNSUPPORTED);
+           HPCLANG_RPL_MUTATION_UNSUPPORTED);
+    assert(!owned.edits && !owned.guards && !writes);
+    int stop = 71;
+    scan.resolve = reject_shift_execution;
+    scan.resolve_context = &stop;
+    hpclang_rpl_reference_edits_begin(&scan.edits, edits, 4);
+    hpclang_rpl_reference_guards_begin(&scan.guards, scan_guards, 1024);
+    assert(hpclang_rpl_mutation_collect_ram_shift(&io, &scan, workspace, 8, 8) == stop);
+    stop = HPCLANG_RPL_SPAN_DEPTH;
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, reject_shift_execution, &stop,
+                                                 &owned) == HPCLANG_RPL_MUTATION_MALFORMED);
+    put_word(payload + 10, 5, 0);
+    const uint32_t unreadable[] = {RSKTOP, footer, payload + 5, bottom - 10};
+    for (unsigned i = 0; i < sizeof unreadable / sizeof unreadable[0]; ++i) {
+        rejected_read = unreadable[i];
+        assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+               HPCLANG_RPL_MUTATION_IO);
+        assert(!owned.edits && !owned.guards && !writes);
+    }
+    rejected_read = UINT32_MAX;
+    put_word(payload, 5, 0x2933); /* Real exceeds the 15-nibble allocation. */
+    assert(hpclang_rpl_mutation_plan_ram_repairs(&io, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_MUTATION_MALFORMED);
+    assert(hpclang_rpl_mutation_plan_ram_repairs(NULL, bottom, 16, NULL, NULL, &owned) ==
+           HPCLANG_RPL_MUTATION_UNAVAILABLE);
     assert(!owned.edits && !owned.guards && !writes);
     hpclang_rpl_mutation_free_ram_repairs(&owned);
 }
@@ -3517,6 +3597,29 @@ static void test_port1_attach_cached(void)
 static void test_home_attach(void)
 {
     uint32_t successful_writes = 0;
+    /* Native DETACH looks up by ID. Exercise every insertion gap, including
+     * a middle entry followed by an existing reference to the moved HOME. */
+    for (unsigned gap = 0; gap <= 3; ++gap) {
+        struct hpclang_rpl_mutation_io io = setup_home_attachments(3);
+        uint32_t number = 5 + gap * 10;
+        uint32_t port = get_word(0x80716, 5), body = 0x90048 + 3 * 13;
+        uint8_t before[160];
+        assert(port - 0x90000 < sizeof before);
+        memcpy(before, memory + 0x90000, port - 0x90000);
+        assert(!hpclang_rpl_mutation_home_attach(&io, number, 0, 0x94000));
+        uint32_t home = get_word(USEROB, 5);
+        assert(home == 0x90033 && get_word(home + 5, 3) == 4);
+        for (unsigned i = 0; i < 4; ++i) {
+            uint32_t slot = home + 8 + 13 * i;
+            uint32_t id = i == gap ? number : 10 * (i + (i < gap));
+            assert(get_word(slot, 3) == id);
+            assert(get_word(slot + 3, 5) == (i == gap ? 0 : home));
+            assert(get_word(slot + 8, 5) == (i == gap ? 0x94000 : 0x93000));
+        }
+        assert(!memcmp(before + body - 0x90000, memory + body, port - body));
+        assert(!hpclang_rpl_mutation_home_detach(&io, number));
+        assert(!memcmp(before, memory + 0x90000, port - 0x90000));
+    }
     for (unsigned count = 0; count <= 3; ++count) {
         struct hpclang_rpl_mutation_io io = setup_home_attachments(count);
         uint32_t body = 0x90048 + 13 * count, port = get_word(0x80716, 5);
@@ -5499,6 +5602,7 @@ int main(void)
     test_port0_registration_commit();
     test_port1_registration_commit();
     test_home_temp_cache_dependencies();
+    test_catalog_switch_without_cache();
     test_port1_cache_registered_tables();
     test_catalog_insert_commit();
     test_catalog_remove_commit();

@@ -14,6 +14,7 @@
 #include "rpl-stock-view.h"
 #include "rpl-bank-effects.h"
 extern volatile uint32_t hpclang_e2e_result;
+int hpclang_probe_known_switch(uint32_t entry);
 static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, int *);
 
 /* Controlled Stock fixture only: the clean test catalog and fixture programs
@@ -55,10 +56,15 @@ static int probe_write_word(struct hpclang_rpl_mutation_io *io, uint32_t at, uin
 }
 static int resolve_fixture_entry(void *context, const struct hpclang_rpl_reference *edge)
 {
-    /* Only the controlled catalog and programs at the top of this file qualify these entries. */
     (void)context;
-    (void)edge;
-    return 0;
+    if (edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION && hpclang_probe_known_switch(edge->target))
+        return 0;
+    /* Only this controlled Stock image supplies the provenance for launcher
+     * CODE and the binary HOME/TEMP objects in the fixture. */
+    if (edge->kind == HPCLANG_RPL_REFERENCE_OPAQUE &&
+        (edge->auxiliary == 0x2dccu || edge->auxiliary == 0x2a4eu))
+        return 0;
+    return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
 
 static int probe_collect(struct live_probe *p)
@@ -234,12 +240,14 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
     if (probe_read_word(io, home + 5, 3, &count))
         return -1;
     unsigned matches = 0;
+    uint32_t original_slot = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t slot = home + 8 + 13 * i, id;
         if (probe_read_word(io, slot, 3, &id))
             return -1;
         if (id == 275) {
             ++matches;
+            original_slot = slot;
             if (probe_read_word(io, slot + 3, 5, fields) ||
                 probe_read_word(io, slot + 8, 5, fields + 1))
                 return -1;
@@ -273,8 +281,9 @@ static int probe_cache_roundtrip(struct hpclang_rpl_mutation_io *io, int keep)
     /* Prove HOME now owns the new wrappers, not the original cached pointers. */
     uint32_t value;
     if (probe_read_word(io, 0x80711, 5, &value) || value != home ||
-        probe_read_word(io, home + 8 + 13 * (count - 1) + 3, 5, &value) || value != bottom ||
-        probe_read_word(io, home + 8 + 13 * (count - 1) + 8, 5, &value) || value != bottom + 15)
+        probe_read_word(io, original_slot, 3, &value) || value != 275 ||
+        probe_read_word(io, original_slot + 3, 5, &value) || value != bottom ||
+        probe_read_word(io, original_slot + 8, 5, &value) || value != bottom + 15)
         goto done;
     for (unsigned i = 0; i < 2; ++i) {
         struct rejected_removal probe = {io, 0};
