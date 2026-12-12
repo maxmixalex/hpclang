@@ -1,6 +1,7 @@
 """Boot HP48gII Stock from NOR, transfer the independent entry and verify its return."""
 
 import argparse
+from configparser import ConfigParser
 import json
 import runpy
 from pathlib import Path
@@ -14,6 +15,28 @@ E2E = HERE.parent
 sys.path.insert(0, str(E2E / "port-recovery"))
 from run import completed, emulator, transfer  # noqa: E402
 from verify import home_string  # noqa: E402
+
+
+def check_restored_clock(snapshot, phase):
+    """Compare x50ng's initial peripheral clock with the saved HP48gII registers."""
+    config = ConfigParser(interpolation=None)
+    config.read(snapshot / "state")
+    power = config["s3c2410-power"]
+    slow = int(power["CLKSLOW"], 0)
+    divider = int(power["CLKDIVN"], 0)
+    # The 12 MHz crystal drives either slow mode or the main PLL. Each
+    # enabled bus divider halves the clock supplied to the timers.
+    if slow & 0x10:
+        fclk = 12_000_000 // max(1, 2 * (slow & 7))
+    else:
+        pll = int(power["MPLLCON"], 0)
+        m = ((pll >> 12) & 255) + 8
+        p = ((pll >> 4) & 63) + 2
+        fclk = 12_000_000 * m // (p << (pll & 3))
+    expected = fclk >> (divider & 3).bit_count()
+    actual = json.loads((phase / "stock.json").read_text()).get("initial_pclk_hz")
+    if actual != expected:
+        raise ValueError(f"{phase.name} restored PCLK {actual} Hz, expected {expected} Hz")
 
 
 def check_editor(phase, initial, *, repeat_save=False, restore_backup=False, read_only_save=False):
@@ -235,6 +258,7 @@ def main(samples):
         resource_prefix=samples / "run" if args.notebook else None,
         remote_commands=commands if args.port0 or args.preserve_stack else None,
     )
+    check_restored_clock(state, out / "run")
     if args.notebook:
         check_editor(out / "run", "")
         seed = b"hpclang-notebook/1\n314"
@@ -283,6 +307,7 @@ def main(samples):
             resource_prefix=samples / "resume",
             execution_ms=32000 if restore_backup else (23000 if args.port0 else 17000),
         )
+        check_restored_clock(out / "run/state", out / "resume")
         snapshot = out / "resume/state"
         expected = seed
         if args.port0:
