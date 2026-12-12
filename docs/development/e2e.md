@@ -97,7 +97,11 @@ focused payloads through the shared Direct/Stock family harness:
   USB detection, bounded input and owned power policy.
 - `hpgcc-system`: historical timing/calendar adapters and the timed client.
 - `display`: display sessions, restoration and pixel verification described above.
-- `ui`: declarative input, layout, rendering and application interaction.
+- `ui` covers declarative input, layout, rendering and application interaction.
+  On HP49g+ and HP50g the Stock job also launches the C++ counter twice.
+  It checks six full LCD frames per launch, including focus-only moves.
+  After both Enter and ON exits, a UserRPL command must run with its two
+  original stack values intact.
 - `notebook`: Stock-only primary persistence and pixels across three launches,
   built separately for each model to fit the original HP39g+ memory budget.
 - `notebook-backup` checks Stock backup, restore, replacement and removal over

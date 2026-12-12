@@ -226,6 +226,16 @@ state may have advanced. If an edit proposal is outstanding, `EBUSY` consumes
 no physical state; commit its response and retry the same event. An `ENOSPC`
 edit still consumes native one-shot modifier state, matching the line editor.
 
+When a key ends your application, wait for release before handing control
+back to Stock. Otherwise Enter can duplicate the top stack item, and ON can
+interrupt the caller's next command. The C and C++ examples use
+`hpclang_keyboard_wait_release(2000000)` after leaving the event loop.
+This optional call waits up to two seconds for all keys to stay up through
+the configured debounce interval. It returns zero on success and -1 on
+timeout (`ETIMEDOUT`) or clock failure (`EIO`). Always clean up the display
+and UI on both paths. A zero timeout samples once without debouncing.
+The call leaves pending events alone.
+
 Host tests feed all six model layouts, including one-shot Alpha, release events,
 delimiter pairs and capacity recovery. The interactive calculator example also
 passes physical GPIO/display integration on all six Direct and Stock models;
