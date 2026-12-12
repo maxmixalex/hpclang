@@ -37,8 +37,11 @@ static int fixture_read(void *context, uint32_t address, uint8_t *value)
 
 static void put_word(struct fixture *fixture, uint32_t address, uint32_t value, uint32_t nibbles)
 {
-    for (uint32_t i = 0u; i < nibbles; ++i)
-        fixture->nibbles[address + i] = (uint8_t)((value >> (i * 4u)) & 0x0fu);
+    /* Real fields have twelve nibbles. Zero-extend the 32-bit fixture value. */
+    for (uint32_t i = 0u; i < nibbles; ++i) {
+        fixture->nibbles[address + i] = (uint8_t)(value & 0x0fu);
+        value >>= 4u;
+    }
 }
 
 static void put_function_type(struct fixture *fixture, uint32_t address)
