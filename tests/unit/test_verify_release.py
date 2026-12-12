@@ -4,7 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,12 +54,19 @@ class ReleaseTests(unittest.TestCase):
 
     def test_jobs_must_match_the_run_and_include_later_pages(self):
         job = dict(passed(), head_sha=self.core["head_sha"])
-        first = json.dumps({"jobs": [dict(job, name=str(i)) for i in range(100)]})
-        last = json.dumps({"jobs": [dict(job, name="last")]})
-        with patch.object(RELEASE, "api", side_effect=[first, last]):
+        records = [dict(job, name=str(i)) for i in range(142)]
+        batches = [json.dumps({"jobs": records[i : i + 50]}) for i in range(0, len(records), 50)]
+        with patch.object(RELEASE, "api", side_effect=batches) as api:
             jobs = RELEASE.workflow_jobs("owner/repo", self.runtime)
-            RELEASE.require_job(jobs, "last")
-            self.assertEqual(len(jobs), 101)
+            self.assertEqual(
+                api.call_args_list,
+                [
+                    call("owner/repo", f"actions/runs/2/jobs?per_page=50&page={i}")
+                    for i in (1, 2, 3)
+                ],
+            )
+            self.assertEqual(list(jobs.values()), records)
+            RELEASE.require_job(jobs, "141")
         wrong = json.dumps({"jobs": [dict(job, name="other", head_sha="c" * 40)]})
         with patch.object(RELEASE, "api", return_value=wrong):
             with self.assertRaisesRegex(ValueError, "different commit"):
