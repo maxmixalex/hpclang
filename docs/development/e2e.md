@@ -184,8 +184,14 @@ Port 1 copy through Stock. It then interrupts erasure of a sector shared with
 the launcher. The user's own STARTUP must recall the old note on the recovery
 boot. The harness then compares the full Flash and catalog, recalls the old
 value again, relaunches via ARMToolbox, checks the same placement as an
-uninterrupted save and reads the new value. Only disposable emulator images
-change.
+uninterrupted save and reads the new value.
+
+A second full image places a live backup at each bank end. Stock must read
+the previous note before saving over deleted history. The harness checks
+the entire Flash after compaction, interrupts publication and the first
+erase separately, then lets Stock run the user's STARTUP. It must read the
+old note before publication and the new note after publication. Only the
+disposable emulator images change.
 
 The same build enables the installed Notebook example with library 1701.
 Both launchers must produce the same library as the recovery fixture. In

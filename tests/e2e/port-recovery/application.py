@@ -144,11 +144,11 @@ def full_log(full, destination, completed):
     (destination / "flash").write_bytes(flash)
 
 
-def staged_copy(full, completed, *, slot=SLOT, log=LOG):
+def staged_copy(full, completed, *, slot=SLOT, log=LOG, prefix=None):
     """Reconstruct the committed log and image before the first target erase."""
     sector = slot & -SECTOR
     end = (slot & -BANK) + BANK
-    image = full[sector:slot] + b"\xff" * (sector + SECTOR - slot)
+    image = (full if prefix is None else prefix)[sector:slot] + b"\xff" * (sector + SECTOR - slot)
     require(completed[log + SECTOR : log + 2 * SECTOR] == image, "Unexpected retained bank prefix")
     cell = bytearray(completed[log : log + 64])
     require(cell[:8] == b"\0HPCOP01", "Log was not retired")
@@ -235,6 +235,75 @@ def reset_stock(args, phase, *, emulator, completed, cold=False):
     with emulator(args, phase, sequence, ["--reset"], flash_busy=True) as child:
         completed(child, 120)
     require_stock_pc(state)
+
+
+def fill_history(state, output, old, end):
+    """Leave a live record at each bank end and only obsolete copies before HPCNOTE."""
+    from template import retry_backup
+
+    shutil.copytree(state, output)
+    flash = bytearray((output / "flash").read_bytes())
+    for bank in range(FIRST, len(flash), BANK):
+        at = old if bank == FIRST else free_tail(flash, bank)
+        latest = (
+            flash[old:end] if bank == FIRST else retry_backup(36, f"END{bank // BANK}".encode())
+        )
+        size = ((bank + BANK - at - 1) & ~3) - len(latest)
+        require(size >= 4, "No room for a deleted allocation")
+        flash[at : at + 4] = b"\0" + (2 * size - 2).to_bytes(3, "little")
+        at += size
+        flash[at : at + len(latest)] = latest
+        require(free_tail(flash, bank) == at + len(latest), "Missing final allocation")
+    (output / "flash").write_bytes(flash)
+    return bytes(flash)
+
+
+def check_history(
+    args, root, state, launch, old, end, log, replacement, *, emulator, completed, verify_busy_reads
+):
+    prepared = root / "history/state"
+    full = fill_history(state, prepared, old, end)
+    reset_stock(args, prepared.parent, emulator=emulator, completed=completed)
+    verify_user_startup(prepared, 2)
+    require((prepared / "flash").read_bytes() == full, "History setup changed Flash")
+    updated = launch("compact", prepared, recall=True)
+    require(
+        home_string(reader(root / "compact/state"), b"PRENOTE") == b"A" * 1024,
+        "Stock could not read the last backup before compaction",
+    )
+    # Take the exact replacement from the ordinary successful append above.
+    expected = bytearray(full)
+    expected[old:end] = replacement
+    expected[end:TARGET] = b"\xff" * (TARGET - end)
+    staged, operations = staged_copy(full, updated, slot=end, log=log, prefix=expected)
+    expected[log : log + 2 * SECTOR] = staged[log : log + 2 * SECTOR]
+    expected[log] = 0
+    require(updated == expected, "Compaction changed other records or misplaced the final backup")
+
+    for name, committed in (("unpublished", False), ("published", True)):
+        # The 0x5555 mask leaves the descriptor's publish bit set if power
+        # fails on that command. The next command erases the old value.
+        torn = launch(name, prepared, cut=operations + int(committed))
+        damaged = bytearray(staged)
+        if committed:
+            damaged[TARGET - SECTOR : TARGET] = bytes(
+                b | 0x55 for b in staged[TARGET - SECTOR : TARGET]
+            )
+        else:
+            damaged[log] = 0xFF
+        require(torn == damaged, f"Missed the {name} compaction cut")
+        restored = root / f"{name}-boot/state"
+        shutil.copytree(root / name / "state", restored)
+        reset_stock(args, restored.parent, emulator=emulator, completed=completed)
+        verify_rebuilt_catalog(prepared, restored)
+        verify_user_startup(restored, 3)
+        require(
+            home_string(reader(restored), b"BOOTNOTE") == (b"B" if committed else b"A") * 1024
+            and (restored / "flash").read_bytes() == (expected if committed else damaged)
+            and bool(verify_busy_reads(args, restored.parent)) == committed,
+            f"Wrong backup or unrelated writes after the {name} compaction cut",
+        )
+    print("Stock STARTUP recalled the old or new last backup across compaction cuts", flush=True)
 
 
 def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
@@ -372,6 +441,19 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     require(
         updated[old] == 0 and updated[start + 44] == 0x53 and b"B" * 1024 in updated[start:TARGET],
         "Ordinary launcher did not replace the old note",
+    )
+    check_history(
+        args,
+        root,
+        state,
+        launch,
+        old,
+        start,
+        log,
+        updated[start + 44 : start + 44 + start - old],
+        emulator=emulator,
+        completed=completed,
+        verify_busy_reads=verify_busy_reads,
     )
     # No other suffix sector contains data. Interrupt the first target erase.
     torn = launch("cut", prepared, cut=operations + 1)
@@ -677,6 +759,7 @@ def run_application(args, clean, *, transfer, emulator, completed, verify_busy_r
         library=slot,
         bytes=size,
         automatic_replacement=True,
+        last_backup_compaction=True,
         refused_pinned_target=True,
         refused_earlier_configuration=True,
         retired_enrollment=True,
