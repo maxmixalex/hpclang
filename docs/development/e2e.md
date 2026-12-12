@@ -96,6 +96,10 @@ focused payloads through the shared Direct/Stock family harness:
 - `system-services`: RTC read/set, deadline continuity, timers, sound, contrast,
   USB detection, bounded input and owned power policy.
 - `hpgcc-system`: historical timing/calendar adapters and the timed client.
+- `hpgcc-window` also runs the SDK timer example on Stock HP49g+ and HP50g.
+  Check the moving rectangle, a six-pixel move on **2**, early return on ON
+  and normal timeout. Both exits must leave the caller's stack intact and
+  allow its next command to run.
 - `display`: display sessions, restoration and pixel verification described above.
 - `ui` covers declarative input, layout, rendering and application interaction.
   On HP49g+ and HP50g the Stock job also launches the C++ counter twice.

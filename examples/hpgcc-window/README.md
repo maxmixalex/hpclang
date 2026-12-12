@@ -15,8 +15,14 @@ Build as an ordinary hpclang SDK example with `find_package(hpclang)` and the
 ARMv4T toolchain. The target produces an HPC1 payload and all six launchers.
 The installed-SDK gate builds this source as C and C++23 after relocating the
 package, packages all three HP39 Aplet variants, and compares release outputs
-from two clean builds. Native execution and independent pixel acceptance are
-still pending.
+from two clean builds.
+
+Try the example twice. Let it run for a second, then start it again and
+press **2** to move the rectangle down six pixels. Press **ON** to exit
+before the timer ends. Before returning, the example waits up to two seconds
+for all keys to come up so that ON does not cancel the caller's next command.
+The Stock test on HP49g+ and HP50g checks both paths, including the pixels
+and the two values left on the caller's stack.
 
 Historical void functions report errors through `hpclang_win_error()`. The
 example checks it after the loop and explicitly releases HPG's display lease.

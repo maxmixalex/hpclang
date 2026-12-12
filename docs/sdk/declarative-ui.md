@@ -687,8 +687,8 @@ perform shutdown; the existing context/provider lifetime rules still apply.
 
 Host tests exercise early return, two component instances, stable identity
 after reordering, duplicate frame acquisition and fixed-pool failure, with
-exceptions and RTTI disabled. This is the first M8.5 helper slice; complete
-broader owned-resource wrappers and integrated release acceptance remain open.
+exceptions and RTTI disabled. See the [migration guide](migration.md#make-ownership-visible)
+for the lifetime rules of owned resources and borrowed views.
 
 The installed `examples/declarative-ui-cpp` counter demonstrates these guards
 with keyboard navigation and the ordinary surface renderer. The SDK relocation
@@ -697,10 +697,10 @@ six launchers, and packages all three HP39 Aplets when the packaging dependencie
 are supplied. It complements the larger C device-manager example.
 The UI E2E also links the counter's actual view and checks guard rollback,
 stable focus across model updates and owned-image moves before executing the
-full device-manager flow. All six Direct and all six Stock models pass locally;
-all six CI workflows also pass at `e6f04dbd`, merged into main. The integrated
-branch passes 84 host targets and the installed SDK relocation/HP39 packaging
-gate. Broader owned-resource wrappers and migration requirements remain open.
+full device-manager flow. On HP49g+ and HP50g, the Stock tests run the
+standalone counter twice. They check the display after adding, resetting
+and moving focus, then verify that the caller resumes after selecting
+**Quit** with Enter or pressing ON.
 
 For offscreen drawing, `<hpclang/display.hpp>` also provides a C++20
 `hpclang::owned_surface{width, height, levels}`. Check its Boolean conversion
