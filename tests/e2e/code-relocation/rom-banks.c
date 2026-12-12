@@ -29,6 +29,21 @@ static union
 } planned;
 static uint8_t native_before[0xc60];
 static struct hpclang_rpl_bank_transition transition;
+/* A single Stock launch owns the catalog and its mappings across both probes.
+ * Keep the reviewed Flash entries separate from the fixture's ERAM routine. */
+static uint32_t stationary_entries[16];
+static unsigned stationary_count;
+static uint32_t fixture_eram_switch;
+
+int hpclang_probe_known_switch(uint32_t entry)
+{
+    if (entry && entry == fixture_eram_switch)
+        return 1;
+    for (unsigned i = 0; i < stationary_count; ++i)
+        if (stationary_entries[i] == entry)
+            return 1;
+    return 0;
+}
 
 static int mapped_probe(struct hpclang_rpl_stock_view *view)
 {
@@ -242,6 +257,7 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
     for (unsigned i = 0; i < sizeof native_before; ++i)
         native_before[i] = view.sram[view.state_offset + i];
     unsigned accepted = 0, rejected = 0, observations = 0;
+    stationary_count = 0;
     for (unsigned index = 0; index < 18; ++index) {
         uint32_t entry = index == 16 ? 0x22e83u : 0x22e99u;
         if (index < 16) {
@@ -269,6 +285,13 @@ static int plan_probe(const struct hpclang_rpl_rom_profile *profile)
             result = transition_probe(&sources, entry, 0, &observations);
             if (result)
                 return result;
+            /* All catalog/cache growth and contraction on these ROMs stays
+             * inside this arena, including later changes in the same launch. */
+            if (hpclang_rpl_bank_check_ram_shift(&sources, entry, 0x8611d, 0x100000,
+                                                 &workspace.transition, plan_observe,
+                                                 &observations))
+                return 0x701a;
+            stationary_entries[stationary_count++] = entry;
             ++accepted;
         }
         if (index < 16) {
@@ -386,15 +409,25 @@ static int rom_banks_probe(uint32_t *eram_switch)
     hpclang_rom_bank_evidence[2] = l1[0];
     hpclang_rom_bank_evidence[3] = l1[1];
     int result = tested == 14 && samples == 3520 ? plan_probe(profile) : 0x700c;
-    if (!result)
+    if (!result) {
+        fixture_eram_switch = profile->eram_switch;
         *eram_switch = profile->eram_switch;
+    }
     return result;
 }
 
-int hpclang_rom_banks_probe(uint32_t *eram_switch)
+int hpclang_call_roots_probe(uint32_t eram_switch);
+
+int hpclang_banked_call_probe(void)
 {
+    /* Keep the reviewed switches and the call using them in one snapshot. */
+    uint32_t eram_switch;
     uint32_t irq = hpclang_irq_save_disable();
-    int result = rom_banks_probe(eram_switch);
+    int result = rom_banks_probe(&eram_switch);
+    if (!result)
+        result = hpclang_call_roots_probe(eram_switch);
+    stationary_count = 0;
+    fixture_eram_switch = 0;
     hpclang_irq_restore(irq);
     return result;
 }

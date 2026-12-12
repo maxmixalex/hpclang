@@ -35,6 +35,17 @@ struct hpclang_rpl_bank_transition_workspace
     struct hpclang_rpl_bank_workspace planning;
     struct hpclang_rpl_bank_plan selected;
 };
+/* Check a Flash ACPTR switch before shifting a RAM catalog or cache. first/end
+ * cover the union of the old and new RAM intervals. Both the entry and exit
+ * paths must keep their code and selectors outside that interval and preserve
+ * reads and writes on every affected page. The caller qualifies the original
+ * RAM mapping, retains all bank-plan dependencies and separately handles
+ * payload and return roots.
+ * The ERAM routine has a different calling convention and requires its own check. */
+int hpclang_rpl_bank_check_ram_shift(const struct hpclang_rpl_bank_sources *sources, uint32_t entry,
+                                     uint32_t first, uint32_t end,
+                                     struct hpclang_rpl_bank_transition_workspace *workspace,
+                                     hpclang_rpl_graph_dependency_fn dependency, void *context);
 /* Compose mapping and normal-return CPU predictions from the same exclusive
  * source snapshot and P context. CPU reads use sources->native_mapping in the
  * shared dependency stream. Reject pending Saturn interrupts and mismatched P.

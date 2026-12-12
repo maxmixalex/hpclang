@@ -14,6 +14,7 @@
 #include "rpl-stock-view.h"
 #include "rpl-bank-effects.h"
 extern volatile uint32_t hpclang_e2e_result;
+int hpclang_probe_known_switch(uint32_t entry);
 static int prepare_call(struct hpclang_rpl_mutation_io *, uint32_t **, int *, int *);
 
 /* Controlled Stock fixture only: the clean test catalog and fixture programs
@@ -55,10 +56,15 @@ static int probe_write_word(struct hpclang_rpl_mutation_io *io, uint32_t at, uin
 }
 static int resolve_fixture_entry(void *context, const struct hpclang_rpl_reference *edge)
 {
-    /* Only the controlled catalog and programs at the top of this file qualify these entries. */
     (void)context;
-    (void)edge;
-    return 0;
+    if (edge->kind == HPCLANG_RPL_REFERENCE_EXECUTION && hpclang_probe_known_switch(edge->target))
+        return 0;
+    /* Only this controlled Stock image supplies the provenance for launcher
+     * CODE and the binary HOME/TEMP objects in the fixture. */
+    if (edge->kind == HPCLANG_RPL_REFERENCE_OPAQUE &&
+        (edge->auxiliary == 0x2dccu || edge->auxiliary == 0x2a4eu))
+        return 0;
+    return HPCLANG_RPL_SPAN_UNSUPPORTED;
 }
 
 static int probe_collect(struct live_probe *p)

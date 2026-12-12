@@ -95,6 +95,40 @@ int hpclang_rpl_bank_plan_prepare(const struct hpclang_rpl_bank_sources *sources
     return hpclang_rpl_bank_plan_prepare_p(sources, entry, 0, workspace, plan, dependency, context);
 }
 
+int hpclang_rpl_bank_check_ram_shift(const struct hpclang_rpl_bank_sources *sources, uint32_t entry,
+                                     uint32_t first, uint32_t end,
+                                     struct hpclang_rpl_bank_transition_workspace *workspace,
+                                     hpclang_rpl_graph_dependency_fn dependency, void *context)
+{
+    if (!sources || !workspace || !dependency)
+        return HPCLANG_RPL_SPAN_UNAVAILABLE;
+    if (first < 0x80000u || first >= end || end > 0x100000u)
+        return HPCLANG_RPL_SPAN_BOUNDS;
+    /* The selector table has sixteen five-nibble entries. P=1 can use a
+     * separate exit selector, even when P=0 selects the current bank. */
+    if (sources->code_end > first || sources->configurations > first - 16u * 5u)
+        return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    for (unsigned p = 0; p <= 1; ++p) {
+        int result = hpclang_rpl_bank_plan_prepare_p(sources, entry, p, &workspace->planning,
+                                                     &workspace->selected, dependency, context);
+        if (result)
+            return result;
+        const struct hpclang_rpl_bank_plan *plan = &workspace->selected;
+        if (plan->program.selector > first - 5u)
+            return HPCLANG_RPL_SPAN_UNSUPPORTED;
+        result = hpclang_rpl_execution_mapping_preserved(
+            workspace->planning.prior.map.pages, plan->effects.map.pages, first, end - first);
+        if (result)
+            return result;
+        /* An overlay can restore the original read page while redirecting
+         * writes. The caller already qualified the incoming RAM mapping. */
+        for (unsigned page = first >> 12; page <= (end - 1) >> 12; ++page)
+            if (workspace->planning.prior.writes[page] != plan->effects.writes[page])
+                return HPCLANG_RPL_SPAN_UNSUPPORTED;
+    }
+    return 0;
+}
+
 int hpclang_rpl_bank_transition_prepare(const struct hpclang_rpl_bank_sources *sources,
                                         uint32_t entry, unsigned p,
                                         struct hpclang_rpl_bank_transition_workspace *workspace,
