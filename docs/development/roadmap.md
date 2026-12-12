@@ -4,16 +4,14 @@
 
 | Stage | Accepted on main | Remaining acceptance |
 | --- | --- | --- |
-| M8.0 · RAM ports | Port 0 edits, Port 1 attachment with cached tables, registration queries, stack and HOME reference checks and inactive text libraries. [#170](https://github.com/maxmixalex/hpclang/pull/170) preserves Stock HOME library order and checks bank switches. | Public registration, first attachment without cached tables and general Port 1 edits. Qualify launcher code during relocation. |
-| M8.0 · Flash (Port 2) | Inactive library edits, explicit recovery and interrupted appends. With recovery preinstalled, both classic ROMs resumed three-sector reclamation and recalled a 130,808-byte library after retry and reboot. [#166](https://github.com/maxmixalex/hpclang/pull/166) through [#170](https://github.com/maxmixalex/hpclang/pull/170) cover placement, bound replay and retry. | Trusted installation and recovery authority throughout its lifetime, automatic space reclamation and multi-sector startup recovery for ordinary applications. |
+| M8.0 · RAM ports | [#175](https://github.com/maxmixalex/hpclang/pull/175) and [#176](https://github.com/maxmixalex/hpclang/pull/176) integrated Port 0 edits, Port 1 installation and removal, registration, first attachment and startup checks. | Qualify edits below an inactive library and verify caller return on main. |
+| M8.0 · Flash (Port 2) | Enrolled applications on HP49g+ and HP50g can recover on startup and reclaim deleted records. Stock tests cover full-media Notebook saves, interrupted erases, log reuse and retirement. | Qualify enrollment and replacement before other CONFIG programs and user STARTUP on main. |
 | M8.1–M8.5 | SDK, declarative C UI, components and renderers, HPGCC adapters and modern C++ migration accepted. The main SDK built external Tone Aplets for HP39gs/HP40gs and a C++ UI for HP50g. | Maintain regression coverage. |
-| M8.6 · Applications and release | Qualified main 77057c7b. [Core](https://github.com/maxmixalex/hpclang/actions/runs/48713760047) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48713760103) passed. Final verification matched the SDK (ac56084b), 20 transfer files and both preparation scripts to local builds. All 17 Notebook regression jobs passed on original ROMs in emulation, including occupied Port 1, Port 0 restore and SD export where supported. | Maintain regression coverage. |
+| M8.6 · Applications and release | Main 9f219816 passed [Core](https://github.com/maxmixalex/hpclang/actions/runs/48938448792) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48938448752). Final verification matched the SDK (28ecde6f), 20 transfer files and both preparation scripts to local builds. All 17 Notebook regression jobs passed on original ROMs in emulation. | Maintain regression coverage. |
 
-[#175](https://github.com/maxmixalex/hpclang/pull/175) (`b5924979`) submitted for CI against main. It includes #171–#174, native Port 1 installation and opt-in full-Flash recovery in both Notebook launchers.
+Local. All 22 native port suites passed. SDK `4005793f` reproduced 648 outputs. Notebook, both Hello examples, the C and C++ UI examples and the HPGCC window passed on six Stock ROMs. HP39/40 Aplets build directly with prepared assets. All 185 host tests passed in normal and sanitized builds. Static analysis passed on 433 sources.
 
-Local follow-up passed. Six models covered Direct and Stock UI, HPGCC and Notebook exit. HP49g+ and HP50g covered both C++ exits, Port 1 removal, Stock configuration of all three ports, active library protection and full-Flash Notebook saves. Stock STARTUP recalled the old or new backup across interrupted replacements. The SDK reproduced 648 outputs.
-
-[#174 Core](https://github.com/maxmixalex/hpclang/actions/runs/48950759999/job/150564597796) failed in both application builds. [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48950759979/job/150563656751) repeated the #173 HP48gII Notebook timeout. Both reproduced locally. With #175 the CI build step matched all 15 inputs on each classic model, and seven HP48gII launches passed under unchanged limits.
+[#176](https://github.com/maxmixalex/hpclang/pull/176) (`7265e691`) passed all five workflows, including [Core](https://github.com/maxmixalex/hpclang/actions/runs/48964590087) and [Runtime](https://github.com/maxmixalex/hpclang/actions/runs/48964590051). The native port and release checks matched SDK `8bfb83e7` and all six downloads. Merged as `5c4dd1cb` with the same source tree. Main qualification pending.
 
 ## Scope and retained requirements
 
@@ -100,13 +98,13 @@ M7 acceptance does not imply those capabilities are implemented.
 
 | Stage | Current state | Remaining completion gate |
 | --- | --- | --- |
-| M8.0 Native Port 0/1/2 | Port 1 message-library relocation and explicit Port 2 recovery merged | Complete safe reference handling and movement, public library management and Port 1 edits; Port2 trusted recovery installation, authority lifecycle, safe startup and reclamation |
+| M8.0 Native Port 0/1/2 | See the RAM and Flash rows above | Verify [per-port acceptance](validation.md#m8-native-port-acceptance) on main, including recovery before startup consumers |
 | M8.1 Installable SDK | **Accepted complete** | Keep external builds, relocation and reproducible packaging passing |
 | M8.2 Declarative C UI core | **Accepted complete** under the approved resource scope | Preserve declarative identity/layout/input/effects and supported-flow resource regressions |
 | M8.3 Components/renderers | **Accepted complete** under the approved resource scope | Preserve six-model rendering, low-memory recovery, budgets and clean return |
 | M8.4 HPGCC source adapters | **Accepted complete** | Preserve original-source adapters, explicit migrations, tone/RTC ownership and supported-model regressions |
 | M8.5 Modern C++/migration | **Accepted complete** | Preserve ownership/error/lifetime, migration tooling, installed C/C++ examples and deterministic resources |
-| M8.6 Applications/release | Main 77057c7b passed the six-model SDK and Notebook release gates against the documented family assessment | Maintain regression coverage |
+| M8.6 Applications/release | **Accepted complete** for the documented families. See the release row above for the latest qualified build | Maintain regression coverage |
 
 Detailed stage contracts are preserved under [M8 stages](roadmap-history.md#m8-stages).
 UI must retain the user's declarative C design: nested ordinary C declarations,
