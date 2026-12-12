@@ -9,7 +9,8 @@ enum
     bank_size = 0x20000u,
     header_bytes = 80u,
     cell_bytes = 64u,
-    published = 0x7fu
+    published = 0x7fu,
+    released = 0x3fu
 };
 
 /* One hidden native allocation contains the enrollment header, alignment
@@ -153,7 +154,13 @@ static int open_area(const struct hpclang_rpl_flash_io *io,
     if (actual[0] == 0xffu || actual[4] == 0xffu)
         return HPCLANG_RPL_FLASH_NOT_FOUND;
     encode_header(area, service, expected);
-    return memcmp(actual, expected, sizeof actual) ? HPCLANG_RPL_FLASH_DIRTY : 0;
+    /* Release only clears a single status bit. The CRC and every other
+     * byte must still match the original immutable enrollment. */
+    if (actual[4] == released)
+        expected[4] = released;
+    if (memcmp(actual, expected, sizeof actual))
+        return HPCLANG_RPL_FLASH_DIRTY;
+    return actual[4] == released ? HPCLANG_RPL_FLASH_NOT_FOUND : 0;
 }
 
 static int valid_range(const struct hpclang_rpl_flash_io *io, const struct area *area,
@@ -199,16 +206,14 @@ static int scan_log(const struct hpclang_rpl_flash_io *io,
     return 0;
 }
 
-int hpclang_rpl_flash_service_ranges(const struct hpclang_rpl_flash_io *io,
-                                     const struct hpclang_rpl_flash_service *service,
-                                     struct hpclang_rpl_flash_service_ranges *ranges)
+static int closed_ranges(const struct hpclang_rpl_flash_io *io,
+                         const struct hpclang_rpl_flash_service *service,
+                         struct hpclang_rpl_flash_service_ranges *ranges, int releasing)
 {
     if (!ranges)
         return HPCLANG_RPL_FLASH_INVALID;
     struct area area;
     int result = open_area(io, service, &area);
-    if (!result)
-        result = verify_root(io, service, &area);
     struct operation op;
     if (!result)
         result = scan_log(io, service, &area, &op);
@@ -216,9 +221,38 @@ int hpclang_rpl_flash_service_ranges(const struct hpclang_rpl_flash_io *io,
         return result;
     if (op.status)
         return HPCLANG_RPL_FLASH_BUSY;
+    /* A closed erase log can still be followed by an interrupted retry.
+     * Report it as pending before verifying the intact native namespace. */
+    if (releasing)
+        result = hpclang_rpl_flash_check_tails_idle(io);
+    if (!result)
+        result = verify_root(io, service, &area);
+    if (result)
+        return result;
     *ranges = (struct hpclang_rpl_flash_service_ranges){area.library, area.library_bytes,
                                                         area.first, area.end - area.first};
     return 0;
+}
+
+int hpclang_rpl_flash_service_ranges(const struct hpclang_rpl_flash_io *io,
+                                     const struct hpclang_rpl_flash_service *service,
+                                     struct hpclang_rpl_flash_service_ranges *ranges)
+{
+    return closed_ranges(io, service, ranges, 0);
+}
+
+int hpclang_rpl_flash_service_unenroll(const struct hpclang_rpl_flash_io *io,
+                                       const struct hpclang_rpl_flash_service *service)
+{
+    if (!io || !io->program16)
+        return HPCLANG_RPL_FLASH_INVALID;
+    struct hpclang_rpl_flash_service_ranges ranges;
+    int result = closed_ranges(io, service, &ranges, 1);
+    if (result)
+        return result;
+    return hpclang_rpl_flash_program_byte(io, ranges.pool + 4u, released)
+               ? HPCLANG_RPL_FLASH_WRITTEN
+               : HPCLANG_RPL_FLASH_FAILED;
 }
 
 struct overlay

@@ -91,6 +91,9 @@ int hpclang_rpl_flash_recover_tail(const struct hpclang_rpl_flash_io *io, uint32
  * The IO extent is the same six-bank extent used by create_backup. */
 int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io);
 
+/* The same preflight without any writes. BUSY means repair is still needed. */
+int hpclang_rpl_flash_check_tails_idle(const struct hpclang_rpl_flash_io *io);
+
 /* Prepare a whole port for a normal mutation under continued exclusive ownership.
  * Preflight errors return without writes. Once any programming is attempted,
  * retry recovery until the native chain is verified; never release ownership

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 struct hpclang_rpl_mutation_io;
+struct hpclang_rpl_reader;
 
 /* Read-only preflight under the caller's exclusive, ROM-qualified Stock
  * mapping. Port records cannot participate in main-RAM pointer repairs.
@@ -17,5 +18,10 @@ int hpclang_rpl_shift_check_ports(const struct hpclang_rpl_mutation_io *io, uint
  * window. The bounds are Saturn addresses, including the 0x40000 base. */
 int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint32_t first,
                                  uint32_t end, uint32_t *toolbox_entry);
+
+/* Check all three stored port chains for earlier CONFIG programs and
+ * conflicting recovery IDs. The caller separately verifies the recovery
+ * installation. Hold the same mappings and exclude other writers. */
+int hpclang_rpl_startup_check_ports(const struct hpclang_rpl_reader *ram, uint32_t number);
 
 #endif

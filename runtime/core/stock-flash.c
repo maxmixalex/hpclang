@@ -184,6 +184,7 @@ static int append_program(void *context, uint32_t address, uint16_t value)
 #include "../recovery/catalog.h"
 
 #include "rpl-flash-guard.h"
+#include "rpl-shift-ports.h"
 #include "rpl-rom-profile.h"
 #include "rpl-stock-rom.h"
 
@@ -224,6 +225,11 @@ static int service_check(const struct hpclang_rpl_flash_catalog *catalog, uint32
     int result = hpclang_rpl_flash_guard_capacity(catalog->reader, library_bytes);
     if (result)
         return result;
+    result = hpclang_rpl_startup_check_ports(catalog->reader, HPCLANG_RECOVERY_NUMBER);
+    if (result)
+        return result == HPCLANG_RPL_MUTATION_BUSY ? HPCLANG_RPL_FLASH_BUSY
+               : result == HPCLANG_RPL_MUTATION_IO ? HPCLANG_RPL_FLASH_FAILED
+                                                   : HPCLANG_RPL_FLASH_UNSUPPORTED;
     return hpclang_rpl_flash_guard_suffix(catalog, map, (const void *)0x08000000u,
                                           (const void *)0x140000u, first, profile->eram_switch);
 }
@@ -236,13 +242,20 @@ static int service_erase(void *context, uint32_t address)
     return finish_command(result, address, UINT16_MAX, user_flash.sector_bytes) == HPCLANG_SST_OK;
 }
 
+enum service_action
+{
+    service_write,
+    service_enroll,
+    service_unenroll
+};
+
 /* One lease covers selection, any replay, physical reclamation and retry.
  * Allocate before disabling interrupts. All application data is in RAM. */
 static int service_request(const uint8_t *record, uint32_t bytes, int library, int replace,
-                           int enroll)
+                           enum service_action action)
 {
-    uint8_t *scratch = enroll ? NULL : malloc(HPCLANG_RPL_FLASH_SECTOR_BYTES);
-    if (!enroll && !scratch)
+    uint8_t *scratch = action == service_write ? malloc(HPCLANG_RPL_FLASH_SECTOR_BYTES) : NULL;
+    if (action == service_write && !scratch)
         return HPCLANG_RPL_FLASH_NOMEM;
     struct flash_owner owner;
     int result = open_writable_flash(&owner);
@@ -254,8 +267,10 @@ static int service_request(const uint8_t *record, uint32_t bytes, int library, i
                                                           hpclang_recovery_pin, service_check};
         const struct hpclang_rpl_flash_replay_io io = {
             {NULL, append_read, append_program, user_flash.first, user_flash.end}, service_erase};
-        if (enroll)
+        if (action == service_enroll)
             result = hpclang_rpl_flash_service_enroll(&io.flash, &service);
+        else if (action == service_unenroll)
+            result = hpclang_rpl_flash_service_unenroll(&io.flash, &service);
         else
             result = hpclang_rpl_flash_service_write_owned(&io, &service, record, bytes, library,
                                                            replace, scratch,
@@ -269,18 +284,29 @@ static int service_request(const uint8_t *record, uint32_t bytes, int library, i
     return result;
 }
 
-int hpclang_port2_enroll(void)
+static int enrollment_request(enum service_action action)
 {
-    int result = service_request(NULL, 0, 0, 0, 1);
+    int result = service_request(NULL, 0, 0, 0, action);
     if (!result)
         return 0;
     errno = result == HPCLANG_RPL_FLASH_OCCUPIED      ? EEXIST
+            : result == HPCLANG_RPL_FLASH_BUSY        ? EBUSY
             : result == HPCLANG_RPL_FLASH_NOSPACE     ? ENOSPC
             : result == HPCLANG_RPL_FLASH_NOT_FOUND   ? ENOENT
             : result == HPCLANG_RPL_FLASH_UNSUPPORTED ? ENOSYS
             : result == HPCLANG_RPL_FLASH_FAILED      ? EIO
                                                       : EILSEQ;
     return -1;
+}
+
+int hpclang_port2_enroll(void)
+{
+    return enrollment_request(service_enroll);
+}
+
+int hpclang_port2_unenroll(void)
+{
+    return enrollment_request(service_unenroll);
 }
 #endif
 
@@ -369,7 +395,7 @@ static int open_prepared_flash(struct flash_owner *owner)
 static int create_record(const uint8_t *record, uint32_t bytes, int library)
 {
 #ifdef HPCLANG_FLASH_RECOVERY
-    return service_request(record, bytes, library, 0, 0);
+    return service_request(record, bytes, library, 0, service_write);
 #else
     struct flash_owner owner;
     int result = open_writable_flash(&owner);
@@ -429,7 +455,7 @@ int hpclang_stock_flash_remove_library(uint32_t number)
 static int replace_record(const uint8_t *record, uint32_t bytes, int library)
 {
 #ifdef HPCLANG_FLASH_RECOVERY
-    return service_request(record, bytes, library, 1, 0);
+    return service_request(record, bytes, library, 1, service_write);
 #else
     struct flash_owner owner;
     int result = open_prepared_flash(&owner);

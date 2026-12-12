@@ -19,6 +19,7 @@
 #include "runtime-stop.h"
 #include "irq.h"
 #include "rpl-stock-shift.h"
+#include "rpl-shift-ports.h"
 
 /* Replace hardware qualification with a controllable Stock snapshot. The
  * catalog, cache, reference planner and publication logic are production code. */
@@ -945,6 +946,50 @@ static void port1_edit_fixture(void)
     hpclang_rpl_stock_port1_tail = (struct hpclang_rpl_port1_tail){0};
 }
 
+static void test_startup_order(void)
+{
+    port1_edit_fixture();
+    const struct hpclang_rpl_reader ram = {mapped_read, NULL};
+    /* Stock can rediscover library 1023 at boot even when there is no
+     * current catalog binding. Its valid CONFIG is an empty DOCOL. */
+    const char config[] =
+        "04b2044000b0840534255636f667562797b0ff300000000000000050000d9d20b2130d4a3";
+    const char data[] = "04b2062000108510b7000000000000000000000d5c2";
+    put_word(0x80716, 0x94000);
+    memset(memory + 0x94000, 0, 0x100);
+    for (unsigned port = 0; port < 3; ++port) {
+        uint8_t *start = !port ? memory + 0x94000 : port == 1 ? memory : flash[5] + 0x212;
+        if (port == 2) {
+            const char prefix[] = "35650001";
+            for (unsigned i = 0; i < 8; ++i)
+                flash[5][0x20a + i] = (uint8_t)(prefix[i] - '0');
+        }
+        for (unsigned i = 0; config[i]; ++i)
+            start[i] = (uint8_t)(config[i] <= '9' ? config[i] - '0' : config[i] - 'a' + 10);
+        assert(hpclang_rpl_startup_check_ports(&ram, 1701) == HPCLANG_RPL_MUTATION_BUSY);
+        assert(!hpclang_rpl_startup_check_ports(&ram, 769));
+        if (port < 2)
+            assert(hpclang_rpl_startup_check_ports(&ram, 1023) == HPCLANG_RPL_MUTATION_BUSY);
+        else {
+            assert(!hpclang_rpl_startup_check_ports(&ram, 1023));
+            flash[5][0x20a] = flash[5][0x20b] = 0;
+            assert(!hpclang_rpl_startup_check_ports(&ram, 1701));
+            flash[5][0x20a] = 3;
+            flash[5][0x20b] = 5;
+        }
+        memset(start, 0, sizeof config);
+        for (unsigned i = 0; data[i]; ++i)
+            start[i] = (uint8_t)(data[i] <= '9' ? data[i] - '0' : data[i] - 'a' + 10);
+        assert(!hpclang_rpl_startup_check_ports(&ram, 1701));
+        memset(start, 0, sizeof config);
+    }
+    format_empty_flash();
+    missing_flash_bank = 4;
+    assert(hpclang_rpl_startup_check_ports(&ram, 1701) == HPCLANG_RPL_MUTATION_IO);
+    missing_flash_bank = UINT32_MAX;
+    assert(!hpclang_rpl_startup_check_ports(&ram, 1701));
+}
+
 static void test_port1_new_records(void)
 {
     port1_edit_fixture();
@@ -1676,6 +1721,7 @@ int main(void)
     hpclang_object_release(copy);
     hpclang_object_release(dir);
     test_maximum_flash_backup();
+    test_startup_order();
     test_port1_new_records();
     test_port1_existing_records();
     test_port1_live_pins();

@@ -14,6 +14,7 @@ struct port_scan
     uint32_t first, end;
     uint32_t toolbox_entry;
     int unresolved;
+    uint32_t recovery_number, found_recovery;
 #ifdef HPCLANG_FLASH_RECOVERY
     struct hpclang_rpl_flash_service_ranges service;
 #endif
@@ -177,6 +178,56 @@ static int skip_retired_intent(const struct hpclang_rpl_reader *reader, unsigned
     return 1;
 }
 
+/* A Stock restart rebuilds the catalog from the ports. Include inactive
+ * stored libraries that are absent from the current RAM catalog and ignore
+ * tombstones. An earlier CONFIG could see a torn bank or run twice. */
+static int check_startup_chain(const struct hpclang_rpl_reader *reader,
+                               struct hpclang_rpl_port_cursor cursor, int bank,
+                               struct port_scan *scan)
+{
+    scan->reader = reader;
+    struct hpclang_rpl_port_entry entry;
+    for (;;) {
+        int result = bank < 0 ? hpclang_rpl_port_next(reader, &cursor, &entry)
+                              : hpclang_rpl_flash_next(reader, &cursor, &entry);
+        if (result < 0)
+            return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
+                                                          : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+        if (!result)
+            return 0;
+        if (entry.prologue != 0x2b40u)
+            continue;
+        if (entry.library_number == scan->recovery_number) {
+            if (bank < 0 || scan->found_recovery)
+                return HPCLANG_RPL_MUTATION_BUSY;
+            scan->found_recovery = 1;
+            continue;
+        }
+        if (entry.library_number > scan->recovery_number)
+            continue;
+        uint32_t target, header = entry.address + 14u + 2u * entry.name_length;
+        result =
+            hpclang_rpl_library_configuration(reader, entry.address, entry.address + entry.span,
+                                              header, entry.library_number, &target);
+        if (result < 0)
+            return result == HPCLANG_RPL_SPAN_UNAVAILABLE ? HPCLANG_RPL_MUTATION_IO
+                                                          : HPCLANG_RPL_MUTATION_UNSUPPORTED;
+        if (!result)
+            continue;
+        /* The backed Flash reader has already skipped the digest-verified
+         * factory prefix. Accept the supported launcher by full-slot digest. */
+        if (bank >= 0 && entry.library_number == 275 && !(entry.address & 1u) &&
+            cursor.address - entry.address + 8u == 2u * toolbox_bytes) {
+            result = match_toolbox(scan, (unsigned)bank, entry.address - 8u);
+            if (result == 1)
+                continue;
+            if (result == HPCLANG_RPL_SPAN_UNAVAILABLE)
+                return HPCLANG_RPL_MUTATION_IO;
+        }
+        return HPCLANG_RPL_MUTATION_BUSY;
+    }
+}
+
 static int check_chain(const struct hpclang_rpl_reader *reader,
                        struct hpclang_rpl_port_cursor cursor, int bank, struct port_scan *scan)
 {
@@ -241,10 +292,16 @@ static int check_chain(const struct hpclang_rpl_reader *reader,
     }
 }
 
-static int check_ports(const struct hpclang_rpl_reader *ram, uint32_t port, struct port_scan scan,
-                       uint32_t *toolbox_entry)
+/* Startup checks only the live library headers. Keep the reference walker
+ * out of the link when a resident client never relocates RAM records. */
+typedef int (*chain_fn)(const struct hpclang_rpl_reader *, struct hpclang_rpl_port_cursor, int,
+                        struct port_scan *);
+
+static int visit_ports(const struct hpclang_rpl_reader *ram, uint32_t port, struct port_scan *scan,
+                       chain_fn visit)
 {
-    int result = check_chain(ram, (struct hpclang_rpl_port_cursor){port, 0x100000u, 0}, -1, &scan);
+    int result = visit(ram, (struct hpclang_rpl_port_cursor){port, 0x100000u, 0}, -1, scan);
+    scan->reader = NULL;
     if (result)
         return result;
 
@@ -255,23 +312,31 @@ static int check_ports(const struct hpclang_rpl_reader *ram, uint32_t port, stru
     const struct hpclang_rpl_reader banked = {hpclang_rpl_banked_backup_read, &view};
     if (!hpclang_rpl_stock_port1_reader(&source))
         return HPCLANG_RPL_MUTATION_IO;
-    result =
-        check_chain(&banked, (struct hpclang_rpl_port_cursor){0x40000u, 0x80000u, 0}, -1, &scan);
-#ifdef HPCLANG_FLASH_RECOVERY
-    /* Failure leaves both ranges empty, retaining ordinary reference checks. */
-    if (!result)
-        (void)hpclang_stock_flash_service_ranges(&scan.service);
-#endif
+    result = visit(&banked, (struct hpclang_rpl_port_cursor){0x40000u, 0x80000u, 0}, -1, scan);
     for (unsigned bank = 0; !result && bank < HPCLANG_RPL_PORT2_BANKS; ++bank) {
-        if (!hpclang_rpl_stock_port2_reader(bank, &source))
-            return HPCLANG_RPL_MUTATION_IO;
+        if (!hpclang_rpl_stock_port2_reader(bank, &source)) {
+            result = HPCLANG_RPL_MUTATION_IO;
+            break;
+        }
         uint32_t start;
         result = flash_start(&source, bank, &start);
         if (!result)
-            result = check_chain(&banked,
-                                 (struct hpclang_rpl_port_cursor){0x40000u + start, 0x80000u, 0},
-                                 (int)bank, &scan);
+            result = visit(&banked, (struct hpclang_rpl_port_cursor){0x40000u + start, 0x80000u, 0},
+                           (int)bank, scan);
     }
+    /* The visitor only borrows the stack-local bank mapping during traversal. */
+    scan->reader = NULL;
+    return result;
+}
+
+static int check_ports(const struct hpclang_rpl_reader *ram, uint32_t port, struct port_scan scan,
+                       uint32_t *toolbox_entry)
+{
+#ifdef HPCLANG_FLASH_RECOVERY
+    /* Failure leaves both ranges empty, retaining ordinary reference checks. */
+    (void)hpclang_stock_flash_service_ranges(&scan.service);
+#endif
+    int result = visit_ports(ram, port, &scan, check_chain);
     if (!result && scan.unresolved)
         return HPCLANG_RPL_MUTATION_UNSUPPORTED;
     if (!result)
@@ -313,4 +378,18 @@ int hpclang_rpl_shift_check_eram(const struct hpclang_rpl_mutation_io *io, uint3
     if (first < 0x40000u || first >= end || end > 0x80000u || port < 0x80000u || port > 0xffffbu)
         return HPCLANG_RPL_MUTATION_MALFORMED;
     return check_ports(&ram, port, (struct port_scan){.first = first, .end = end}, toolbox_entry);
+}
+
+int hpclang_rpl_startup_check_ports(const struct hpclang_rpl_reader *ram, uint32_t number)
+{
+    if (!ram || !ram->read_nibble || number < 769 || number > 1791)
+        return HPCLANG_RPL_MUTATION_UNSUPPORTED;
+    uint32_t port;
+    int result = read_field(ram, 0x80716u, 5, &port);
+    if (result)
+        return result;
+    if (port < 0x80000u || port > 0xffffbu)
+        return HPCLANG_RPL_MUTATION_MALFORMED;
+    struct port_scan scan = {.recovery_number = number};
+    return visit_ports(ram, port, &scan, check_startup_chain);
 }

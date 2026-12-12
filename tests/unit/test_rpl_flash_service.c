@@ -364,6 +364,66 @@ static void reuse(void)
     assert(!flash[LOG] && flash[LOG + 64] == 0xff && flash[0x10] == 0xe3);
 }
 
+static void unenrollment(void)
+{
+    struct hpclang_rpl_flash_service_ranges ranges;
+    const struct hpclang_rpl_flash_io readonly = {flash, read_flash, NULL, FIRST, END};
+    prepare();
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_NOT_FOUND);
+    enroll();
+    assert(hpclang_rpl_flash_service_unenroll(&readonly, &service) == HPCLANG_RPL_FLASH_INVALID);
+    assert(!hpclang_rpl_flash_service_ranges(&readonly, &service, &ranges));
+    unsigned status = ranges.pool - FIRST + 4u;
+    struct hpclang_rpl_flash_service other = service;
+    other.identity = vectors[1].descriptor;
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &other) == HPCLANG_RPL_FLASH_DIRTY);
+    flash[status + 32] ^= 1;
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_DIRTY);
+    flash[status + 32] ^= 1;
+    assert(!programs && !erases);
+
+    fail_erase = 2;
+    assert(make_room() == HPCLANG_RPL_FLASH_DIRTY);
+    reset();
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_BUSY);
+    assert(!programs && !erases && !resume());
+    reset();
+    /* A native backup can still be mid-delete after an erase log closes. */
+    flash[BANK + 0x105] = 0x02;
+    assert(hpclang_rpl_flash_check_tails_idle(&readonly) == HPCLANG_RPL_FLASH_BUSY);
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_BUSY);
+    assert(!programs && !erases && flash[status] == 0x7f);
+    assert(!hpclang_rpl_flash_recover_tails(&io.flash));
+    assert(!hpclang_rpl_flash_check_tails_idle(&readonly));
+    reset();
+
+    /* An interrupted one-bit release leaves either the original enrollment
+     * or a permanent tombstone. Neither path can erase or replay old data. */
+    memcpy(before, flash, sizeof before);
+    fail_program = 1;
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_FAILED);
+    assert(programs == 1 && !erases && !memcmp(flash, before, sizeof before));
+    reset();
+    assert(!resume() && !programs && !erases);
+    fail_program = 1;
+    partial_program_mask = 0xffff;
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_FAILED);
+    assert(programs == 1 && !erases && flash[status] == 0x3f);
+    reset();
+    assert(resume() == HPCLANG_RPL_FLASH_NOT_FOUND && !programs && !erases);
+    memcpy(flash, before, sizeof before);
+    assert(!hpclang_rpl_flash_service_unenroll(&io.flash, &service));
+    before[status] = 0x3f;
+    assert(programs == 1 && !erases && !memcmp(flash, before, sizeof before));
+    reset();
+    assert(hpclang_rpl_flash_service_unenroll(&io.flash, &service) == HPCLANG_RPL_FLASH_NOT_FOUND);
+    assert(hpclang_rpl_flash_service_enroll(&io.flash, &service) == HPCLANG_RPL_FLASH_OCCUPIED);
+    assert(resume() == HPCLANG_RPL_FLASH_NOT_FOUND && make_room() == HPCLANG_RPL_FLASH_NOT_FOUND);
+    flash[status + 32] ^= 1;
+    assert(resume() == HPCLANG_RPL_FLASH_DIRTY);
+    assert(!programs && !erases);
+}
+
 static void enrollment_cuts(void)
 {
     prepare();
@@ -583,6 +643,7 @@ int main(void)
     automatic_writes();
     split_intent();
     enrollment_cuts();
+    unenrollment();
     programming_cuts();
     ownership();
     closed_ranges();

@@ -951,9 +951,9 @@ static int scan_read16(void *context, uint32_t address, uint16_t *value)
     return 1;
 }
 
-int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
+static int recover_tails(const struct hpclang_rpl_flash_io *io, int apply)
 {
-    if (!io || !io->read16 || !io->program16 || ((io->first | io->end) & 1u) ||
+    if (!io || !io->read16 || (apply && !io->program16) || ((io->first | io->end) & 1u) ||
         io->first > io->end || io->end - io->first != 6u * 0x20000u)
         return HPCLANG_RPL_FLASH_INVALID;
     struct scan_reader reader = {io, io->end, 0};
@@ -978,6 +978,8 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
      * repairable early bank is changed before every later bank is checked. */
     if (scan.partial_library != io->end && scan.partial_library != scan.library_old_slot)
         return HPCLANG_RPL_FLASH_DIRTY;
+    if (!apply)
+        return HPCLANG_RPL_FLASH_BUSY;
     if (scan.intent_slot != io->end) {
         uint32_t bank = io->first + ((scan.intent_slot - io->first) / 0x20000u) * 0x20000u;
         /* Resolve the transaction before generic cleanup can change either
@@ -992,6 +994,16 @@ int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
             return HPCLANG_RPL_FLASH_DIRTY;
     }
     return HPCLANG_RPL_FLASH_WRITTEN;
+}
+
+int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io)
+{
+    return recover_tails(io, 1);
+}
+
+int hpclang_rpl_flash_check_tails_idle(const struct hpclang_rpl_flash_io *io)
+{
+    return recover_tails(io, 0);
 }
 
 struct recovery_owner

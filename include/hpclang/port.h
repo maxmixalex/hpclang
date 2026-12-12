@@ -278,6 +278,14 @@ extern "C"
      * A reference into a candidate suffix returns EBUSY. If no eligible
      * suffix provides enough space, the write returns ENOSPC. */
     int hpclang_port2_enroll(void);
+
+    /* Permanently disable this enrollment once all writes have settled.
+     * This does not remove the library, erase the reservation or free space.
+     * A later enroll cannot reuse the occupied slot. Returns 0 or -1 with
+     * ENOENT for no active enrollment, EBUSY for pending recovery, ENOSYS
+     * for unsupported hardware, EIO for I/O failure or EILSEQ for inconsistent
+     * state. On an I/O failure the single-bit release may already be durable. */
+    int hpclang_port2_unenroll(void);
 #endif
 
     /* Port 2 access first recovers validated interrupted backups and marked

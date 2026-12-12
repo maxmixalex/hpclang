@@ -33,6 +33,11 @@ int hpclang_rpl_flash_service_ranges(const struct hpclang_rpl_flash_io *io,
 int hpclang_rpl_flash_service_enroll(const struct hpclang_rpl_flash_io *io,
                                      const struct hpclang_rpl_flash_service *service);
 
+/* Retire a matching enrollment only if no sector or native write needs
+ * repair. Keep the allocation occupied. No erase or implicit replay. */
+int hpclang_rpl_flash_service_unenroll(const struct hpclang_rpl_flash_io *io,
+                                       const struct hpclang_rpl_flash_service *service);
+
 /* Reacquire the installed root before examining its log. On publication a
  * single transaction owns the target suffix until verified retirement. A
  * closed log never overlays a subsequently reused target. Caller supplies
