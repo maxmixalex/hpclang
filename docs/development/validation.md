@@ -65,6 +65,27 @@ or absolute paths). ELF/debug metadata and CMake dependency/cache files are
 outside this release-artifact comparison. Existing execution and Stock-return
 gates independently validate runtime behavior.
 
+## M8 native port acceptance
+
+Check the following jobs at the same revision as the SDK. Compare the actual
+model and launcher with the [supported operations](../sdk/getting-started.md).
+`hpclang_port_query` reports both implementation and current availability.
+Each test starts with a disposable copy of the original ROM in emulation.
+
+| Service | Stock evidence | Required result |
+| --- | --- | --- |
+| Port discovery and ownership | Objects on all six models, Runtime `port-library` on HP48gII, HP49g+ and HP50g | The HP39 family has no classic ports. HP48gII exposes Port 0. HP49g+ and HP50g expose all three. Owned snapshots outlive the source record. |
+| Port 0 | Objects `object-mutation`, Runtime `port-library` and `notebook-backup` | Create, replace and remove a backup across launches. Protect active libraries and preserve unrelated HOME data. On HP49g+ and HP50g, move an inactive data library while resizing an older backup. |
+| Port 1 | Runtime `port-library`, `code-relocation` and `notebook`, Core independent Notebook | Preserve existing records and the caller across registration, first attachment, detachment and removal. Check the suspended PrRUN caller before moving records. Keep the ARM allocation separate. A resident launcher can read its port but cannot edit it. |
+| Port 2 | Runtime `port-flash`, `port-flash-backup`, `port-flash-replace` and `port-flash-remove` | Check native records, inactive library edits, logical deletion, media limits and persistence after return. |
+| Recovery | Core `Stock ports` on HP49g+ and HP50g, including `application` from the installed SDK | Match the registered library, validate reservation ownership, reject conflicts, recover across power cuts and RAM loss, reclaim deleted space, reuse a closed log and retire the service. Compare Flash, catalog, later CONFIG and user STARTUP against uninterrupted controls. |
+
+The [Stock tests](e2e.md) cover the public operations and refusal paths.
+The host suite also checks failed writes, snapshot lifetimes, reference scans,
+allocation errors and interruption points. A program must handle refusals for
+unknown execution state, active references and insufficient memory. Physical
+Flash endurance and timing remain unverified.
+
 ## Stock setup contracts
 
 Focused classic Stock applications may provide `stock-setup.json` with exactly

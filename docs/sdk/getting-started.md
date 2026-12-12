@@ -364,17 +364,20 @@ helps when repeated saves of the same note have filled the port. The new
 backup and end marker must fit in the first 4 KiB sector of the reclaimed
 region. Other live records keep their addresses.
 
-Reclamation needs a 4 KiB scratch buffer. A reference into the region can
-give `EBUSY`. An unknown mapping or bytes resembling a native pointer can
-also prevent reclamation.
-Stock may run another library's configuration program before recovery.
-If an unrecognized earlier program is stored in any port, reclamation returns
-`EBUSY`. Choose an unused number below that library's number when setting up
-a fresh image. Scattered gaps and the banks holding the recovery service are excluded.
-Handle `ENOSPC` even if some records were deleted. Before starting a reclaim,
-the service checks that Stock reports enough free RAM for a copy of the
-recovery library plus 4 KiB. If that check fails with `ENOMEM`, free some RAM
-and retry.
+Even with free space, a power cut during replacement can leave two copies
+until recovery completes. Stock can then run an earlier CONFIG twice. Before
+reserving space and again before creating or changing a record, the service
+checks all three ports and returns
+`EBUSY` for an unrecognized earlier configuration program. The same check
+covers a replacement library introducing such a program. On a fresh image,
+choose an unused number below that library's number.
+
+The application needs a 4 KiB scratch buffer. Stock needs enough free RAM for
+the recovery library plus 4 KiB. If enrollment or a write fails with `ENOMEM`,
+free some RAM and retry. A reference into a region to reclaim can give `EBUSY`. An unknown
+mapping or a possible native pointer can also prevent reclamation. Scattered
+gaps and the banks holding the recovery service are excluded. Handle
+`ENOSPC` even when some records have been deleted.
 
 On restart, the library's configuration program can finish an interrupted
 erase or replacement. After a repair Stock restarts once to rebuild the

@@ -174,8 +174,12 @@ the repaired sector, cleared RAM and preserved user STARTUP. A retained
 21,500-element array triggers a low-memory refusal before any write. A
 21,000-element array survives restart during recovery. The same jobs
 cover interruption of replacement and reuse of a full 64-entry log.
-A Port 0 CONFIG registered ahead of recovery must block reclamation without
-a write. Explicit retirement changes one bit and the next boot is read-only.
+A Port 0 CONFIG registered ahead of recovery must block initial enrollment,
+ordinary replacement and reclamation without a write. With a later CONFIG, the test
+cuts power while both copies are live. On restart, Stock must close exactly
+the old copy and the intent, run the later CONFIG once and return the new note.
+The entire Flash must match an uninterrupted save. Explicit retirement changes
+one bit and the next boot is read-only.
 
 The harness runs the ordinary and resident launchers concurrently on independent
 copies of the clean image. In the ordinary case it installs ARMToolbox
@@ -193,8 +197,7 @@ erase separately, then restarts Stock. Library 1702 logs entry to CONFIG
 and recalls the note after recovery library 1701. The test checks that this
 happens once on the first restart. Both that read and the user's STARTUP
 must see the old note before publication and the new note after publication.
-An earlier CONFIG blocks the operation before the first write. Only the
-disposable emulator images change.
+Only the disposable emulator images change.
 
 The same build enables the installed Notebook example with library 1701.
 Both launchers must produce the same library as the recovery fixture. In

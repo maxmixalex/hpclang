@@ -275,13 +275,16 @@ extern "C"
     /* Claim a blank tail after installing this application's matching recovery
      * library in Port 2 and restarting Stock. Run once on HP49g+/HP50g.
      * Returns 0 or -1 with EEXIST for an occupied tail (including a prior
-     * enrollment), ENOENT for no registered library, ENOSPC for insufficient
-     * room, ENOSYS for unsupported hardware, EIO or EILSEQ for invalid state.
+     * enrollment), ENOENT for no registered library, EBUSY for an earlier
+     * conflicting CONFIG, ENOMEM for insufficient Stock RAM, ENOSPC for
+     * insufficient Flash, ENOSYS for unsupported hardware, EIO or EILSEQ
+     * for invalid state.
      * Never use EEXIST as evidence that an enrollment is valid.
      * Enrolled creates and replacements need one 4096-byte scratch buffer
-     * in addition to the input. They fail with ENOMEM if allocation fails.
-     * A reference into a region to reclaim returns EBUSY. If no eligible
-     * region provides enough space, the write returns ENOSPC. */
+     * in addition to the input. Before publishing a new record, even in
+     * erased space, Stock must have room for the recovery library plus
+     * 4 KiB (ENOMEM). A conflicting earlier CONFIG or a reference into a
+     * region to reclaim gives EBUSY. No suitable space gives ENOSPC. */
     int hpclang_port2_enroll(void);
 
     /* Permanently disable this enrollment once all writes have settled.
@@ -314,8 +317,8 @@ extern "C"
      * Unrecoverable existing Flash data is rejected before writing. Returned
      * Flash IO errors leave the attempted slot absent/deleted; permanently busy or
      * unrepairable hardware retains RAM execution instead of resuming Stock.
-     * Reclamation can return ENOMEM for a missing 4 KiB scratch buffer or
-     * insufficient free Stock RAM for the recovery library plus 4 KiB.
+     * Enrolled writes can return ENOMEM for a missing 4 KiB scratch buffer
+     * or insufficient free Stock RAM, and EBUSY for an earlier CONFIG.
      * Startup recovery requires the enrolled library and enough RAM to run
      * its CONFIG. Check the stored value after an interruption. */
     int hpclang_port_backup_create(uint32_t port, const uint8_t *name, uint32_t name_length,
