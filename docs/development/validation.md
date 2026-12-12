@@ -67,7 +67,14 @@ gates independently validate runtime behavior.
 
 ## M8 native port acceptance
 
-Check the following jobs at the same revision as the SDK. Compare the actual
+Add `--native-ports` to the [release check](#verify-the-published-sdk-and-notebook-downloads)
+to check the Stock Notebook and native port jobs in Core, Runtime and Objects.
+All three workflows must have passed on the same branch, event and commit.
+The check includes both the Port 1 installer and library startup steps. A
+skipped step fails verification even when its parent job passed. Use `--final`
+as well for main qualification.
+
+Compare the actual
 model and launcher with the [supported operations](../sdk/getting-started.md).
 `hpclang_port_query` reports both implementation and current availability.
 Each test starts with a disposable copy of the original ROM in emulation.
