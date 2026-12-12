@@ -433,6 +433,13 @@ uses, call `hpclang_port_library_is_registered(port, id)`. It returns 1 for
 the registered copy, 0 for a missing or different copy, and -1 on error.
 Use port 0 on HP48gII, HP49g+ and HP50g, or port 1 on HP49g+ and HP50g.
 
+Only install libraries you trust. On HP49g+ and HP50g, Stock can discover
+a new library in any of the three ports during restart and run its
+configuration program. That program can change HOME and attach the library.
+Storing the file in C leaves its configuration dormant until Stock runs it.
+After a restart, check the current state with `hpclang_library_query(id)`
+before attempting an edit.
+
 On HP49g+ and HP50g, check `HPCLANG_PORT_REGISTER_LIBRARY` in the port’s
 available flags before calling `hpclang_port_library_register(port, id)`.
 It adds the stored Port 0 or Port 1 copy to the running system’s catalog.

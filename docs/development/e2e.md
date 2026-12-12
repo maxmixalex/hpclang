@@ -812,8 +812,8 @@ control, clearing that HOME field still returns the same library message, with
 the zero field and Flash preserved. Redirecting it to library 227's existing
 same-bank string array (whose first message is `Starting Solver`) also leaves
 DOERR/ERRM's library-275 result unchanged. The message lookup source path remains
-unproven. Configuration execution, complete lifetime/transaction integration and
-public library ownership remain open.
+unproven. The following tests cover public library management and Stock
+configuration separately.
 
 The Port0 library-123 fixture now contains one packed string-array message,
 `hpclang library message`, with a relative message-table offset and a valid
@@ -847,7 +847,17 @@ checks its Port 1 catalog binding and absence from HOME, then runs Stock
 HOME wrapper target and bank selector, then compares the catalog and HOME
 entries with their values immediately after registration. Port 1 and Flash
 must retain their contents across both Stock commands.
-Execution of library configuration code remains open.
+
+The `port-library` startup test uses the public C API to import three library
+files and store one per port on HP49g+ and HP50g. Each CONFIG program stores
+`"done"` in its own HOME variable and attaches its library. Before reset, the
+caller sees all three original markers, its stack, catalog and HOME bindings.
+Stock then runs the programs on startup. A separate reset without the application
+establishes which pre-existing libraries Stock rediscovers. The test checks that
+catalog, the contents of the original HOME tables, the new RAM and Flash
+bindings, the old port records and every Flash byte. A second launch reads
+all three files back, checks their active status and must get `EBUSY` for
+each attempted removal. The application never calls a CONFIG program.
 
 The `port-library` job runs both installer examples. The native variant
 starts with the occupied port after the first launch and calls the C create,
