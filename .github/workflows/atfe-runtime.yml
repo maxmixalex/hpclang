@@ -41,6 +41,7 @@ on:
       - "tools/build-e2e.sh"
       - "tools/e2e/target_matrix.py"
       - "tools/e2e/build.py"
+      - "tools/e2e/recovery.py"
       - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/ci/install-packages.sh"
@@ -112,6 +113,7 @@ on:
       - "tools/build-e2e.sh"
       - "tools/e2e/target_matrix.py"
       - "tools/e2e/build.py"
+      - "tools/e2e/recovery.py"
       - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/ci/install-packages.sh"
@@ -440,31 +442,7 @@ jobs:
         uses: ./.github/actions/setup-atfe
 
       - name: Build independent recovery witnesses
-        run: |
-          export PATH="$ATFE/bin:$PATH"
-          for mode in normal interrupted retirement configuration; do
-            stop_before_identity=OFF
-            retire_journal=OFF
-            restart_after_repair=OFF
-            bound_journal_slot=
-            case "$mode" in
-              interrupted) stop_before_identity=ON ;;
-              retirement) retire_journal=ON ;;
-              configuration)
-                retire_journal=ON
-                restart_after_repair=ON
-                bound_journal_slot="$HPCLANG_RECOVERY_JOURNAL_SLOT"
-                ;;
-            esac
-            cmake -S tests/e2e/port-recovery -B "build/port-recovery/$mode" \
-              -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/cmake/toolchains/hpclang-armv4t.cmake" \
-              -DCMAKE_BUILD_TYPE=MinSizeRel \
-              -DHPCLANG_RECOVERY_STOP_BEFORE_IDENTITY="$stop_before_identity" \
-              -DHPCLANG_RECOVERY_RETIRE_JOURNAL="$retire_journal" \
-              -DHPCLANG_RECOVERY_RESTART_AFTER_REPAIR="$restart_after_repair" \
-              -DHPCLANG_RECOVERY_BOUND_JOURNAL_SLOT="$bound_journal_slot"
-            cmake --build "build/port-recovery/$mode" -j2
-          done
+        run: python3 tools/project.py recovery-build --slot "$HPCLANG_RECOVERY_JOURNAL_SLOT" --jobs 2
 
       - name: Upload independent recovery witness
         uses: actions/upload-artifact@v7

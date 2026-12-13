@@ -498,7 +498,13 @@ separate ownership checks required before releasing a reservation.
 
 The standalone `tests/e2e/port-recovery` witness builds its ARM entry, guarded
 stack/TLS layout and actual shared sector-replay implementation entirely from
-repository sources. With ATfE's `bin` on PATH:
+repository sources. Set `ATFE` to the extracted toolchain and run
+`poetry run poe recovery-build` to build the four configurations used by
+Core CI. Look under `build/port-recovery/` for `normal`, `interrupted`,
+`retirement` and `configuration`. Only the last one binds a journal slot.
+Use `--slot` when the Stock fixture uses a different address.
+
+For just the default witness, put ATfE's `bin` on PATH and use CMake directly.
 
 ```sh
 cmake -S tests/e2e/port-recovery -B build/port-recovery \

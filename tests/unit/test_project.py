@@ -13,17 +13,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
-from test_support import load_module
-
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = load_module("project_commands", ROOT / "tools/project.py")
+sys.path.insert(0, str(ROOT / "tools"))
+
+import project
+from e2e import recovery
 
 
 class ProjectTests(unittest.TestCase):
     def test_poe_tasks_match_direct_cli(self) -> None:
         config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         tasks = config["tool"]["poe"]["tasks"]
-        descriptions = PROJECT.task_descriptions()
+        descriptions = project.task_descriptions()
         self.assertEqual(set(tasks), set(descriptions))
         self.assertTrue(
             {"check", "static-check", "cpp-check", "docs", "sdk", "package", "e2e"} <= set(tasks)
@@ -34,7 +35,7 @@ class ProjectTests(unittest.TestCase):
                 self.assertTrue(descriptions[name].strip())
                 stdout = io.StringIO()
                 with contextlib.redirect_stdout(stdout), self.assertRaisesRegex(SystemExit, "0"):
-                    PROJECT.parse_args([name, "--help"])
+                    project.parse_args([name, "--help"])
                 self.assertIn(descriptions[name], " ".join(stdout.getvalue().split()))
 
     def test_inventory_handles_partial_edits_new_files_and_ignored_outputs(self) -> None:
@@ -63,20 +64,20 @@ class ProjectTests(unittest.TestCase):
             (root / "owned/deleted.py").unlink()
             if sys.platform != "win32":
                 (root / "owned/link.c").symlink_to(root / "ignored/test.c")
-            with patch.object(PROJECT, "ROOT", root):
+            with patch.object(project, "ROOT", root):
                 expected = ["owned/a.c", "owned/new file.py"]
-                self.assertEqual(PROJECT.sources(), [".gitignore", *expected])
+                self.assertEqual(project.sources(), [".gitignore", *expected])
                 self.assertEqual(
-                    PROJECT.sources([str(root / "owned"), str(root / "owned/a.c")]), expected
+                    project.sources([str(root / "owned"), str(root / "owned/a.c")]), expected
                 )
                 for path in (root.parent, root / "ignored", root / "third_party", root / "missing"):
                     with self.subTest(path=path), self.assertRaises(ValueError):
-                        PROJECT.sources([str(path)])
+                        project.sources([str(path)])
 
     def test_check_mode_never_rewrites_sources(self) -> None:
         files = ["front end.cpp", "main.h", "worker.py", "example.md", "run.sh"]
-        with patch.object(PROJECT, "run") as run:
-            PROJECT.format_files(files, check=True, native=True, python=True)
+        with patch.object(project, "run") as run:
+            project.format_files(files, check=True, native=True, python=True)
             self.assertEqual(
                 run.call_args_list,
                 [
@@ -84,8 +85,8 @@ class ProjectTests(unittest.TestCase):
                     call("ruff", "format", "--check", "--", "worker.py", "example.md"),
                 ],
             )
-        with patch.object(PROJECT, "run") as run:
-            PROJECT.lint(files)
+        with patch.object(project, "run") as run:
+            project.lint(files)
             self.assertEqual(
                 run.call_args_list,
                 [
@@ -96,10 +97,10 @@ class ProjectTests(unittest.TestCase):
 
     def test_docs_alone_checks_python_snippets_before_rendering(self) -> None:
         with (
-            patch.object(PROJECT, "sources", return_value=["example.md", "worker.py", "main.c"]),
-            patch.object(PROJECT, "run") as run,
+            patch.object(project, "sources", return_value=["example.md", "worker.py", "main.c"]),
+            patch.object(project, "run") as run,
         ):
-            self.assertEqual(PROJECT.main(["docs"]), 0)
+            self.assertEqual(project.main(["docs"]), 0)
             self.assertEqual(
                 run.call_args_list[0], call("ruff", "format", "--check", "--", "example.md")
             )
@@ -107,15 +108,15 @@ class ProjectTests(unittest.TestCase):
 
     def test_batches_preserve_order_and_limit_command_length(self) -> None:
         names = [f"path with space/{i:05}.c" for i in range(1600)]
-        batches = list(PROJECT.batches(iter(names)))
+        batches = list(project.batches(iter(names)))
         self.assertGreater(len(batches), 1)
         self.assertEqual([n for batch in batches for n in batch], names)
         for group in batches:
             self.assertLessEqual(len(subprocess.list2cmdline(group)), 12000)
 
     def test_launcher_database_has_real_arm_arguments_and_omits_vendor_code(self) -> None:
-        with tempfile.TemporaryDirectory() as temp, patch.object(PROJECT, "BUILD", Path(temp)):
-            db = PROJECT.launcher_database(Path(temp) / "cross compiler")
+        with tempfile.TemporaryDirectory() as temp, patch.object(project, "BUILD", Path(temp)):
+            db = project.launcher_database(Path(temp) / "cross compiler")
             entries = json.loads((db / "compile_commands.json").read_text())
             files = {Path(entry["file"]).relative_to(ROOT).as_posix() for entry in entries}
             self.assertIn("platform/armtoolbox/stage1.c", files)
@@ -136,18 +137,23 @@ class ProjectTests(unittest.TestCase):
             "tests/unit/CMakeLists.txt",
             "tests/e2e/CMakeLists.txt",
             "tests/e2e/port-recovery/application/CMakeLists.txt",
+            "tests/e2e/port-recovery/CMakeLists.txt",
             "examples/hello/CMakeLists.txt",
             "tests/font-cmake/CMakeLists.txt",
             "tests/e2e/harness/build.sh",
         ]
-        with patch.object(PROJECT, "sources", return_value=names):
-            plans = list(PROJECT.arm_projects())
+        with patch.object(project, "sources", return_value=names):
+            plans = list(project.arm_projects())
         self.assertIn(
             (Path("tests/e2e/port-recovery/application"), "", ("-DHPCLANG_BUILD_MODEL=hp50g",)),
             plans,
         )
         self.assertIn((Path("examples/hello"), "", ()), plans)
         self.assertIn((Path("tests/font-cmake"), "", ()), plans)
+        self.assertEqual(
+            [flags for source, _, flags in plans if source == recovery.PROJECT],
+            list(recovery.variants().values()),
+        )
         self.assertNotIn(Path("tests/unit"), {p for p, _, _ in plans})
         self.assertEqual(len(plans), len({str(p) + suffix for p, suffix, _ in plans}))
         settings = {option for _, _, options in plans for option in options}
@@ -161,20 +167,38 @@ class ProjectTests(unittest.TestCase):
             <= settings
         )
 
+    def test_recovery_modes_match_their_stock_scenarios(self) -> None:
+        options = recovery.variants("0x123456")
+        self.assertEqual(list(options), ["normal", "interrupted", "retirement", "configuration"])
+        self.assertEqual(
+            [tuple(item.split("=")[1] for item in settings) for settings in options.values()],
+            [
+                ("OFF", "OFF", "OFF", ""),
+                ("ON", "OFF", "OFF", ""),
+                ("OFF", "ON", "OFF", ""),
+                ("OFF", "ON", "ON", "0x123456"),
+            ],
+        )
+        with patch.object(subprocess, "run") as run:
+            for address in ("", "0x", "23;1"):
+                with self.subTest(address=address), self.assertRaises(ValueError):
+                    recovery.build(ROOT, 2, address)
+            run.assert_not_called()
+
     def test_analysis_builds_recovery_headers_before_using_generated_database(self) -> None:
         plans = [
             (Path("examples/hello"), "", ()),
-            (PROJECT.RECOVERY_CLIENT, "", ("-DHPCLANG_BUILD_MODEL=hp50g",)),
+            (project.RECOVERY_CLIENT, "", ("-DHPCLANG_BUILD_MODEL=hp50g",)),
         ]
         with (
-            patch.object(PROJECT, "arm_projects", return_value=plans),
-            patch.object(PROJECT, "toolchain", return_value=ROOT / "arm"),
-            patch.object(PROJECT, "launcher_database", return_value=ROOT / "launchers"),
-            patch.object(PROJECT, "run") as run,
+            patch.object(project, "arm_projects", return_value=plans),
+            patch.object(project, "toolchain", return_value=ROOT / "arm"),
+            patch.object(project, "launcher_database", return_value=ROOT / "launchers"),
+            patch.object(project, "run") as run,
         ):
-            db = PROJECT.databases(3)
+            db = project.databases(3)
             builds = [op.args for op in run.call_args_list if "--build" in op.args]
-            expected = PROJECT.BUILD / "analysis-arm" / PROJECT.RECOVERY_CLIENT
+            expected = project.BUILD / "analysis-arm" / project.RECOVERY_CLIENT
             self.assertEqual(
                 builds,
                 [("cmake", "--build", expected, "--target", "analysis_headers", "--parallel", "3")],
@@ -183,36 +207,36 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[-1].args, builds[0])
 
     def test_type_check_includes_scripts_across_directories(self) -> None:
-        with patch.object(PROJECT, "run") as run:
+        with patch.object(project, "run") as run:
             scripts = ["one/run.py", "one/verify_entry.py", "two/verify_pool.py"]
-            PROJECT.type_check([*scripts, "two/app.c"])
+            project.type_check([*scripts, "two/app.c"])
             run.assert_called_once_with(
-                PROJECT.sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", *scripts
+                sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", *scripts
             )
 
     def test_failing_tool_status_reaches_the_caller(self) -> None:
         with patch.object(
-            PROJECT, "dispatch", side_effect=subprocess.CalledProcessError(7, ["ruff"])
+            project, "dispatch", side_effect=subprocess.CalledProcessError(7, ["ruff"])
         ):
-            self.assertEqual(PROJECT.main(["static-check"]), 7)
+            self.assertEqual(project.main(["static-check"]), 7)
         with (
-            patch.object(PROJECT, "dispatch", side_effect=FileNotFoundError("missing command")),
+            patch.object(project, "dispatch", side_effect=FileNotFoundError("missing command")),
             contextlib.redirect_stderr(io.StringIO()) as stderr,
         ):
-            self.assertEqual(PROJECT.main(["static-check"]), 2)
+            self.assertEqual(project.main(["static-check"]), 2)
             self.assertIn("missing command", stderr.getvalue())
 
     def test_check_reuses_host_configuration_and_runs_both_analyzers(self) -> None:
         with (
-            patch.object(PROJECT, "sources", return_value=[]),
-            patch.object(PROJECT, "toolchain", return_value=ROOT / "arm"),
+            patch.object(project, "sources", return_value=[]),
+            patch.object(project, "toolchain", return_value=ROOT / "arm"),
             patch.object(
-                PROJECT, "databases", return_value=["--host-build", "host", "--arm-build", "arm"]
+                project, "databases", return_value=["--host-build", "host", "--arm-build", "arm"]
             ) as databases,
-            patch.object(PROJECT, "configure_host") as configure,
-            patch.object(PROJECT, "run") as run,
+            patch.object(project, "configure_host") as configure,
+            patch.object(project, "run") as run,
         ):
-            self.assertEqual(PROJECT.main(["check", "--jobs", "3"]), 0)
+            self.assertEqual(project.main(["check", "--jobs", "3"]), 0)
             databases.assert_called_once_with(3)
             configure.assert_not_called()
             cpp = [c.args for c in run.call_args_list if "tools/analyze.py" in c.args]
@@ -226,19 +250,19 @@ class ProjectTests(unittest.TestCase):
 
     def test_rejects_stock_filters_during_matrix_builds(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "2"):
-            PROJECT.parse_args(["e2e-matrix", "runtime", "--build", "--suite", "notebook"])
-        args = PROJECT.parse_args(
+            project.parse_args(["e2e-matrix", "runtime", "--build", "--suite", "notebook"])
+        args = project.parse_args(
             ["e2e-matrix", "objects", "--stock-assets", "--suite", "object-catalog"]
         )
         self.assertEqual(args.suite, "object-catalog")
 
     def test_rejects_nonpositive_jobs_before_execution(self) -> None:
         with (
-            patch.object(PROJECT, "dispatch") as dispatch,
+            patch.object(project, "dispatch") as dispatch,
             contextlib.redirect_stderr(io.StringIO()),
         ):
             with self.assertRaisesRegex(SystemExit, "2"):
-                PROJECT.main(["cpp-test", "-j0"])
+                project.main(["cpp-test", "-j0"])
             dispatch.assert_not_called()
 
     def test_package_forwards_all_selected_paths(self) -> None:
@@ -250,8 +274,8 @@ class ProjectTests(unittest.TestCase):
             "--independent-notebooks",
         ]
         args = [v for flag in options for v in (flag, "some directory/" + flag[2:])]
-        with patch.object(PROJECT, "toolchain"), patch.object(PROJECT, "run") as run:
-            self.assertEqual(PROJECT.main(["package", *args]), 0)
+        with patch.object(project, "toolchain"), patch.object(project, "run") as run:
+            self.assertEqual(project.main(["package", *args]), 0)
             run.assert_called_once_with(
                 sys.executable,
                 "tests/sdk/check.py",
@@ -264,10 +288,10 @@ class ProjectTests(unittest.TestCase):
 
     def test_sdk_install_does_not_require_a_cross_compiler(self) -> None:
         dest = (Path.cwd() / "custom sdk").resolve()
-        with patch.object(PROJECT, "toolchain") as toolchain, patch.object(PROJECT, "run") as run:
-            self.assertEqual(PROJECT.main(["sdk", "--prefix", str(dest)]), 0)
+        with patch.object(project, "toolchain") as toolchain, patch.object(project, "run") as run:
+            self.assertEqual(project.main(["sdk", "--prefix", str(dest)]), 0)
             toolchain.assert_not_called()
             self.assertEqual(
                 run.call_args_list[-1],
-                call("cmake", "--install", PROJECT.BUILD / "sdk", "--prefix", dest),
+                call("cmake", "--install", project.BUILD / "sdk", "--prefix", dest),
             )

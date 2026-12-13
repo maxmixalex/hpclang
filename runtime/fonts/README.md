@@ -103,9 +103,15 @@ poetry run poe fonts source catalog
 poetry run poe fonts source inspect @normal
 ```
 
-To test the generator without replacing checked-in files, write to `build/`.
-The audit compares each glyph to its source and creates a JSON report. The
-last command uses that report to render a Chinese review page.
+Run `poetry run poe fonts check` to reproduce the full CI audit locally.
+It regenerates the catalog in a temporary directory, enforces the 90 MiB
+per-file and 300 MiB total limits, compares the generated files with
+`runtime/fonts/generated/` and checks every glyph against the source archive.
+Check `build/font-audit/` for the text and JSON results, the visual report
+and the Chinese review page. The temporary font files are removed after
+the check.
+
+To inspect one step at a time, use a separate output directory.
 
 ```sh
 poetry run poe fonts regenerate --output-dir build/font-audit/generated --chunk-glyphs 512
@@ -115,9 +121,11 @@ poetry run poe fonts report --generated-dir build/font-audit/generated \
   --audit-json build/font-audit/all-fonts.json --html build/font-audit/font-review-cn.html
 ```
 
-Run `poetry run poe fonts regenerate` with the default output directory only
-when updating `runtime/fonts/generated/`. The `Maintenance / Font assets`
-workflow regenerates the catalog, checks repository size and differences,
-audits the results and commits any generated updates. The original
-`tools/hpclang-font.py` and `tools/regenerate-font-assets.py` commands remain
-available in the source repository.
+To update the checked-in catalog, run `poetry run poe fonts regenerate`
+without `--output-dir` and review the changes under `runtime/fonts/generated/`.
+Commit the generated files with the change that required them. The
+`Maintenance / Font assets` workflow reports differences and leaves the
+repository unchanged.
+
+The original `tools/hpclang-font.py` and `tools/regenerate-font-assets.py`
+commands remain available in the source repository.

@@ -10,6 +10,8 @@ checks in the [development guide](../DEVELOPMENT.md).
 | [Compatibility](compat/) | Observable behavior of historical applications and migrated sources | [Compatibility inventory](../docs/development/hpgcc-compat.md) |
 | [Installed SDK](sdk/) | Reproducible archives, public headers, moved installations, examples and release downloads | `poetry run poe package` |
 | [Font CMake tests](font-cmake/) | Selection of fonts and text at configuration and build time | [Font guide](../runtime/fonts/README.md) |
+| [Font assets](../runtime/fonts/README.md) | Reproducible generation, size limits and glyphs for every face | `poetry run poe fonts check` |
+| [Port 2 recovery](../docs/development/recovery.md#independent-test-application) | Build the four independent test configurations from Core CI | `poetry run poe recovery-build` |
 | [Calculator tests](e2e/) | Device behavior, transfer, launch, return, display and storage | `poetry run poe e2e runtime` |
 
 ## Host tests

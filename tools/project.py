@@ -13,10 +13,12 @@ import tomllib
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
+from e2e import recovery
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 UNIT = BUILD / "unit"
-RECOVERY_CLIENT = Path("tests/e2e/port-recovery/application")
+RECOVERY_CLIENT = recovery.PROJECT / "application"
 NATIVE = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"}
 EXCLUDED = ("third_party/", "runtime/fonts/generated/", "build/", "dist/", "site/", "research/")
 
@@ -159,6 +161,10 @@ def arm_projects() -> Iterable[tuple[Path, str, tuple[str, ...]]]:
         ):
             continue
         relative = project.parent
+        if relative == recovery.PROJECT:
+            for mode, flags in recovery.variants().items():
+                yield relative, "" if mode == "normal" else "-" + mode, flags
+            continue
         options = ("-DHPCLANG_BUILD_MODEL=hp50g",) if relative == RECOVERY_CLIENT else ()
         yield relative, "", options
     app = Path("tests/e2e")
@@ -166,15 +172,6 @@ def arm_projects() -> Iterable[tuple[Path, str, tuple[str, ...]]]:
     yield app, "-keyboard", ("-DHPCLANG_E2E_KEYBOARD=ON",)
     for policy in ("exit", "_Exit"):
         yield app / "system-services", "-" + policy, (f"-DHPCLANG_E2E_SOUND_EXIT={policy}",)
-    yield (
-        app / "port-recovery",
-        "-configuration",
-        (
-            "-DHPCLANG_RECOVERY_RETIRE_JOURNAL=ON",
-            "-DHPCLANG_RECOVERY_RESTART_AFTER_REPAIR=ON",
-            "-DHPCLANG_RECOVERY_BOUND_JOURNAL_SLOT=0x160105",
-        ),
-    )
 
 
 def databases(jobs: int) -> list[str]:
@@ -262,7 +259,9 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                 "paths", nargs="*", help="files or directories relative to the caller"
             )
         if name == "fonts":
-            command.add_argument("operation", choices=("source", "regenerate", "audit", "report"))
+            command.add_argument(
+                "operation", choices=("check", "source", "regenerate", "audit", "report")
+            )
             command.add_argument("options", nargs=argparse.REMAINDER)
         if name == "sdk":
             command.add_argument(
@@ -298,7 +297,13 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                 type=Path,
                 help="export six verified Notebook builds to a new directory (requires HP39 resources)",
             )
-        if name in {"e2e", "e2e-matrix"}:
+        if name == "recovery-build":
+            command.add_argument(
+                "--slot",
+                default=recovery.DEFAULT_SLOT,
+                help="journal slot for the configuration test (default: %(default)s)",
+            )
+        if name in {"e2e", "e2e-matrix", "recovery-build"}:
             command.add_argument(
                 "-j", "--jobs", type=int, default=2, help="parallel jobs (default: %(default)s)"
             )
@@ -369,9 +374,10 @@ def dispatch(args: argparse.Namespace) -> None:
         docs()
     elif task == "fonts":
         # Keep the font maintenance modules optional for SDK-only tasks.
-        from fonts import audit, hpclang_font, regenerate, report
+        from fonts import audit, check, hpclang_font, regenerate, report
 
         entry = {
+            "check": check.main,
             "source": hpclang_font.main,
             "regenerate": regenerate.main,
             "audit": audit.main,
@@ -390,6 +396,8 @@ def dispatch(args: argparse.Namespace) -> None:
             if isinstance(value, Path):
                 options.extend(["--" + key.replace("_", "-"), str(value.resolve())])
         run(sys.executable, "tests/sdk/check.py", *options)
+    elif task == "recovery-build":
+        recovery.build(toolchain(), args.jobs, args.slot)
     elif task == "e2e-matrix":
         from e2e.matrix import load_matrix
 

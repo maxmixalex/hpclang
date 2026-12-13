@@ -59,7 +59,8 @@ Use `poetry run poe TASK --help` for the options.
 | `package` | Build twice, compare the results and verify external clients before writing `dist/hpclang-sdk.zip`. |
 | `e2e runtime` | Cross-compile the runtime test application for the emulator. |
 | `e2e-matrix runtime` or `e2e-matrix objects` | Preview CI jobs. Use `--build` to compile them or `--stock-assets` to prepare their Stock transfers. |
-| `fonts audit` | Compare generated glyphs with the source archive. See the [font guide](runtime/fonts/README.md). |
+| `recovery-build` | Build the four independent Port 2 recovery fixtures used by Core CI. |
+| `fonts check` | Regenerate in a temporary directory, compare files and audit every glyph. See the [font guide](runtime/fonts/README.md). |
 
 A focused edit can use shorter checks before the complete run.
 
