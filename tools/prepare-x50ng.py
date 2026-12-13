@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 from pathlib import Path
 
@@ -16,11 +17,17 @@ def replace_once(path: Path, old: str, new: str, what: str) -> None:
 
 
 def copy_frontend(source: Path, destination: Path, entrypoint: str) -> None:
+    # Match the definition, not a declaration or a particular pointer alignment.
+    signature = re.compile(
+        r"^[ \t]*int\s+(?P<name>main)\s*\(\s*int\s+argc\s*,\s*char\s*\*\s*\*\s*argv\s*\)\s*\{",
+        re.MULTILINE,
+    )
     text = source.read_text()
-    old = "int main(int argc, char **argv)"
-    if text.count(old) != 1:
+    definitions = list(signature.finditer(text))
+    if len(definitions) != 1:
         raise SystemExit(f"{source}: expected exactly one x50ng frontend main()")
-    destination.write_text(text.replace(old, f"int {entrypoint}(int argc, char **argv)", 1))
+    start, end = definitions[0].span("name")
+    destination.write_text(text[:start] + entrypoint + text[end:])
 
 
 def verify_ui_build_inheritance(root: Path) -> None:
