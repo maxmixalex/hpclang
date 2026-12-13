@@ -4,17 +4,20 @@ Synthetic instructions in private Stock snapshots prove instruction semantics,
 not launcher reachability or permission to relocate a captured address.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
@@ -28,7 +31,8 @@ parser.add_argument("--stage1-elf", type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output
 out.mkdir(parents=True, exist_ok=True)
 report = out / "register-roots.json"
@@ -75,7 +79,7 @@ flash = (args.state / "flash").read_bytes()
 ram = (args.state / "sram").read_bytes()
 mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
-rows = []
+rows: list[dict[str, Any]] = []
 arm = None
 if args.stage1_elf:
     from arm_stage_roots import ArmStageRoots
@@ -101,8 +105,7 @@ def verify_registers(address: int, opcode: int, p: int) -> None:
         uc.mem_write(cpu + offset, struct.pack("<I", value))
     before = bytes(uc.mem_read(cpu + 0x90C, 0x99C - 0x90C))
 
-    @Read
-    def read(_, at, width, value):
+    def read_impl(_: object, at: int, width: int, value: c._Pointer[c.c_uint32]) -> int:
         if at < address or at + width > address + 4:
             return 0
         value[0] = sum(
@@ -110,6 +113,8 @@ def verify_registers(address: int, opcode: int, p: int) -> None:
             for i in range(width)
         )
         return 1
+
+    read = Read(read_impl)
 
     reader = Reader(None, read, None)
     a = c.c_uint32(struct.unpack_from("<I", before, 0)[0])
@@ -133,7 +138,7 @@ def verify_registers(address: int, opcode: int, p: int) -> None:
     assert (a.value, cv.value, bytes(stack)) == (old_a, old_c, saved_stack)
     if arm:
 
-        def arm_read(at, width):
+        def arm_read(at: int, width: int) -> int | None:
             result = c.c_uint32()
             return result.value if read(None, at, width, c.pointer(result)) else None
 
@@ -153,7 +158,7 @@ def verify_registers(address: int, opcode: int, p: int) -> None:
         uc.reg_write(register, value)
     trace = []
 
-    def hook(uc, at, size, unused):
+    def hook(uc: Uc, at: int, size: int, unused: object) -> None:
         trace.append(uc.reg_read(UC_ARM_REG_R7))
         if len(trace) == 2:
             uc.emu_stop()
@@ -169,7 +174,7 @@ for address in (0x90000, 0x90001, 0xFFFE0):
     for opcode in range(2, 8):
         for p in range(16):
             verify_registers(address, opcode, p)
-stack_transfer_cases = []
+stack_transfer_cases: list[dict[str, Any]] = []
 
 
 def verify_stack(cursor: int, pop: bool) -> None:
@@ -202,13 +207,14 @@ def verify_stack(cursor: int, pop: bool) -> None:
     before = bytes(uc.mem_read(cpu + 0x90C, 0x99C - 0x90C))
     expected = bytearray(before)
 
-    @Read
-    def transfer_read(_, at, width, value):
+    def transfer_read_impl(_: object, at: int, width: int, value: c._Pointer[c.c_uint32]) -> int:
         for address, encoded, length in sequence:
             if address <= at and at + width <= address + length:
                 value[0] = (encoded >> (4 * (at - address))) & ((1 << (4 * width)) - 1)
                 return 1
         return 0
+
+    transfer_read = Read(transfer_read_impl)
 
     transfer_reader = Reader(None, transfer_read, None)
     av = c.c_uint32(struct.unpack_from("<I", before, 0)[0])
@@ -237,7 +243,7 @@ def verify_stack(cursor: int, pop: bool) -> None:
     )
     if arm:
 
-        def transfer_arm_read(at, width):
+        def transfer_arm_read(at: int, width: int) -> int | None:
             value = c.c_uint32()
             return value.value if transfer_read(None, at, width, c.pointer(value)) else None
 
@@ -264,7 +270,7 @@ def verify_stack(cursor: int, pop: bool) -> None:
         uc.reg_write(reg, value)
     trace = []
 
-    def hook(uc, at, size, unused):
+    def hook(uc: Uc, at: int, size: int, unused: object) -> None:
         trace.append(uc.reg_read(UC_ARM_REG_R7))
         if len(trace) == 3:
             uc.emu_stop()
@@ -286,10 +292,11 @@ for cursor in range(8):
     for pop in (False, True):
         verify_stack(cursor, pop)
 
-capacity_cases = []
+capacity_cases: list[dict[str, Any]] = []
 if arm:
 
     def verify_capacity(cursor: int) -> None:
+        assert arm is not None
         cells = [0x93000 + i * 16 for i in range(8)]
         instructions = {
             0x90000: (0x2B18, 4),
@@ -298,7 +305,7 @@ if arm:
             **dict.fromkeys(cells, (16, 2)),
         }
 
-        def capacity_read(at, width):
+        def capacity_read(at: int, width: int) -> int | None:
             if at not in instructions or width > instructions[at][1]:
                 return None
             return instructions[at][0] & ((1 << (4 * width)) - 1)

@@ -1,16 +1,19 @@
 """Original PrRUN/helper, bounded stage0 entry or rejection, and return checks."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import itertools
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc
+from relocation_fixture import build_fixture, fixture_sources
 from unicorn import (
     UC_ARCH_ARM,
     UC_HOOK_CODE,
@@ -19,7 +22,6 @@ from unicorn import (
     UC_HOOK_MEM_WRITE,
     UC_MEM_READ,
     UC_MODE_ARM,
-    Uc,
 )
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR,
@@ -73,7 +75,8 @@ if args.reject_stage0_pool is not None:
     args.execute_helper = True
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=True)
 report = out / "prrun.json"
@@ -98,42 +101,9 @@ if args.execute_helper:
     assert int.from_bytes(ram[8:12], "little") == 0x3F568
 sources = {}
 if args.relocate:
-    base = root / "runtime/core"
-    stage = root / "platform/armtoolbox/stage-stack.c"
-    shim = Path(__file__).with_name("threaded-return.c")
-    files = [
-        stage,
-        shim,
-        *[
-            base / name
-            for name in (
-                "rpl-mutation.c",
-                "rpl-object-store.c",
-                "rpl-stack-view.c",
-                "object-snapshot.c",
-                "rpl-object-span.c",
-            )
-        ],
-    ]
+    files = fixture_sources()
     sources = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
-    subprocess.run(
-        [
-            args.cc,
-            "-shared",
-            "-fPIC",
-            "-std=c11",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-I" + str(base),
-            "-I" + str(stage.parent),
-            "-I" + str(root / "include"),
-            *map(str, files),
-            "-o",
-            str(out / "geometry.so"),
-        ],
-        check=True,
-    )
+    build_fixture(out, args.cc)
     lib = c.CDLL(str(out / "geometry.so"))
     lib.bank_catalog_grow.argtypes = [
         c.POINTER(c.c_uint8),
@@ -164,7 +134,7 @@ if (
     raise ValueError("PrRUN/cache layout differs from reviewed input")
 assert 0x90000 + (len(launcher) - 8) * 2 < mapping(0x806F8) - 5
 cpu = 0x08000000 + (mapping.table - 128) * 4
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_cursor(cursor: int) -> None:
@@ -180,13 +150,13 @@ def verify_cursor(cursor: int) -> None:
         uc.mem_map(0x08000000, len(ram))
         uc.mem_write(0x08000000, ram)
     uc.mem_map(0x300000, 0x10000)
-    syscalls = []
-    release_calls = []
+    syscalls: list[int] = []
+    release_calls: list[dict[str, str]] = []
     rejection_active = False
     stage0_active = False
-    stage0_svcs = []
+    stage0_svcs: list[dict[str, Any]] = []
 
-    def interrupt(_, number, user):
+    def interrupt(_: object, number: int, user: object) -> None:
         # Model ARM SVC exception entry only; execute the original vector,
         # kernel dispatch and allocator. Never substitute an allocation result.
         assert args.execute_helper and number == 2
@@ -214,14 +184,14 @@ def verify_cursor(cursor: int) -> None:
     if args.execute_helper:
         uc.hook_add(UC_HOOK_INTR, interrupt)
 
-    def put(at, value):
+    def put(at: int, value: int) -> None:
         for i in range(5):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
             old = uc.mem_read(p, 1)[0]
             uc.mem_write(p, bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]))
 
-    def word(at):
+    def word(at: int) -> int:
         return sum(
             ((uc.mem_read(mapping.physical(at + i), 1)[0] >> (4 * ((at + i) & 1))) & 15) << (4 * i)
             for i in range(5)
@@ -255,14 +225,14 @@ def verify_cursor(cursor: int) -> None:
     peak = 0
     minimum = 0
 
-    def hook(_, at, size, user):
+    def hook(_: object, at: int, size: int, user: object) -> None:
         if at == 0x28898:
             pc = uc.reg_read(UC_ARM_REG_R7)
             trace.append(pc)
             if pc == 0x266DB or word(pc) == 0xEFB08 or len(trace) > 30000:
                 uc.emu_stop()
 
-    def access(_, kind, at, size, value, user):
+    def access(_: object, kind: int, at: int, size: int, value: int, user: object) -> None:
         nonlocal depth, peak, minimum
         if kind != UC_MEM_READ and at == cpu + 0x998:
             step = (value - int.from_bytes(uc.mem_read(at, 4), "little")) & 7
@@ -285,7 +255,7 @@ def verify_cursor(cursor: int) -> None:
     uc.hook_del(entry_hook)
     dispatch = []
 
-    def dispatch_hook(_, at, size, user):
+    def dispatch_hook(_: object, at: int, size: int, user: object) -> None:
         dispatch.append(at)
         if at == helper:
             uc.emu_stop()
@@ -309,7 +279,7 @@ def verify_cursor(cursor: int) -> None:
         assert initial_bytes % 4 == 0 and initial_bytes < 1024
         initial_table = bytes(uc.mem_read(0x08021000, initial_bytes))
 
-        def helper_hook(_, at, size, user):
+        def helper_hook(_: object, at: int, size: int, user: object) -> None:
             helper_path.append(at)
             if at == stage0:
                 uc.emu_stop()
@@ -341,7 +311,7 @@ def verify_cursor(cursor: int) -> None:
             "table": hex(table),
             "descriptors": [hex(value) for value in descriptors],
         }
-    if args.stage0_entry:
+    if stage1_image is not None:
         # Unicorn's address aliases model translation only. Actual stage0
         # instructions must publish the expected descriptor, copy/clear the
         # image and establish the ABI before this check can succeed.
@@ -361,7 +331,9 @@ def verify_cursor(cursor: int) -> None:
         stage_trace = []
         stage_written = bytearray(pages * 4096)
 
-        def stage_write(_, access, address, size, value, user):
+        def stage_write(
+            _: object, access: int, address: int, size: int, value: int, user: object
+        ) -> None:
             first = max(address, 0x01300000)
             end = min(address + size, 0x01300000 + len(stage_written))
             for at in range(first, end):
@@ -369,7 +341,7 @@ def verify_cursor(cursor: int) -> None:
 
         uc.hook_add(UC_HOOK_MEM_WRITE, stage_write)
 
-        def stage_hook(_, at, size, user):
+        def stage_hook(_: object, at: int, size: int, user: object) -> None:
             stage_trace.append(at)
             if at == 0x01300400:
                 uc.emu_stop()
@@ -469,7 +441,7 @@ def verify_cursor(cursor: int) -> None:
     trace.clear()
     accesses.clear()
 
-    def stop(_, at, size, user):
+    def stop(_: object, at: int, size: int, user: object) -> None:
         if at == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
             uc.emu_stop()
 
@@ -481,7 +453,7 @@ def verify_cursor(cursor: int) -> None:
         pool_before_rejection = bytes(uc.mem_read(table, (pages + 1) * 4))
         vector_before_rejection = bytes(uc.mem_read(0x08000008, 4))
 
-        def rejection_hook(_, at, size, user):
+        def rejection_hook(_: object, at: int, size: int, user: object) -> None:
             rejection_trace.append(at)
 
         uc.hook_add(UC_HOOK_CODE, rejection_hook)

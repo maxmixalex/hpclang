@@ -308,7 +308,7 @@ def installed_recovery(
     return matches[0]
 
 
-class _NativeWords:
+class NativeWords:
     def __init__(
         self, ram: bytes | bytearray, flash: bytes | bytearray, words: tuple[int, ...], table: int
     ) -> None:
@@ -335,7 +335,7 @@ class _NativeWords:
         return result
 
 
-def native_words(ram: bytes | bytearray, flash: bytes | bytearray) -> _NativeWords:
+def native_words(ram: bytes | bytearray, flash: bytes | bytearray) -> NativeWords:
     require(len(ram) == 0x80000, "Expected hp4950 SRAM")
     words = struct.unpack("<" + "I" * (len(ram) // 4), ram)
     for table, value in enumerate(words[:-128]):
@@ -344,7 +344,7 @@ def native_words(ram: bytes | bytearray, flash: bytes | bytearray) -> _NativeWor
         if any(words[table + j] != value + j * 2048 for j in (1, 2, 3, 16, 64, 127)):
             continue
 
-        read = _NativeWords(ram, flash, words, table)
+        read = NativeWords(ram, flash, words, table)
         try:
             home = read(0x80711)
             if home >= 0x80000 and read(home) == 0x2A96:

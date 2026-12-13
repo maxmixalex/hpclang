@@ -13,8 +13,8 @@ from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, TARGET, fixture_identity, verify_probe
 from prepare import prepare
+from recovery_verify import home_string, require, require_stock_pc, symbol_offsets
 from reservation import packager, reader
-from verify import home_string, require, require_stock_pc, symbol_offsets
 
 
 def reservation_value(flash: bytes | bytearray, slot: int) -> bytes:

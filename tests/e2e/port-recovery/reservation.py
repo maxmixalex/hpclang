@@ -17,7 +17,7 @@ from types import ModuleType, SimpleNamespace
 from typing import cast
 
 from prepare import changed_library_title, free_tail, prepare, reserve_bank_tail
-from verify import (
+from recovery_verify import (
     home_object,
     home_string,
     installed_recovery,

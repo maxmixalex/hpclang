@@ -8,8 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from installation import verify_probe
+from recovery_verify import home_string, require, symbol_offsets
 from reservation import reader
-from verify import home_string, require, symbol_offsets
 
 
 def run_conflict(

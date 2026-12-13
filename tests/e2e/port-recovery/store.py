@@ -13,14 +13,14 @@ from pathlib import Path
 from typing import Any
 
 from installation import LIBRARY_ID, TARGET, fixture, verify_probe
-from reservation import reader
-from verify import (
+from recovery_verify import (
     home_string,
     installed_recovery,
     require,
     require_stock_pc,
     symbol_offsets,
 )
+from reservation import reader
 
 
 def staged_records(

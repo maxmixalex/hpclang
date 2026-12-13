@@ -1,5 +1,7 @@
 """Build and run the HP49g+/HP50g no-library Notebook save/relaunch fixture."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -10,8 +12,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
@@ -21,8 +25,8 @@ word = entry["word"]
 sys.path.insert(0, str(E2E / "port-recovery"))
 import itertools
 
+from recovery_verify import home_object, home_string, require_stock_pc
 from run import completed, emulator, transfer
-from verify import home_object, home_string, require_stock_pc
 
 entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify.py"))
 free_list_covers = runpy.run_path(str(E2E / "ui/verify.py"))["free_list_covers"]
@@ -46,7 +50,14 @@ EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
 LOW_MEMORY_RW_BYTES = 20480
 
 
-def stage_bundle(source, dest, *, tool=None, at=0, backup_reading=None):
+def stage_bundle(
+    source: Path,
+    dest: Path,
+    *,
+    tool: Path | None = None,
+    at: int = 0,
+    backup_reading: str | None = None,
+) -> None:
     for name in ("USER.HP", "COPY.HP", "DATA.HP"):
         if name == "DATA.HP" and tool is not None:
             layout = ["--offset", str(at)]
@@ -60,7 +71,16 @@ def stage_bundle(source, dest, *, tool=None, at=0, backup_reading=None):
             shutil.copyfile(source / name, dest / name)
 
 
-def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=False):
+def build(
+    dest: Path,
+    toolchain: Path,
+    profile: dict[str, Any],
+    sdk: Path,
+    at: int,
+    *,
+    live_editor: bool = False,
+    user_only: bool = False,
+) -> bytes:
     env = dict(os.environ, PATH=str(toolchain) + os.pathsep + os.environ["PATH"])
     if sdk is None:
         sdk = dest / "sdk"
@@ -83,6 +103,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
                 "target_sources(notebook PRIVATE live-update.c)\n"
                 "target_sources(notebook_port1 PRIVATE live-update.c)\n"
             )
+    cmd: list[str | Path]
     for cmd in [
         [
             "cmake",
@@ -111,6 +132,7 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
     hpc = (dest / "app/notebook_port1.hpc").read_bytes()
     # The normal regression also builds LOWMEM.HP using a smaller mapping.
     rw_bytes = EDITOR_RW_BYTES if live_editor or user_only else LOW_MEMORY_RW_BYTES
+    image: bytes
     image, checksum, offset = builder["read_image"](hpc, rw_bytes)
     stage_bundle(
         dest / "app/notebook-independent",
@@ -159,18 +181,18 @@ def build(dest, toolchain, profile, sdk, at, *, live_editor=False, user_only=Fal
 
 
 def build_runner(
-    out,
-    package,
-    toolchain,
-    profile,
-    size,
-    checksum,
-    offset,
-    rw_bytes,
-    expected_status,
-    enter_after_gc,
-    live_editor=False,
-):
+    out: Path,
+    package: Path,
+    toolchain: Path,
+    profile: dict[str, Any],
+    size: int,
+    checksum: int,
+    offset: int,
+    rw_bytes: int,
+    expected_status: int | None,
+    enter_after_gc: bool,
+    live_editor: bool = False,
+) -> None:
     parts = [
         builder["build_phase"](
             out,
@@ -204,14 +226,14 @@ def build_runner(
     )
 
 
-def port1_field(ram, at, n):
+def port1_field(ram: bytes, at: int, n: int) -> int:
     assert 0 <= at <= 0x40000 - n
     return sum(
         ((ram[0x20000 + (at + i) // 2] >> (4 * ((at + i) % 2))) & 15) << (4 * i) for i in range(n)
     )
 
 
-def check_port1_prefix(before, after, end):
+def check_port1_prefix(before: bytes, after: bytes, end: int) -> None:
     """Check every nibble owned by the earlier Port 1 objects."""
     full_bytes = slice(0x20000, 0x20000 + end // 2)
     assert before[full_bytes] == after[full_bytes], "existing Port 1 object changed"
@@ -221,13 +243,15 @@ def check_port1_prefix(before, after, end):
         )
 
 
-def editor_pool_usage(ram, image, code_offset, record_start):
+def editor_pool_usage(
+    ram: bytes, image: bytes, code_offset: int, record_start: int
+) -> tuple[dict[str, int], list[tuple[int, int, int]]]:
     """Account for each live launcher allocation once, including allocator overhead."""
     base = 0x08000000
     assert len(ram) == 0x80000
 
-    def word_at(offset):
-        return struct.unpack_from("<I", ram, offset)[0]
+    def word_at(offset: int) -> int:
+        return int(struct.unpack_from("<I", ram, offset)[0])
 
     # The launcher places its lease record in the leading slack of its first block.
     records = [
@@ -240,7 +264,7 @@ def editor_pool_usage(ram, image, code_offset, record_start):
     count, pages = struct.unpack_from("<II", ram, record + 4)
     assert 1 <= count <= 12 and pages == 9
     extents = []
-    frames = []
+    frames: list[int] = []
     for i in range(count):
         ptr, n = struct.unpack_from("<II", ram, record + 16 + 8 * i)
         at = ptr - base
@@ -285,7 +309,17 @@ def editor_pool_usage(ram, image, code_offset, record_start):
     }, extents
 
 
-def user_memory(prefix, phases, model, flash, image, page, record_start, profile, trace):
+def user_memory(
+    prefix: Path,
+    phases: Sequence[str],
+    model: str,
+    flash: bytes,
+    image: bytes,
+    page: int,
+    record_start: int,
+    profile: dict[str, Any],
+    trace: dict[str, Any],
+) -> tuple[dict[str, dict[str, int]], dict[str, int], dict[str, Any]]:
     roots = profile["free_list_roots"]
     verify_observations(trace, profile)
     timeline = trace["phases"]
@@ -294,7 +328,7 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
     assert names[deposited:] == ["deposited", *phases, "returned", "checkpoint", "installed"]
     free = {}
     pools, gaps = {}, {}
-    owned = []
+    owned: list[tuple[int, int, int]] = []
     for phase in ("deposited", *phases, "returned"):
         ram = (prefix / f"mem-{phase}.sram").read_bytes()
         free[phase] = allocator["free_capacity"](ram, roots)[0]["usable_bytes"]
@@ -311,9 +345,9 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
         elif phase == "returned":
             base = 0x08000000
 
-            def read32(address, *, base=base, ram=ram):
+            def read32(address: int, *, base: int = base, ram: bytes = ram) -> int:
                 assert base <= address <= base + len(ram) - 4 and address % 4 == 0
-                return struct.unpack_from("<I", ram, address - base)[0]
+                return int(struct.unpack_from("<I", ram, address - base)[0])
 
             assert owned
             for start, end, heap in owned:
@@ -348,7 +382,13 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
     )
 
 
-def check_editor_screen(f, editor_text, font, *, saved=False):
+def check_editor_screen(
+    f: Path,
+    editor_text: str,
+    font: dict[int, tuple[int, int, int, int, int, int, list[int]]],
+    *,
+    saved: bool = False,
+) -> None:
     magic, dims, maximum, img = f.read_bytes().split(b"\n", 3)
     width, height = map(int, dims.split())
     assert (
@@ -365,7 +405,7 @@ def check_editor_screen(f, editor_text, font, *, saved=False):
         ui["check_line"](pixels, font, 32, "Saved; exit normally", f)
 
 
-def check_user_launcher(read, package):
+def check_user_launcher(read: Callable[..., int], package: bytes) -> None:
     """Check NBUSER and the private program produced by CKCOPY on these ROMs."""
     assert package[:8] == b"HPHP49-C"
     program = "".join(word(b, 2) for b in package[8:])
@@ -379,7 +419,7 @@ def check_user_launcher(read, package):
     reserve = source + 2 * size
     assert not program[reserve:-5].strip("0")
 
-    def contents(at):
+    def contents(at: int) -> str:
         return "".join(word(read(at + i, 2), 2) for i in range(0, len(program), 2))
 
     assert contents(home_object(read, b"NBUSER")) == program, "Stored Notebook launcher changed"
@@ -405,7 +445,15 @@ def check_user_launcher(read, package):
     assert copy[start : start + 64] == program[source : source + 64], "ARM entry was not copied"
 
 
-def check_phase(phase, editor_text, flash, original, font, expected_result, home_text=b"20"):
+def check_phase(
+    phase: Path,
+    editor_text: str | None,
+    flash: bytes,
+    original: bytes,
+    font: dict[int, tuple[int, int, int, int, int, int, list[int]]],
+    expected_result: int | None,
+    home_text: bytes = b"20",
+) -> str:
     ram = (phase / "state/sram").read_bytes()
     assert (phase / "state/flash").read_bytes() == flash
     _, read, _ = no_toolbox(ram, flash)
@@ -435,7 +483,16 @@ def check_phase(phase, editor_text, flash, original, font, expected_result, home
     return hashlib.sha256(returned).hexdigest()
 
 
-def verify_live_editor(dest, padding, at, toolchain, sdk, spec, flash, font):
+def verify_live_editor(
+    dest: Path,
+    padding: Path,
+    at: int,
+    toolchain: Path,
+    sdk: Path,
+    spec: SimpleNamespace,
+    flash: bytes,
+    font: dict[int, tuple[int, int, int, int, int, int, list[int]]],
+) -> dict[str, Any]:
     dest.mkdir()
     build(dest, toolchain, spec.profile, sdk, at, live_editor=True)
     transfer(
@@ -492,7 +549,9 @@ def verify_live_editor(dest, padding, at, toolchain, sdk, spec, flash, font):
     return {"moving_gc": moved, "resumed_draft": "2", "saved_text": "20", "settled_sha256": digest}
 
 
-def prepare_occupied_port(spec, dest, baseline):
+def prepare_occupied_port(
+    spec: SimpleNamespace, dest: Path, baseline: Path
+) -> tuple[Path, int, bytes]:
     # Put another backup across the first page boundary before installing code.
     padding = "ab" * 4500
     pad_object = word(0x2A2C) + word(5 + len(padding)) + padding
@@ -523,7 +582,7 @@ def prepare_occupied_port(spec, dest, baseline):
     return baseline, at, ram
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path)
     parser.add_argument(
@@ -627,11 +686,14 @@ def main():
     assert port1_field(staged, at, 5) == 0x2B62, "Notebook backup missing at append offset"
     assert staged[0x20000 + page : 0x20000 + page + len(image)] == image
     font = ui["font_rows"](ROOT / "runtime/fonts/generated/newrpl_6a.S")
-    hashes = {}
+    hashes: dict[str, Any] = {}
     edit_keys = "4300 tap two\n4900 tap zero\n"
     save_keys = "5500 tap down\n6200 tap enter\n7600 capture saved\n"
     heap_profile = allocator["allocator_profile"](flash, allocator["MODELS"][args.model])
-    for name, previous, editor in (("user-save", "setup", ""), ("user-reopen", "user-save", "20")):
+    for name, previous, initial_text in (
+        ("user-save", "setup", ""),
+        ("user-reopen", "user-save", "20"),
+    ):
         installed = previous == "user-save"
         with tempfile.TemporaryDirectory(dir=dest) as tmp:
             transfer(
@@ -669,7 +731,7 @@ def main():
             "stock_free_gap_nibbles": gaps,
             "user_stack_top_first": ["second", "first"],
             "settled_sha256": check_phase(
-                dest / name, editor, flash, staged[0x20000:0x40000], font, None
+                dest / name, initial_text, flash, staged[0x20000:0x40000], font, None
             ),
         }
     if args.bundle or args.empty_port:

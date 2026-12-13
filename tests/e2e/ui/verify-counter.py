@@ -10,8 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
+from recovery_verify import require
 from stock_caller import verify_example
-from verify import require
 
 E2E = Path(__file__).resolve().parents[1]
 ACTIONS = """5200 capture zero

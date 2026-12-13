@@ -13,8 +13,15 @@ from pathlib import Path
 from typing import Any
 
 from installation import verify_probe
+from recovery_verify import (
+    home_string,
+    nibbles,
+    require,
+    require_stock_pc,
+    symbol_offsets,
+    verify_restart,
+)
 from reservation import bound_header, packager, reader, require_absent
-from verify import home_string, nibbles, require, require_stock_pc, symbol_offsets, verify_restart
 
 
 def run_retirement(

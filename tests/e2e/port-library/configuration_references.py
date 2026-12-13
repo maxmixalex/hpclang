@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-from verify import native_words
+from recovery_verify import native_words
 
 src = Path(__file__).resolve().parents[3]
 base = src / "runtime/core"

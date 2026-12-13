@@ -1,15 +1,18 @@
 """Controlled MMU entry and return; does not execute the intervening ARM program."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc
+from relocation_fixture import build_fixture, fixture_sources
 from unicorn import (
     UC_ARCH_ARM,
     UC_HOOK_CODE,
@@ -17,7 +20,6 @@ from unicorn import (
     UC_HOOK_MEM_WRITE,
     UC_MEM_READ,
     UC_MODE_ARM,
-    Uc,
 )
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
@@ -54,49 +56,17 @@ if args.linked_descriptor:
     args.descriptor = True
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=True)
 report = out / "mmu-entry.json"
 report.unlink(missing_ok=True)
 sources = {}
 if args.relocate:
-    base = root / "runtime/core"
-    stage = root / "platform/armtoolbox/stage-stack.c"
-    shim = Path(__file__).with_name("threaded-return.c")
-    files = [
-        stage,
-        shim,
-        *[
-            base / name
-            for name in (
-                "rpl-mutation.c",
-                "rpl-object-store.c",
-                "rpl-stack-view.c",
-                "object-snapshot.c",
-                "rpl-object-span.c",
-            )
-        ],
-    ]
+    files = fixture_sources()
     sources = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
-    subprocess.run(
-        [
-            args.cc,
-            "-shared",
-            "-fPIC",
-            "-std=c11",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-I" + str(base),
-            "-I" + str(stage.parent),
-            "-I" + str(root / "include"),
-            *map(str, files),
-            "-o",
-            str(out / "geometry.so"),
-        ],
-        check=True,
-    )
+    build_fixture(out, args.cc)
     lib = c.CDLL(str(out / "geometry.so"))
     lib.bank_catalog_grow.argtypes = [
         c.POINTER(c.c_uint8),
@@ -136,7 +106,7 @@ if (
 ):
     raise ValueError("Descriptor producer differs from reviewed code")
 cpu = 0x08000000 + (mapping.table - 128) * 4
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_entry(cursor: int) -> None:
@@ -147,14 +117,14 @@ def verify_entry(cursor: int) -> None:
     uc.mem_write(0x08000000, ram)
     uc.mem_map(0x300000, 0x10000)
 
-    def put(at, value, width=5):
+    def put(at: int, value: int, width: int = 5) -> None:
         for i in range(width):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
             old = uc.mem_read(p, 1)[0]
             uc.mem_write(p, bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]))
 
-    def word(at, width=5):
+    def word(at: int, width: int = 5) -> int:
         return sum(
             ((uc.mem_read(mapping.physical(at + i), 1)[0] >> (4 * ((at + i) & 1))) & 15) << (4 * i)
             for i in range(width)
@@ -178,10 +148,10 @@ def verify_entry(cursor: int) -> None:
         uc.reg_write(UC_ARM_REG_R5, 0xFFFFF)
         uc.reg_write(UC_ARM_REG_SP, 0x308000)
 
-        def segment(entry, end):
+        def segment(entry: int, end: int) -> None:
             path = []
 
-            def watch(_, at, size, user):
+            def watch(_: object, at: int, size: int, user: object) -> None:
                 if at == 0x28898:
                     pc = uc.reg_read(UC_ARM_REG_R7)
                     path.append(pc)
@@ -201,7 +171,7 @@ def verify_entry(cursor: int) -> None:
             assert path[-1] == end
             producer_traces.append([hex(pc) for pc in path])
 
-        def read_reg(offset):
+        def read_reg(offset: int) -> int:
             return int.from_bytes(uc.mem_read(cpu + offset, 8), "little")
 
         if args.full_link:
@@ -303,7 +273,7 @@ def verify_entry(cursor: int) -> None:
     depth = [0]
     peak = [0]
 
-    def hook(_, at, size, user):
+    def hook(_: object, at: int, size: int, user: object) -> None:
         if at == 0x28898:
             pc = uc.reg_read(UC_ARM_REG_R7)
             trace.append(pc)
@@ -314,7 +284,7 @@ def verify_entry(cursor: int) -> None:
             if pc in (0x88B43, 0x88C6E, 0x88AC4) or len(trace) > 30000:
                 uc.emu_stop()
 
-    def access(_, kind, at, size, value, user):
+    def access(_: object, kind: int, at: int, size: int, value: int, user: object) -> None:
         if kind != UC_MEM_READ and at == cpu + 0x998:
             step = (value - int.from_bytes(uc.mem_read(at, 4), "little")) & 7
             assert step in (1, 7)
@@ -377,7 +347,7 @@ def verify_entry(cursor: int) -> None:
     trace.clear()
 
     # Existing code hook stops at pre-ARMSYS only; stop at ROM dispatch additionally.
-    def stop(_, at, size, user):
+    def stop(_: object, at: int, size: int, user: object) -> None:
         if at == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
             uc.emu_stop()
 

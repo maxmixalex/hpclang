@@ -4,17 +4,20 @@ Synthetic instructions in private Stock snapshots prove instruction semantics,
 not launcher reachability or permission to relocate a captured address.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
@@ -27,7 +30,8 @@ parser.add_argument("--cc", default="cc")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output
 out.mkdir(parents=True, exist_ok=True)
 report = out / "pc-capture.json"
@@ -88,7 +92,7 @@ flash = (args.state / "flash").read_bytes()
 ram = (args.state / "sram").read_bytes()
 mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_capture(address: int, opcode: int, p: int) -> None:
@@ -109,12 +113,13 @@ def verify_capture(address: int, opcode: int, p: int) -> None:
         uc.mem_write(cpu + offset, struct.pack("<I", value))
     before = bytes(uc.mem_read(cpu + 0x90C, 0x99C - 0x90C))
 
-    @Read
-    def read(_, at, value):
+    def read_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         if not address <= at < address + 4:
             return 0
         value[0] = uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
         return 1
+
+    read = Read(read_impl)
 
     reader, assignment = Reader(read, None), Assignment()
     assert inspect(c.byref(reader), address, 4, p, c.byref(assignment)) == 0
@@ -139,7 +144,7 @@ def verify_capture(address: int, opcode: int, p: int) -> None:
         uc.reg_write(register, value)
     trace = []
 
-    def hook(uc, at, size, unused):
+    def hook(uc: Uc, at: int, size: int, unused: object) -> None:
         trace.append(uc.reg_read(UC_ARM_REG_R7))
         if len(trace) == 2:
             uc.emu_stop()

@@ -1,9 +1,15 @@
 """Guard composition against reviewed HP49g+/HP50g saved-state ROM tables."""
 
+from __future__ import annotations
+
 import ctypes as c
+from collections.abc import Callable
+from typing import Any
 
 
-def verify_flashptr(lib, read, flash, mappings):
+def verify_flashptr(
+    lib: c.CDLL, read: Callable[..., int], flash: bytes, mappings: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     read_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.POINTER(c.c_uint8))
     mapped_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint32, c.POINTER(c.c_uint8))
     dependency_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint8)
@@ -47,7 +53,7 @@ def verify_flashptr(lib, read, flash, mappings):
             ("error", c.c_int),
         ]
 
-    dependency = [dependency_fn, c.c_void_p]
+    dependency = (dependency_fn, c.c_void_p)
     lib.hpclang_rpl_flashptr_decode_guarded.argtypes = [
         c.POINTER(Reader),
         c.c_uint32,
@@ -101,17 +107,20 @@ def verify_flashptr(lib, read, flash, mappings):
         assert matches == ([expected_banks[selector]] if selector in expected_banks else [])
 
     guards, builder = (Guard * 23)(), Builder()
-    source, observed, corrupt = [], [], None
+    source: list[int] = []
+    observed: list[tuple[int, int]] = []
+    corrupt: tuple[int, int] | None = None
     callback_errors = []
-    active = None
+    active: dict[str, Any] | None = None
 
-    def value(mapping, address):
+    def value(mapping: int, address: int) -> int:
         if mapping == 0:
             assert 0 <= address < len(source)
             result = source[address]
         elif mapping == 1:
             result = read(address, 1)
         else:
+            assert active is not None
             assert mapping == 2 and 0x40000 <= address < 0x40000 + active["valid_bytes"] * 2
             offset = active["physical"] + (address - 0x40000) // 2
             nibble = c.c_uint8(99)
@@ -120,9 +129,8 @@ def verify_flashptr(lib, read, flash, mappings):
             assert result == (flash[offset] >> (4 * (address & 1))) & 15
         return result ^ (1 if corrupt == (mapping, address) else 0)
 
-    def make_read(mapping):
-        @read_fn
-        def callback(_, address, out):
+    def make_read(mapping: int) -> c._CFunctionType:
+        def callback_impl(_: object, address: int, out: c._Pointer[c.c_uint8]) -> int:
             try:
                 out[0] = value(mapping, address)
                 return 1
@@ -130,15 +138,18 @@ def verify_flashptr(lib, read, flash, mappings):
                 callback_errors.append(repr(error))
                 return 0
 
+        callback = read_fn(callback_impl)
+
         return callback
 
-    def make_observer(mapping):
-        @dependency_fn
-        def callback(_, address, nibble):
+    def make_observer(mapping: int) -> c._CFunctionType:
+        def callback_impl(_: object, address: int, nibble: int) -> int:
             observed.append((mapping, address))
-            return lib.hpclang_rpl_reference_guards_observe(
-                c.byref(builder), mapping, address, nibble
+            return int(
+                lib.hpclang_rpl_reference_guards_observe(c.byref(builder), mapping, address, nibble)
             )
+
+        callback = dependency_fn(callback_impl)
 
         return callback
 
@@ -146,14 +157,17 @@ def verify_flashptr(lib, read, flash, mappings):
     readers = [Reader(callback, None) for callback in callbacks]
     observers = [make_observer(i) for i in range(3)]
 
-    @mapped_fn
-    def validate_read(_, mapping, address, out):
+    def validate_read_impl(
+        _: object, mapping: int, address: int, out: c._Pointer[c.c_uint8]
+    ) -> int:
         try:
             out[0] = value(mapping, address)
             return 1
         except Exception as error:  # noqa: BLE001 - exceptions cannot cross a ctypes callback
             callback_errors.append(repr(error))
             return 0
+
+    validate_read = mapped_fn(validate_read_impl)
 
     validator = MappedReader(validate_read, None)
     rows = []
@@ -176,7 +190,7 @@ def verify_flashptr(lib, read, flash, mappings):
         header = 0x60200 if selector == 15 else 0x40200
         table = header + 29
 
-        def word(address, width=5):
+        def word(address: int, width: int = 5) -> int:
             return sum(value(2, address + i) << (4 * i) for i in range(width))
 
         if selector != 15:

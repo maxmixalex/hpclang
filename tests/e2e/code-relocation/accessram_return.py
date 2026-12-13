@@ -1,11 +1,14 @@
 """Verify original ACCESSRAM1 call sites preserve R4 and subsequent SAT2ARM."""
 
+from __future__ import annotations
+
+from typing import Any
+
 if not __debug__:
     raise RuntimeError("Assertions required")
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
 import subprocess
@@ -13,7 +16,8 @@ import sys
 from itertools import product
 from pathlib import Path
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -23,12 +27,13 @@ parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--cc", default="cc")
 args = parser.parse_args()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 OUT = args.output.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 RAM = 0x08000000
 STOP = 0x70000
-rows = []
+rows: list[dict[str, Any]] = []
 inputs = {}
 (OUT / "accessram-return.json").unlink(missing_ok=True)
 Read = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.POINTER(c.c_uint8))
@@ -126,7 +131,7 @@ helper = start + 0x410
 indirect = start + 0x456
 
 
-def encoding(at, n):
+def encoding(at: int, n: int) -> str:
     return "".join(format(mapping(at + i, 1), "x") for i in range(n))
 
 
@@ -140,12 +145,14 @@ for pc, p in ((0x889F7, 0), (0x88B30, 1), (0x889EE, 8), (0x88AB4, 1)):
     assert encoding(pc, 9) == "2" + format(p, "x") + "8f73c62"
 
 
-@Read
-def read_code(_, at, value):
+def read_code_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
     if not (start + 0xCA <= at < start + 0xD7 or 0x88A82 <= at < 0x88AA0):
         return 0
     value[0] = mapping(at, 1)
     return 1
+
+
+read_code = Read(read_code_impl)
 
 
 reader = Reader(read_code, None)
@@ -191,13 +198,13 @@ def exercise_layout(address: int, entry: int, service_stop: int, cursor: int, la
     injected = None
     expected_free = None
     initializing = True
-    stack_steps = None
+    stack_steps: list[int] | None = None
     uc.reg_write(UC_ARM_REG_R4, cpu)
     uc.reg_write(UC_ARM_REG_R5, 0xFFFFF)
     uc.reg_write(UC_ARM_REG_R7, entry)
     uc.reg_write(UC_ARM_REG_SP, 0x308000)
 
-    def hook(_, at, size, userdata):
+    def hook(_: object, at: int, size: int, userdata: object) -> None:
         nonlocal injected, expected_free
         if at == 0x28898:
             pc = uc.reg_read(UC_ARM_REG_R7)
@@ -233,7 +240,7 @@ def exercise_layout(address: int, entry: int, service_stop: int, cursor: int, la
             if pc == stop or len(trace) > 2000:
                 uc.emu_stop()
 
-    def write(_, access, at, size, value, userdata):
+    def write(_: object, access: int, at: int, size: int, value: int, userdata: object) -> None:
         assert (cpu <= at and at + size <= cpu + 0xD00) or (
             at >= 0x300000 and at + size <= 0x310000
         ), (hex(at), size)

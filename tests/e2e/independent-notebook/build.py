@@ -1,5 +1,7 @@
 """Build the independent HP49g+/HP50g Notebook transfer files."""
 
+from __future__ import annotations
+
 import argparse
 import runpy
 import struct
@@ -15,21 +17,21 @@ MODELS = {"hp49gplus": 5, "hp50g": 6}
 EDITOR_RW_BYTES = 32768
 
 
-def editor_rw_bytes(static_bytes, *, flash_recovery=False):
+def editor_rw_bytes(static_bytes: int, *, flash_recovery: bool = False) -> int:
     # The optional recovery service needs a sector of scratch RAM while
     # the editor, its input buffer and the old note are all live.
     normal = max(EDITOR_RW_BYTES, (static_bytes + 24576 + 4095) & ~4095)
     return normal + (4096 if flash_recovery else 0)
 
 
-def pack(nibbles):
+def pack(nibbles: str) -> bytes:
     nibbles += "0" * (len(nibbles) % 2)
     return b"HPHP49-C" + bytes.fromhex(
         "".join(nibbles[i : i + 2][::-1] for i in range(0, len(nibbles), 2))
     )
 
 
-def read_image(hpc, rw_bytes):
+def read_image(hpc: bytes, rw_bytes: int) -> tuple[bytes, int, int]:
     if len(hpc) < 16:
         raise ValueError("Notebook HPC1 header is truncated")
     image = hpc[16:]
@@ -45,19 +47,19 @@ def read_image(hpc, rw_bytes):
 
 
 def build_phase(
-    out,
-    toolchain,
-    model,
-    size,
-    checksum,
-    offset,
-    rw_bytes,
-    expected_status,
-    phase,
-    user_return=False,
-    enter_after_gc=False,
-    live_editor=False,
-):
+    out: Path,
+    toolchain: Path,
+    model: str,
+    size: int,
+    checksum: int,
+    offset: int,
+    rw_bytes: int,
+    expected_status: int,
+    phase: str,
+    user_return: bool = False,
+    enter_after_gc: bool = False,
+    live_editor: bool = False,
+) -> str:
     source = out / (phase + ".c")
     source.write_text(
         ("#define NOTEBOOK_USER_RETURN\n" if user_return else "")
@@ -94,7 +96,7 @@ def build_phase(
     return digits[5 : 10 + int(digits[10:15][::-1], 16)]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--toolchain", type=Path, required=True)

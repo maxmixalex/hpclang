@@ -110,7 +110,7 @@ endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/installation.py"
     "${CMAKE_CURRENT_LIST_DIR}/reservation.py"
-    "${CMAKE_CURRENT_LIST_DIR}/verify.py"
+    "${CMAKE_CURRENT_LIST_DIR}/recovery_verify.py"
     "${HPCLANG_ROOT}/tools/package-recovery.py")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/installation.py"
     "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
@@ -146,7 +146,7 @@ if(NOT HPCLANG_RECOVERY_BOUND_JOURNAL_SLOT STREQUAL "")
                 "${CMAKE_CURRENT_BINARY_DIR}/${template}-data.c"
             DEPENDS recovery admission "${HPCLANG_ROOT}/tools/package-recovery.py"
                 "${CMAKE_CURRENT_LIST_DIR}/template.py"
-                "${CMAKE_CURRENT_LIST_DIR}/reservation.py" "${CMAKE_CURRENT_LIST_DIR}/verify.py"
+                "${CMAKE_CURRENT_LIST_DIR}/reservation.py" "${CMAKE_CURRENT_LIST_DIR}/recovery_verify.py"
             VERBATIM)
         add_custom_target(recovery-${template}-data
             DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${template}-data.c")

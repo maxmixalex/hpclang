@@ -4,18 +4,21 @@ Input is the RAM contrast output from dispatch_capacity.py; this validates
 caller-proven repairs, not automatic discovery or Stock GC interception.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc, UcError
 from dispatch_identity import IDENTITY_WINDOWS
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
+from relocation_fixture import build_fixture, fixture_sources
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -38,38 +41,13 @@ if not __debug__:
     raise RuntimeError("Verification requires assertions enabled")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output
 out.mkdir(parents=True, exist_ok=True)
 (out / "results.json").unlink(missing_ok=True)
 base = root / "runtime/core"
-names = [
-    "rpl-mutation.c",
-    "rpl-object-store.c",
-    "rpl-stack-view.c",
-    "object-snapshot.c",
-    "rpl-object-span.c",
-]
-subprocess.run(
-    [
-        "cc",
-        "-shared",
-        "-fPIC",
-        "-std=c11",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-I" + str(base),
-        "-I" + str(root / "include"),
-        "-I" + str(root / "platform/armtoolbox"),
-        str(root / "platform/armtoolbox/stage-stack.c"),
-        str(root / "tests/e2e/code-relocation/threaded-return.c"),
-        *[str(base / n) for n in names],
-        "-o",
-        str(out / "geometry.so"),
-    ],
-    check=True,
-)
+build_fixture(out)
 MappedRead = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint32, c.POINTER(c.c_uint8))
 
 
@@ -105,8 +83,8 @@ lib.bank_catalog_grow_dispatch_guarded.argtypes = [
     c.POINTER(Guard),
     c.c_uint32,
 ]
-rows = []
-rejections = []
+rows: list[dict[str, Any]] = []
+rejections: list[dict[str, Any]] = []
 model = args.model
 flash = (args.state / "flash").read_bytes()
 saved = args.prepared_sram.read_bytes()
@@ -132,8 +110,9 @@ def verify_dispatch(mask: int) -> None:
     fault_address = None
     fault_kind = None
 
-    @MappedRead
-    def read_guard(_, identity, address, value):
+    def read_guard_impl(
+        _: object, identity: int, address: int, value: c._Pointer[c.c_uint8]
+    ) -> int:
         if identity != 2 or address >= 0x80000:
             return 0
         reads.append(address)
@@ -145,6 +124,8 @@ def verify_dispatch(mask: int) -> None:
             else mapping(address, 1) ^ (1 if address == fault_address else 0)
         )
         return 1
+
+    read_guard = MappedRead(read_guard_impl)
 
     guard_reader = MappedReader(read_guard, None)
     if mask == 3:
@@ -228,7 +209,7 @@ def verify_dispatch(mask: int) -> None:
         uc.reg_write(reg, v)
     trace = []
 
-    def hook(uc, address, size, data):
+    def hook(uc: Uc, address: int, size: int, data: object) -> None:
         pc = uc.reg_read(UC_ARM_REG_R7)
         trace.append(pc)
         if pc == 0x351E8 or (len(trace) == 7 and pc != 0x351CC) or len(trace) >= 100:
@@ -284,13 +265,12 @@ def verify_dispatch(mask: int) -> None:
 
 for mask in range(4):
     verify_dispatch(mask)
-sources = [base / n for n in names] + [
+sources = [
+    *fixture_sources(),
     base / "rpl-mutation.h",
-    root / "platform/armtoolbox/stage-stack.c",
-    root / "tests/e2e/code-relocation/threaded-return.c",
     Path(__file__),
     Path(__file__).with_name("dispatch_identity.py"),
-    Path(importlib.import_module("verify").__file__),
+    (Path(__file__).resolve().parents[1] / "port-recovery/recovery_verify.py"),
 ]
 report = {
     "cases": rows,

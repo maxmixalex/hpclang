@@ -15,11 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from application import reset_stock
 from call_roots import attachment_records, catalog_records, verify_bindings
 from prepare import free_tail
+from recovery_verify import home_string, installed_recovery, nibbles, require
 from reservation import packager
 from run import completed, emulator, transfer
 from stock_caller import attachment_bindings, occupied, snapshot, verify_stack
 from template import retry_record
-from verify import home_string, installed_recovery, nibbles, require
 
 E2E = Path(__file__).resolve().parents[1]
 IDS = (1024, 1025, 1026)

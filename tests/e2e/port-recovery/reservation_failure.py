@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from installation import verify_owned_image
-from verify import require, symbol_offsets
+from recovery_verify import require, symbol_offsets
 
 IMAGE = "installation-reservation-failure"
 

@@ -1,9 +1,21 @@
 """Compose alias selector resolution with mapping-qualified dependency validation."""
 
+from __future__ import annotations
+
 import ctypes as c
+from collections.abc import Callable
+from typing import Any
 
 
-def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
+def verify_alias_selectors(
+    lib: c.CDLL,
+    read: Callable[..., int],
+    ram: bytes,
+    flash: bytes,
+    cpu: int,
+    banks: list[dict[str, Any]],
+    profile: dict[str, int],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     read_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.POINTER(c.c_uint8))
     mapped_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint32, c.POINTER(c.c_uint8))
     dependency_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint8)
@@ -197,31 +209,33 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         c.POINTER(Guard),
         c.c_uint32,
     ]
-    changed = {}
+    changed: dict[tuple[int, int], int] = {}
 
-    @read_fn
-    def nibble(_, address, value):
+    def nibble_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = changed.get((1, address), read(address, 1))
         return 1
 
-    def state_value(address):
+    nibble = read_fn(nibble_impl)
+
+    def state_value(address: int) -> int:
         return (ram[cpu - 0x08000000 + address // 2] >> (4 * (address & 1))) & 15
 
-    @read_fn
-    def native(_, address, value):
+    def native_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = changed.get((2, address), state_value(address))
         return 1
 
-    def rom_value(address):
+    native = read_fn(native_impl)
+
+    def rom_value(address: int) -> int:
         return (flash[address // 2] >> (4 * (address & 1))) & 15
 
-    @read_fn
-    def physical_rom(_, address, value):
+    def physical_rom_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = changed.get((3, address), rom_value(address))
         return 1
 
-    @mapped_fn
-    def mapped(_, mapping, address, value):
+    physical_rom = read_fn(physical_rom_impl)
+
+    def mapped_impl(_: object, mapping: int, address: int, value: c._Pointer[c.c_uint8]) -> int:
         return (
             nibble(None, address, value)
             if mapping == 1
@@ -231,6 +245,8 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             if mapping == 3
             else 0
         )
+
+    mapped = mapped_fn(mapped_impl)
 
     reader, mapped_reader = Reader(nibble, None), MappedReader(mapped, None)
     rows = []
@@ -242,43 +258,52 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         assert lib.hpclang_rpl_reference_guards_begin(c.byref(builder), guards, 1024) == 0
         observed = []
 
-        @dependency_fn
-        def observe(_, address, value):
+        def observe_impl(_: object, address: int, value: int) -> int:
             observed.append((1, address))
-            return lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 1, address, value)
+            return int(
+                lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 1, address, value)
+            )
 
-        @dependency_fn
-        def observe_native(_, address, value):
+        observe = dependency_fn(observe_impl)
+
+        def observe_native_impl(_: object, address: int, value: int) -> int:
             observed.append((2, address))
-            return lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 2, address, value)
+            return int(
+                lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 2, address, value)
+            )
 
-        @dependency_fn
-        def observe_rom(_, address, value):
+        observe_native = dependency_fn(observe_native_impl)
+
+        def observe_rom_impl(_: object, address: int, value: int) -> int:
             observed.append((3, address))
-            return lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 3, address, value)
+            return int(
+                lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 3, address, value)
+            )
+
+        observe_rom = dependency_fn(observe_rom_impl)
 
         bank = c.c_uint32(99)
 
-        def resolve():
+        def resolve() -> int:
             program = Program()
             result = lib.hpclang_rpl_code_bank_entry_inspect(
                 c.byref(reader), 0, 0x40000, switch, 0, c.byref(program), observe, None
             )
             if result:
-                return result
+                return int(result)
             assert program.selector == 0x8605E + selector * 5
             result = lib.hpclang_rpl_flashptr_bank_guarded(
                 c.byref(reader), program.selector, 0x860CC, 0, c.byref(bank), observe, None
             )
             if result != 1:
-                return result
+                return int(result)
             effects = Effects()
             result = lib.hpclang_rpl_bank_effects_capture(
                 c.byref(Reader(native, None)), c.byref(effects), observe_native, None
             )
             window = effects.map
             if result:
-                return result
+                return int(result)
             for i in range(256):
                 assert window.pages[i] == sum(state_value(i * 8 + j) << (4 * j) for j in range(8))
                 assert window.owners[i] == ram[cpu - 0x08000000 + 0x808 + i]
@@ -287,14 +312,14 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 c.byref(Reader(native, None)), c.byref(route), observe_native, None
             )
             if result:
-                return result
+                return int(result)
             value = sum(
                 changed.get((1, program.selector + i), read(program.selector + i, 1)) << (4 * i)
                 for i in range(5)
             )
             result = lib.hpclang_rpl_stock_bank_route_check(c.byref(route), program.selector, value)
             if result:
-                return result
+                return int(result)
             geometries = (Geometry * 16)()
             result = lib.hpclang_rpl_rom_bank_capture_guarded(
                 c.byref(Reader(physical_rom, None)),
@@ -309,7 +334,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 None,
             )
             if result:
-                return result
+                return int(result)
             assert [(g.physical, g.bytes) for g in geometries] == [
                 (row["physical"] or 0, row["valid_bytes"]) for row in banks[:16]
             ]
@@ -320,7 +345,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             )
             predicted = selected.map.pages
             if result:
-                return result
+                return int(result)
             if (lower, bank.value) == (window.lower, window.upper):
                 assert list(predicted) == list(window.pages)
             else:
@@ -352,12 +377,15 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             )
             workspace, plan = Workspace(), Plan()
 
-            @plan_dependency
-            def plan_observe(_, mapping, address, value):
+            def plan_observe_impl(_: object, mapping: int, address: int, value: int) -> int:
                 observed.append((mapping, address))
-                return lib.hpclang_rpl_reference_guards_observe(
-                    c.byref(builder), mapping, address, value
+                return int(
+                    lib.hpclang_rpl_reference_guards_observe(
+                        c.byref(builder), mapping, address, value
+                    )
                 )
+
+            plan_observe = plan_dependency(plan_observe_impl)
 
             assert (
                 lib.hpclang_rpl_bank_plan_prepare(
@@ -382,18 +410,19 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             ):
                 for fault in (-73, 73):
 
-                    @plan_dependency
-                    def fail(
-                        _,
-                        mapping,
-                        address,
-                        value,
+                    def fail_impl(
+                        _: object,
+                        mapping: int,
+                        address: int,
+                        value: int,
                         *,
-                        fault=fault,
-                        fault_mapping=fault_mapping,
-                        fault_address=fault_address,
-                    ):
+                        fault: int = fault,
+                        fault_mapping: int = fault_mapping,
+                        fault_address: int = fault_address,
+                    ) -> int:
                         return fault if (mapping, address) == (fault_mapping, fault_address) else 0
+
+                    fail = plan_dependency(fail_impl)
 
                     c.memset(c.byref(plan), 0xA5, c.sizeof(plan))
                     untouched = bytes(plan)
@@ -488,7 +517,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
 
     for switch, selector, expected in ((0x22E83, 1, 2), (0x22E99, 3, 4)):
         verify_selector(switch, selector, expected)
-    entries = []
+    entries: list[dict[str, Any]] = []
     native_reader, rom_reader = Reader(native, None), Reader(physical_rom, None)
     qualified = Profile(**profile)
     sources = Sources(
@@ -503,15 +532,16 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         0x40000,
         0x860CC,
     )
-    observed = {}
+    observed: dict[tuple[int, int], int] = {}
 
-    @plan_dependency
-    def capture(_, mapping, address, value):
+    def capture_impl(_: object, mapping: int, address: int, value: int) -> int:
         key = (mapping, address)
         if key in observed and observed[key] != value:
             return -73
         observed[key] = value
         return 0
+
+    capture = plan_dependency(capture_impl)
 
     for index in range(16):
         switch = read(0x26BBB + index * 7)
@@ -632,10 +662,11 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
     # including entries whose P=0 target bank is unpopulated.
     import struct
 
-    from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+    from arm_emulator import Uc
+    from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
     from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
-    def verify_transition(item: dict[str, int], context_p: int, known_return: bool) -> None:
+    def verify_transition(item: dict[str, Any], context_p: int, known_return: bool) -> None:
         observed.clear()
         plan, workspace = Plan(), Workspace()
         switch = item["entry"]
@@ -724,9 +755,12 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
 
         for fault in (-73, 73):
 
-            @plan_dependency
-            def fail_cpu(_, mapping, address, value, *, fault=fault):
+            def fail_cpu_impl(
+                _: object, mapping: int, address: int, value: int, *, fault: int = fault
+            ) -> int:
                 return fault if mapping == 2 and address == 0x99C * 2 - 1 else 0
+
+            fail_cpu = plan_dependency(fail_cpu_impl)
 
             status = lib.hpclang_rpl_bank_transition_prepare(
                 c.byref(sources),
@@ -742,7 +776,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         changed.clear()
         returned = []
 
-        def stop(_, pc, size, user):
+        def stop(_: object, pc: int, size: int, user: object) -> None:
             if (
                 pc == 0x28898
                 and uc.reg_read(UC_ARM_REG_R7) == continuation
@@ -762,16 +796,18 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         if known_return:
             reads, dependencies = [], []
 
-            @read_fn
-            def instruction_read(_, address, value):
+            def instruction_read_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
                 reads.append(address)
                 value[0] = read(address, 1)
                 return 1
 
-            @dependency_fn
-            def instruction_dependency(_, address, value):
+            instruction_read = read_fn(instruction_read_impl)
+
+            def instruction_dependency_impl(_: object, address: int, value: int) -> int:
                 dependencies.append((address, value))
                 return 0
+
+            instruction_dependency = dependency_fn(instruction_dependency_impl)
 
             instruction_reader = Reader(instruction_read, None)
             length = c.c_uint32(99)
@@ -855,7 +891,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
 
     from startup_configs import verify_startup_configurations
 
-    def select_startup(switch):
+    def select_startup(switch: int) -> list[int]:
         plan, workspace = Plan(), Workspace()
         accept = plan_dependency(lambda *_: 0)
         assert (

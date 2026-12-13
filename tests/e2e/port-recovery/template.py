@@ -12,8 +12,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from recovery_verify import home_object, home_string, nibbles, require, symbol_offsets
 from reservation import packager, reader
-from verify import home_object, home_string, nibbles, require, symbol_offsets
 
 
 def fixture(
@@ -120,7 +120,7 @@ def run_installed_recovery(
     import shutil
 
     from prepare import prepare
-    from verify import verify_flash, verify_restart, verify_retired
+    from recovery_verify import verify_flash, verify_restart, verify_retired
 
     obj = nibbles(library[8:])
     at = layout["recovery_binding_nibble"] - 8
@@ -704,8 +704,8 @@ def run_activation_cuts(
     import re
     import shutil
 
+    from recovery_verify import verify_flash, verify_restart
     from reservation import require_absent
-    from verify import verify_flash, verify_restart
 
     expected = (reference / "flash").read_bytes()
     name = layout["reservation"]["name"].encode("ascii")
@@ -819,8 +819,8 @@ def run_activation_ram_loss(
     import shutil
 
     from prepare import clear_ram_images
+    from recovery_verify import require_stock_pc, verify_flash, verify_restart
     from reservation import require_absent
-    from verify import require_stock_pc, verify_flash, verify_restart
 
     previous = fault
     operations = 0
@@ -957,9 +957,9 @@ def run_registered_activation(
     """
     import shutil
 
+    from recovery_verify import require_stock_pc, verify_flash, verify_restart, verify_retired
     from reservation import require_absent
     from store import verify_storage
-    from verify import require_stock_pc, verify_flash, verify_restart, verify_retired
 
     root = root / ("registered-reclamation" if reclaim else "registered-activation")
     root.mkdir()

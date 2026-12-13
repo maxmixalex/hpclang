@@ -5,16 +5,18 @@ when it reproduces stale execution registers; it is not a relocation pass.
 No allocator or Saturn instruction is stubbed.
 """
 
+from __future__ import annotations
+
 import argparse
 import collections
 import hashlib
-import importlib
 import json
 import struct
 import sys
 from pathlib import Path
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
+from arm_emulator import Uc, UcError
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -35,7 +37,8 @@ args = parser.parse_args()
 if not __debug__:
     raise RuntimeError("Verification requires assertions enabled")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import NativeWords, native_words
+
 out = args.output
 out.mkdir(parents=True, exist_ok=True)
 (out / (args.model + ".json")).unlink(missing_ok=True)
@@ -49,7 +52,7 @@ offset = (mapping.table - 128) * 4
 cpu = 0x08000000 + offset
 
 
-def value(at):
+def value(at: int) -> int:
     result = 0
     for i in range(5):
         physical = mapping.physical(at + i)
@@ -63,7 +66,7 @@ globals_before = {
 }
 
 
-def setword(at, v):
+def setword(at: int, v: int) -> None:
     struct.pack_into("<I", ram, offset + at, v)
 
 
@@ -71,7 +74,7 @@ header = 0x35064
 old_blocks = []
 if args.ram_interior:
 
-    def put(at, number, count=5):
+    def put(at: int, number: int, count: int = 5) -> None:
         for i in range(count):
             pos = at + i
             physical = mapping.physical(pos)
@@ -81,7 +84,7 @@ if args.ram_interior:
 
     bottom, top, ret, stack = (value(a) for a in (0x806E9, 0x806EE, 0x806F3, 0x806F8))
 
-    def check_chain():
+    def check_chain() -> list[tuple[int, int]]:
         cursor = value(0x806EE)
         blocks = []
         assert value(bottom) == 0
@@ -146,12 +149,12 @@ for reg, v in (
     (UC_ARM_REG_R7, 0x37258),
 ):
     uc.reg_write(reg, v)
-counts = collections.Counter()
-tail = collections.deque(maxlen=40)
-reached = []
+counts: collections.Counter[int] = collections.Counter()
+tail: collections.deque[int] = collections.deque(maxlen=40)
+reached: list[int] = []
 
 
-def hook(uc, address, size, data):
+def hook(uc: Uc, address: int, size: int, data: object) -> None:
     if address != 0x28898:
         return
     pc = uc.reg_read(UC_ARM_REG_R7)
@@ -173,8 +176,8 @@ final = bytes(uc.mem_read(0x08000000, len(ram)))
 final_mapping = native_words(final, flash)
 
 
-def read_word(data, table, at):
-    def nib(pos):
+def read_word(data: bytes | bytearray, table: NativeWords, at: int) -> int:
+    def nib(pos: int) -> int:
         physical = table.physical(pos)
         source, index = (
             (data, physical - 0x08000000) if physical >= 0x08000000 else (flash, physical)
@@ -208,7 +211,7 @@ for slot in range(top, end - 5, 5):
 assert len(preserved) == (21 if args.ram_interior else 20)
 
 
-def get(at):
+def get(at: int) -> int:
     return int.from_bytes(uc.mem_read(cpu + at, 4), "little")
 
 
@@ -262,7 +265,7 @@ report["fixture"] = {
     "original_temp_blocks": old_blocks,
 }
 report["native_reader_sha256"] = hashlib.sha256(
-    Path(importlib.import_module("verify").__file__).read_bytes()
+    (Path(__file__).resolve().parents[1] / "port-recovery/recovery_verify.py").read_bytes()
 ).hexdigest()
 report["preserved_stack"] = preserved
 report["checks"] = (

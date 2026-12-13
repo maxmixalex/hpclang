@@ -8,8 +8,8 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 
 from call_roots import attachment_records, catalog_records, port1_word
+from recovery_verify import home_string, native_words, require, require_stock_pc
 from run import transfer
-from verify import home_string, native_words, require, require_stock_pc
 
 __all__ = [
     "attachment_bindings",

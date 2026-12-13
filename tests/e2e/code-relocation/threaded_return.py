@@ -1,24 +1,19 @@
 """Trace-derived saved-IP state, actual catalog grow, original GETPTR/dispatch."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import (
-    UC_ARCH_ARM,
-    UC_HOOK_CODE,
-    UC_HOOK_MEM_READ,
-    UC_HOOK_MEM_WRITE,
-    UC_MODE_ARM,
-    Uc,
-    UcError,
-)
+from arm_emulator import Uc, UcError
+from relocation_fixture import CORE_SOURCES, build_fixture
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
@@ -32,49 +27,24 @@ parser.add_argument("--cc", default="cc")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
 
 OUT = args.output.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 RAM = 0x08000000
 (OUT / "getptr-move.json").unlink(missing_ok=True)
 base = root / "runtime/core"
-names = [
-    "rpl-code.c",
-    "rpl-mutation.c",
-    "rpl-object-store.c",
-    "rpl-stack-view.c",
-    "object-snapshot.c",
-    "rpl-object-span.c",
-]
 stage = root / "platform/armtoolbox/stage-stack.c"
 stage_hash = hashlib.sha256(stage.read_bytes()).hexdigest()
 shim = Path(__file__).with_name("origin-repair.c")
 shared_shim = Path(__file__).with_name("threaded-return.c")
 shared_shim_hash = hashlib.sha256(shared_shim.read_bytes()).hexdigest()
-source_hashes = {name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in names}
+source_hashes = {
+    name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in CORE_SOURCES
+}
 shim_hash = hashlib.sha256(shim.read_bytes()).hexdigest()
 driver_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-subprocess.run(
-    [
-        args.cc,
-        "-shared",
-        "-fPIC",
-        "-std=c11",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-I" + str(base),
-        "-I" + str(stage.parent),
-        str(stage),
-        "-I" + str(root / "include"),
-        str(shim),
-        *[str(base / n) for n in names],
-        "-o",
-        str(OUT / "geometry.so"),
-    ],
-    check=True,
-)
+build_fixture(OUT, args.cc, origins=True)
 lib = c.CDLL(str(OUT / "geometry.so"))
 lib.bank_catalog_grow.argtypes = [
     c.POINTER(c.c_uint8),
@@ -97,7 +67,9 @@ lib.bank_catalog_grow_origins.argtypes = [
 ]
 
 
-def grow(data, root, entry, position, mode, cursor):
+def grow(
+    data: bytes | bytearray, root: int, entry: int, position: int, mode: int, cursor: int
+) -> tuple[int, bytes, int, int, int]:
     array = (c.c_uint8 * len(data)).from_buffer_copy(data)
     native = c.c_uint32(root)
     pc = c.c_uint32(entry)
@@ -120,8 +92,8 @@ def grow(data, root, entry, position, mode, cursor):
     return status, bytes(array), native.value, pc.value, writes.value
 
 
-rows = []
-negatives = []
+rows: list[dict[str, Any]] = []
+negatives: list[dict[str, Any]] = []
 # This gate deliberately pins the previously reviewed command-4 layout.
 # A different ROM/cache requires review, not silently adapting guessed offsets.
 thread = 0x88D67
@@ -134,7 +106,7 @@ mapping = native_words(ram, flash)
 cpu = RAM + (mapping.table - 128) * 4
 
 
-def encoding(at, n):
+def encoding(at: int, n: int) -> str:
     return "".join(format(mapping(at + i, 1), "x") for i in range(n))
 
 
@@ -202,7 +174,7 @@ def verify_threaded_return(entry_kind: str, cursor: int, mode: str, baseline: li
     uc.mem_write(RAM, ram)
     uc.mem_map(0x300000, 0x10000)
 
-    def put(at, value):
+    def put(at: int, value: int) -> None:
         for i in range(5):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
@@ -212,7 +184,7 @@ def verify_threaded_return(entry_kind: str, cursor: int, mode: str, baseline: li
                 bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]),
             )
 
-    def word(at):
+    def word(at: int) -> int:
         return sum(
             (uc.mem_read(mapping.physical(at + i), 1)[0] >> (4 * ((at + i) & 1)) & 15) << (4 * i)
             for i in range(5)
@@ -284,11 +256,15 @@ def verify_threaded_return(entry_kind: str, cursor: int, mode: str, baseline: li
     stack_steps = []
     saved_accesses = []
 
-    def register_access(_, access, at, size, value, userdata):
+    def register_access(
+        _: object, access: int, at: int, size: int, value: int, userdata: object
+    ) -> None:
         if at < cpu + 0x954 and at + size > cpu + 0x92C:
             saved_accesses.append((access, at, size))
 
-    def stack_write(_, access, at, size, value, userdata):
+    def stack_write(
+        _: object, access: int, at: int, size: int, value: int, userdata: object
+    ) -> None:
         if at == cpu + 0x998:
             assert size == 4 and value < 8
             previous = int.from_bytes(uc.mem_read(at, size), "little")
@@ -296,7 +272,7 @@ def verify_threaded_return(entry_kind: str, cursor: int, mode: str, baseline: li
             assert delta in (1, 7)
             stack_steps.append(1 if delta == 1 else -1)
 
-    def hook(_, at, size, userdata):
+    def hook(_: object, at: int, size: int, userdata: object) -> None:
         if at == 0x28898:
             pc = uc.reg_read(UC_ARM_REG_R7)
             trace.append(pc)
@@ -399,7 +375,7 @@ for entry_kind in ("getptr-tail", "arm-return"):
         ):
             verify_threaded_return(entry_kind, cursor, mode, baseline)
 assert source_hashes == {
-    name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in names
+    name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in CORE_SOURCES
 }
 assert stage_hash == hashlib.sha256(stage.read_bytes()).hexdigest()
 assert shim_hash == hashlib.sha256(shim.read_bytes()).hexdigest()

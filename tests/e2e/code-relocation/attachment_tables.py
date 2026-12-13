@@ -1,5 +1,7 @@
 """Compare C library-header resolution with genuine HOME attachment records."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
@@ -8,15 +10,17 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
     raise RuntimeError("Assertions required")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words
+from recovery_verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", action="append", required=True, help="hp50g:PATH or hp49gplus:PATH")
@@ -67,7 +71,7 @@ lib.hpclang_rpl_library_attachment_resolve.argtypes = [
     *([c.c_uint32] * 4),
     c.POINTER(Targets),
 ]
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_state(item: str) -> None:
@@ -111,7 +115,7 @@ def verify_state(item: str) -> None:
             ):
                 uc.reg_write(register, value)
 
-            def stop(_, pc, size, user):
+            def stop(_: object, pc: int, size: int, user: object) -> None:
                 if pc == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
                     uc.emu_stop()
 
@@ -121,15 +125,16 @@ def verify_state(item: str) -> None:
             mapped = native_words(bytes(uc.mem_read(0x08000000, len(ram))), flash)
         corrupt = None
 
-        @Read
-        def nibble(_, address, out):
+        def nibble_impl(_: object, address: int, out: c._Pointer[c.c_uint8]) -> int:
             out[0] = mapped(address, 1) ^ (address == corrupt)
             return 1
+
+        nibble = Read(nibble_impl)
 
         reader = Reader(nibble, None)
         first, end = (0x40000, 0x80000) if switch else (0, 0x100000)
 
-        def matches(targets):
+        def matches(targets: Targets) -> bool:
             for bit, target, offset in ((1, targets.hash, 3), (2, targets.messages, 8)):
                 actual = read(at + offset)
                 if not targets.present & bit:

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-VERIFY = load_module("recovery_verify", ROOT / "tests/e2e/port-recovery/verify.py")
+VERIFY = load_module("recovery_verify", ROOT / "tests/e2e/port-recovery/recovery_verify.py")
 
 
 class LiveTlsTests(unittest.TestCase):

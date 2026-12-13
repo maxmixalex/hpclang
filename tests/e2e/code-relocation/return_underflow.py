@@ -1,15 +1,18 @@
 """Check cleared return-stack slots before qualifying later register uses."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
-import importlib
 import json
 import struct
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc
 from arm_stage_roots import ArmStageRoots
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -22,11 +25,11 @@ if not __debug__:
     raise RuntimeError("Assertions required")
 root = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(root / "tests/e2e/port-recovery"), str(root / "tests/e2e/code-relocation")]
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
 
 elf = args.stage1_elf
 arm = ArmStageRoots(elf)
-rows = []
+rows: list[dict[str, Any]] = []
 model = args.model
 state = args.state
 flash, ram = (state / "flash").read_bytes(), (state / "sram").read_bytes()
@@ -51,7 +54,7 @@ def verify_underflow(cursor: int) -> None:
     for i in range(8):
         stack[(cursor - 1 - i) % 8] = 0x91000 + i * 0x100
 
-    def read(at, width):
+    def read(at: int, width: int) -> int | None:
         if not all(at + i in nibbles for i in range(width)):
             return None
         return sum(nibbles[at + i] << (4 * i) for i in range(width))
@@ -89,7 +92,7 @@ def verify_underflow(cursor: int) -> None:
         uc.reg_write(register, value)
     trace = []
 
-    def hook(_, pc, size, context):
+    def hook(_: object, pc: int, size: int, context: object) -> None:
         if pc == 0x28898:
             trace.append(uc.reg_read(UC_ARM_REG_R7))
             if trace[-1] == 0 or len(trace) > 20:

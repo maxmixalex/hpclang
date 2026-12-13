@@ -1,13 +1,20 @@
 """Check ERAM overlay precedence and exit behavior in the reviewed Stock ROMs."""
 
+from __future__ import annotations
+
 import ctypes as c
 import struct
+from collections.abc import Callable
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 
-def verify_overlay(lib, ram, flash, cpu, banks):
+def verify_overlay(
+    lib: c.CDLL, ram: bytes, flash: bytes, cpu: int, banks: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Do not infer payload validity or caller qualification from these maps."""
     results = []
     eram = tuple(0x08020000 + i * 0x800 for i in range(64))
@@ -39,7 +46,7 @@ def verify_overlay(lib, ram, flash, cpu, banks):
             uc.reg_write(reg, value)
         returned = []
 
-        def stop(_, pc, size, user):
+        def stop(_: object, pc: int, size: int, user: object) -> None:
             if pc == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
                 returned.append(True)
                 uc.emu_stop()
@@ -117,7 +124,14 @@ def verify_overlay(lib, ram, flash, cpu, banks):
     return results
 
 
-def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
+def verify_attachment_switches(
+    lib: c.CDLL,
+    read: Callable[..., int],
+    ram: bytes,
+    flash: bytes,
+    cpu: int,
+    banks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Fixture-specific aliases: compare maps/state, without granting runtime identity."""
     results = []
     read_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.POINTER(c.c_uint8))
@@ -132,10 +146,11 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
         ]
         _fields_ += [("mask", c.c_uint64), ("value", c.c_uint64)]
 
-    @read_fn
-    def nibble(_, address, value):
+    def nibble_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = read(address, 1)
         return 1
+
+    nibble = read_fn(nibble_impl)
 
     reader = Reader(nibble, None)
     dependency_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.c_uint8)
@@ -167,7 +182,7 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
         c.POINTER(Literal),
     ]
 
-    def selector_operand(entry):
+    def selector_operand(entry: int) -> int:
         literal = Literal()
         assert (
             lib.hpclang_rpl_code_literal_inspect(c.byref(reader), entry, 7, 0, c.byref(literal))
@@ -181,11 +196,12 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
         )
         observed = set()
 
-        @dependency_fn
-        def observe(_, address, value):
+        def observe_impl(_: object, address: int, value: int) -> int:
             assert value == read(address, 1)
             observed.add(address)
             return 0
+
+        observe = dependency_fn(observe_impl)
 
         program = Program()
         assert (
@@ -208,9 +224,14 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
             "body": program.body,
             "observed_code_nibbles": len(observed),
         }
-        return literal.value
+        return int(literal.value)
 
-    def execute(initial, entry, selector=None, ram_collision=False):
+    def execute(
+        initial: int | None,
+        entry: int,
+        selector: tuple[int, int] | None = None,
+        ram_collision: bool = False,
+    ) -> list[dict[str, Any]]:
         uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         for address, data in ((0, flash), (0x08000000, ram)):
             uc.mem_map(address, len(data))
@@ -231,7 +252,7 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
         config_stages = []
         writes = []
 
-        def stop(_, pc, size, user):
+        def stop(_: object, pc: int, size: int, user: object) -> None:
             if pc == 0x28898:
                 native_pc = uc.reg_read(UC_ARM_REG_R7)
                 if native_pc in (0x23063, 0x23066, 0x2306F, 0x23075):
@@ -249,7 +270,9 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
 
         uc.hook_add(UC_HOOK_CODE, stop)
 
-        def record_write(_, access, address, size, value, user):
+        def record_write(
+            _: object, access: int, address: int, size: int, value: int, user: object
+        ) -> None:
             # Reviewed interpreter-state window and controlled ARM stack only.
             # This is a bounded regression, not a proof for unexecuted paths.
             assert (cpu <= address and address + size <= cpu + 0xC20) or (
@@ -259,7 +282,7 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
 
         uc.hook_add(UC_HOOK_MEM_WRITE, record_write)
 
-        def call(switch, p):
+        def call(switch: int, p: int) -> dict[str, Any]:
             for offset, value in ((0x998, 1), (0x978, 0x3130), (0x95C, p), (0x970, 0)):
                 uc.mem_write(cpu + offset, struct.pack("<I", value))
             uc.reg_write(UC_ARM_REG_R7, switch)

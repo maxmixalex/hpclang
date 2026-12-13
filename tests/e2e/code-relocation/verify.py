@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Execute ARM-side branch repair and verify subsequent native Stock execution."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys
@@ -12,12 +14,12 @@ from fixtures import RETURN, package
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def verify(target, build, dist, state_root, output_root):
+def verify(target: str, build: Path, dist: Path, state_root: Path, output_root: Path) -> None:
     # Reuse the established USB process/readiness/timeout handling and physical
     # Stock reader. This phase needs the standard suite's installed library 275.
     sys.path.insert(0, str(ROOT / "tests/e2e/port-recovery"))
+    from recovery_verify import native_words, require_stock_pc
     from run import transfer
-    from verify import native_words, require_stock_pc
 
     source = state_root / f"{target}-state"
     output = output_root / f"{target}-code-relocation"
@@ -85,7 +87,7 @@ def verify(target, build, dist, state_root, output_root):
     )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("stock",))
     parser.add_argument("family", choices=("hp4950",))

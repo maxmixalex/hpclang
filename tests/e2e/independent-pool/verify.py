@@ -1,16 +1,19 @@
 """Verify the HP50g Stock allocation experiment and its shared entry/return."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
 import struct
 from pathlib import Path
+from typing import Any
 
 entry = runpy.run_path(str(Path(__file__).parents[1] / "independent-entry/verify.py"))
 require = entry["require"]
 
 
-def check_workspace(words):
+def check_workspace(words: tuple[int, ...]) -> list[dict[str, int]]:
     require(words[0] == 0x504F4F4C and words[1] == 0, "pool experiment incomplete")
     records = [words[4 + i * 8 : 12 + i * 8] for i in range(5)]
     require(
@@ -40,7 +43,7 @@ def check_workspace(words):
     ]
 
 
-def check_rpl_workspace(words, ram):
+def check_rpl_workspace(words: tuple[int, ...], ram: bytes) -> dict[str, Any]:
     require(words[0] == 0x52504F4C and words[1] == 0, "RPL borrow incomplete")
     require(words[2] & 255 == 0xD0, "RPL borrow did not mask interrupts")
     cpu, lower, upper, first, end, count, corrupt, unrestored, unchanged = words[3:12]
@@ -68,7 +71,7 @@ def check_rpl_workspace(words, ram):
     }
 
 
-def stock_stack_gap_nibbles(ram, cpu):
+def stock_stack_gap_nibbles(ram: bytes, cpu: int) -> int:
     require(0x08000000 <= cpu <= 0x08000000 + len(ram) - 1024, "invalid Saturn map")
     # RSKTOP and DSKTOP are adjacent five-nibble words in the same mapped page.
     # Read the snapshot's current gap independently of the earlier ARM result.
@@ -85,7 +88,7 @@ def stock_stack_gap_nibbles(ram, cpu):
     return upper - lower
 
 
-def check_bitmap_workspace(words, ram, rows=896):
+def check_bitmap_workspace(words: tuple[int, ...], ram: bytes, rows: int = 896) -> dict[str, Any]:
     marker, status, cpu, top, obj, prologue, span, count, first, end = words[:10]
     require(marker == 0x47524F42 and status == 0, "bitmap inspection incomplete")
     require(0x08000000 <= cpu <= 0x0807FC00 and 0x80000 <= top <= 0xFFFFA, "invalid Stock stack")
@@ -117,17 +120,17 @@ def check_bitmap_workspace(words, ram, rows=896):
     }
 
 
-def verify(artifact, state, baseline, *, rpl=False):
+def verify(artifact: Path, state: Path, baseline: Path, *, rpl: bool = False) -> dict[str, Any]:
     allocations = []
     borrowed = {}
 
-    def check(words):
+    def check(words: tuple[int, ...]) -> None:
         if rpl:
             borrowed.update(check_rpl_workspace(words, (state / "sram").read_bytes()))
         else:
             allocations.extend(check_workspace(words))
 
-    report = entry["verify"](
+    report: dict[str, Any] = entry["verify"](
         artifact,
         state,
         baseline,
@@ -147,7 +150,7 @@ def verify(artifact, state, baseline, *, rpl=False):
     return report
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)

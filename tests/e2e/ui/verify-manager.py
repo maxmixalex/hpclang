@@ -10,8 +10,8 @@ from pathlib import Path
 E2E = Path(__file__).resolve().parents[1]
 for directory in ("harness", "code-relocation", "port-recovery"):
     sys.path.insert(0, str(E2E / directory))
+from recovery_verify import require
 from stock_caller import verify_example
-from verify import require
 
 SCAN = """4000 tap enter
 4800 capture connected

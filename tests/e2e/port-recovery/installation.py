@@ -22,8 +22,7 @@ from prepare import (
     prepare,
     reserve_bank_tail,
 )
-from reservation import packager, reader
-from verify import (
+from recovery_verify import (
     home_string,
     installed_recovery,
     nibbles,
@@ -33,6 +32,7 @@ from verify import (
     verify_flash,
     verify_restart,
 )
+from reservation import packager, reader
 
 LIBRARY_ID = 1703
 IDENTITY_LIBRARY_ID = 1704
@@ -634,8 +634,8 @@ def verify_batch_append(
     emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
     completed: Callable[[subprocess.Popen[bytes], int], None],
 ) -> None:
+    from recovery_verify import home_object
     from template import retry_library
-    from verify import home_object
 
     record = retry_library(123, BATCH_APPEND_BYTES)
     source = root / "batch-append-source"

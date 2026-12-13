@@ -20,8 +20,7 @@ from installation import (
     verify_probe,
 )
 from prepare import changed_library_title, prepare
-from reservation import packager, reader
-from verify import (
+from recovery_verify import (
     home_string,
     installed_recovery,
     nibbles,
@@ -29,6 +28,7 @@ from verify import (
     symbol_offsets,
     verify_zero_real_array,
 )
+from reservation import packager, reader
 
 IMAGE = "installation-identity"
 USER_ELEMENTS = 24000

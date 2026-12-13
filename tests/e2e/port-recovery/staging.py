@@ -12,8 +12,8 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, TARGET, verify_probe
+from recovery_verify import require, require_stock_pc, symbol_offsets
 from reservation import reader
-from verify import require, require_stock_pc, symbol_offsets
 
 
 def staged_flash(before: Path) -> bytearray:

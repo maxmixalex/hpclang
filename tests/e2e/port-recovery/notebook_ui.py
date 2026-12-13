@@ -6,8 +6,8 @@ import argparse
 from collections.abc import Callable
 from pathlib import Path
 
+from recovery_verify import home_string, require, require_stock_pc
 from reservation import reader
-from verify import home_string, require, require_stock_pc
 
 SIGNATURE = b"hpclang-notebook/1\n"
 

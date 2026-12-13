@@ -8,9 +8,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, verify_probe
+from recovery_verify import home_string, require, symbol_offsets
 from reservation import reader, require_absent
 from staging import staged_flash
-from verify import home_string, require, symbol_offsets
 
 
 def run_abort(

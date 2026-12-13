@@ -1,12 +1,18 @@
 """Run controlled direct-call continuations through the standard Stock launcher."""
 
+from __future__ import annotations
+
 import json
 import struct
 from bisect import insort
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 from fixtures import word
-from verify import home_object, home_string, require_stock_pc
+from recovery_verify import home_object, home_string, require_stock_pc
 
 CASES = {
     "native": b"",
@@ -33,7 +39,7 @@ CASES = {
 MARKER = 0xC173A
 
 
-def catalog_records(read):
+def catalog_records(read: Callable[..., int]) -> list[tuple[int, ...]]:
     return [
         tuple(
             read(0x86120 + 16 * i + offset, width)
@@ -43,7 +49,7 @@ def catalog_records(read):
     ]
 
 
-def attachment_records(read):
+def attachment_records(read: Callable[..., int]) -> list[tuple[int, ...]]:
     home = read(0x80711)
     if not 0x80000 <= home <= 0xFFFF8 or read(home) != 0x2A96:
         raise ValueError("Invalid native HOME")
@@ -56,8 +62,10 @@ def attachment_records(read):
     ]
 
 
-def library_bindings(read_port, start, end, at, selector, number):
-    matches = []
+def library_bindings(
+    read_port: Callable[..., int], start: int, end: int, at: int, selector: int, number: int
+) -> list[tuple[int, ...]]:
+    matches: list[tuple[int, ...]] = []
     while start <= at <= end - 5:
         prologue = read_port(at)
         if not prologue:
@@ -78,7 +86,7 @@ def library_bindings(read_port, start, end, at, selector, number):
     return matches
 
 
-def port1_word(bank, address, width=5):
+def port1_word(bank: bytes | bytearray, address: int, width: int = 5) -> int:
     offset = address - 0x40000
     if offset < 0 or offset + width > len(bank) * 2:
         raise ValueError("Port 1 address outside the captured ERAM")
@@ -88,7 +96,15 @@ def port1_word(bank, address, width=5):
     )
 
 
-def verify_bindings(before, read, *, removed=False, bank=None, selector=0, number=123):
+def verify_bindings(
+    before: list[tuple[int, ...]],
+    read: Callable[..., int],
+    *,
+    removed: bool = False,
+    bank: bytes | bytearray | None = None,
+    selector: int = 0,
+    number: int = 123,
+) -> None:
     records = catalog_records(read)
     if [record for record in records if record[0] != number] != before:
         raise ValueError("Native call changed an existing catalog binding")
@@ -97,7 +113,7 @@ def verify_bindings(before, read, *, removed=False, bank=None, selector=0, numbe
         if matches:
             raise ValueError("Port 1 lookup fixture also present in Port 0")
 
-        def read_bank(address, width=5):
+        def read_bank(address: int, width: int = 5) -> int:
             return port1_word(bank, address, width)
 
         matches = library_bindings(read_bank, 0x40000, 0x80000, 0x40000, selector, number)
@@ -106,7 +122,7 @@ def verify_bindings(before, read, *, removed=False, bank=None, selector=0, numbe
         raise ValueError("Catalog binding does not identify the RAM port fixture")
 
 
-def package(launcher, name):
+def package(launcher: bytes, name: str) -> bytes:
     if launcher[:8] != b"HPHP49-C":
         raise ValueError("Expected a native HP49 launcher")
     obj = "".join(word(byte, 2) for byte in launcher[8:])
@@ -123,7 +139,9 @@ def package(launcher, name):
     )
 
 
-def toolbox_helper_address(source, before, original_records):
+def toolbox_helper_address(
+    source: Path, before: Callable[..., int], original_records: list[tuple[int, ...]]
+) -> int:
     toolbox = next(row for row in original_records if row[0] == 275)
     helper_address = 0x1596FC
     if toolbox[2] == before(0x26C39):
@@ -139,7 +157,7 @@ def toolbox_helper_address(source, before, original_records):
     return helper_address
 
 
-def verify_entry(observation, stage0, helper_address):
+def verify_entry(observation: bytes, stage0: bytes, helper_address: int) -> tuple[int, ...]:
     """Validate the original native entry, independently of simulated returns."""
     if len(observation) != 128:
         raise ValueError("Missing native entry observation")
@@ -168,7 +186,7 @@ def verify_entry(observation, stage0, helper_address):
     return words
 
 
-def verify_cache_lookup_program(read):
+def verify_cache_lookup_program(read: Callable[..., int]) -> str:
     lookup = home_object(read, b"CACHELOOK")
     expected = (
         word(0x2D9D)
@@ -185,14 +203,22 @@ def verify_cache_lookup_program(read):
     return actual
 
 
-def verify_cache_message(read):
+def verify_cache_message(read: Callable[..., int]) -> bytes:
     message = home_string(read, b"CACHEMSG")
     if message != b"Invalid user RAM block":
         raise ValueError("ROM did not resolve library 275 message one")
     return message
 
 
-def verify_calls(args, build, source, output, *, transfer, native_words):
+def verify_calls(
+    args: SimpleNamespace,
+    build: Path,
+    source: Path,
+    output: Path,
+    *,
+    transfer: Callable[..., None],
+    native_words: Callable[[bytes, bytes], Callable[..., int]],
+) -> None:
     original_flash = (source / "flash").read_bytes()
     before = native_words((source / "sram").read_bytes(), original_flash)
     original_ids = [before(0x86120 + 16 * i, 3) for i in range(before(0x8611D, 3))]
@@ -206,7 +232,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
     if 123 in original_ids:
         raise ValueError("Call-root fixture requires an unregistered library 123")
 
-    def verify_one(name):
+    def verify_one(name: str) -> dict[str, Any]:
         encoding = CASES[name]
         stock_user_attach = name == "native-port1-user"
         sdk_user_attach = name == "native-port1-user-attach"
@@ -460,7 +486,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             cache_start = 0x86120 + 16 * len(original_ids)
             cache_end = before(0x806E9)
 
-            def relocated(field):
+            def relocated(field: int) -> int:
                 if not field or field < 0x80000:
                     return field
                 if not cache_start <= field <= cache_end - 15:

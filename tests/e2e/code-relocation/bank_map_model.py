@@ -1,21 +1,32 @@
 """Compare full read-map prediction with the original ARM bank-control handler."""
 
+from __future__ import annotations
+
 import ctypes as c
 import struct
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
 
 
-def expected_effects(before, cpu_offset, state, banks, lower, upper):
+def expected_effects(
+    before: bytes | bytearray,
+    cpu_offset: int,
+    state: Any,
+    banks: list[dict[str, Any]],
+    lower: int,
+    upper: int,
+) -> tuple[bytearray, set[int]]:
     """Model the reviewed handler's writes, including conditional overlay caches."""
     expected = bytearray(before)
-    writes = set()
+    writes: set[int] = set()
 
-    def word(offset):
-        return struct.unpack_from("<I", expected, cpu_offset + offset)[0]
+    def word(offset: int) -> int:
+        return int(struct.unpack_from("<I", expected, cpu_offset + offset)[0])
 
-    def put(offset, value):
+    def put(offset: int, value: int) -> None:
         struct.pack_into("<I", expected, cpu_offset + offset, value)
         writes.update(range(offset, offset + 4))
 
@@ -42,7 +53,9 @@ def expected_effects(before, cpu_offset, state, banks, lower, upper):
     return expected, writes
 
 
-def verify_bank_map(lib, ram, flash, cpu, banks):
+def verify_bank_map(
+    lib: c.CDLL, ram: bytes, flash: bytes, cpu: int, banks: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     class Geometry(c.Structure):
         _fields_ = [("physical", c.c_uint32), ("bytes", c.c_uint32)]
 
@@ -145,19 +158,21 @@ def verify_bank_map(lib, ram, flash, cpu, banks):
         effects.cache[:] = struct.unpack("<4I", uc.mem_read(cpu + 0xC4C, 16))
         dependencies = {}
 
-        @read_callback
-        def read_state(_, address, value):
+        def read_state_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
             if address >= 0xC60 * 2:
                 return 0
             value[0] = (before[cpu - 0x08000000 + address // 2] >> (4 * (address & 1))) & 15
             return 1
 
-        @dependency_callback
-        def observe_state(_, address, value):
+        read_state = read_callback(read_state_impl)
+
+        def observe_state_impl(_: object, address: int, value: int) -> int:
             if address in dependencies:
                 return -73
             dependencies[address] = value
             return 0
+
+        observe_state = dependency_callback(observe_state_impl)
 
         reader = Reader(read_state, None)
         captured = Effects()
@@ -200,7 +215,9 @@ def verify_bank_map(lib, ram, flash, cpu, banks):
         returned = []
         writes = []
 
-        def observe_write(_, access, address, size, value, user):
+        def observe_write(
+            _: object, access: int, address: int, size: int, value: int, user: object
+        ) -> None:
             if address >= 0x307FDC and address + size <= 0x308000:
                 return  # Nine-register ARM prologue save.
             assert all(address + i - cpu in allowed for i in range(size)), (
@@ -214,7 +231,7 @@ def verify_bank_map(lib, ram, flash, cpu, banks):
 
         uc.hook_add(UC_HOOK_MEM_WRITE, observe_write)
 
-        def stop(_, pc, size, user):
+        def stop(_: object, pc: int, size: int, user: object) -> None:
             if pc == 0x300000:
                 returned.append(True)
                 uc.emu_stop()

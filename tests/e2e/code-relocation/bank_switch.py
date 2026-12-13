@@ -1,5 +1,7 @@
 """Execute profiled original-ROM bank switches in saved states; no hardware writes."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
@@ -9,13 +11,15 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
+from arm_emulator import Uc, UcError
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words
+from recovery_verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
@@ -64,7 +68,7 @@ subprocess.run(
     ],
     check=True,
 )
-rows = []
+rows: list[dict[str, Any]] = []
 lib = c.CDLL(str(shared.resolve()))
 
 
@@ -129,7 +133,7 @@ def verify_state(model: str, state: Path, cursor: int) -> None:
     bases = struct.unpack_from("<16I", ram, cpu - 0x08000000 + 0xBE0)
     assert all(bases[:14]) and bases[14:] == (0, 0)
 
-    def word(at):
+    def word(at: int) -> int:
         return sum(
             ((flash[reader.physical(at + i)] >> (4 * ((at + i) & 1))) & 15) << (4 * i)
             for i in range(5)
@@ -156,7 +160,7 @@ def verify_state(model: str, state: Path, cursor: int) -> None:
             uc.reg_write(reg, value)
         trace = []
 
-        def hook(_, at, size, userdata):
+        def hook(_: object, at: int, size: int, userdata: object) -> None:
             if at == 0x28898:
                 pc = uc.reg_read(UC_ARM_REG_R7)
                 trace.append(pc)
@@ -247,9 +251,12 @@ def verify_state(model: str, state: Path, cursor: int) -> None:
     target_offset = 2 * (views[0][1] - views[1][1])
     assert target_offset == -0x30000
 
-    @Location
-    def locate_field(_, mapping, field, width, physical):
-        return lib.hpclang_rpl_stock_resolve_span(views[mapping][0], field, width, physical)
+    def locate_field_impl(
+        _: object, mapping: int, field: int, width: int, physical: c._Pointer[c.c_uint32]
+    ) -> int:
+        return int(lib.hpclang_rpl_stock_resolve_span(views[mapping][0], field, width, physical))
+
+    locate_field = Location(locate_field_impl)
 
     for offset in (0, 1, 0xFFE, 0xFFF, 0xFEFF):
         edge = Edge(3, 0x80000, 0x70000 + offset, 0, entries[0][1])

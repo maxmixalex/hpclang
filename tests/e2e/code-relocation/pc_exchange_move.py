@@ -4,17 +4,20 @@ The pinned fixture supplies code and register provenance. This is not automatic
 root discovery, public registration, or proof that arbitrary opaque code moves.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from relocation_fixture import build_fixture, fixture_sources
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
@@ -26,27 +29,14 @@ parser.add_argument("--output", type=Path, required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 out = args.output
 out.mkdir(parents=True, exist_ok=True)
 report = out / "pc-exchange-move.json"
 report.unlink(missing_ok=True)
 base = root / "runtime/core"
-sources = [
-    base / n
-    for n in (
-        "rpl-mutation.c",
-        "rpl-object-store.c",
-        "rpl-stack-view.c",
-        "object-snapshot.c",
-        "rpl-object-span.c",
-    )
-]
-sources += [
-    root / "platform/armtoolbox/stage-stack.c",
-    Path(__file__).with_name("threaded-return.c"),
-]
-sources.append(base / "rpl-code.c")
+sources = fixture_sources()
 tracked = [
     *sources,
     Path(__file__),
@@ -55,23 +45,7 @@ tracked = [
     root / "platform/armtoolbox/stage-stack.h",
 ]
 hashes = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
-subprocess.run(
-    [
-        "cc",
-        "-shared",
-        "-fPIC",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-I" + str(base),
-        "-I" + str(root / "include"),
-        "-I" + str(root / "platform/armtoolbox"),
-        *map(str, sources),
-        "-o",
-        str(out / "geometry.so"),
-    ],
-    check=True,
-)
+build_fixture(out)
 lib = c.CDLL(str(out / "geometry.so"))
 lib.bank_catalog_grow_dispatch.argtypes = [
     c.POINTER(c.c_uint8),
@@ -155,8 +129,8 @@ mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
 entry, target = 0x88B48, 0x88985
 assert mapping(entry, 2) == 0x30 and mapping(target, 2) == 0x95
-rows = []
-rejections = []
+rows: list[dict[str, Any]] = []
+rejections: list[dict[str, Any]] = []
 
 
 def verify_move(register: int, phase: str, mask: int) -> None:
@@ -167,7 +141,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
     uc.mem_write(0x08000000, ram)
     uc.mem_map(0x300000, 0x10000)
 
-    def put(at, value, width):
+    def put(at: int, value: int, width: int) -> None:
         for i in range(width):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
@@ -182,12 +156,13 @@ def verify_move(register: int, phase: str, mask: int) -> None:
     initial = 0xABCDEF1234500000 | target
     uc.mem_write(selected, struct.pack("<Q", initial))
 
-    @Read
-    def read(_, at, value):
+    def read_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         if not entry <= at < entry + 4:
             return 0
         value[0] = (uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1))) & 15
         return 1
+
+    read = Read(read_impl)
 
     reader, exchange = Reader(read, None), Exchange()
     a_low = int.from_bytes(uc.mem_read(cpu + 0x90C, 4), "little")
@@ -212,7 +187,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
     expected_trace = [entry, target]
     trace = []
 
-    def hook(_, address, size, unused):
+    def hook(_: object, address: int, size: int, unused: object) -> None:
         if address != 0x28898:
             return
         pc = uc.reg_read(UC_ARM_REG_R7)
@@ -238,7 +213,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
             for n in (byte & 15, byte >> 4)
         )
     array = (c.c_uint8 * len(data)).from_buffer_copy(data)
-    value = c.c_uint32(int.from_bytes(uc.mem_read(selected, 4), "little"))
+    selected_value = c.c_uint32(int.from_bytes(uc.mem_read(selected, 4), "little"))
     saved_pc = c.c_uint32(pc)
     writes = c.c_uint32()
     guards = (Guard * 2)(
@@ -246,13 +221,14 @@ def verify_move(register: int, phase: str, mask: int) -> None:
         Guard(1, target, 0x2B18 if register == 0 else 0x3B18, 4),
     )
 
-    @ReadWord
-    def read_word(_, at, width, result):
+    def read_word_impl(_: object, at: int, width: int, result: c._Pointer[c.c_uint32]) -> int:
         # Only these caller-owned instruction extents are qualified.
         if not any(g.field <= at and at + width <= g.field + g.width for g in guards):
             return 0
         result[0] = sum(int(array[at - 0x80000 + i]) << (4 * i) for i in range(width))
         return 1
+
+    read_word = ReadWord(read_word_impl)
 
     stack_io = StackIO(None, read_word, None)
     a = c.c_uint32(struct.unpack_from("<I", before, 0)[0])
@@ -269,7 +245,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
     )
     selected_root = a if register == 0 else cv
     assert c.addressof(discovered[0].contents) == c.addressof(selected_root)
-    assert masks[0] == 0xFFFFF and selected_root.value == value.value
+    assert masks[0] == 0xFFFFF and selected_root.value == selected_value.value
     assert bytes(stack) == original_stack
     if mask == 3:
         # Both instruction identities must survive until commit. Inject
@@ -281,7 +257,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
                     faulty = (c.c_uint8 * len(data)).from_buffer_copy(data)
                     faulty[index] = (faulty[index] ^ 1) if fault == "changed" else 16
                     unchanged = bytes(faulty)
-                    register_copy, pc_copy = c.c_uint32(value.value), c.c_uint32(pc)
+                    register_copy, pc_copy = c.c_uint32(selected_value.value), c.c_uint32(pc)
                     rejected_writes = c.c_uint32(123)
                     result = lib.bank_catalog_grow_dispatch_guarded(
                         faulty,
@@ -295,7 +271,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
                     )
                     assert result != 0 and rejected_writes.value == 0
                     assert bytes(faulty) == unchanged
-                    assert register_copy.value == value.value and pc_copy.value == pc
+                    assert register_copy.value == selected_value.value and pc_copy.value == pc
                     rejections.append(
                         {
                             "register": register,
@@ -307,7 +283,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
                     )
     status = lib.bank_catalog_grow_dispatch_guarded(
         array,
-        c.byref(value),
+        c.byref(selected_value),
         c.byref(saved_pc),
         mask,
         c.byref(writes),
@@ -316,9 +292,9 @@ def verify_move(register: int, phase: str, mask: int) -> None:
         len(guards),
     )
     assert status == 0 and writes.value > 0, status
-    assert value.value == int.from_bytes(before[8 * register : 8 * register + 4], "little") + (
-        16 if mask & 1 else 0
-    )
+    assert selected_value.value == int.from_bytes(
+        before[8 * register : 8 * register + 4], "little"
+    ) + (16 if mask & 1 else 0)
     assert saved_pc.value == pc + (16 if mask & 2 else 0)
     for page in range(128, 256):
         lo = (page - 128) * 4096
@@ -326,7 +302,7 @@ def verify_move(register: int, phase: str, mask: int) -> None:
             mapping.physical(page << 12),
             bytes(array[i] | array[i + 1] << 4 for i in range(lo, lo + 4096, 2)),
         )
-    uc.mem_write(selected, struct.pack("<I", value.value))
+    uc.mem_write(selected, struct.pack("<I", selected_value.value))
     uc.reg_write(UC_ARM_REG_R7, saved_pc.value)
     expected_trace = (
         [entry + 16, target + 16, entry + 20]

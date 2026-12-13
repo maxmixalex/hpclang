@@ -1,5 +1,7 @@
 """Compare native bank lookup/geometry with original ROM switch execution."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
@@ -8,21 +10,23 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 from alias_guards import verify_alias_selectors
+from arm_emulator import Uc
 from bank_cpu import verify_bank_cpu
 from bank_map_model import verify_bank_map
 from bank_overlay import verify_attachment_switches, verify_overlay
 from flashptr_guards import verify_flashptr
 from rom_profile import verify_rom_profile
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
     raise RuntimeError("Assertions required")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words
+from recovery_verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", type=Path, required=True)
@@ -190,13 +194,12 @@ assert count_address < len(flash) and directory == count_address + 1
 count = flash[count_address]
 assert 0 < count <= 16 and directory + count <= len(flash)
 sizes = (c.c_uint8 * count).from_buffer_copy(flash, directory)
-corrupt = None
-source_corrupt = None
-source_nibbles = []
+corrupt: int | None = None
+source_corrupt: int | None = None
+source_nibbles: list[int] = []
 
 
-@Read
-def source_nibble(_, address, out):
+def source_nibble_impl(_: object, address: int, out: c._Pointer[c.c_uint8]) -> int:
     # Deliberately overlap the table's numeric address in a different mapping.
     offset = address - 0x26BBB
     if not 0 <= offset < len(source_nibbles):
@@ -205,24 +208,31 @@ def source_nibble(_, address, out):
     return 1
 
 
-@Read
-def nibble(_, address, out):
+source_nibble = Read(source_nibble_impl)
+
+
+def nibble_impl(_: object, address: int, out: c._Pointer[c.c_uint8]) -> int:
     out[0] = read(address, 1) ^ (1 if address == corrupt else 0)
     return 1
 
 
-@MappedRead
-def mapped_nibble(_, mapping, address, out):
+nibble = Read(nibble_impl)
+
+
+def mapped_nibble_impl(_: object, mapping: int, address: int, out: c._Pointer[c.c_uint8]) -> int:
     if mapping == 2:
-        return source_nibble(None, address, out)
+        return int(source_nibble(None, address, out))
     if mapping != 1:
         return 0
-    return nibble(None, address, out)
+    return int(nibble(None, address, out))
+
+
+mapped_nibble = MappedRead(mapped_nibble_impl)
 
 
 guard_reader = GuardReader(mapped_nibble, None)
 reader = Reader(nibble, None)
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_switch(index: int) -> None:
@@ -239,10 +249,11 @@ def verify_switch(index: int) -> None:
     assert lib.hpclang_rpl_reference_guards_begin(c.byref(builder), guards, 17) == 0
     observed = []
 
-    @Dependency
-    def observe(_, address, value):
+    def observe_impl(_: object, address: int, value: int) -> int:
         observed.append(address)
-        return lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 1, address, value)
+        return int(lib.hpclang_rpl_reference_guards_observe(c.byref(builder), 1, address, value))
+
+    observe = Dependency(observe_impl)
 
     guarded = Bank(-1, 99)
     assert (
@@ -278,9 +289,12 @@ def verify_switch(index: int) -> None:
     short_builder = GuardBuilder()
     assert lib.hpclang_rpl_reference_guards_begin(c.byref(short_builder), guards, 16) == 0
 
-    @Dependency
-    def short_observe(_, address, value):
-        return lib.hpclang_rpl_reference_guards_observe(c.byref(short_builder), 1, address, value)
+    def short_observe_impl(_: object, address: int, value: int) -> int:
+        return int(
+            lib.hpclang_rpl_reference_guards_observe(c.byref(short_builder), 1, address, value)
+        )
+
+    short_observe = Dependency(short_observe_impl)
 
     unavailable = Bank(-1, 99)
     assert (
@@ -302,19 +316,21 @@ def verify_switch(index: int) -> None:
     assert lib.hpclang_rpl_reference_guards_begin(c.byref(combined_builder), combined, 19) == 0
     source_observed, table_observed = [], []
 
-    @Dependency
-    def observe_source(_, address, value):
+    def observe_source_impl(_: object, address: int, value: int) -> int:
         source_observed.append(address)
-        return lib.hpclang_rpl_reference_guards_observe(
-            c.byref(combined_builder), 2, address, value
+        return int(
+            lib.hpclang_rpl_reference_guards_observe(c.byref(combined_builder), 2, address, value)
         )
 
-    @Dependency
-    def observe_table(_, address, value):
+    observe_source = Dependency(observe_source_impl)
+
+    def observe_table_impl(_: object, address: int, value: int) -> int:
         table_observed.append(address)
-        return lib.hpclang_rpl_reference_guards_observe(
-            c.byref(combined_builder), 1, address, value
+        return int(
+            lib.hpclang_rpl_reference_guards_observe(c.byref(combined_builder), 1, address, value)
         )
+
+    observe_table = Dependency(observe_table_impl)
 
     resolved = BankedTarget(Bank(-1, 99), 0xDEAD)
     assert (
@@ -396,7 +412,7 @@ def verify_switch(index: int) -> None:
         uc.reg_write(reg, value)
     returned = []
 
-    def stop(_, pc, size, user):
+    def stop(_: object, pc: int, size: int, user: object) -> None:
         if pc == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
             returned.append(True)
             uc.emu_stop()

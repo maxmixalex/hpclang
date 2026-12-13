@@ -4,16 +4,19 @@ This does not establish entry reachability, incoming R0 provenance, initial
 return-stack depth, later caller execution safety or complete relocation coverage.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
-import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc
+from relocation_fixture import Origins, build_fixture, fixture_sources
 from unicorn import (
     UC_ARCH_ARM,
     UC_HOOK_CODE,
@@ -21,7 +24,6 @@ from unicorn import (
     UC_HOOK_MEM_WRITE,
     UC_MEM_READ,
     UC_MODE_ARM,
-    Uc,
 )
 from unicorn.arm_const import (
     UC_ARM_REG_R0,
@@ -63,51 +65,24 @@ if args.arm_return:
     args.allocated_root = True
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
 
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=True)
 report = out / "alternate-return.json"
 report.unlink(missing_ok=True)
 base = root / "runtime/core"
-stage = root / "platform/armtoolbox/stage-stack.c"
-shim = Path(__file__).with_name("threaded-return.c")
-names = [
-    "rpl-mutation.c",
-    "rpl-object-store.c",
-    "rpl-stack-view.c",
-    "object-snapshot.c",
-    "rpl-object-span.c",
-    "rpl-code.c",
-]
-sources = [stage, shim, *[base / n for n in names]]
+sources = fixture_sources()
 tracked = [
     *sources,
     Path(__file__),
     base / "rpl-mutation.h",
     base / "rpl-code.h",
     base / "rpl-reference.h",
-    stage.with_suffix(".h"),
+    root / "platform/armtoolbox/stage-stack.h",
 ]
 hashes = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
-subprocess.run(
-    [
-        args.cc,
-        "-shared",
-        "-fPIC",
-        "-std=c11",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-I" + str(base),
-        "-I" + str(stage.parent),
-        "-I" + str(root / "include"),
-        *map(str, sources),
-        "-o",
-        str(out / "geometry.so"),
-    ],
-    check=True,
-)
+build_fixture(out, args.cc)
 lib = c.CDLL(str(out / "geometry.so"))
 lib.bank_catalog_grow_r0.argtypes = [
     c.POINTER(c.c_uint8),
@@ -164,10 +139,6 @@ class Memory(c.Structure):
         (name, c.c_uint32)
         for name in ("instruction", "length", "data", "address", "first", "nibbles", "load")
     ]
-
-
-class Origins(c.Structure):
-    _fields_ = [("registers", (c.c_uint32 * 16) * 13)]
 
 
 class Exchange(c.Structure):
@@ -256,7 +227,7 @@ mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
 
 
-def encoding(at, size):
+def encoding(at: int, size: int) -> str:
     return "".join(format(mapping(at + i, 1), "x") for i in range(size))
 
 
@@ -272,12 +243,14 @@ if mapping(0x88D67) != 0x312B:
     raise ValueError("Controlled target differs from reviewed thread")
 
 
-@Read
-def read_code(_, at, value):
+def read_code_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
     if not 0x88C8E <= at < 0x88C94:
         return 0
     value[0] = mapping(at, 1)
     return 1
+
+
+read_code = Read(read_code_impl)
 
 
 reader = Reader(read_code, None)
@@ -293,8 +266,8 @@ assert (
     assignment.destination_first,
     assignment.nibbles,
 ) == (4, 0, 0, 0, 5)
-rows = []
-baseline_traces = {}
+rows: list[dict[str, Any]] = []
+baseline_traces: dict[tuple[int, int], list[int]] = {}
 
 
 def verify_return(cursor: int, flags: int, mode: str) -> None:
@@ -305,17 +278,17 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
     uc.mem_write(0x08000000, ram)
     uc.mem_map(0x300000, 0x10000)
 
-    def put(at, value):
+    def put(at: int, value: int) -> None:
         for i in range(5):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
             old = uc.mem_read(p, 1)[0]
             uc.mem_write(p, bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]))
 
-    def nibble(at):
+    def nibble(at: int) -> int:
         return uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
 
-    def word(at):
+    def word(at: int) -> int:
         return sum(nibble(at + i) << (4 * i) for i in range(5))
 
     caller_slot = (cursor + 7) & 7
@@ -329,31 +302,34 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
 
     allocation_trace = []
     allocation_origins = Origins()
-    allocation_origin_path = []
-    allocation_bounds = []
+    allocation_origin_path: list[int] = []
+    allocation_bounds: list[int] = []
     allocation_start_top = word(0x806EE)
     arm_trace = []
-    arm_arguments = []
+    arm_arguments: list[int] = []
     allocation_reads = {}
     guard_rejections = 0
     register_guard_rejections = 0
     post_move_allocation = None
 
-    @Read
-    def allocation_raw_read(_, at, value):
+    def allocation_raw_read_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
         return 1
 
-    @Dependency
-    def allocation_dependency(_, at, value):
+    allocation_raw_read = Read(allocation_raw_read_impl)
+
+    def allocation_dependency_impl(_: object, at: int, value: int) -> int:
         allocation_reads[at] = value
         return 0
 
-    @Read
-    def allocation_read(context, at, value):
+    allocation_dependency = Dependency(allocation_dependency_impl)
+
+    def allocation_read_impl(context: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         allocation_raw_read(context, at, value)
         allocation_reads[at] = value[0]
         return 1
+
+    allocation_read = Read(allocation_read_impl)
 
     allocation_raw_reader = Reader(allocation_raw_read, None)
 
@@ -384,7 +360,7 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
             leaf.append(0xE12FFF1E)  # BX LR
             uc.mem_write(0x08050000, struct.pack("<" + "I" * len(leaf), *leaf))
 
-        def allocation_hook(_, at, size, user):
+        def allocation_hook(_: object, at: int, size: int, user: object) -> None:
             if args.arm_return and 0x08050000 <= at < 0x08050000 + 4 * len(leaf):
                 arm_trace.append(at)
                 if at == 0x08050000:
@@ -463,7 +439,9 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
                 if (pc == 0x88C6E and not args.arm_return) or len(allocation_trace) > 30000:
                     uc.emu_stop()
 
-        def allocation_write(_, kind, at, size, value, user):
+        def allocation_write(
+            _: object, kind: int, at: int, size: int, value: int, user: object
+        ) -> None:
             if len(allocation_origin_path) == 3 and allocation_trace[-1] != 0x5BC8:
                 assert not (at < cpu + 0x934 and at + size > cpu + 0x92C), (
                     "unmodeled R0 write after qualification"
@@ -523,9 +501,16 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
             assert extent.value == 0x12345678
         for unreadable in (0x806EE, word(0x806E9), word(0x806EE) - 5):
 
-            @Read
-            def failing_read(context, at, value, *, unreadable=unreadable):
+            def failing_read_impl(
+                context: object,
+                at: int,
+                value: c._Pointer[c.c_uint8],
+                *,
+                unreadable: int = unreadable,
+            ) -> int:
                 return 0 if at == unreadable else allocation_read(context, at, value)
+
+            failing_read = Read(failing_read_impl)
 
             failing_reader = Reader(failing_read, None)
             extent = c.c_uint32(0x12345678)
@@ -561,14 +546,15 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
             ]
         )
 
-        @MappedRead
-        def read_guard(_, identity, at, value):
+        def read_guard_impl(_: object, identity: int, at: int, value: c._Pointer[c.c_uint8]) -> int:
             # Main-RAM dependencies must use the mutation IO, not this
             # alternate reader. ROM has a separately owned mapping.
             if identity != 2 or at >= 0x80000:
                 return 0
             value[0] = uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
             return 1
+
+        read_guard = MappedRead(read_guard_impl)
 
         guard_reader = MappedReader(read_guard, None)
         if args.allocated_root:
@@ -661,15 +647,15 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
             == 0
         )
         assert span.value == extent.value
-        candidate = c.c_uint32(0x12345678)
+        candidate_extent = c.c_uint32(0x12345678)
         qualified = lib.bank_temp_allocation(
-            c.byref(allocation_reader), r0.value & 0xFFFFF, c.byref(candidate)
+            c.byref(allocation_reader), r0.value & 0xFFFFF, c.byref(candidate_extent)
         )
         assert qualified == (-7 if mode == "stale-r0" else 0)
         if mode == "stale-r0":
-            assert candidate.value == 0x12345678
+            assert candidate_extent.value == 0x12345678
         else:
-            assert candidate.value == extent.value
+            assert candidate_extent.value == extent.value
         post_move_allocation = {
             "first": moved,
             "extent": extent.value,
@@ -709,26 +695,27 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
     cursor_steps = []
 
     memory_checks = []
-    pending_memory = []
+    pending_memory: list[tuple[int, int, int, list[int], bytes]] = []
     origins = Origins()
-    origin_path = []
+    origin_path: list[int] = []
     origin_memory = (c.c_uint32 * 5)(*[0x200 + i for i in range(5)])
     preserved_top = (c.c_uint32 * 5)()
-    origin_address = []
-    pending_address_step = []
+    origin_address: list[int] = []
+    pending_address_step: list[bytes] = []
     origin_steps = tuple(pc + delta for pc in (0x88C8E, 0x88C94, 0x88C97, 0x88C9A, 0x88C9D))
 
-    def live_nibble(at):
+    def live_nibble(at: int) -> int:
         return uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
 
-    @Read
-    def read_live(_, at, value):
+    def read_live_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         value[0] = live_nibble(at)
         return 1
 
+    read_live = Read(read_live_impl)
+
     live_reader = Reader(read_live, None)
 
-    def hook(_, at, size, user):
+    def hook(_: object, at: int, size: int, user: object) -> None:
         if at == 0x28898:
             if pending_address_step:
                 assert bytes(uc.mem_read(cpu + 0x90C, 0x90)) == pending_address_step.pop()
@@ -861,7 +848,7 @@ def verify_return(cursor: int, flags: int, mode: str) -> None:
                     }
                 )
 
-    def access(_, kind, at, size, value, user):
+    def access(_: object, kind: int, at: int, size: int, value: int, user: object) -> None:
         if at < cpu + 0x954 and at + size > cpu + 0x92C:
             accesses.append((kind, at - cpu, size))
         if kind != UC_MEM_READ and at == cpu + 0x998:

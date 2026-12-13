@@ -19,9 +19,9 @@ def load(name: str, relative: str) -> ModuleType:
     return module
 
 
-VERIFY = load("recovery_return", "tests/e2e/port-recovery/verify.py")
+VERIFY = load("recovery_return", "tests/e2e/port-recovery/recovery_verify.py")
 FIXTURES = load("call_fixtures", "tests/e2e/code-relocation/fixtures.py")
-with patch.dict(sys.modules, {"verify": VERIFY, "fixtures": FIXTURES}):
+with patch.dict(sys.modules, {"recovery_verify": VERIFY, "fixtures": FIXTURES}):
     CALLS = load("call_roots_return", "tests/e2e/code-relocation/call_roots.py")
 
 

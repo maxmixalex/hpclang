@@ -9,10 +9,10 @@ from pathlib import Path
 
 from installation import verify_owned_image
 from publication import reservation_value
+from recovery_verify import home_string, require, symbol_offsets
 from reservation import reader
 from reservation_failure import verify_retained_execution
 from staging import staged_flash
-from verify import home_string, require, symbol_offsets
 
 IMAGE = "installation-activation-reject"
 

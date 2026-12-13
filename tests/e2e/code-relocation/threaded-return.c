@@ -1,8 +1,14 @@
 /* Offline original-ROM continuation fixture; not public registration. */
+#include "rpl-code.h"
 #include "rpl-mutation.h"
 #include "rpl-reference.h"
 #include "stage-stack.h"
 #include <stddef.h>
+
+#ifdef HPCLANG_TEST_ORIGINS_BYTES
+_Static_assert(sizeof(struct hpclang_rpl_code_origins) == HPCLANG_TEST_ORIGINS_BYTES,
+               "Update the Python relocation fixture to match hpclang_rpl_code_origins");
+#endif
 
 struct fixture {
   uint8_t* nibbles;
@@ -70,6 +76,24 @@ static int stage_word(void* context, uint32_t at, unsigned width, uint32_t* valu
   return 1;
 }
 
+static struct hpclang_rpl_mutation_io catalog_io(struct fixture* f, uint32_t** roots,
+                                                 unsigned count, const uint32_t* masks) {
+  static const uint32_t display[] = {0x8068d, 0x80695, 0x806d0, 0x806d5};
+  return (struct hpclang_rpl_mutation_io){
+      .read_nibble = read_nibble,
+      .write_nibble = write_nibble,
+      .context = f,
+      .temp_limit = 0x100000,
+      .user_limit = 0x80000,
+      .native_roots = roots,
+      .native_root_count = count,
+      .library_table = 0x8611d,
+      .display_roots = display,
+      .display_root_count = sizeof(display) / sizeof(display[0]),
+      .native_root_masks = masks,
+  };
+}
+
 int bank_catalog_grow(uint8_t* nibbles, uint32_t* root, uint32_t* entry, uint32_t position,
                       unsigned mode, unsigned cursor, uint32_t* writes) {
   struct fixture f = {nibbles, 0};
@@ -92,9 +116,7 @@ int bank_catalog_grow(uint8_t* nibbles, uint32_t* root, uint32_t* entry, uint32_
     roots[count++] = caller;
   if (entry && mode != 2)
     roots[count++] = entry;
-  const uint32_t display[] = {0x8068d, 0x80695, 0x806d0, 0x806d5};
-  struct hpclang_rpl_mutation_io io = {read_nibble, write_nibble, &f,      0x100000, 0x80000, 0,
-                                       roots,       count,        0x8611d, display,  4,       NULL};
+  struct hpclang_rpl_mutation_io io = catalog_io(&f, roots, count, NULL);
   int result = hpclang_rpl_mutation_catalog_grow_repaired(&io, position, NULL);
   *root = *caller;
   *writes = f.writes;
@@ -112,10 +134,7 @@ int bank_catalog_grow_r0_guarded(uint8_t* nibbles, uint32_t* entry, uint32_t* r0
   struct fixture f = {nibbles, 0};
   uint32_t* roots[] = {entry, r0};
   const uint32_t masks[] = {UINT32_MAX, 0xfffff};
-  const uint32_t display[] = {0x8068d, 0x80695, 0x806d0, 0x806d5};
-  struct hpclang_rpl_mutation_io io = {
-      read_nibble, write_nibble,        &f,      0x100000, 0x80000, 0,
-      roots,       repair_r0 ? 2u : 1u, 0x8611d, display,  4,       masks};
+  struct hpclang_rpl_mutation_io io = catalog_io(&f, roots, repair_r0 ? 2u : 1u, masks);
   const struct hpclang_rpl_register_repair reg = {r0, expected_r0};
   const struct hpclang_rpl_catalog_repairs repairs = {
       .main_mapping = 1,
@@ -144,9 +163,7 @@ int bank_catalog_grow_dispatch_guarded(uint8_t* nibbles, uint32_t* a, uint32_t* 
                                        const struct hpclang_rpl_reference_guard* guards,
                                        uint32_t guard_count) {
   struct fixture f = {nibbles, 0};
-  const uint32_t display[] = {0x8068d, 0x80695, 0x806d0, 0x806d5};
-  struct hpclang_rpl_mutation_io io = {read_nibble, write_nibble, &f, 0x100000, 0x80000, 0, NULL, 0,
-                                       0x8611d,     display,      4,  NULL};
+  struct hpclang_rpl_mutation_io io = catalog_io(&f, NULL, 0, NULL);
   struct hpclang_rpl_register_repair registers[2];
   unsigned count = 0;
   if (mask & 1u)

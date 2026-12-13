@@ -7,7 +7,7 @@ import struct
 from collections.abc import Callable
 from pathlib import Path
 
-from verify import native_words, require, require_stock_pc, symbol_offsets
+from recovery_verify import native_words, require, require_stock_pc, symbol_offsets
 
 
 def verify_startup(

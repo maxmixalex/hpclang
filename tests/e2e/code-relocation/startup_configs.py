@@ -1,10 +1,22 @@
 """Map configured catalog roots; do not infer startup execution safety."""
 
+from __future__ import annotations
+
 import ctypes as c
 import struct
+from collections.abc import Callable
+from typing import Any
 
 
-def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
+def verify_startup_configurations(
+    lib: c.CDLL,
+    read: Callable[..., int],
+    ram: bytes,
+    flash: bytes,
+    cpu: int,
+    profile: dict[str, int],
+    select: Callable[[int], list[int]],
+) -> list[dict[str, Any]]:
     read_fn = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint32, c.POINTER(c.c_uint8))
 
     class Reader(c.Structure):
@@ -38,11 +50,10 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
         pages = select(switch) if switch else base
         observed = {}
 
-        def physical(at):
+        def physical(at: int) -> int:
             return pages[at >> 12] + (at & 4095) // 2
 
-        @read_fn
-        def mapped(_, at, value):
+        def mapped_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
             if at >= 0x100000:
                 return 0
             location = physical(at)
@@ -55,15 +66,18 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
             observed[at] = value[0]
             return 1
 
+        mapped = read_fn(mapped_impl)
+
         reader = Reader(mapped, None)
         target = c.c_uint32(0xDEADBEEF)
         dependencies = {}
 
-        @dependency_fn
-        def capture(_, address, value):
+        def capture_impl(_: object, address: int, value: int) -> int:
             assert address not in dependencies
             dependencies[address] = value
             return 0
+
+        capture = dependency_fn(capture_impl)
 
         result = lib.hpclang_rpl_library_configuration_guarded(
             c.byref(reader), 0, 0x100000, header, number, c.byref(target), capture, None

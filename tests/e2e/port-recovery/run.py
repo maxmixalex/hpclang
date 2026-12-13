@@ -18,8 +18,7 @@ from types import SimpleNamespace
 from typing import Any, Never
 
 from prepare import configuration_body_sector, prepare, reserve_bank_tail
-from reservation import run_reservation
-from verify import (
+from recovery_verify import (
     home_string,
     native_words,
     require_stock_pc,
@@ -31,6 +30,7 @@ from verify import (
     verify_retirement_cut,
     verify_zero_real_array,
 )
+from reservation import run_reservation
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -144,11 +144,11 @@ def transfer(
     installed: bool = False,
     execute: bool = True,
     remote_commands: Sequence[str] | None = None,
-    package_name: str = "recovery.hp",
+    package_name: str | None = "recovery.hp",
     consume: bool = False,
     execution_ms: int = 17000,
     actions: str = "",
-    extra_files: Sequence[tuple[Path, str]] = (),
+    extra_files: Sequence[tuple[str, str]] = (),
     sd_image: Path | None = None,
     resource_prefix: Path | None = None,
     native_heap_profile: dict[str, Any] | None = None,
@@ -162,6 +162,8 @@ def transfer(
     send = recovery / "send"
     send.mkdir()
     if not installed:
+        if package_name is None:
+            raise ValueError("A first transfer requires a package name")
         shutil.copyfile(build / package_name, send / "RECOVERY.HP")
     for file, _ in extra_files:
         shutil.copyfile(build / file, send / file)

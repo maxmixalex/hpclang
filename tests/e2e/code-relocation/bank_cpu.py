@@ -1,11 +1,16 @@
 """Compare predicted CPU slices with actual reviewed ROM bank-program returns."""
 
+from __future__ import annotations
+
 import ctypes as c
 import hashlib
 import itertools
 import struct
+from collections.abc import Callable
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 
@@ -21,7 +26,9 @@ class Reader(c.Structure):
     _fields_ = [("read", Read), ("context", c.c_void_p)]
 
 
-def verify_bank_cpu(lib, read, ram, flash, cpu):
+def verify_bank_cpu(
+    lib: c.CDLL, read: Callable[..., int], ram: bytes, flash: bytes, cpu: int
+) -> dict[str, Any]:
     lib.hpclang_rpl_bank_cpu_predict.argtypes = [
         c.POINTER(c.c_uint8),
         c.c_uint32,
@@ -72,7 +79,7 @@ def verify_bank_cpu(lib, read, ram, flash, cpu):
         captured = bytes(uc.mem_read(cpu, 0xC60))
         returned = []
 
-        def stop(_, pc, size, user):
+        def stop(_: object, pc: int, size: int, user: object) -> None:
             if pc == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
                 returned.append(True)
                 uc.emu_stop()
@@ -93,18 +100,20 @@ def verify_bank_cpu(lib, read, ram, flash, cpu):
         assert bytes(output.state) == after and output.continuation == 0x3130
         observed = []
 
-        @Read
-        def native(_, address, value):
+        def native_impl(_: object, address: int, value: c._Pointer[c.c_uint8]) -> int:
             if address >= 2 * len(captured):
                 return 0
             value[0] = captured[address // 2] >> (4 * (address & 1)) & 15
             return 1
 
-        @Dependency
-        def dependency(_, address, value):
+        native = Read(native_impl)
+
+        def dependency_impl(_: object, address: int, value: int) -> int:
             assert value == captured[address // 2] >> (4 * (address & 1)) & 15
             observed.append(address)
             return 0
+
+        dependency = Dependency(dependency_impl)
 
         guarded = Effects()
         reader = Reader(native, None)

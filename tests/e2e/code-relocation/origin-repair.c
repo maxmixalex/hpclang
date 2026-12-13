@@ -39,9 +39,7 @@ int bank_catalog_grow_origins(uint8_t* nibbles, uint32_t* root, uint32_t* entry,
   if (result)
     return result;
   uint32_t* roots[] = {caller, entry};
-  const uint32_t display[] = {0x8068d, 0x80695, 0x806d0, 0x806d5};
-  struct hpclang_rpl_mutation_io io = {
-      read_nibble, write_nibble, &f, 0x100000, 0x80000, 0, roots, 2, 0x8611d, display, 4, NULL};
+  struct hpclang_rpl_mutation_io io = catalog_io(&f, roots, 2, NULL);
   const struct hpclang_rpl_catalog_repairs repairs = {
       .main_mapping = 1, .edits = edits, .edit_count = first + second};
   result = hpclang_rpl_mutation_catalog_grow_repaired(&io, position, &repairs);

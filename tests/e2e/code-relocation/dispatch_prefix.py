@@ -1,17 +1,20 @@
 """Execute the reviewed predicate prefix in the original ARM Saturn interpreter."""
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+from arm_emulator import Uc
 from dispatch_identity import IDENTITY_WINDOWS
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -36,7 +39,7 @@ if not __debug__:
     raise RuntimeError("Verification requires assertions enabled")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
 
 OUT = args.output.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
@@ -166,7 +169,17 @@ RAM = 0x08000000
 HEADER, SLOT, OBJECT, D0 = 0x90000, 0x91000, 0x92000, 0x93000
 
 
-def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, identify=True):
+def execute(
+    model: str,
+    cursor: int,
+    wanted: int,
+    actual: int,
+    p: int,
+    fault: str | None = None,
+    carry: int = 0,
+    capacity: int = 1,
+    identify: bool = True,
+) -> dict[str, Any]:
     result_slot = SLOT - 5 if args.duplicate_entry else SLOT
     state = args.state
     flash = bytearray((state / "flash").read_bytes())
@@ -175,10 +188,10 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
     offset = (mapping.table - 128) * 4
     cpu = RAM + offset
 
-    def setword(at, value):
+    def setword(at: int, value: int) -> None:
         struct.pack_into("<I", ram, offset + at, value)
 
-    def put(at, value, count=5):
+    def put(at: int, value: int, count: int = 5) -> None:
         for n in range(count):
             pos = at + n
             physical = mapping.physical(pos)
@@ -237,35 +250,37 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
     uc.reg_write(UC_ARM_REG_R5, struct.unpack_from("<I", flash, 0x296F8)[0])
     uc.reg_write(UC_ARM_REG_R7, DUP_TRACE[0] if args.duplicate_entry else TRACE[0])
 
-    def word(at):
+    def word(at: int) -> int:
         return int.from_bytes(uc.mem_read(cpu + at, 4), "little")
 
-    def reg(index):
+    def reg(index: int) -> int:
         at = {0: 0x90C, 2: 0x91C, 11: 0x954, 12: 0x958}[index]
         return int.from_bytes(uc.mem_read(cpu + at, 4 if index >= 11 else 8), "little")
 
-    @Read
-    def read(_, at, value):
+    def read_impl(_: object, at: int, value: c._Pointer[c.c_uint8]) -> int:
         physical = mapping.physical(at)
         value[0] = uc.mem_read(physical, 1)[0] >> (4 * (at & 1)) & 15
         return 1
 
+    read = Read(read_impl)
+
     reader = Reader(read, None)
-    trace = []
-    pending = {}
-    scalar = []
-    checked = []
+    trace: list[int] = []
+    pending: dict[int, int] = {}
+    scalar: list[int] = []
+    checked: list[int] = []
     entry_edges = []
     identity_dependencies = []
 
-    def check_entry(address, dispatch, schema):
+    def check_entry(address: int, dispatch: int, schema: int) -> None:
         edges = []
 
-        @Visit
-        def visit(_, pointer):
+        def visit_impl(_: object, pointer: Any) -> int:
             e = pointer.contents
             edges.append((e.kind, e.field, e.target, e.extent, e.auxiliary))
             return 0
+
+        visit = Visit(visit_impl)
 
         descriptor = Descriptor(dispatch, schema)
         limit = 6 if schema == 0 else 10
@@ -275,10 +290,11 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
             identity = Identity(dispatch, len(raw), storage)
             dependencies = []
 
-            @Dependency
-            def dependency(_, at, value):
+            def dependency_impl(_: object, at: int, value: int) -> int:
                 dependencies.append((at, value))
                 return 0
+
+            dependency = Dependency(dependency_impl)
 
             result = lib.hpclang_rpl_dispatch_reference_visit_identified(
                 c.byref(reader),
@@ -318,7 +334,7 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
         assert edges == expected
         entry_edges.extend(edges)
 
-    def check_prefix():
+    def check_prefix() -> None:
         assert word(0x954) == D0 and word(0x958) == result_slot and word(0x95C) == p, (
             "address restoration"
         )
@@ -340,7 +356,7 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
                 physical = mapping.physical(at + n)
                 assert uc.mem_read(physical, 1) == ram[physical - RAM : physical - RAM + 1]
 
-    def hook(_, at, size, user):
+    def hook(_: object, at: int, size: int, user: object) -> None:
         if at != 0x28898:
             return
         pc = uc.reg_read(UC_ARM_REG_R7)
@@ -381,34 +397,36 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
             uc.emu_stop()
             return
         if pc in (0x351CC, 0x351D5, 0x351DD):
-            value = Exchange()
+            exchange = Exchange()
             result = lib.hpclang_rpl_code_exchange_inspect(
-                c.byref(reader), pc, 3, p, c.byref(value)
+                c.byref(reader), pc, 3, p, c.byref(exchange)
             )
             if fault == "first-exchange" and pc == 0x351CC:
                 return
             assert result == 0
-            mask = ((1 << (4 * value.nibbles)) - 1) << (4 * value.first)
-            left, right = reg(value.left), reg(value.right)
-            pending[value.left] = (left & ~mask) | (right & mask)
-            pending[value.right] = (right & ~mask) | (left & mask)
+            mask = ((1 << (4 * exchange.nibbles)) - 1) << (4 * exchange.first)
+            left, right = reg(exchange.left), reg(exchange.right)
+            pending[exchange.left] = (left & ~mask) | (right & mask)
+            pending[exchange.right] = (right & ~mask) | (left & mask)
             checked.append(pc)
         if pc == 0x351E3:
-            value = Assignment()
+            assignment = Assignment()
             assert (
-                lib.hpclang_rpl_code_assignment_inspect(c.byref(reader), pc, 3, p, c.byref(value))
+                lib.hpclang_rpl_code_assignment_inspect(
+                    c.byref(reader), pc, 3, p, c.byref(assignment)
+                )
                 == 0
             )
-            mask = (1 << (4 * value.nibbles)) - 1
-            pending[value.destination] = (
-                reg(value.destination) & ~(mask << (4 * value.destination_first))
+            mask = (1 << (4 * assignment.nibbles)) - 1
+            pending[assignment.destination] = (
+                reg(assignment.destination) & ~(mask << (4 * assignment.destination_first))
             ) | (
-                ((reg(value.source) >> (4 * value.source_first)) & mask)
-                << (4 * value.destination_first)
+                ((reg(assignment.source) >> (4 * assignment.source_first)) & mask)
+                << (4 * assignment.destination_first)
             )
             checked.append(pc)
 
-    def write(_, access, at, size, value, user):
+    def write(_: object, access: int, at: int, size: int, value: int, user: object) -> None:
         assert (
             (cpu <= at and at + size <= cpu + 0xD00)
             or (at >= 0x300000 and at + size <= 0x310000)
@@ -562,7 +580,7 @@ report = {
         for name in ("rpl-code.h", "rpl-reference.h", "rpl-object-span.h")
     },
     "reader_sha256": hashlib.sha256(
-        (root / "tests/e2e/port-recovery/verify.py").read_bytes()
+        (root / "tests/e2e/port-recovery/recovery_verify.py").read_bytes()
     ).hexdigest(),
     "library_sha256": hashlib.sha256((OUT / "code.so").read_bytes()).hexdigest(),
     "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

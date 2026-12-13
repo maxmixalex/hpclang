@@ -3,12 +3,16 @@
 This tests the shipped collector's ABI and output, not the entire stage1/MMU path.
 """
 
+from __future__ import annotations
+
 import importlib
 import struct
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -21,7 +25,7 @@ from unicorn.arm_const import (
 
 
 class ArmStageRoots:
-    def __init__(self, elf):
+    def __init__(self, elf: Path) -> None:
         root = Path(__file__).resolve().parents[3]
         sys.path.insert(0, str(root / "tools"))
         blob, _, segments = importlib.import_module("hpclang-pack").parse_elf32(elf)
@@ -49,9 +53,18 @@ class ArmStageRoots:
         assert len(matches) == 1
         self.entry = matches[0] | 1
 
-    def inspect(self, address, stack, cursor, carry, a, cv, read):
+    def inspect(
+        self,
+        address: int,
+        stack: bytes,
+        cursor: int,
+        carry: int,
+        a: int,
+        cv: int,
+        read: Callable[[int, int], int | None],
+    ) -> list[tuple[str, int]]:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-        pages = set()
+        pages: set[int] = set()
         for segment in self.segments:
             pages.update(
                 range(segment.vaddr & ~4095, (segment.vaddr + segment.memsz + 4095) & ~4095, 4096)
@@ -91,7 +104,7 @@ class ArmStageRoots:
             uc.reg_write(register, value)
         completed = False
 
-        def hook(_, pc, instruction_size, context):
+        def hook(_: object, pc: int, instruction_size: int, context: object) -> None:
             nonlocal completed
             if pc == finish:
                 completed = True

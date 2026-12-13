@@ -13,8 +13,8 @@ from pathlib import Path
 
 from prepare import free_tail
 from publication import reservation_value
+from recovery_verify import home_string, require, require_stock_pc, symbol_offsets
 from reservation import reader
-from verify import home_string, require, require_stock_pc, symbol_offsets
 
 
 def creation_record(binding: bytes | bytearray, name: bytes, slot: int, phase: int) -> bytearray:

@@ -3,17 +3,20 @@
 Controlled RAM instructions and saved CPU state; not a full launcher/Stock gate.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
-import importlib
 import json
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from arm_emulator import Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
@@ -25,7 +28,8 @@ parser.add_argument("--output", type=Path, required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-native_words = importlib.import_module("verify").native_words
+from recovery_verify import native_words
+
 source = root / "platform/armtoolbox/stage-stack.c"
 args.output.mkdir(parents=True, exist_ok=True)
 report = args.output / "incoming-carry.json"
@@ -69,7 +73,7 @@ ram = (args.state / "sram").read_bytes()
 assert len(flash) == 0x200000 and len(ram) == 0x80000
 mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
-rows = []
+rows: list[dict[str, Any]] = []
 
 
 def verify_branch(cursor: int, carry: int, condition: int, displacement: int) -> None:
@@ -80,7 +84,7 @@ def verify_branch(cursor: int, carry: int, condition: int, displacement: int) ->
     uc.mem_write(0x08000000, ram)
     uc.mem_map(0x300000, 0x10000)
 
-    def put(at, value, width):
+    def put(at: int, value: int, width: int) -> None:
         for i in range(width):
             p = mapping.physical(at + i)
             shift = 4 * ((at + i) & 1)
@@ -90,8 +94,7 @@ def verify_branch(cursor: int, carry: int, condition: int, displacement: int) ->
                 bytes([(old & ~(15 << shift)) | (((value >> (4 * i)) & 15) << shift)]),
             )
 
-    @Read
-    def read(_, at, width, value):
+    def read_impl(_: object, at: int, width: int, value: c._Pointer[c.c_uint32]) -> int:
         if at < 0x80000 or at + width > 0x100000:
             return 0
         value[0] = sum(
@@ -99,6 +102,8 @@ def verify_branch(cursor: int, carry: int, condition: int, displacement: int) ->
             for i in range(width)
         )
         return 1
+
+    read = Read(read_impl)
 
     put(0x88000, 0xFFFFF, 5)
     put(0x89000, 0xFFFFF, 5)
@@ -124,7 +129,7 @@ def verify_branch(cursor: int, carry: int, condition: int, displacement: int) ->
         assert c.addressof(roots[0].contents) == c.addressof(stack) + 4 * ((cursor - 1) & 7)
     trace = []
 
-    def hook(_, at, size, userdata):
+    def hook(_: object, at: int, size: int, userdata: object) -> None:
         if at == 0x28898:
             pc = uc.reg_read(UC_ARM_REG_R7)
             trace.append(pc)

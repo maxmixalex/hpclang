@@ -18,14 +18,14 @@ from typing import cast
 import notebook_ui
 from installation import installed_baseline, verify_user_startup
 from prepare import clear_ram_images, free_tail
-from reservation import packager, reader
-from verify import (
+from recovery_verify import (
     home_string,
     require,
     require_stock_pc,
     verify_rebuilt_catalog,
     verify_zero_real_array,
 )
+from reservation import packager, reader
 
 BANK = 0x20000
 SECTOR = 4096

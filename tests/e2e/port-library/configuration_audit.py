@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-from verify import home_object, home_string, native_words, require_stock_pc
+from recovery_verify import home_object, home_string, native_words, require_stock_pc
 
 
 def snapshot(path: Path) -> dict[str, Any]:

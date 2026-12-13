@@ -1,27 +1,30 @@
 """Build controlled Saturn branch programs, with repaired/unrepaired pairs."""
 
+from __future__ import annotations
+
 import argparse
 from pathlib import Path
+from typing import Any
 
 PASS = 0xC173A
 FAIL = 0xFA173
 RETURN = 0xA173C
 
 
-def word(value, width=5):
+def word(value: int, width: int = 5) -> str:
     return "".join(format((value >> (4 * i)) & 15, "x") for i in range(width))
 
 
-def load_marker(value):
+def load_marker(value: int) -> str:
     # LC starts at P. Reset P after tests which deliberately change it.
     return "2034" + word(value)
 
 
-def jump(address, target):
+def jump(address: int, target: int) -> str:
     return "6" + word(target - address - 1, 3)
 
 
-def build_cases():
+def build_cases() -> tuple[str, list[dict[str, Any]]]:
     # Stock 2.15 SAVE/GETPTR and ordinary Saturn instructions. SAVE retains
     # the caller's RPL pointers; the epilogue writes the top HEXSTR via A/D0
     # without changing C, restores the pointers, and resumes the runstream.
@@ -180,7 +183,7 @@ def build_cases():
     return "".join(objects), cases
 
 
-def package(launcher):
+def package(launcher: bytes) -> tuple[bytes, list[dict[str, Any]]]:
     if launcher[:8] != b"HPHP49-C":
         raise ValueError("Expected wrapped HP49/50 launcher")
     encoded = "".join(format(v & 15, "x") + format(v >> 4, "x") for v in launcher[8:])
@@ -198,7 +201,7 @@ def package(launcher):
     ), cases
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("header", type=Path)
     args = parser.parse_args()
