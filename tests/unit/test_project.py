@@ -89,10 +89,21 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(
                 run.call_args_list,
                 [
-                    call("ruff", "check", "--", "worker.py"),
+                    call("ruff", "check", "--no-cache", "--", "worker.py"),
                     call("shellcheck", "-S", "warning", "--", "run.sh"),
                 ],
             )
+
+    def test_docs_alone_checks_python_snippets_before_rendering(self) -> None:
+        with (
+            patch.object(PROJECT, "sources", return_value=["example.md", "worker.py", "main.c"]),
+            patch.object(PROJECT, "run") as run,
+        ):
+            self.assertEqual(PROJECT.main(["docs"]), 0)
+            self.assertEqual(
+                run.call_args_list[0], call("ruff", "format", "--check", "--", "example.md")
+            )
+            self.assertIn(call("zensical", "build", "--clean", "--strict"), run.call_args_list)
 
     def test_batches_preserve_order_and_limit_command_length(self) -> None:
         names = [f"path with space/{i:05}.c" for i in range(1600)]

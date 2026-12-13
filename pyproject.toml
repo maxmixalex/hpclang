@@ -47,7 +47,6 @@ e2e-matrix = { cmd = "python tools/project.py e2e-matrix", help = "List or build
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-output-format = "grouped"
 extend-exclude = [".cache", "build", "dist", "research", "runtime/fonts/generated", "site", "third_party"]
 
 [tool.ruff.lint]

@@ -93,7 +93,8 @@ def format_files(files: Sequence[str], *, check: bool, native: bool, python: boo
 
 def lint(files: Sequence[str]) -> None:
     for group in batches(p for p in files if p.endswith(".py")):
-        run("ruff", "check", "--", *group)
+        # Package moves can change Ruff's import groups without changing the importer.
+        run("ruff", "check", "--no-cache", "--", *group)
     for group in batches(p for p in files if p.endswith(".sh")):
         run("shellcheck", "-S", "warning", "--", *group)
 
@@ -363,6 +364,8 @@ def dispatch(args: argparse.Namespace) -> None:
     elif task == "type-check":
         type_check(sources())
     elif task == "docs":
+        markdown = [name for name in sources() if name.endswith(".md")]
+        format_files(markdown, check=True, native=False, python=True)
         docs()
     elif task == "fonts":
         # Keep the font maintenance modules optional for SDK-only tasks.

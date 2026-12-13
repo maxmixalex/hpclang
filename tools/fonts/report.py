@@ -10,8 +10,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from fonts import hpclang_font as hf
 from PIL import Image
+
+from fonts import hpclang_font as hf
 
 LOCALE_LABELS = {
     "latin": "拉丁文字环境",
