@@ -43,7 +43,7 @@ if(NOT HPCLANG_E2E_SOUND_EXIT STREQUAL "blocking")
         message(FATAL_ERROR "Invalid HPCLANG_E2E_SOUND_EXIT")
     endif()
     target_sources(hpclang_system_services_e2e PRIVATE sound-exit.c)
-    target_compile_definitions(hpclang_system_services_e2e PRIVATE
+    set_property(SOURCE main.c sound-exit.c APPEND PROPERTY COMPILE_DEFINITIONS
         HPCLANG_E2E_ASYNC_EXIT=${HPCLANG_E2E_SOUND_EXIT})
     target_link_options(hpclang_system_services_e2e PRIVATE -Wl,--wrap=hpclang_sound_restore)
 endif()

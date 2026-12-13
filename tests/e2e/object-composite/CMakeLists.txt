@@ -23,11 +23,11 @@ if(NOT HPCLANG_E2E_FAMILY MATCHES "^(all|hp39|hp48|hp4950)$")
 endif()
 if(HPCLANG_E2E_FAMILY MATCHES "^(all|hp39)$")
     target_sources(hpclang_object_composite_e2e PRIVATE hp39.c)
-    target_compile_definitions(hpclang_object_composite_e2e PRIVATE HPCLANG_E2E_HP39=1)
+    set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS HPCLANG_E2E_HP39=1)
 endif()
 if(NOT HPCLANG_E2E_FAMILY STREQUAL "hp39")
     target_sources(hpclang_object_composite_e2e PRIVATE classic.c historical.c)
-    target_compile_definitions(hpclang_object_composite_e2e PRIVATE HPCLANG_E2E_CLASSIC=1)
+    set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS HPCLANG_E2E_CLASSIC=1)
 endif()
 
 target_include_directories(

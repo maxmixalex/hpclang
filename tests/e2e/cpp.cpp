@@ -23,11 +23,13 @@ extern "C" unsigned hpclang_e2e_storage_cpp() {
     return 1;
   auto* original = input.get();
   hpclang::owned_stream moved{std::move(input)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) A moved-from stream must accept a new file.
   input.reset(std::fopen("HPCLANG.TST", "rb"));
   if (!input)
     return 2;
   errno = EDOM;
   input = std::move(moved);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (moved || input.get() != original || errno != EDOM)
     return 3;
   const char expected[] = "HPCLANG-STORAGE\n";

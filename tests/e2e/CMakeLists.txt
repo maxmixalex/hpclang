@@ -36,10 +36,10 @@ hpclang_target_font(hpclang_e2e
     FALLBACK NONE)
 
 if(HPCLANG_E2E_WAIT_FOR_ENTER)
-    target_compile_definitions(hpclang_e2e PRIVATE HPCLANG_E2E_WAIT_FOR_ENTER=1)
+    set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS HPCLANG_E2E_WAIT_FOR_ENTER=1)
 endif()
 if(HPCLANG_E2E_KEYBOARD)
-    target_compile_definitions(hpclang_e2e PRIVATE HPCLANG_E2E_KEYBOARD=1)
+    set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS HPCLANG_E2E_KEYBOARD=1)
     target_sources(hpclang_e2e PRIVATE phase.c)
     target_link_options(hpclang_e2e PRIVATE
         -Wl,--wrap=hpclang_keyboard_read
@@ -47,7 +47,7 @@ if(HPCLANG_E2E_KEYBOARD)
         -Wl,--wrap=hpclang_keyboard_event_poll)
 endif()
 if(HPCLANG_E2E_STORAGE)
-    target_compile_definitions(hpclang_e2e PRIVATE HPCLANG_E2E_STORAGE=1)
+    set_property(SOURCE main.c cpp.cpp APPEND PROPERTY COMPILE_DEFINITIONS HPCLANG_E2E_STORAGE=1)
     target_sources(hpclang_e2e PRIVATE historical-files.c)
 endif()
 

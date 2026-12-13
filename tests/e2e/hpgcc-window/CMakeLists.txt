@@ -13,7 +13,7 @@ add_executable(hpclang_hpgcc_window_e2e
     ${HPCLANG_RUNTIME_SOFTFLOAT} ${HPCLANG_LIBC} main.c)
 target_include_directories(hpclang_hpgcc_window_e2e PRIVATE "${HPCLANG_ROOT}/include")
 target_compile_features(hpclang_hpgcc_window_e2e PRIVATE c_std_11)
-target_compile_definitions(hpclang_hpgcc_window_e2e PRIVATE
+set_property(SOURCE main.c APPEND PROPERTY COMPILE_DEFINITIONS
     HPCLANG_WINDOW_GROUP=${HPCLANG_WINDOW_GROUP})
 target_compile_options(hpclang_hpgcc_window_e2e PRIVATE
     -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables
