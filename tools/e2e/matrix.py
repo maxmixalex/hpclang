@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from e2e.build import E2E, OBJECTS, ROOT, build
-from e2e.runtime_plan import plan
+from e2e.runtime_plan import load_plan
 from e2e.target_matrix import targets
 
 
@@ -177,9 +177,7 @@ def load_matrix(group: str) -> Matrix:
         return object_matrix(json.loads((E2E / "object-suites.json").read_text()), profiles)
     if group != "runtime":
         raise ValueError(f"Unknown E2E matrix {group!r}")
-    suites = json.loads((E2E / "runtime-suites.json").read_text())
-    devices = [json.loads(path.read_text()) for path in sorted(profiles.glob("*.json"))]
-    planned = plan(suites, devices)
+    planned = load_plan()
     return Matrix(
         [Payload(**item) for item in planned["builds"]],
         {context: planned[context] for context in ("direct", "stock")},

@@ -43,6 +43,7 @@ sdk = { cmd = "python tools/project.py sdk", help = "Install a relocatable sourc
 package = { cmd = "python tools/project.py package", help = "Build and test the SDK archive before publishing it locally" }
 e2e = { cmd = "python tools/project.py e2e", help = "Build an emulator test application" }
 recovery-build = { cmd = "python tools/project.py recovery-build", help = "Build all four independent Port 2 recovery test configurations" }
+e2e-direct = { cmd = "python tools/project.py e2e-direct", help = "Run a built Direct suite on one calculator family or model and verify the result" }
 e2e-matrix = { cmd = "python tools/project.py e2e-matrix", help = "List or build the runtime and object test matrices" }
 
 [tool.ruff]

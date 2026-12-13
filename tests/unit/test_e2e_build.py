@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from e2e import build
+from e2e import build, direct
 from e2e import matrix as suite_matrix
 from e2e.matrix import load_matrix, object_matrix
 from e2e.target_matrix import targets
@@ -82,6 +82,57 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(targets(root, "build"), [{"family": "demo", "target": "manual"}])
             with self.assertRaises(ValueError):
                 targets(root, "direct")
+
+
+class DirectTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory(prefix="direct with spaces ")
+        self.addCleanup(temp.cleanup)
+        self.app = Path(temp.name)
+        (self.app / "launchers").mkdir()
+        (self.app / "launchers/hp50g.bin").write_bytes(b"launcher")
+        (self.app / "e2e.result-address").write_text("0x01230008")
+
+    def test_ui_records_and_checks_the_stack_for_the_selected_target(self) -> None:
+        with patch("subprocess.run") as run:
+            direct.run("ui", "hp4950", "hp50g", self.app)
+        harness, verify = run.call_args_list
+        self.assertEqual(harness.args[0][-3:], ["direct", "hp4950", self.app.resolve()])
+        self.assertIn("--", harness.args[0])
+        self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_TARGET"], "hp50g")
+        self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_REQUIRE_KEYBOARD"], "0")
+        self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_CAPTURE_STACK_POINTER"], "1")
+        self.assertEqual(
+            verify.args[0][1:], ["tests/e2e/ui/verify.py", "direct", "hp4950", "--stack-pointer"]
+        )
+        for command in (harness, verify):
+            self.assertTrue(command.kwargs["check"])
+            self.assertEqual(command.kwargs["cwd"], ROOT)
+
+    def test_runtime_clears_inherited_model_and_checks_keyboard(self) -> None:
+        (self.app / "launchers/hp49gplus.bin").touch()
+        with (
+            patch.dict("os.environ", {"HPCLANG_E2E_TARGET": "hp39gs"}),
+            patch("subprocess.run") as run,
+        ):
+            direct.run("runtime", "hp4950", "", self.app)
+            run.assert_called_once()
+            environment = run.call_args.kwargs["env"]
+        self.assertEqual(environment["HPCLANG_E2E_TARGET"], "")
+        self.assertEqual(environment["HPCLANG_E2E_REQUIRE_KEYBOARD"], "1")
+        self.assertEqual(environment["HPCLANG_E2E_CAPTURE_STACK_POINTER"], "0")
+
+    def test_bad_selection_or_missing_launchers_fail_before_emulation(self) -> None:
+        with patch("subprocess.run") as run:
+            for suite, model in [
+                ("notebook", "hp50g"),
+                ("unknown", "hp50g"),
+                ("ui", "hp40gs"),
+                ("ui", ""),
+            ]:
+                with self.subTest(suite=suite, model=model), self.assertRaises(ValueError):
+                    direct.run(suite, "hp4950", model, self.app)
+            run.assert_not_called()
 
 
 class OutputTests(unittest.TestCase):

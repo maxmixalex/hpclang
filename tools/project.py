@@ -307,6 +307,15 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             command.add_argument(
                 "-j", "--jobs", type=int, default=2, help="parallel jobs (default: %(default)s)"
             )
+        if name == "e2e-direct":
+            command.add_argument("suite", help="Direct suite in tests/e2e/runtime-suites.json")
+            command.add_argument("--family", required=True, choices=("hp39", "hp48", "hp4950"))
+            command.add_argument(
+                "--model", default="", help="limit execution to a model in the family"
+            )
+            command.add_argument(
+                "--input", type=Path, help="application directory (default: build/e2e-SUITE)"
+            )
         if name == "e2e-matrix":
             command.add_argument("group", choices=("runtime", "objects"))
             actions = command.add_mutually_exclusive_group()
@@ -398,6 +407,10 @@ def dispatch(args: argparse.Namespace) -> None:
         run(sys.executable, "tests/sdk/check.py", *options)
     elif task == "recovery-build":
         recovery.build(toolchain(), args.jobs, args.slot)
+    elif task == "e2e-direct":
+        from e2e import direct
+
+        direct.run(args.suite, args.family, args.model, args.input)
     elif task == "e2e-matrix":
         from e2e.matrix import load_matrix
 

@@ -58,6 +58,21 @@ poetry run poe e2e-matrix objects --build
 poetry run poe e2e-matrix objects --stock-assets --suite object-mutation
 ```
 
+With the portable x50ng bundle under `build/x50ng/dist`, run a Direct
+suite from the [runtime registry](e2e/runtime-suites.json). Run one family
+or select an individual calculator. The harness can download missing
+firmware and replaces the selected models' state and screenshots under
+`build/`. Save any state you need before starting it.
+
+```sh
+poetry run poe e2e runtime
+poetry run poe e2e-direct runtime --family hp39 --model hp39gs
+```
+
+Pass `--input build/e2e/runtime` to run a matrix build. The command uses
+the same keyboard and suite-specific checks as CI. For Stock and the
+specialized suites, see [running calculator tests](../docs/development/e2e.md).
+
 Keep `build/assets/` for generated transfer files. A Stock asset build
 replaces the selected suite's files.
 

@@ -25,6 +25,26 @@ suite registries determine which builds are shared. CI uses the same Python
 tasks to generate its job lists. Keep custom output directories dedicated
 to one build. A failed rebuild restores the previous application.
 
+## Run a Direct test
+
+Use the portable x50ng bundle in `build/x50ng/dist`. The harness uses
+the firmware listed in the [fixture guide](fixtures.md) and can download
+missing images. It replaces state and screenshots under `build/` for
+the selected calculators. Keep any saved experiments elsewhere.
+
+```sh
+poetry run poe e2e-direct runtime --family hp39 --model hp39gs
+poetry run poe e2e ui --family hp4950
+poetry run poe e2e-direct ui --family hp4950
+```
+
+The first command uses the universal build from the previous section.
+The runner reads the same registry as CI, checks that each selected launcher
+exists and runs the suite verifier after emulator success. Runtime exercises
+the keyboard and UI records stack usage. Use `--input build/e2e/ui` for
+a matrix build or supply the directory you passed to `e2e --output`.
+Stock-only suites require the original-OS procedure.
+
 The [target profiles](#target-profiles), [sequence files](#sequence-files)
 and [CI stages](#ci-build-stages) describe execution. The separate
 [native launcher tests](relocation-tests.md) cover original-OS call roots

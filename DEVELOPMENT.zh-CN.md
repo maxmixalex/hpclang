@@ -55,6 +55,7 @@ poetry run poe check
 | `sdk` | 默认安装源码 SDK 到 `build/installed`，可用 `--prefix 路径` 指定位置。 |
 | `package` | 两次构建并比对结果，验证外部应用后生成 `dist/hpclang-sdk.zip`。 |
 | `e2e runtime` | 为模拟器交叉编译运行库测试程序。 |
+| `e2e-direct runtime --family hp39` | 用 x50ng 执行上一步编译的程序。加 `--model hp39gs` 可只测一款机型。 |
 | `e2e-matrix runtime`、`e2e-matrix objects` | 查看 CI 任务清单。用 `--build` 编译应用，用 `--stock-assets` 准备原厂系统的传输文件。 |
 | `recovery-build` | 编译 Core 工作流使用的四种独立 Port 2 恢复测试程序。 |
 | `fonts check` | 在临时目录重新生成字库，核对仓库里的文件并逐个检查字形，详见[字体指南](runtime/fonts/README.md)。 |

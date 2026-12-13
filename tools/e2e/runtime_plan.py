@@ -101,13 +101,17 @@ def plan(
     return result
 
 
-def main() -> None:
+def load_plan() -> dict[str, list[dict[str, Any]]]:
     root = Path(__file__).resolve().parents[2]
     suites = json.loads((root / "tests/e2e/runtime-suites.json").read_text())
     profiles = [
         json.loads(path.read_text()) for path in sorted((root / "tests/e2e/targets").glob("*.json"))
     ]
-    print(json.dumps(plan(suites, profiles)))
+    return plan(suites, profiles)
+
+
+def main() -> None:
+    print(json.dumps(load_plan()))
 
 
 if __name__ == "__main__":

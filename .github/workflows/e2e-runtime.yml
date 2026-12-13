@@ -36,6 +36,7 @@ on:
       - "tools/project.py"
       - "pyproject.toml"
       - "tools/e2e/build.py"
+      - "tools/e2e/direct.py"
       - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/ci/install-packages.sh"
@@ -94,6 +95,7 @@ on:
       - "tools/project.py"
       - "pyproject.toml"
       - "tools/e2e/build.py"
+      - "tools/e2e/direct.py"
       - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/ci/install-packages.sh"
@@ -240,8 +242,6 @@ jobs:
       SUITE: ${{ matrix.suite.mode }}
       APPLICATION: ${{ matrix.suite.artifact }}
       HPCLANG_E2E_TARGET: ${{ matrix.model.target }}
-      HPCLANG_E2E_REQUIRE_KEYBOARD: ${{ matrix.suite.keyboard && '1' || '0' }}
-      HPCLANG_E2E_CAPTURE_STACK_POINTER: ${{ matrix.suite.mode == 'ui' && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -265,22 +265,10 @@ jobs:
           mkdir -p build/x50ng
           tar -xzf build/x50ng-universal.tar.gz -C build/x50ng
 
-      - name: Prepare platform runtime
-        run: bash tests/e2e/harness/setup-runtime.sh direct "$FAMILY"
-
-      - name: Execute Direct family
-        run: bash tests/e2e/harness/run-family.sh direct "$FAMILY" "build/e2e/$APPLICATION"
-
-      - name: Verify suite-specific evidence
-        if: matrix.suite.verifier != ''
-        env:
-          VERIFIER: ${{ matrix.suite.verifier }}
+      - name: Execute Direct family and verify suite evidence
         run: |
-          args=(direct "$FAMILY")
-          if [[ "$SUITE" == ui ]]; then
-            args+=(--stack-pointer)
-          fi
-          python3 "$VERIFIER" "${args[@]}"
+          python3 tools/project.py e2e-direct "$SUITE" --family "$FAMILY" \
+            --model "$HPCLANG_E2E_TARGET" --input "build/e2e/$APPLICATION"
 
       - name: Generate suite LCD evidence
         if: always()
