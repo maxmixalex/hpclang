@@ -67,8 +67,12 @@ static int backup_cycle(struct notebook* note, unsigned phase, unsigned index) {
     if (notebook_update(note, &reload) || strcmp(note->text, "Second saved note"))
       return -1;
   }
-  if (index)
-    strcpy(note->text, phase ? second : first);
+  if (index) {
+    const char* draft = phase ? second : first;
+    if (strlen(draft) >= sizeof note->text)
+      return -1;
+    memcpy(note->text, draft, strlen(draft) + 1);
+  }
   struct hpclang_ui_event backup = {.kind = HPCLANG_UI_ACTIVATE, .action = {BACKUP, index}};
   if (notebook_update(note, &backup) || strcmp(note->status, "Backup saved"))
     return -1;

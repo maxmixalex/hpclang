@@ -138,9 +138,11 @@ void notebook_init(struct notebook* note) {
 int notebook_update(struct notebook* note, const struct hpclang_ui_event* event) {
   switch (event->action.type) {
   case EDIT:
-    if (event->kind == HPCLANG_UI_CHANGE && event->text &&
-        strlen(event->text) < sizeof(note->text)) {
-      strcpy(note->text, event->text);
+    if (event->kind == HPCLANG_UI_CHANGE && event->text) {
+      size_t length = strlen(event->text);
+      if (length >= sizeof(note->text))
+        break;
+      memmove(note->text, event->text, length + 1);
       strcpy(note->status, "Unsaved");
     }
     break;

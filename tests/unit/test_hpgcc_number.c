@@ -17,7 +17,7 @@ char* hpclang_hpgcc_gets(char* buffer, size_t capacity) {
   if (!input)
     return NULL;
   assert(strlen(input) < capacity);
-  strcpy(buffer, input);
+  memcpy(buffer, input, strlen(input) + 1);
   return buffer;
 }
 

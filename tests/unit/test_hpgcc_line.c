@@ -83,7 +83,7 @@ int main(void) {
   start("");
   end_result = 256;
   assert(!hpclang_hpgcc_read_line(text, 3, &io) && errno == EIO);
-  strcpy(text, "OK");
+  memcpy(text, "OK", sizeof "OK");
   assert(!hpclang_hpgcc_read_line(text, 0, &io) && errno == EINVAL && !strcmp(text, "OK"));
   assert(!hpclang_hpgcc_read_line(text, 3, NULL) && !strcmp(text, "OK"));
   assert(!hpclang_hpgcc_read_line(NULL, 3, &io));

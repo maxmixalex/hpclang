@@ -23,6 +23,7 @@ unsigned hpclang_e2e_power_test(void) {
       hpclang_power_cpu_frequency_hz(&original_hz) || !original_hz ||
       hpclang_power_get_profile() != HPCLANG_POWER_HOST)
     return 1;
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
   if (hpclang_power_set_profile((enum hpclang_power_profile)99) != -1 || errno != EINVAL ||
       hpclang_power_cpu_frequency_hz(NULL) != -1 || errno != EINVAL)
     return 2;

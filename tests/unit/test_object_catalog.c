@@ -122,10 +122,12 @@ int main(void) {
   assert(hpclang_catalog_get(HPCLANG_CATALOG_NOTE, name, 20u, &value) == -1);
   assert(hpclang_catalog_get(HPCLANG_CATALOG_NOTE, NULL, 1u, &value) == -1);
   assert(hpclang_catalog_get(HPCLANG_CATALOG_NOTE, name, 4u, NULL) == -1);
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
   assert(hpclang_catalog_list((enum hpclang_catalog)0, &value) == -1);
   assert(hpclang_catalog_list(HPCLANG_CATALOG_NOTE, NULL) == -1);
-  assert(hpclang_catalog_put(HPCLANG_CATALOG_NOTE, name, 4u, body,
-                             (enum hpclang_object_store_put_mode)9) == -1);
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
+  const enum hpclang_object_store_put_mode invalid_mode = 9;
+  assert(hpclang_catalog_put(HPCLANG_CATALOG_NOTE, name, 4u, body, invalid_mode) == -1);
   assert(writes == before);
   available = 0;
   assert(hpclang_catalog_get(HPCLANG_CATALOG_NOTE, name, 4u, &value) == -1 && errno == ENOSYS);

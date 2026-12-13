@@ -55,6 +55,7 @@ int main(void) {
     assert(hpclang_text_input_event(NULL, &mode, NULL) == -1 && errno == EINVAL);
     assert(!memcmp(&before, &mode, sizeof(mode)));
     uint32_t cp = 42;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
     assert(lookup(model, HPCLANG_KEY_F1, (enum hpclang_text_plane)99, &cp) == -1);
     assert(errno == EINVAL && cp == 42);
     assert(lookup(model, HPCLANG_KEY_UNKNOWN, HPCLANG_TEXT_PLAIN, &cp) == 0);

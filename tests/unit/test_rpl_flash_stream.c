@@ -31,6 +31,7 @@ static void compare(void) {
   assert(memory == streamed);
   if (!memory) {
     assert(target == descriptor.target && phase == descriptor.phase && data == journal + 24);
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Sentinel.
     enum hpclang_rpl_flash_authority_phase old_phase = 99, new_phase = 99;
     int old_result =
         hpclang_rpl_flash_authority_inspect(FIRST, END, AUTHORITY, authority, sizeof authority,

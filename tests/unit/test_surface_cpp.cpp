@@ -15,10 +15,12 @@ int main() {
   a.view().set_pixel(2, 3, 255);
   auto* original = a.get();
   hpclang::owned_surface b{std::move(a)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!a && b.get() == original && b.view().get_pixel(2, 3) == 255);
   hpclang::owned_surface c{4, 4};
   assert(c);
   c = std::move(b);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!b && c.get() == original && c.view().width() == 8);
   auto& alias = c;
   c = std::move(alias);

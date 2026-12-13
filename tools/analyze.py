@@ -7,11 +7,14 @@ import re
 import shlex
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import cache
 from pathlib import Path
+from typing import TypedDict
 
 
-def contract_test_analyzer_args(relative):
+def contract_test_analyzer_args(relative: str) -> list[str]:
     """Keep intentional moved-from contract checks local to their fixtures."""
     if relative in {
         "tests/unit/test_timer_cpp.cpp",
@@ -26,7 +29,9 @@ def contract_test_analyzer_args(relative):
     return []
 
 
-def compile_key(arguments, directory):
+def compile_key(
+    arguments: Sequence[str], directory: Path | str
+) -> tuple[tuple[str, ...], str | None]:
     """Deduplicate only understood invocations; unknown flags retain their cwd."""
     normalized = [arguments[0]]
     contextual = False
@@ -53,17 +58,18 @@ def compile_key(arguments, directory):
         if argument == "-o" and index < len(arguments):
             index += 1
             continue
-        if argument in ("-I", "-isystem", "-iquote", "-include", "-imacros"):
-            if index < len(arguments):
-                operand = Path(arguments[index])
-                normalized.extend((argument, str(operand)))
-                contextual |= not operand.is_absolute()
-                index += 1
-                continue
+        if argument in ("-I", "-isystem", "-iquote", "-include", "-imacros") and index < len(
+            arguments
+        ):
+            operand = Path(arguments[index])
+            normalized.extend((argument, str(operand)))
+            contextual |= not operand.is_absolute()
+            index += 1
+            continue
         if argument.startswith("-I") and len(argument) > 2:
-            operand = argument[2:]
-            normalized.extend(("-I", operand))
-            contextual |= not Path(operand).is_absolute()
+            include_dir = argument[2:]
+            normalized.extend(("-I", include_dir))
+            contextual |= not Path(include_dir).is_absolute()
             continue
         normalized.append(argument)
         if argument in independent or re.fullmatch(
@@ -77,7 +83,7 @@ def compile_key(arguments, directory):
     return tuple(normalized), str(directory) if contextual else None
 
 
-def owned_sources(root):
+def owned_sources(root: Path) -> set[str]:
     """Include new authored files before staging; retain Git's ignore boundaries."""
     return set(
         subprocess.check_output(
@@ -88,17 +94,70 @@ def owned_sources(root):
     ) - {""}
 
 
+class CompileEntry(TypedDict):
+    directory: str
+    file: str
+    arguments: list[str]
+
+
+@cache
+def system_includes(compiler: str, flags: tuple[str, ...], language: str) -> list[str]:
+    """Let the selected ATfE driver resolve the matching C/C++ multilib."""
+    result = subprocess.run(
+        [compiler, *flags, "-E", "-x", language, "-v", "-"],
+        input="",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    listing = result.stderr.partition("#include <...> search starts here:")[2]
+    body, footer, _ = listing.partition("End of search list.")
+    paths = [line.strip() for line in body.splitlines() if line.strip()]
+    if not footer or not paths or not all(Path(path).is_dir() for path in paths):
+        raise RuntimeError(f"Could not read {language} include paths from {compiler}")
+    # The standalone clang-tidy driver has no ATfE multilib configuration.
+    # Explicit paths prevent it from falling back to headers for the host.
+    return ["-nostdinc", *(flag for path in paths for flag in ("-isystem", path))]
+
+
+def tidy_includes(arguments: list[str], suffix: str) -> list[str]:
+    flags = tuple(
+        arg
+        for arg in arguments
+        if arg in ("-marm", "-mthumb")
+        or arg.startswith(
+            (
+                "--target=",
+                "--sysroot=",
+                "-march=",
+                "-mabi=",
+                "-mfpu=",
+                "-mfloat-abi=",
+                "-mcpu=",
+                "-stdlib=",
+            )
+        )
+    )
+    return system_includes(arguments[0], flags, "c" if suffix == ".c" else "c++")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("clang_check")
+    parser.add_argument("tool", help="clang-check or clang-tidy executable")
+    parser.add_argument(
+        "--tidy", action="store_true", help="apply the repository .clang-tidy rules"
+    )
+    parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--host-build", action="append", default=[], type=Path)
     parser.add_argument("--arm-build", action="append", default=[], type=Path)
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     if not args.host_build and not args.arm_build:
         parser.error("at least one host or ARM build is required")
     root = Path(__file__).resolve().parent.parent
     owned = owned_sources(root)
-    entries = {}
+    entries: dict[tuple[str, tuple[tuple[str, ...], str | None]], CompileEntry] = {}
     configurations = 0
     for build, embedded in [(p, False) for p in args.host_build] + [
         (p, True) for p in args.arm_build
@@ -130,6 +189,11 @@ def main() -> int:
                 continue
             sources.add(source)
             arguments = entry.get("arguments") or shlex.split(entry["command"])
+            if embedded and args.tidy:
+                # libTooling infers a multilib file from argv[0]. Only the real
+                # ATfE driver can parse it, so give tidy its own driver name.
+                driver = "clang" if source.suffix == ".c" else "clang++"
+                arguments = [driver, *arguments[1:], *tidy_includes(arguments, source.suffix)]
             if host_target:
                 arguments = [*arguments, f"--target={host_target}"]
             directory = Path(entry["directory"]).resolve()
@@ -154,33 +218,37 @@ def main() -> int:
         database = Path(temporary)
         (database / "compile_commands.json").write_text(json.dumps(list(entries.values())))
         tasks = []
-        for source in sorted({entry["file"] for entry in entries.values()}):
+        for filename in sorted({entry["file"] for entry in entries.values()}):
             command = [
-                args.clang_check,
-                "--analyze",
+                args.tool,
+                "--quiet" if args.tidy else "--analyze",
                 "-p",
                 str(database),
-                str(source),
-                "--extra-arg=-Xanalyzer",
-                "--extra-arg=-analyzer-werror",
+                filename,
             ]
+            if args.tidy:
+                if contract_test_analyzer_args(Path(filename).relative_to(root).as_posix()):
+                    command.append("--checks=-clang-analyzer-cplusplus.Move")
+                tasks.append(command)
+                continue
+            command += ["--extra-arg=-Xanalyzer", "--extra-arg=-analyzer-werror"]
             # Runtime ROM/MMIO code is also compiled by host unit-test targets.
             # Fixed-address access is intentional in this embedded SDK.
             command += [
                 "--extra-arg=-Xanalyzer",
                 "--extra-arg=-analyzer-disable-checker=core.FixedAddressDereference",
             ]
-            command += contract_test_analyzer_args(Path(source).relative_to(root).as_posix())
+            command += contract_test_analyzer_args(Path(filename).relative_to(root).as_posix())
             tasks.append(command)
 
-        def run(command):
+        def run(command: list[str]) -> tuple[int, str]:
             result = subprocess.run(
-                command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+                command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
             )
             return result.returncode, result.stdout
 
         failed = False
-        with ThreadPoolExecutor(max_workers=2) as workers:
+        with ThreadPoolExecutor(max_workers=args.jobs) as workers:
             futures = [workers.submit(run, command) for command in tasks]
             for completed, future in enumerate(as_completed(futures), 1):
                 code, output = future.result()

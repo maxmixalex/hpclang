@@ -38,6 +38,7 @@ static unsigned exercise(hpclang_ui* ui, hpclang_ui_surface* renderer, uint32_t 
     for (uint32_t x = 0; x < width; ++x)
       differences += image.view().get_pixel(x, y) != changed.view().get_pixel(x, y);
   auto moved = std::move(changed);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (!differences || changed || !moved)
     return 0x1909;
   if (hpclang_ui_focus_step(ui, 1) || hpclang_ui_activate(ui, &event) != 1 ||

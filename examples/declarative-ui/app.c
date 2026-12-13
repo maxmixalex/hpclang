@@ -183,11 +183,12 @@ int demo_update(struct demo_app* app, const struct hpclang_ui_event* event) {
     return 1;
   }
   if (event->action.type == DEMO_FILTER && event->kind == HPCLANG_UI_CHANGE) {
-    if (!event->text || strlen(event->text) >= sizeof(m->filter)) {
+    size_t length = event->text ? strlen(event->text) : sizeof(m->filter);
+    if (length >= sizeof(m->filter)) {
       errno = EINVAL;
       return -1;
     }
-    strcpy(m->filter, event->text);
+    memmove(m->filter, event->text, length + 1);
     return 1;
   }
   if (event->action.type == DEMO_TOGGLE && event->kind == HPCLANG_UI_CHANGE) {

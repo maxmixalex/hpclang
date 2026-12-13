@@ -331,6 +331,7 @@ static void test_authority(void) {
   memcpy(saved, authority, sizeof saved);
   for (unsigned status = 0; status < 256; ++status) {
     authority[0] = (uint8_t)status;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Sentinel.
     enum hpclang_rpl_flash_authority_phase phase = 99;
     int result = hpclang_rpl_flash_authority_inspect(FIRST, END, ROOT, authority, sizeof authority,
                                                      JOURNAL, journal, sizeof journal, &phase);
@@ -434,6 +435,7 @@ static void test_creation_claim(void) {
   memcpy(original, record, sizeof record);
   for (unsigned status = 0; status < 256; ++status) {
     record[16] = (uint8_t)status;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Sentinel.
     enum hpclang_rpl_flash_creation_phase phase = 99;
     int result = hpclang_rpl_flash_creation_inspect(FIRST, END, SLOT, record, sizeof record,
                                                     binding, name, 8, &phase);

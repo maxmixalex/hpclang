@@ -36,6 +36,8 @@ static int read_nibble(void* context, uint32_t address, uint8_t* value) {
 
   if (address >= image->used)
     return 0;
+  if (address >= sizeof image->nibbles)
+    return 0;
   *value = image->nibbles[address];
   return 1;
 }

@@ -119,7 +119,8 @@ int hpg_get_height(hpg_t* image) {
 void hpg_draw_text(char* label, int x, int y) {
   (void)x;
   text_y = y;
-  strcpy(last_label, label);
+  assert(strlen(label) < sizeof last_label);
+  memcpy(last_label, label, strlen(label) + 1);
 }
 void hpg_draw_letter(char code, int x, int y) {
   (void)code;

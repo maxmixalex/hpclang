@@ -12,7 +12,7 @@ char* hpclang_hpgcc_gets(char* buffer, size_t capacity) {
     return NULL;
   }
   assert(strlen(input) < capacity);
-  return strcpy(buffer, input);
+  return memcpy(buffer, input, strlen(input) + 1);
 }
 static int scan_args(const char* text, const char* format, ...) {
   va_list args;

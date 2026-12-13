@@ -40,7 +40,7 @@ int notebook_load(char text[NOTEBOOK_CAPACITY]) {
     errno = load_error;
     return -1;
   }
-  strcpy(text, saved);
+  memcpy(text, saved, strlen(saved) + 1);
   return 0;
 }
 int notebook_save(const char* text) {
@@ -48,7 +48,8 @@ int notebook_save(const char* text) {
     errno = save_error;
     return -1;
   }
-  strcpy(saved, text);
+  assert(strlen(text) < sizeof saved);
+  memcpy(saved, text, strlen(text) + 1);
   return 0;
 }
 int notebook_backup_load(unsigned port, char text[NOTEBOOK_CAPACITY]) {

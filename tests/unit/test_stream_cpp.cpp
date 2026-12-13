@@ -13,12 +13,14 @@ int main() {
   int fd = fileno(stream.get());
   auto* original = stream.get();
   hpclang::owned_stream moved{std::move(stream)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!stream && moved.get() == original);
   stream.reset(std::tmpfile());
   assert(stream);
   int replaced_fd = fileno(stream.get());
   errno = ERANGE;
   stream = std::move(moved);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!moved && stream.get() == original && errno == ERANGE);
   assert(fcntl(replaced_fd, F_GETFD) == -1 && errno == EBADF);
   stream.reset(stream.get());

@@ -97,6 +97,7 @@ extern "C" int hpclang_e2e_cpp_test(void) {
     return 9;
   hpclang::owned_object moved{std::move(snapshot)};
   std::int64_t decoded = 0;
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (snapshot || hpclang_object_integer_i64(moved.get(), &decoded) != 0 || decoded != -123456789)
     return 9;
   if (moved.receive([](auto** out) { return hpclang_object_create_string(nullptr, 1, out); }) !=
@@ -150,6 +151,7 @@ extern "C" int hpclang_e2e_cpp_test(void) {
     return 4;
 
   hpclang::owned_surface owner{std::move(image)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (image || !owner)
     return 5;
   auto* owned_raw = owner.get();

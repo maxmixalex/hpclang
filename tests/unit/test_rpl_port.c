@@ -23,6 +23,8 @@ static int read_nibble(void* context, uint32_t address, uint8_t* value) {
   struct image* image = context;
   if (address >= image->count || address == image->fail_at)
     return 0;
+  if (address >= sizeof image->data)
+    return 0;
   *value = image->data[address];
   return 1;
 }

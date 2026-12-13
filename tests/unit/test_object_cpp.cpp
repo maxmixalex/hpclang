@@ -21,6 +21,7 @@ int main() {
   assert(a.receive([](auto** out) { return hpclang_object_create_integer_i64(42, out); }) == 0);
   auto* original = a.get();
   hpclang::owned_object b{std::move(a)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!a && b.get() == original && integer(b) == 42);
   b.reset(b.get());
   assert(integer(b) == 42);
@@ -30,6 +31,7 @@ int main() {
   a.reset();
   assert(a.receive([](auto** out) { return hpclang_object_create_integer_i64(-7, out); }) == 0);
   a = std::move(b);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!b && a.get() == original);
 
   // A real producer failure must preserve the previous owned snapshot.

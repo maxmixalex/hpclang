@@ -319,8 +319,9 @@ static void test_public_mutation_modes(void) {
   put_nibbles(0x806fdu, 0x90005u, 5u);
   put_nibbles(0x80e9bu, (0x90000u - 0x85000u) / 5u, 5u);
   const uint8_t name[] = "VALUE";
-  assert(hpclang_object_store_put(home, name, 5u, character,
-                                  (enum hpclang_object_store_put_mode)3) == -1 &&
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
+  const enum hpclang_object_store_put_mode invalid_mode = 3;
+  assert(hpclang_object_store_put(home, name, 5u, character, invalid_mode) == -1 &&
          errno == EINVAL);
   assert(hpclang_object_store_put(home, name, 5u, character, HPCLANG_OBJECT_STORE_REPLACE_ONLY) ==
              -1 &&

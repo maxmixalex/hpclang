@@ -137,7 +137,7 @@ int hpclang_datetime_read(struct hpclang_datetime* out) {
 int notebook_load(char text[NOTEBOOK_CAPACITY]) {
   if (workflow) {
     ++loads;
-    strcpy(text, saved_note);
+    memcpy(text, saved_note, strlen(saved_note) + 1);
     return 0;
   }
   if (editing) {
@@ -161,7 +161,8 @@ int notebook_save(const char* text) {
       errno = ENOSPC;
       return -1;
     }
-    strcpy(saved_note, text);
+    assert(strlen(text) < sizeof saved_note);
+    memcpy(saved_note, text, strlen(text) + 1);
     return 0;
   }
   (void)text;

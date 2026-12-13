@@ -15,11 +15,13 @@ extern "C" void test_stream_directory_cpp() {
   assert(root);
   auto* original = root.get();
   hpclang::owned_stream_directory moved{std::move(root)};
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!root && moved.get() == original);
   root.reset(hpclang_stream_directory_open("/"));
   assert(root && root.get() != original);
   errno = EDOM;
   root = std::move(moved);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!moved && root.get() == original && errno == EDOM);
   auto& alias = root;
   root = std::move(alias);

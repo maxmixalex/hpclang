@@ -88,7 +88,7 @@ void hpg_set_mode(hpg_t* g, unsigned char mode) {
 void hpg_draw_text(char* text, int x, int y) {
   (void)y;
   assert(draws < 8 && strlen(text) < sizeof(drawn[0]));
-  strcpy(drawn[draws], text);
+  memcpy(drawn[draws], text, strlen(text) + 1);
   drawn_x[draws++] = x;
 }
 void hpg_draw_letter(char letter, int x, int y) {

@@ -1320,6 +1320,7 @@ static void creation_claim_tests(const struct hpclang_rpl_flash_io* io,
     if (scenario == 21)
       memset(flash + claim_slot - FIRST, 255, sizeof claim);
     memcpy(before, flash, sizeof flash);
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Sentinel.
     enum hpclang_rpl_flash_creation_phase phase = 99;
     int result = hpclang_rpl_recovery_installation_creation(io, 1701, catalog, binding, claim_slot,
                                                             name, 8, &phase);
@@ -1333,6 +1334,7 @@ static void creation_claim_tests(const struct hpclang_rpl_flash_io* io,
       assert(result < 0 && phase == 99);
     }
     assert(!memcmp(before, flash, sizeof flash));
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Sentinel.
     phase = 99;
     result = hpclang_rpl_recovery_installation_creation_retired(io, 1701, catalog, binding,
                                                                 claim_slot, name, 8, &phase);

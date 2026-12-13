@@ -11,7 +11,8 @@
 struct entry {
   struct entry* next;
   win_widget_t* child;
-  int row, col, width, height, align_x, align_y;
+  unsigned row, col;
+  int width, height, align_x, align_y;
   double xweight, yweight;
 };
 struct box {
@@ -71,8 +72,8 @@ void win_box_add_with(win_widget_t* widget, win_widget_t* child, int row, int co
       return;
     }
   }
-  *entry =
-      (struct entry){NULL, child, row, col, pwidth, pheight, align_x, align_y, xweight, yweight};
+  *entry = (struct entry){NULL,    child,   (unsigned)row, (unsigned)col, pwidth,
+                          pheight, align_x, align_y,       xweight,       yweight};
   if (box->last)
     box->last->next = entry;
   else

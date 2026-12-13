@@ -153,6 +153,16 @@ static int parse(struct output* out, const char* format, va_list arguments) {
   return out->length;
 }
 
+static int parse_copy(struct output* out, const char* format, va_list arguments) {
+  va_list copy;
+  va_copy(copy, arguments);
+  int result = parse(out, format, copy);
+  // The target's va_copy initializes copy even when parse consumes no arguments.
+  // NOLINTNEXTLINE(clang-analyzer-security.VAList)
+  va_end(copy);
+  return result;
+}
+
 int hpclang_hpgcc_vsnprintf(char* buffer, size_t capacity, const char* format, va_list arguments) {
   if ((!buffer && capacity) || !format) {
     if (buffer && capacity)
@@ -164,10 +174,7 @@ int hpclang_hpgcc_vsnprintf(char* buffer, size_t capacity, const char* format, v
   struct output out = {buffer, capacity, 0, NULL};
   if (capacity)
     buffer[0] = 0;
-  va_list copy;
-  va_copy(copy, arguments);
-  int result = parse(&out, format, copy);
-  va_end(copy);
+  int result = parse_copy(&out, format, arguments);
   if (result >= 0)
     errno = saved_errno;
   return result;
@@ -200,10 +207,7 @@ int hpclang_hpgcc_vfprintf(FILE* stream, const char* format, va_list arguments) 
   }
   int saved_errno = errno;
   struct output out = {NULL, 0, 0, stream};
-  va_list copy;
-  va_copy(copy, arguments);
-  int result = parse(&out, format, copy);
-  va_end(copy);
+  int result = parse_copy(&out, format, arguments);
   if (result >= 0)
     errno = saved_errno;
   return result;

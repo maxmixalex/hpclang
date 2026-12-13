@@ -8,6 +8,7 @@ extern "C" unsigned hpclang_e2e_timer_cpp_test(void) {
   if (original.start(microseconds{1000}))
     return 1;
   auto moved = std::move(original);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (original.armed() || original.poll(count) || count)
     return 2;
   if (moved.start(microseconds{-1}) != -1 || errno != EINVAL || !moved.armed())
@@ -21,6 +22,7 @@ extern "C" unsigned hpclang_e2e_timer_cpp_test(void) {
     return 6;
   moved = std::move(original);
   hpclang::delay(microseconds{3000});
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   if (original.armed() || moved.poll(count) || count < 3 || !moved.armed())
     return 7;
   moved.cancel();

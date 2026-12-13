@@ -25,6 +25,8 @@ static int read_nibble(void* context, uint32_t at, uint8_t* value) {
   }
   if (at >= image->size)
     return 0;
+  if (at >= sizeof image->data)
+    return 0;
   *value = image->data[at];
   return 1;
 }
@@ -2358,7 +2360,7 @@ static void test_backup_overlap(void) {
   uint8_t* packed = NULL;
   uint32_t span = 0;
   assert(!hpclang_rpl_backup_encode(&reader, 0, 15, (const uint8_t*)"B", 1, &packed, &span));
-  assert(span <= sizeof image.data);
+  assert(span > 0 && span <= sizeof image.data);
   image.size = span;
   for (unsigned i = 0; i < span; ++i)
     image.data[i] = (packed[i / 2] >> (4 * (i % 2))) & 15u;

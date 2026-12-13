@@ -53,7 +53,7 @@ int main(void) {
   if (notebook_load(previous)) {
     if (errno != ENOENT)
       goto done;
-    strcpy(note.text, text);
+    memcpy(note.text, text, sizeof text);
     struct hpclang_ui_event save = {.kind = HPCLANG_UI_ACTIVATE, .action = {SAVE, 0}};
     if (notebook_update(&note, &save) || strcmp(note.status, "Saved; exit normally"))
       goto done;

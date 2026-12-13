@@ -1533,6 +1533,7 @@ static void literal_origin_failures(void) {
       literal.destination = HPCLANG_RPL_CODE_CONSTANT;
       break;
     case 1:
+      // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) Invalid input.
       literal.destination = (enum hpclang_rpl_code_register) - 1;
       break;
     case 2:

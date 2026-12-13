@@ -32,6 +32,7 @@ int main() {
   cooperative_timer owner(std::move(source));
   clock_ok = false;
   unsigned before = reads;
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!source.armed() && source.poll(count) == 0 && count == 0 && reads == before);
   count = 99;
   assert(owner.poll(count) == -1 && errno == EIO && count == 99 && owner.armed());
@@ -47,6 +48,7 @@ int main() {
   cooperative_timer destination;
   assert(destination.start(microseconds{0}) == 0);
   destination = std::move(owner);
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(!owner.armed());
   assert(destination.poll(count) == 0 && count == 0); // Old immediate schedule was discarded.
   auto* alias = &destination;
@@ -74,5 +76,6 @@ int main() {
     cooperative_timer cleanup(std::move(destination));
     assert(cleanup.armed());
   }
+  // NOLINTNEXTLINE(bugprone-use-after-move) The moved-from handle must be empty.
   assert(errno == ERANGE && !destination.armed());
 }
