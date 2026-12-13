@@ -3,11 +3,11 @@
 Send the **one `.hp` file for your model** and launch it with **PrRUN**. To run [Hello](getting-started.md),
 open `build/hello/hello_c-launchers/` or `build/hello/hello_cpp-launchers/`.
 
-| Calculator | File | First use only |
-| --- | --- | --- |
-| HP 48gII | `hp48gii.hp` | ARMToolbox48 |
-| HP 49g+ | `hp49gplus.hp` | ARMToolbox |
-| HP 50g | `hp50g.hp` | ARMToolbox |
+| Calculator | File to send |
+| --- | --- |
+| HP 48gII | `hp48gii.hp` |
+| HP 49g+ | `hp49gplus.hp` |
+| HP 50g | `hp50g.hp` |
 
 ## Send the files
 

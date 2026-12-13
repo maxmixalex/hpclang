@@ -63,16 +63,20 @@ cmake --build build/hello
 ## HP 48gII、49g+、50g
 
 打开 `build/hello/hello_c-launchers/`，只取对应的一个文件。
-如果已经能在库菜单找到 **ARMTo → PrRUN**，可以跳过安装库的步骤。
 
-| 型号 | 程序文件 | 首次安装需要的库文件 |
-| --- | --- | --- |
-| HP 48gII | `hp48gii.hp` | [HPGCC 1.1](https://sourceforge.net/projects/hpgcc/files/hpgcc/HPGCC-1.1%20with%2039G%20support%20for%20Windows/) 的 `ARMToolbox/L275_48.LIB` |
-| HP 49g+ | `hp49gplus.hp` | [MLREG 压缩包](https://www.hpcalc.org/hp49/math/statistic/mlreg.zip) 里的 `SETUP.BIN` |
-| HP 50g | `hp50g.hp` | 同 49g+ |
+| 型号 | 程序文件 |
+| --- | --- |
+| HP 48gII | `hp48gii.hp` |
+| HP 49g+ | `hp49gplus.hp` |
+| HP 50g | `hp50g.hp` |
+
+如果库菜单里已有 **ARMTo → PrRUN**，只需发送程序。首次安装还要准备一个库文件。
+
+- HP 48gII 用 [HPGCC 1.1](https://sourceforge.net/projects/hpgcc/files/hpgcc/HPGCC-1.1%20with%2039G%20support%20for%20Windows/) 里的 `ARMToolbox/L275_48.LIB`，发送时取名 `L275`。
+- HP 49g+ 和 50g 用 [MLREG 压缩包](https://www.hpcalc.org/hp49/math/statistic/mlreg.zip)里的 `SETUP.BIN`，发送时取名 `SETUP`。
 
 1. 在计算器的 **I/O → Transfer** 选择 USB 和 Kermit，打开 **I/O → Start Server**。
-2. 在电脑上用 Kermit 以二进制模式发送到 HOME。程序取名 `HPCLANG`，库文件分别取名 `L275` 或 `SETUP`。遇到同名文件先备份。
+2. 在电脑上用 Kermit 以二进制模式发送到 HOME。程序取名 `HPCLANG`，首次安装时同时发送库文件。遇到同名文件先备份。
 3. 结束传输，切到 RPN 模式。
 
 **首次安装库**时，按自己的机型操作。
