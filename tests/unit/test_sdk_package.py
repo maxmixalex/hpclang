@@ -50,6 +50,7 @@ class SdkPackageTests(unittest.TestCase):
             "tools/*.py",
             "tests/e2e/independent-*/*",
             "docs/sdk/*.md",
+            "docs/sdk/screens/*.png",
             "docs/development/licensing.md",
         ):
             for source in ROOT.glob(pattern):
@@ -58,6 +59,7 @@ class SdkPackageTests(unittest.TestCase):
                     ".cmake",
                     ".txt",
                     ".md",
+                    ".png",
                     ".c",
                     ".h",
                     ".py",
@@ -103,6 +105,11 @@ class SdkPackageTests(unittest.TestCase):
         PACK.package(prefix, self.output)
         with zipfile.ZipFile(self.output) as archive:
             self.assertIn("share/hpclang/examples/hello/main.c", archive.namelist())
+            for name in ("checklist-mark.png", "checklist-reverse.png"):
+                self.assertEqual(
+                    archive.read("share/hpclang/docs/screens/" + name),
+                    (ROOT / "docs/sdk/screens" / name).read_bytes(),
+                )
             for name in ignored:
                 self.assertNotIn("share/hpclang/" + name, archive.namelist())
 

@@ -804,11 +804,13 @@ endforeach()
             greeting.read_text(encoding="utf-8").replace('"Hello C"', '"Hello HP"'),
             encoding="utf-8",
         )
-        run("cmake", "--build", repeated_build, "--target", "hello_c", "hello_cpp", env=env)
+        run("cmake", "--build", repeated_build, "--target", "hello_c_hpc", "hello_cpp_hpc", env=env)
         check_hello_glyphs(repeated_build, "Hello HP", env)
-        if (build / "hello_cpp.hpc").read_bytes() != (
-            repeated_build / "hello_cpp.hpc"
-        ).read_bytes():
+        if filecmp.cmp(build / "hello_c.hpc", repeated_build / "hello_c.hpc", shallow=False):
+            raise AssertionError("Editing the C greeting did not update the C application")
+        if not filecmp.cmp(
+            build / "hello_cpp.hpc", repeated_build / "hello_cpp.hpc", shallow=False
+        ):
             raise AssertionError("Changing the C greeting changed the C++ application")
         print("Installed SDK: independent Hello fonts after editing the C greeting PASS")
 
