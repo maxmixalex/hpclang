@@ -2,24 +2,28 @@
 
 import argparse
 import ctypes as c
-import subprocess
 import hashlib
 import importlib
 import json
-from pathlib import Path
 import struct
+import subprocess
 import sys
+from pathlib import Path
+
 from unicorn import (
-    Uc,
     UC_ARCH_ARM,
-    UC_MODE_ARM,
     UC_HOOK_CODE,
     UC_HOOK_INTR,
     UC_HOOK_MEM_READ,
     UC_HOOK_MEM_WRITE,
     UC_MEM_READ,
+    UC_MODE_ARM,
+    Uc,
 )
 from unicorn.arm_const import (
+    UC_ARM_REG_CPSR,
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
@@ -28,9 +32,6 @@ from unicorn.arm_const import (
     UC_ARM_REG_R5,
     UC_ARM_REG_R7,
     UC_ARM_REG_SP,
-    UC_ARM_REG_LR,
-    UC_ARM_REG_PC,
-    UC_ARM_REG_CPSR,
     UC_ARM_REG_SPSR,
 )
 

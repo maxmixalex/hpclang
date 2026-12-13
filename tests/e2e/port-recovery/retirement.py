@@ -1,8 +1,8 @@
 """Native retirement and claim closure against a real installed transaction."""
 
+import re
 import shutil
 import struct
-import re
 
 from installation import verify_probe
 from reservation import bound_header, packager, reader, require_absent

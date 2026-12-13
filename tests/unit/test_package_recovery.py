@@ -1,13 +1,12 @@
-import importlib.util
 import hashlib
+import importlib.util
 import json
-from pathlib import Path
-import unittest
 import subprocess
 import sys
 import tempfile
+import unittest
+from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(

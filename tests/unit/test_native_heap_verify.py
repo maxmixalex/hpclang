@@ -1,9 +1,9 @@
 """Acceptance must distinguish measured capacity, missing observations and failed runs."""
 
 import copy
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 VERIFY = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "e2e/harness/verify-native-heap-trace.py")

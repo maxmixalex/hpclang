@@ -4,9 +4,8 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import struct
-
+from pathlib import Path
 
 # Processing ceilings for the maintained device-manager workload, not a
 # hardware key-to-pixel latency guarantee. Keep common limits across models.

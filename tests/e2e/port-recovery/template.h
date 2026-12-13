@@ -22,6 +22,6 @@ extern const uint32_t template_reservation_name_length, template_reservation_byt
 #define EXPECTED_IDENTITY_NIBBLE template_identity
 #define EXPECTED_TARGET 0x140000u
 
-int hpclang_installation_load_template(const struct hpclang_rpl_reader *reader);
+int hpclang_installation_load_template(const struct hpclang_rpl_reader* reader);
 
 #endif

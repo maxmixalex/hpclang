@@ -3,44 +3,41 @@
 
 #include "rpl-backup.h"
 
-uint32_t hpclang_rpl_flash_crc32(const uint8_t *data, uint32_t size);
+uint32_t hpclang_rpl_flash_crc32(const uint8_t* data, uint32_t size);
 
 /* Four-byte envelope plus payload, rounded to a four-byte allocation. The
  * 0x20a-nibble bank prefix and erased end marker must fit in the same bank. */
-static inline uint32_t hpclang_rpl_flash_record_bytes(uint32_t span)
-{
-    if (span > ((0x40000u - 0x20au - 2u) & ~7u) - 8u)
-        return 0;
-    return ((span + 15u) & ~7u) / 2u;
+static inline uint32_t hpclang_rpl_flash_record_bytes(uint32_t span) {
+  if (span > ((0x40000u - 0x20au - 2u) & ~7u) - 8u)
+    return 0;
+  return ((span + 15u) & ~7u) / 2u;
 }
 
-static inline void hpclang_rpl_flash_record_header(uint8_t *record, uint32_t bytes)
-{
-    uint32_t extent = 2u * bytes - 2u;
-    record[0] = 0x53;
-    record[1] = (uint8_t)extent;
-    record[2] = (uint8_t)(extent >> 8);
-    record[3] = (uint8_t)(0x10u | (extent >> 16));
+static inline void hpclang_rpl_flash_record_header(uint8_t* record, uint32_t bytes) {
+  uint32_t extent = 2u * bytes - 2u;
+  record[0] = 0x53;
+  record[1] = (uint8_t)extent;
+  record[2] = (uint8_t)(extent >> 8);
+  record[3] = (uint8_t)(0x10u | (extent >> 16));
 }
 
 /* Encode a bounded value directly into an owned Flash backup allocation.
  * On success the caller frees *record and *bytes is its padded byte length.
  * A valid backup that exceeds one bank returns HPCLANG_RPL_BACKUP_TOO_LARGE. */
-int hpclang_rpl_flash_encode_backup(const struct hpclang_rpl_reader *reader, uint32_t address,
-                                    uint32_t value_span, const uint8_t *name, uint32_t name_length,
-                                    uint8_t **record, uint32_t *bytes);
+int hpclang_rpl_flash_encode_backup(const struct hpclang_rpl_reader* reader, uint32_t address,
+                                    uint32_t value_span, const uint8_t* name, uint32_t name_length,
+                                    uint8_t** record, uint32_t* bytes);
 
 #define HPCLANG_RPL_FLASH_INTENT_BYTES 44u
 
 #define HPCLANG_RPL_FLASH_CREATION_CLAIM_BYTES 240u
 #define HPCLANG_RPL_FLASH_CREATION_NAME_BYTES 127u
 
-enum hpclang_rpl_flash_creation_phase
-{
-    HPCLANG_RPL_FLASH_CREATION_INTENT,
-    HPCLANG_RPL_FLASH_CREATION_CREATED,
-    HPCLANG_RPL_FLASH_CREATION_CLOSING,
-    HPCLANG_RPL_FLASH_CREATION_CLOSED
+enum hpclang_rpl_flash_creation_phase {
+  HPCLANG_RPL_FLASH_CREATION_INTENT,
+  HPCLANG_RPL_FLASH_CREATION_CREATED,
+  HPCLANG_RPL_FLASH_CREATION_CLOSING,
+  HPCLANG_RPL_FLASH_CREATION_CLOSED
 };
 
 /* Internal draft creation-claim format. A native deleted allocation (status 0,
@@ -60,26 +57,24 @@ enum hpclang_rpl_flash_creation_phase
  * Encode emits INTENT; outputs change only on success (SPAN_OK).
  */
 int hpclang_rpl_flash_creation_encode(uint32_t first, uint32_t end, uint32_t slot,
-                                      const uint8_t binding[80], const uint8_t *name,
-                                      uint32_t name_length, uint8_t *data, uint32_t capacity);
+                                      const uint8_t binding[80], const uint8_t* name,
+                                      uint32_t name_length, uint8_t* data, uint32_t capacity);
 int hpclang_rpl_flash_creation_inspect(uint32_t first, uint32_t end, uint32_t slot,
-                                       const uint8_t *data, uint32_t bytes,
+                                       const uint8_t* data, uint32_t bytes,
                                        const uint8_t expected_binding[80],
-                                       const uint8_t *expected_name, uint32_t name_length,
-                                       enum hpclang_rpl_flash_creation_phase *phase);
+                                       const uint8_t* expected_name, uint32_t name_length,
+                                       enum hpclang_rpl_flash_creation_phase* phase);
 
-struct hpclang_rpl_flash_intent
-{
-    uint32_t old_slot, new_slot, old_bytes, new_bytes, old_crc, new_crc;
-    uint32_t library; /* 0 for a named backup, 1 for a library identified by number. */
+struct hpclang_rpl_flash_intent {
+  uint32_t old_slot, new_slot, old_bytes, new_bytes, old_crc, new_crc;
+  uint32_t library; /* 0 for a named backup, 1 for a library identified by number. */
 };
 
-enum hpclang_rpl_flash_intent_phase
-{
-    HPCLANG_RPL_FLASH_INTENT_UNPUBLISHED,
-    HPCLANG_RPL_FLASH_INTENT_READY,
-    HPCLANG_RPL_FLASH_INTENT_RETIRING,
-    HPCLANG_RPL_FLASH_INTENT_RETIRED
+enum hpclang_rpl_flash_intent_phase {
+  HPCLANG_RPL_FLASH_INTENT_UNPUBLISHED,
+  HPCLANG_RPL_FLASH_INTENT_READY,
+  HPCLANG_RPL_FLASH_INTENT_RETIRING,
+  HPCLANG_RPL_FLASH_INTENT_RETIRED
 };
 
 /* Internal replacement-intent wire format used by backup and library replacement.
@@ -92,12 +87,12 @@ enum hpclang_rpl_flash_intent_phase
  * recovery: callers must separately validate the referenced records and transaction state. Outputs
  * remain unchanged on error. */
 int hpclang_rpl_flash_intent_encode(uint32_t first, uint32_t end, uint32_t slot,
-                                    const struct hpclang_rpl_flash_intent *intent, uint8_t *data,
+                                    const struct hpclang_rpl_flash_intent* intent, uint8_t* data,
                                     uint32_t capacity);
 int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
-                                    const uint8_t *data, uint32_t bytes,
-                                    struct hpclang_rpl_flash_intent *intent,
-                                    enum hpclang_rpl_flash_intent_phase *phase);
+                                    const uint8_t* data, uint32_t bytes,
+                                    struct hpclang_rpl_flash_intent* intent,
+                                    enum hpclang_rpl_flash_intent_phase* phase);
 
 #define HPCLANG_RPL_FLASH_SECTOR_BYTES 4096u
 #define HPCLANG_RPL_FLASH_SECTOR_RECORD_BYTES (HPCLANG_RPL_FLASH_SECTOR_BYTES + 28u)
@@ -105,10 +100,9 @@ int hpclang_rpl_flash_intent_decode(uint32_t first, uint32_t end, uint32_t slot,
 #define HPCLANG_RPL_FLASH_BATCH_MAX (0x20000u / HPCLANG_RPL_FLASH_SECTOR_BYTES)
 #define HPCLANG_RPL_FLASH_BATCH_BINDING_BYTES (20u + 4u * HPCLANG_RPL_FLASH_BATCH_MAX)
 
-struct hpclang_rpl_flash_batch
-{
-    uint32_t append_slot, count;
-    uint32_t journals[HPCLANG_RPL_FLASH_BATCH_MAX];
+struct hpclang_rpl_flash_batch {
+  uint32_t append_slot, count;
+  uint32_t journals[HPCLANG_RPL_FLASH_BATCH_MAX];
 };
 
 /* Owned installation field HPCBTCH1. The append slot identifies the first
@@ -117,17 +111,16 @@ struct hpclang_rpl_flash_batch
  * bytes from the trusted installation, never a search of user Flash. The
  * binding conveys placement only. The caller retains one-use ownership and
  * must check the request or the actual journals before writing. */
-int hpclang_rpl_flash_batch_decode(uint32_t first, uint32_t end, const uint8_t *data,
-                                   uint32_t bytes, struct hpclang_rpl_flash_batch *batch);
+int hpclang_rpl_flash_batch_decode(uint32_t first, uint32_t end, const uint8_t* data,
+                                   uint32_t bytes, struct hpclang_rpl_flash_batch* batch);
 
 #define HPCLANG_RPL_FLASH_AUTHORITY_BYTES 32u
 
-enum hpclang_rpl_flash_authority_phase
-{
-    HPCLANG_RPL_FLASH_AUTHORITY_UNPUBLISHED,
-    HPCLANG_RPL_FLASH_AUTHORITY_ARMED,
-    HPCLANG_RPL_FLASH_AUTHORITY_CLOSING,
-    HPCLANG_RPL_FLASH_AUTHORITY_CLOSED
+enum hpclang_rpl_flash_authority_phase {
+  HPCLANG_RPL_FLASH_AUTHORITY_UNPUBLISHED,
+  HPCLANG_RPL_FLASH_AUTHORITY_ARMED,
+  HPCLANG_RPL_FLASH_AUTHORITY_CLOSING,
+  HPCLANG_RPL_FLASH_AUTHORITY_CLOSED
 };
 
 /* Internal one-use transaction binding, metadata 4 / HPCAUTH1. Binds its own
@@ -150,24 +143,22 @@ enum hpclang_rpl_flash_authority_phase
  * Outputs remain unchanged on failure. Coordinates are physical byte offsets.
  */
 int hpclang_rpl_flash_authority_encode(uint32_t first, uint32_t end, uint32_t slot,
-                                       uint32_t journal_slot, const uint8_t *journal,
-                                       uint32_t journal_bytes, uint8_t *data, uint32_t capacity);
+                                       uint32_t journal_slot, const uint8_t* journal,
+                                       uint32_t journal_bytes, uint8_t* data, uint32_t capacity);
 int hpclang_rpl_flash_authority_inspect(uint32_t first, uint32_t end, uint32_t slot,
-                                        const uint8_t *data, uint32_t bytes, uint32_t journal_slot,
-                                        const uint8_t *journal, uint32_t journal_bytes,
-                                        enum hpclang_rpl_flash_authority_phase *phase);
+                                        const uint8_t* data, uint32_t bytes, uint32_t journal_slot,
+                                        const uint8_t* journal, uint32_t journal_bytes,
+                                        enum hpclang_rpl_flash_authority_phase* phase);
 
-enum hpclang_rpl_flash_sector_phase
-{
-    HPCLANG_RPL_FLASH_SECTOR_READY = 1,
-    HPCLANG_RPL_FLASH_SECTOR_RETIRING = 2,
-    HPCLANG_RPL_FLASH_SECTOR_RETIRED = 3
+enum hpclang_rpl_flash_sector_phase {
+  HPCLANG_RPL_FLASH_SECTOR_READY = 1,
+  HPCLANG_RPL_FLASH_SECTOR_RETIRING = 2,
+  HPCLANG_RPL_FLASH_SECTOR_RETIRED = 3
 };
 
-struct hpclang_rpl_flash_sector_descriptor
-{
-    uint32_t target, crc;
-    enum hpclang_rpl_flash_sector_phase phase;
+struct hpclang_rpl_flash_sector_descriptor {
+  uint32_t target, crc;
+  enum hpclang_rpl_flash_sector_phase phase;
 };
 
 /* Validate a sector capsule without retaining its 4 KiB image. The reader uses
@@ -177,26 +168,26 @@ struct hpclang_rpl_flash_sector_descriptor
  * image reads, membership checks and authority inspection. This descriptor
  * does not establish freshness, ownership or permission to replay anything. */
 int hpclang_rpl_flash_sector_inspect_reader(uint32_t first, uint32_t end, uint32_t slot,
-                                            const struct hpclang_rpl_reader *reader,
+                                            const struct hpclang_rpl_reader* reader,
                                             uint32_t address,
-                                            struct hpclang_rpl_flash_sector_descriptor *descriptor);
+                                            struct hpclang_rpl_flash_sector_descriptor* descriptor);
 
 /* Use only a descriptor from a successful inspect_reader (or equivalently
  * validated capsule) from the SAME stable view. Validates authority bytes and
  * binding; does not validate allocation membership or grant replay permission. */
 int hpclang_rpl_flash_authority_inspect_descriptor(
-    uint32_t first, uint32_t end, uint32_t slot, const uint8_t *data, uint32_t bytes,
-    uint32_t journal_slot, const struct hpclang_rpl_flash_sector_descriptor *journal,
-    enum hpclang_rpl_flash_authority_phase *phase);
+    uint32_t first, uint32_t end, uint32_t slot, const uint8_t* data, uint32_t bytes,
+    uint32_t journal_slot, const struct hpclang_rpl_flash_sector_descriptor* journal,
+    enum hpclang_rpl_flash_authority_phase* phase);
 
 /* Validate a complete sector capsule and classify 7E-to-00 retirement cuts.
  * Unpublished/partially published statuses are rejected. Outputs change only
  * on success. RETIRING/RETIRED never authorize replay; recovery must verify the
  * existing target before completing retirement. This is not freshness proof. */
 int hpclang_rpl_flash_sector_inspect(uint32_t first, uint32_t end, uint32_t slot,
-                                     const uint8_t *data, uint32_t bytes, uint32_t *target,
-                                     const uint8_t **image,
-                                     enum hpclang_rpl_flash_sector_phase *phase);
+                                     const uint8_t* data, uint32_t bytes, uint32_t* target,
+                                     const uint8_t** image,
+                                     enum hpclang_rpl_flash_sector_phase* phase);
 
 /* Internal redo-image allocation (metadata 3, HPCSECT1), recognized by the
  * read-only sector preflight but not authorized by public write preparation.
@@ -212,16 +203,16 @@ int hpclang_rpl_flash_sector_inspect(uint32_t first, uint32_t end, uint32_t slot
  * Outputs are unchanged on failure. Source/output overlap is supported. */
 int hpclang_rpl_flash_sector_bounds(uint32_t first, uint32_t end, uint32_t slot, uint32_t target);
 int hpclang_rpl_flash_sector_encode(uint32_t first, uint32_t end, uint32_t slot, uint32_t target,
-                                    const uint8_t *image, uint8_t *data, uint32_t capacity);
+                                    const uint8_t* image, uint8_t* data, uint32_t capacity);
 int hpclang_rpl_flash_sector_decode(uint32_t first, uint32_t end, uint32_t slot,
-                                    const uint8_t *data, uint32_t bytes, uint32_t *target,
-                                    const uint8_t **image);
+                                    const uint8_t* data, uint32_t bytes, uint32_t* target,
+                                    const uint8_t** image);
 
 /* CRC32/ISO-HDLC of allocation bytes after the status byte. Status publication
  * or deletion does not change record identity. This supplements, rather than
  * replaces, object CRC/shape validation. Reader coordinates are nibbles. */
-int hpclang_rpl_flash_record_crc(const struct hpclang_rpl_reader *reader, uint32_t address,
-                                 uint32_t bytes, uint32_t *crc);
+int hpclang_rpl_flash_record_crc(const struct hpclang_rpl_reader* reader, uint32_t address,
+                                 uint32_t bytes, uint32_t* crc);
 
 /* Encode the allocation envelope around an exact, CRC-validated backup.
  * Coordinates in the input reader are nibbles; the owned output is bytes.
@@ -232,25 +223,23 @@ int hpclang_rpl_flash_record_crc(const struct hpclang_rpl_reader *reader, uint32
  * This only builds bytes; it neither reserves space nor commits a record.
  * The source stays stable throughout validation/copy. Outputs are unchanged
  * on failure. Free *record after use. */
-int hpclang_rpl_flash_backup_record(const struct hpclang_rpl_reader *reader, uint32_t address,
-                                    uint32_t span, uint8_t **record, uint32_t *bytes);
+int hpclang_rpl_flash_backup_record(const struct hpclang_rpl_reader* reader, uint32_t address,
+                                    uint32_t span, uint8_t** record, uint32_t* bytes);
 
 /* Same allocation envelope for an exact CRC-valid library. Does not reserve
  * Flash space, register a library or make the public library write available. */
-int hpclang_rpl_flash_library_record(const struct hpclang_rpl_reader *reader, uint32_t address,
-                                     uint32_t span, uint8_t **record, uint32_t *bytes);
+int hpclang_rpl_flash_library_record(const struct hpclang_rpl_reader* reader, uint32_t address,
+                                     uint32_t span, uint8_t** record, uint32_t* bytes);
 
-struct hpclang_rpl_flash_space
-{
-    uint32_t address;
-    uint32_t nibbles;
+struct hpclang_rpl_flash_space {
+  uint32_t address;
+  uint32_t nibbles;
 };
 
-struct hpclang_rpl_flash_allocation
-{
-    uint32_t address;
-    uint32_t nibbles;
-    int deleted;
+struct hpclang_rpl_flash_allocation {
+  uint32_t address;
+  uint32_t nibbles;
+  int deleted;
 };
 
 /* Locate the allocation containing target, including interior addresses,
@@ -261,9 +250,9 @@ struct hpclang_rpl_flash_allocation
  * mapping; all coordinates are nibbles in that mapping. Returns 1 found,
  * 0 outside allocations, or a negative span result. Output changes only on 1.
  * This establishes ownership bounds, not permission to reclaim or relocate. */
-int hpclang_rpl_flash_allocation_find(const struct hpclang_rpl_reader *reader, uint32_t first,
+int hpclang_rpl_flash_allocation_find(const struct hpclang_rpl_reader* reader, uint32_t first,
                                       uint32_t end, uint32_t target,
-                                      struct hpclang_rpl_flash_allocation *allocation);
+                                      struct hpclang_rpl_flash_allocation* allocation);
 
 /* Find the erased tail after validated live/deleted records. first/end are
  * nibble coordinates after a caller-validated bank header. nibbles excludes
@@ -272,16 +261,16 @@ int hpclang_rpl_flash_allocation_find(const struct hpclang_rpl_reader *reader, u
  * is not free space. Such interrupted writes require recovery, not overwrite.
  * No mutation or reservation occurs; mapping/data must remain stable through
  * the eventual commit. Output is unchanged on failure. */
-int hpclang_rpl_flash_tail(const struct hpclang_rpl_reader *reader, uint32_t first, uint32_t end,
-                           struct hpclang_rpl_flash_space *space);
+int hpclang_rpl_flash_tail(const struct hpclang_rpl_reader* reader, uint32_t first, uint32_t end,
+                           struct hpclang_rpl_flash_space* space);
 
 /* Locate consecutive deleted allocations immediately before the erased tail.
  * Success reports the exact native allocation range in nibbles (zero length
  * when absent). The entire chain and erased tail must validate. This range
  * can still contain referenced payloads and retired recovery infrastructure.
  * Reuse requires separate ownership, reference and erase-sector checks. */
-int hpclang_rpl_flash_deleted_suffix(const struct hpclang_rpl_reader *reader, uint32_t first,
-                                     uint32_t end, struct hpclang_rpl_flash_space *space);
+int hpclang_rpl_flash_deleted_suffix(const struct hpclang_rpl_reader* reader, uint32_t first,
+                                     uint32_t end, struct hpclang_rpl_flash_space* space);
 
 /* Build the desired image for one 4 KiB sector intersecting the deleted suffix.
  * The stable reader maps one complete validated Stock bank at nibble address 0;
@@ -290,20 +279,19 @@ int hpclang_rpl_flash_deleted_suffix(const struct hpclang_rpl_reader *reader, ui
  * staging RAM on error. For a multi-sector suffix, plan all images against
  * the original bank before editing it. Publication requires separate durable
  * transaction ownership, reference exclusion and recovery ordering. */
-int hpclang_rpl_flash_reclaim_sector_image(const struct hpclang_rpl_reader *reader,
-                                           uint32_t sector_offset, uint8_t *image, uint32_t bytes);
+int hpclang_rpl_flash_reclaim_sector_image(const struct hpclang_rpl_reader* reader,
+                                           uint32_t sector_offset, uint8_t* image, uint32_t bytes);
 
 /* As above, but require every sector of the contiguous range to intersect
  * the same deleted suffix. On success image describes the first sector;
  * all later desired images consist entirely of erased bytes. */
-int hpclang_rpl_flash_reclaim_range_image(const struct hpclang_rpl_reader *reader,
-                                          uint32_t sector_offset, uint32_t count, uint8_t *image,
+int hpclang_rpl_flash_reclaim_range_image(const struct hpclang_rpl_reader* reader,
+                                          uint32_t sector_offset, uint32_t count, uint8_t* image,
                                           uint32_t bytes);
 
-struct hpclang_rpl_flash_discard
-{
-    uint32_t address;
-    uint32_t extent;
+struct hpclang_rpl_flash_discard {
+  uint32_t address;
+  uint32_t extent;
 };
 
 /* Plan rollback of data behind an FF end marker into a deleted allocation.
@@ -314,7 +302,7 @@ struct hpclang_rpl_flash_discard
  * Output changes only on 1. This neither writes nor reclaims space, and does
  * not handle interrupted status writes, unknown slot states or sector erase.
  * The bank must remain stable from planning through commit. */
-int hpclang_rpl_flash_discard_plan(const struct hpclang_rpl_reader *reader, uint32_t first,
-                                   uint32_t end, struct hpclang_rpl_flash_discard *plan);
+int hpclang_rpl_flash_discard_plan(const struct hpclang_rpl_reader* reader, uint32_t first,
+                                   uint32_t end, struct hpclang_rpl_flash_discard* plan);
 
 #endif

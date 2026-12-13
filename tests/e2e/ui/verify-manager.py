@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Operate the standalone C device manager with Stock key events."""
 
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
 
 E2E = Path(__file__).resolve().parents[1]
 for directory in ("harness", "code-relocation", "port-recovery"):
     sys.path.insert(0, str(E2E / directory))
 from stock_caller import verify_example  # noqa: E402
 from verify import require  # noqa: E402
-
 
 SCAN = """4000 tap enter
 4800 capture connected

@@ -2,12 +2,11 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
 import zipfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("sdk_package", ROOT / "tools/package-sdk.py")

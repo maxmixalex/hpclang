@@ -1,10 +1,10 @@
 """Generate independent hashlib/native-CRC reference objects for the C reader."""
 
 import importlib.util
-from pathlib import Path
 import struct
 import sys
 import zlib
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(

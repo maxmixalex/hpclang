@@ -10,7 +10,6 @@ import struct
 import subprocess
 from pathlib import Path
 
-
 HP39_MODELS = ("hp39gplus", "hp39gs", "hp40gs")
 
 

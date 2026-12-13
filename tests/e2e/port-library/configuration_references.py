@@ -5,13 +5,13 @@ ordinary CI test or proof of complete reachability, relocation or startup safety
 Partial visitor output must be discarded whenever traversal fails.
 """
 
-from pathlib import Path
 import argparse
 import ctypes as c
-import sys
+import hashlib
 import json
 import subprocess
-import hashlib
+import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from verify import native_words

@@ -2,8 +2,8 @@
 
 import argparse
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 
 def rom_image(data, update_image=False):

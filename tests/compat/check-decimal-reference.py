@@ -3,14 +3,13 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 FILES = ("stdio/vsprintf.c", "strings/dtoa.c", "math/dround.c")
 RELEASES = (

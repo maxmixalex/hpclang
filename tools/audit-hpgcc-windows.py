@@ -4,11 +4,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
 import re
 import tarfile
 import zipfile
-
+from pathlib import Path, PurePosixPath
 
 ARCHIVES = (
     "hpgcc-1.0.3-beta-Linux.tar.bz2",

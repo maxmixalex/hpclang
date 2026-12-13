@@ -9,12 +9,12 @@ import ctypes as c
 import hashlib
 import importlib
 import json
-from pathlib import Path
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:

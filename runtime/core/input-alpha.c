@@ -81,55 +81,54 @@ static const uint16_t hp4950[] = {HPCLANG_KEY_F1,
                                   HPCLANG_KEY_HP4950_X,
                                   HPCLANG_KEY_HP4950_RECIPROCAL,
                                   HPCLANG_KEY_DIVIDE};
-int hpclang_text_alpha_lookup(uint32_t model, uint16_t key, int lowercase, uint32_t *codepoint)
-{
-    if (!codepoint || (lowercase != 0 && lowercase != 1)) {
-        errno = EINVAL;
-        return -1;
-    }
-    const uint16_t *letters;
-    uint16_t space;
-    switch (model) {
-    case HPCLANG_MODEL_HP39GPLUS:
-    case HPCLANG_MODEL_HP39GS:
-    case HPCLANG_MODEL_HP40GS:
-        letters = hp39;
-        space = HPCLANG_KEY_PLUS;
-        break;
-    case HPCLANG_MODEL_HP48GII:
-        letters = hp48;
-        space = HPCLANG_KEY_HP48_SPACE;
-        break;
-    case HPCLANG_MODEL_HP49GPLUS:
-    case HPCLANG_MODEL_HP50G:
-        letters = hp4950;
-        space = HPCLANG_KEY_HP4950_SPACE;
-        break;
-    default:
-        errno = ENOSYS;
-        return -1;
-    }
-    if (key == HPCLANG_KEY_UNKNOWN)
-        return 0;
-    uint32_t base = lowercase ? 'a' : 'A';
-    if ((model == HPCLANG_MODEL_HP49GPLUS && key == HPCLANG_KEY_HP49_CAT) ||
-        (model == HPCLANG_MODEL_HP50G && key == HPCLANG_KEY_HP50_EVAL)) {
-        *codepoint = base + 13;
-        return 1;
-    }
-    if ((model == HPCLANG_MODEL_HP49GPLUS && key == HPCLANG_KEY_HP49_EQW) ||
-        (model == HPCLANG_MODEL_HP50G && key == HPCLANG_KEY_HP50_QUOTE)) {
-        *codepoint = base + 14;
-        return 1;
-    }
-    if (key == space) {
-        *codepoint = ' ';
-        return 1;
-    }
-    for (unsigned i = 0; i < 26; ++i)
-        if (key == letters[i]) {
-            *codepoint = base + i;
-            return 1;
-        }
+int hpclang_text_alpha_lookup(uint32_t model, uint16_t key, int lowercase, uint32_t* codepoint) {
+  if (!codepoint || (lowercase != 0 && lowercase != 1)) {
+    errno = EINVAL;
+    return -1;
+  }
+  const uint16_t* letters;
+  uint16_t space;
+  switch (model) {
+  case HPCLANG_MODEL_HP39GPLUS:
+  case HPCLANG_MODEL_HP39GS:
+  case HPCLANG_MODEL_HP40GS:
+    letters = hp39;
+    space = HPCLANG_KEY_PLUS;
+    break;
+  case HPCLANG_MODEL_HP48GII:
+    letters = hp48;
+    space = HPCLANG_KEY_HP48_SPACE;
+    break;
+  case HPCLANG_MODEL_HP49GPLUS:
+  case HPCLANG_MODEL_HP50G:
+    letters = hp4950;
+    space = HPCLANG_KEY_HP4950_SPACE;
+    break;
+  default:
+    errno = ENOSYS;
+    return -1;
+  }
+  if (key == HPCLANG_KEY_UNKNOWN)
     return 0;
+  uint32_t base = lowercase ? 'a' : 'A';
+  if ((model == HPCLANG_MODEL_HP49GPLUS && key == HPCLANG_KEY_HP49_CAT) ||
+      (model == HPCLANG_MODEL_HP50G && key == HPCLANG_KEY_HP50_EVAL)) {
+    *codepoint = base + 13;
+    return 1;
+  }
+  if ((model == HPCLANG_MODEL_HP49GPLUS && key == HPCLANG_KEY_HP49_EQW) ||
+      (model == HPCLANG_MODEL_HP50G && key == HPCLANG_KEY_HP50_QUOTE)) {
+    *codepoint = base + 14;
+    return 1;
+  }
+  if (key == space) {
+    *codepoint = ' ';
+    return 1;
+  }
+  for (unsigned i = 0; i < 26; ++i)
+    if (key == letters[i]) {
+      *codepoint = base + i;
+      return 1;
+    }
+  return 0;
 }

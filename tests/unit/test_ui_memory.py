@@ -1,13 +1,13 @@
-import importlib.util
 import copy
+import importlib.util
 import json
 import os
 import struct
 import subprocess
 import sys
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -1,8 +1,8 @@
 """Independently inspect an original-filesystem-example Stock FAT card with mtools."""
 
 import argparse
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 
 def verify(image):

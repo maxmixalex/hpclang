@@ -2,9 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import runpy
 import struct
+from pathlib import Path
 
 entry = runpy.run_path(str(Path(__file__).parents[1] / "independent-entry/verify.py"))
 require = entry["require"]

@@ -11,7 +11,6 @@ import stat
 import sys
 from pathlib import Path
 
-
 SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx"}
 SKIP = {".git", "build", ".cache", "third_party"}
 TOKENS = re.compile(

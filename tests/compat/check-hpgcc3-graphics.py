@@ -5,11 +5,11 @@ import difflib
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 
 MEMBER = "libs_workspace/headers/hpgraphics.h"
 MEMBER_SHA256 = "4eb01aa9bb84e199bb438bee60c0fb65fc5c59cf6c43b1fe87c654dd7b8f787d"

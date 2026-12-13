@@ -2,13 +2,12 @@
 
 import argparse
 import hashlib
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 FILES = ("win_add_event_handler.c", "win_remove_event_handler.c", "win_post_event.c")
 TIMER_FILES = (

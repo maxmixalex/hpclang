@@ -13,7 +13,7 @@
  * power of two. Only HPC1 full-access small-page descriptors are accepted.
  * On failure, physical is unchanged and errno describes the failure.
  */
-int hpclang_dma_span(const volatile uint32_t *pages, uint32_t page_count, uint32_t offset,
-                     uint32_t bytes, uint32_t alignment, uint32_t *physical);
+int hpclang_dma_span(const volatile uint32_t* pages, uint32_t page_count, uint32_t offset,
+                     uint32_t bytes, uint32_t alignment, uint32_t* physical);
 
 #endif

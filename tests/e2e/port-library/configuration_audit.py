@@ -6,11 +6,11 @@ Upload may add a program to the child, so its whole body need not be identical.
 """
 
 import argparse
-from collections import Counter
 import hashlib
 import json
-from pathlib import Path
 import sys
+from collections import Counter
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from verify import home_object, home_string, native_words, require_stock_pc

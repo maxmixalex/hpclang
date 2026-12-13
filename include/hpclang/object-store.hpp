@@ -8,24 +8,20 @@
 namespace hpclang {
 namespace detail {
 
-struct object_store_deleter
-{
-    void operator()(::hpclang_object_store *store) const noexcept
-    {
-        int error = errno;
-        ::hpclang_object_store_close(store);
-        errno = error;
-    }
+struct object_store_deleter {
+  void operator()(::hpclang_object_store* store) const noexcept {
+    int error = errno;
+    ::hpclang_object_store_close(store);
+    errno = error;
+  }
 };
 
-struct object_store_iterator_deleter
-{
-    void operator()(::hpclang_object_store_iterator *iterator) const noexcept
-    {
-        int error = errno;
-        ::hpclang_object_store_iterator_close(iterator);
-        errno = error;
-    }
+struct object_store_iterator_deleter {
+  void operator()(::hpclang_object_store_iterator* iterator) const noexcept {
+    int error = errno;
+    ::hpclang_object_store_iterator_close(iterator);
+    errno = error;
+  }
 };
 
 } // namespace detail

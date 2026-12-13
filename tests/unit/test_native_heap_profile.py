@@ -1,11 +1,10 @@
 """Observer profiles use mapped NOR addresses, never update-file offsets."""
 
-from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import unittest
-
+from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1] / "e2e/harness"
 ROM_IMAGE = runpy.run_path(str(HARNESS / "native-heap-profile.py"))["rom_image"]

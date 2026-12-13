@@ -4,13 +4,13 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import runpy
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
@@ -19,7 +19,7 @@ ROOT = E2E.parents[1]
 entry = runpy.run_path(str(E2E / "independent-entry/build.py"))
 word = entry["word"]
 sys.path.insert(0, str(E2E / "port-recovery"))
-from run import emulator, completed, transfer  # noqa: E402
+from run import completed, emulator, transfer  # noqa: E402
 from verify import home_object, home_string, require_stock_pc  # noqa: E402
 
 entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify.py"))

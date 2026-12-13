@@ -7,15 +7,13 @@
 #include <unistd.h>
 #include "storage-namespace.h"
 
-static int adapter_open(const char *path, int flags, ...)
-{
-    return hpclang_namespace_open(path, flags);
+static int adapter_open(const char* path, int flags, ...) {
+  return hpclang_namespace_open(path, flags);
 }
 
-static int adapter_mkdir(const char *path, mode_t mode)
-{
-    (void)mode;
-    return hpclang_namespace_mkdir(path);
+static int adapter_mkdir(const char* path, mode_t mode) {
+  (void)mode;
+  return hpclang_namespace_mkdir(path);
 }
 
 #define open adapter_open

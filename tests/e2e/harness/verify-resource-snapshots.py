@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import struct
+from pathlib import Path
 
 MODELS = {
     name: i + 1

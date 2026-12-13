@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Exercise the bundled sender's actual timer code with deterministic timestamps."""
 
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 def verify(source: Path) -> None:

@@ -2,8 +2,8 @@
 """Check both export launches after independent raw-card verification."""
 
 import argparse
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 
 def verify(build, target, root):

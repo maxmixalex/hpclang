@@ -3,10 +3,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import runpy
 import shutil
 import tempfile
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 run_stock = runpy.run_path(str(HERE / "run-hp39-notebook.py"))["run_stock"]

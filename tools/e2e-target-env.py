@@ -5,7 +5,6 @@ import json
 import sys
 from pathlib import Path
 
-
 COMMON_KEYS = ("target", "family", "model", "lcd_height")
 
 

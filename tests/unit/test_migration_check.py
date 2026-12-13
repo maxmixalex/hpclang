@@ -1,17 +1,16 @@
 """Migration diagnostics must not mistake comments/literals for calls."""
 
-import importlib.util
 import contextlib
 import errno
+import importlib.util
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
-
 
 TOOL = Path(__file__).resolve().parents[2] / "tools/check-migration.py"
 SPEC = importlib.util.spec_from_file_location("migration_check", TOOL)

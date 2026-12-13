@@ -1,10 +1,10 @@
 """Exercise HPG byte text using actual packaged glyphs and the clean renderer."""
 
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SYMBOLS = [

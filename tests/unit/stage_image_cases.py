@@ -1,12 +1,12 @@
 """Exercise the production launcher decoder against independent zlib streams."""
 
-from pathlib import Path
 import random
 import struct
 import subprocess
 import sys
 import tempfile
 import zlib
+from pathlib import Path
 
 
 def main():

@@ -1,15 +1,15 @@
 """SP observations include untouched reservations and keep CPU modes separate."""
 
-import json
 import copy
 import importlib.util
+import json
 import os
-from pathlib import Path
 import shutil
-import subprocess
 import struct
+import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("ui_sp_verify", ROOT / "tests/e2e/ui/verify.py")

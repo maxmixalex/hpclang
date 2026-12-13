@@ -12,10 +12,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import tempfile
-
+from pathlib import Path
 
 MAX_NIBBLES = 0xFFFFF
 # This entry converts Saturn addresses through the Stock main-RAM window

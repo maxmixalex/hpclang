@@ -4,14 +4,13 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
-    int hpclang_hp4950_fatfs_controller_acquire(int read_only);
-    void hpclang_hp4950_fatfs_controller_release(void);
-    int hpclang_hp4950_fatfs_controller_owned(void);
-    int hpclang_hp4950_fatfs_card_identity(uint8_t cid[16]);
+int hpclang_hp4950_fatfs_controller_acquire(int read_only);
+void hpclang_hp4950_fatfs_controller_release(void);
+int hpclang_hp4950_fatfs_controller_owned(void);
+int hpclang_hp4950_fatfs_card_identity(uint8_t cid[16]);
 
 #ifdef __cplusplus
 }

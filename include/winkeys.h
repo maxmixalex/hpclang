@@ -25,12 +25,11 @@
  * locked Alpha gray 9. HPG PAINT/XOR and page buffering remain in effect;
  * physical icon legends vary by model. Display failures latch the window error.
  */
-typedef struct
-{
-    unsigned keycode : 8;
-    char ascii;
-    unsigned lshift : 2;
-    unsigned rshift : 2;
-    unsigned alpha : 2;
+typedef struct {
+  unsigned keycode : 8;
+  char ascii;
+  unsigned lshift : 2;
+  unsigned rshift : 2;
+  unsigned alpha : 2;
 } win_keytyped_t;
 #endif

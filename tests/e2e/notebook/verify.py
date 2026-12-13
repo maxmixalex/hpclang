@@ -2,8 +2,8 @@
 """Check saved-note LCD content across the three Stock launches."""
 
 import argparse
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 
 def font_rows(source: Path) -> dict:

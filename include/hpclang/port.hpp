@@ -7,14 +7,12 @@
 
 namespace hpclang {
 namespace detail {
-struct port_iterator_deleter
-{
-    void operator()(::hpclang_port_iterator *iterator) const noexcept
-    {
-        int error = errno;
-        ::hpclang_port_iterator_close(iterator);
-        errno = error;
-    }
+struct port_iterator_deleter {
+  void operator()(::hpclang_port_iterator* iterator) const noexcept {
+    int error = errno;
+    ::hpclang_port_iterator_close(iterator);
+    errno = error;
+  }
 };
 } // namespace detail
 

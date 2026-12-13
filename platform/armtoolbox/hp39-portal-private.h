@@ -73,78 +73,73 @@
 #include <stdint.h>
 #include <hpclang/bootstrap.h>
 
-struct hpclang_hp39_object_request
-{
-    uintptr_t object_data;
-    uint32_t object_nibbles;
+struct hpclang_hp39_object_request {
+  uintptr_t object_data;
+  uint32_t object_nibbles;
 };
 
-struct hpclang_hp39_catalog_request
-{
-    uintptr_t object_data;
-    uint32_t object_nibbles;
-    uint32_t name_length;
-    uint8_t name[19];
+struct hpclang_hp39_catalog_request {
+  uintptr_t object_data;
+  uint32_t object_nibbles;
+  uint32_t name_length;
+  uint8_t name[19];
 };
 
-struct hpclang_hp39_aplet_request
-{
-    uint32_t name_length;
-    uint32_t destination_length;
-    uint8_t name[254];
-    uint8_t destination[254];
+struct hpclang_hp39_aplet_request {
+  uint32_t name_length;
+  uint32_t destination_length;
+  uint8_t name[254];
+  uint8_t destination[254];
 };
 
-struct hpclang_hp39_variable_store_request
-{
-    uint32_t id_reference;
-    uint32_t type_predicate;
-    uintptr_t object_data;
-    uint32_t object_nibbles;
+struct hpclang_hp39_variable_store_request {
+  uint32_t id_reference;
+  uint32_t type_predicate;
+  uintptr_t object_data;
+  uint32_t object_nibbles;
 };
 
-struct hpclang_hp39_portal_context
-{
-    struct hpclang_hp39_platform_context public_context;
-    uintptr_t saturn_state;
-    uintptr_t emulator_lr;
-    uint32_t saturn_entry;
-    uint32_t armsys_target;
-    uint32_t stock_cpsr;
-    uintptr_t l1;
-    uintptr_t l2_workspace;
-    uint32_t stock_data_l1;
-    uint32_t stock_code_l1;
-    uint32_t hpc_data_l1;
-    uint32_t hpc_code_l1;
-    uintptr_t stock_frame;
-    uintptr_t stock_sp;
-    uint32_t stock_regs[14];
-    uintptr_t app_sp;
-    uintptr_t app_lr;
-    uint32_t app_regs[8];
-    uint32_t active;
-    uint32_t trips;
-    uint32_t last_cpsr;
-    uint32_t emulator_regs[8];
-    uint32_t pre_stack_span;
-    uint32_t result_object;
-    uint32_t result_prologue;
-    uintptr_t app_result_object;
-    uintptr_t app_result_prologue;
-    uint32_t request_kind;
-    uintptr_t request_name;
-    uint32_t request_name_length;
-    uint32_t expected_prologue;
-    uint8_t portal_stack[HP39P_STACK_SIZE];
-    uint32_t pinned_cells;
-    uint32_t incoming_stack_span;
-    uint32_t native_call[4];
-    uint32_t arena_first;
-    uint32_t arena_end;
-    uint32_t launcher_object;
-    uint32_t arena_object_end;
-    int32_t last_result; /* Private transport diagnostic; public calls use errno. */
+struct hpclang_hp39_portal_context {
+  struct hpclang_hp39_platform_context public_context;
+  uintptr_t saturn_state;
+  uintptr_t emulator_lr;
+  uint32_t saturn_entry;
+  uint32_t armsys_target;
+  uint32_t stock_cpsr;
+  uintptr_t l1;
+  uintptr_t l2_workspace;
+  uint32_t stock_data_l1;
+  uint32_t stock_code_l1;
+  uint32_t hpc_data_l1;
+  uint32_t hpc_code_l1;
+  uintptr_t stock_frame;
+  uintptr_t stock_sp;
+  uint32_t stock_regs[14];
+  uintptr_t app_sp;
+  uintptr_t app_lr;
+  uint32_t app_regs[8];
+  uint32_t active;
+  uint32_t trips;
+  uint32_t last_cpsr;
+  uint32_t emulator_regs[8];
+  uint32_t pre_stack_span;
+  uint32_t result_object;
+  uint32_t result_prologue;
+  uintptr_t app_result_object;
+  uintptr_t app_result_prologue;
+  uint32_t request_kind;
+  uintptr_t request_name;
+  uint32_t request_name_length;
+  uint32_t expected_prologue;
+  uint8_t portal_stack[HP39P_STACK_SIZE];
+  uint32_t pinned_cells;
+  uint32_t incoming_stack_span;
+  uint32_t native_call[4];
+  uint32_t arena_first;
+  uint32_t arena_end;
+  uint32_t launcher_object;
+  uint32_t arena_object_end;
+  int32_t last_result; /* Private transport diagnostic; public calls use errno. */
 };
 
 _Static_assert(HPCLANG_HP39_PLATFORM_MAGIC == HPCLANG_HP39_PORTAL_MAGIC_VALUE,

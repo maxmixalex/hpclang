@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-
 SOURCE = Path(__file__).resolve().parents[2] / "tools" / "wait-hp39-kermit-fetch.py"
 SPEC = importlib.util.spec_from_file_location("hp39_kermit_fetch", SOURCE)
 assert SPEC is not None and SPEC.loader is not None

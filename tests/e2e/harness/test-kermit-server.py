@@ -13,7 +13,6 @@ import time
 import tty
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[3]
 PARAMETERS = b"~* @-#Y3"
 # CI can deschedule the server during its 50 ms pause (one observed pause

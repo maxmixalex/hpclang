@@ -1,22 +1,21 @@
 """Build external examples after relocating an installed SDK."""
 
 import argparse
-from contextlib import ExitStack
 import filecmp
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import unquote, urlsplit
 import zipfile
 import zlib
-
+from contextlib import ExitStack
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 # These projects package HP39 Aplets directly, without injecting a target
 # into the installed examples. Other clients exercise the explicit writer.

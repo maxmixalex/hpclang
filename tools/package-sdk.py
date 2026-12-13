@@ -5,10 +5,9 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 MANIFEST = "hpclang-sdk-manifest.json"
 

@@ -2,32 +2,31 @@
 
 import argparse
 import configparser
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import shutil
 import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 from prepare import configuration_body_sector, prepare, reserve_bank_tail
 from reservation import run_reservation
 from verify import (
-    verify,
-    verify_interruption,
-    verify_restart,
-    verify_power_cut,
-    verify_retirement_cut,
+    home_string,
     native_words,
     require_stock_pc,
+    verify,
     verify_flash,
-    home_string,
+    verify_interruption,
+    verify_power_cut,
+    verify_restart,
+    verify_retirement_cut,
     verify_zero_real_array,
 )
-
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -581,6 +580,7 @@ def run(args):
         "backup-reclamation",
     ):
         from functools import partial
+
         from template import run_creation, run_registration, run_template
 
         suites = {

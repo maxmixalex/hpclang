@@ -1,8 +1,8 @@
 """Check migrated original application geometry; native-font glyphs are excluded."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 from report import read_pgm  # noqa: E402

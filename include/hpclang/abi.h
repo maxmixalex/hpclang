@@ -5,8 +5,7 @@
 #include <hpclang/image-capabilities.h>
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
 /*
@@ -22,23 +21,21 @@ extern "C"
 #define HPCLANG_PAGE_SIZE 4096u
 #define HPCLANG_STACK_MIN 8192u
 
-    struct hpclang_image_header
-    {
-        uint8_t magic[4];        /* "HPC1" */
-        uint32_t image_size;     /* initialized bytes mapped at CODE_BASE */
-        uint32_t entry_offset;   /* entry relative to CODE_BASE */
-        uint32_t rw_static_size; /* .data + .bss footprint at DATA_BASE */
-    };
+struct hpclang_image_header {
+  uint8_t magic[4];        /* "HPC1" */
+  uint32_t image_size;     /* initialized bytes mapped at CODE_BASE */
+  uint32_t entry_offset;   /* entry relative to CODE_BASE */
+  uint32_t rw_static_size; /* .data + .bss footprint at DATA_BASE */
+};
 
-    struct hpclang_boot_info
-    {
-        uint32_t model;
-        uint32_t rw_bytes;
-        uintptr_t saturn_state;
-        uintptr_t platform_cookie;
-    };
+struct hpclang_boot_info {
+  uint32_t model;
+  uint32_t rw_bytes;
+  uintptr_t saturn_state;
+  uintptr_t platform_cookie;
+};
 
-    const struct hpclang_boot_info *hpclang_boot_info(void);
+const struct hpclang_boot_info* hpclang_boot_info(void);
 
 #ifdef __cplusplus
 }

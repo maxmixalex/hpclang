@@ -9,14 +9,15 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+
 from unicorn import (
-    Uc,
-    UcError,
     UC_ARCH_ARM,
-    UC_MODE_ARM,
     UC_HOOK_CODE,
     UC_HOOK_MEM_READ,
     UC_HOOK_MEM_WRITE,
+    UC_MODE_ARM,
+    Uc,
+    UcError,
 )
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 

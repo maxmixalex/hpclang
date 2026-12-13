@@ -2,8 +2,8 @@
 
 import argparse
 import json
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 PROFILES = runpy.run_path(str(Path(__file__).with_name("verify-resource-snapshots.py")))
 

@@ -4,10 +4,10 @@ import argparse
 import configparser
 import json
 import re
-from pathlib import Path
 import struct
 import subprocess
 import zlib
+from pathlib import Path
 
 
 def require(condition, message):

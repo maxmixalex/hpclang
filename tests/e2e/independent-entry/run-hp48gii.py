@@ -1,13 +1,13 @@
 """Boot HP48gII Stock from NOR, transfer the independent entry and verify its return."""
 
 import argparse
-from configparser import ConfigParser
 import json
 import runpy
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from configparser import ConfigParser
+from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent

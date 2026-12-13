@@ -6,11 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-
+from pathlib import Path
 
 ASSETS = ("apletcode.bin", "apletepilog.bin", "blank.gro", "LIB275L.L39", "HPCRESET.000")
 OUTPUTS = ("HPGCC000.000", "LIB275L.000", "HPCRESET.000", "HP39DIR.000", "HP39DIR.CUR")

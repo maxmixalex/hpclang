@@ -6,10 +6,10 @@ its saved RAM still describes the original, intact Flash catalog.
 """
 
 import argparse
-from pathlib import Path
 import shutil
 import struct
 import zlib
+from pathlib import Path
 
 
 def clear_ram_images(state: Path) -> None:

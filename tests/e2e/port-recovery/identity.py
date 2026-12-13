@@ -15,7 +15,6 @@ from prepare import changed_library_title, prepare
 from reservation import home_string, packager, reader, verify_zero_real_array
 from verify import installed_recovery, nibbles, require, symbol_offsets
 
-
 IMAGE = "installation-identity"
 USER_ELEMENTS = 24000
 RESERVE_BYTES = 32768

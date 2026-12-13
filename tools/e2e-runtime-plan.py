@@ -2,8 +2,8 @@
 """Validate Runtime suites and expand their build and execution matrices."""
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 
 def plan(suites, profiles):

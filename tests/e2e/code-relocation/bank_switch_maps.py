@@ -4,20 +4,19 @@ import argparse
 import ctypes as c
 import hashlib
 import json
-from pathlib import Path
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
-
-from flashptr_guards import verify_flashptr
-from bank_overlay import verify_attachment_switches, verify_overlay
 from alias_guards import verify_alias_selectors
-from bank_map_model import verify_bank_map
 from bank_cpu import verify_bank_cpu
+from bank_map_model import verify_bank_map
+from bank_overlay import verify_attachment_switches, verify_overlay
+from flashptr_guards import verify_flashptr
 from rom_profile import verify_rom_profile
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
+from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 if not __debug__:
     raise RuntimeError("Assertions required")

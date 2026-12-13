@@ -2,18 +2,19 @@
 
 if not __debug__:
     raise RuntimeError("Assertions required")
-import hashlib
-import json
-import struct
-import sys
-import importlib
-from pathlib import Path
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 import argparse
 import ctypes as c
+import hashlib
+import importlib
+import json
+import struct
 import subprocess
+import sys
 from itertools import product
+from pathlib import Path
+
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM, Uc
+from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", type=Path, required=True)

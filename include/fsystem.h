@@ -15,8 +15,7 @@
 #include <time.h>
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
 #define FSATTR_RDONLY 1
@@ -65,106 +64,105 @@ extern "C"
 #define FSNAME_EMPTY 32
 #define FSNAME_INVALID -1
 
-    /*
-     * The historical structure exposed many implementation fields. Keep the
-     * application-visible metadata fields commonly used by source programs, then
-     * append hpclang-private adapter state. Source compatibility is intended; the
-     * historical binary layout is deliberately not reproduced.
-     */
-    typedef struct hpclang_hpgcc_fs_file
-    {
-        char *Name;
-        unsigned Volume;
-        unsigned Mode;
-        unsigned Attr;
-        unsigned NTRes;
-        unsigned CrtTmTenth;
-        unsigned LastAccDate;
-        unsigned int CreatTimeDate;
-        unsigned int WriteTimeDate;
-        int FirstCluster;
-        unsigned int FileSize;
-        unsigned int CurrentOffset;
-        int DirEntryOffset;
-        int DirEntryNum;
-        struct hpclang_hpgcc_fs_file *Dir;
+/*
+ * The historical structure exposed many implementation fields. Keep the
+ * application-visible metadata fields commonly used by source programs, then
+ * append hpclang-private adapter state. Source compatibility is intended; the
+ * historical binary layout is deliberately not reproduced.
+ */
+typedef struct hpclang_hpgcc_fs_file {
+  char* Name;
+  unsigned Volume;
+  unsigned Mode;
+  unsigned Attr;
+  unsigned NTRes;
+  unsigned CrtTmTenth;
+  unsigned LastAccDate;
+  unsigned int CreatTimeDate;
+  unsigned int WriteTimeDate;
+  int FirstCluster;
+  unsigned int FileSize;
+  unsigned int CurrentOffset;
+  int DirEntryOffset;
+  int DirEntryNum;
+  struct hpclang_hpgcc_fs_file* Dir;
 
-        int _hpclang_kind;
-        int _hpclang_fd;
-        void *_hpclang_directory;
-        unsigned _hpclang_eof;
-        unsigned _hpclang_owned;
-        struct tm _hpclang_write_tm;
-        unsigned _hpclang_write_time_valid;
-        char *_hpclang_entry_path;
-        struct tm _hpclang_created_tm;
-        struct tm _hpclang_accessed_tm;
-        unsigned _hpclang_time_validity;
-        struct hpclang_hpgcc_fs_file *_hpclang_next;
-        int _hpclang_handle;
-    } FS_FILE;
+  int _hpclang_kind;
+  int _hpclang_fd;
+  void* _hpclang_directory;
+  unsigned _hpclang_eof;
+  unsigned _hpclang_owned;
+  struct tm _hpclang_write_tm;
+  unsigned _hpclang_write_time_valid;
+  char* _hpclang_entry_path;
+  struct tm _hpclang_created_tm;
+  struct tm _hpclang_accessed_tm;
+  unsigned _hpclang_time_validity;
+  struct hpclang_hpgcc_fs_file* _hpclang_next;
+  int _hpclang_handle;
+} FS_FILE;
 
-    /* Init is implicit on first volume/path use. Restart/shutdown close all
-     * adapter-owned files/directories; their pointers must no longer be used.
-     * The shared hpclang SD controller lease remains owned until app return.
-     * Clean storage API handles are not closed by these adapter operations. */
-    int FSInit(void);
-    int FSShutdown(void);
-    int FSRestart(void);
-    /* Modes 0..3 follow FSCASE_*; invalid values are ignored. FSInit defaults
-     * to FSCASE_SENSHP. HP modes encode FAT case collisions with semicolons. */
-    void FSSetCaseMode(int casemode);
-    int FSVolumeMounted(int volume);
-    /* Compare against the card mounted by FSInit, including a non-FAT
-     * replacement. FS_CHANGED persists until FSRestart or the original card
-     * returns. Matching CID never revives handles invalidated by removal. */
-    int FSVolumeInserted(int volume);
-    int FSSetCurrentVolume(int volume);
-    int FSGetCurrentVolume(void);
-    int FSGetVolumeSize(int volume);
-    int FSGetVolumeFree(int volume);
+/* Init is implicit on first volume/path use. Restart/shutdown close all
+ * adapter-owned files/directories; their pointers must no longer be used.
+ * The shared hpclang SD controller lease remains owned until app return.
+ * Clean storage API handles are not closed by these adapter operations. */
+int FSInit(void);
+int FSShutdown(void);
+int FSRestart(void);
+/* Modes 0..3 follow FSCASE_*; invalid values are ignored. FSInit defaults
+ * to FSCASE_SENSHP. HP modes encode FAT case collisions with semicolons. */
+void FSSetCaseMode(int casemode);
+int FSVolumeMounted(int volume);
+/* Compare against the card mounted by FSInit, including a non-FAT
+ * replacement. FS_CHANGED persists until FSRestart or the original card
+ * returns. Matching CID never revives handles invalidated by removal. */
+int FSVolumeInserted(int volume);
+int FSSetCurrentVolume(int volume);
+int FSGetCurrentVolume(void);
+int FSGetVolumeSize(int volume);
+int FSGetVolumeFree(int volume);
 
-    int FSMkdir(char *name);
-    int FSRmdir(char *name);
-    int FSChdir(char *name);
-    char *FSGetcwd(int volume);
-    int FSOpenDir(char *name, FS_FILE **fileptr);
-    int FSGetNextEntry(FS_FILE *entry, FS_FILE *dir);
-    void FSReleaseEntry(FS_FILE *file);
+int FSMkdir(char* name);
+int FSRmdir(char* name);
+int FSChdir(char* name);
+char* FSGetcwd(int volume);
+int FSOpenDir(char* name, FS_FILE** fileptr);
+int FSGetNextEntry(FS_FILE* entry, FS_FILE* dir);
+void FSReleaseEntry(FS_FILE* file);
 
-    int FSCreate(char *name, int attr, FS_FILE **fileptr);
-    int FSOpen(char *name, int mode, FS_FILE **fileptr);
-    /* Change an open file's mode without reopening, truncating or seeking.
-     * APPEND/MODIFY imply WRITE. Downgrading to READ flushes buffered writes;
-     * failure leaves the previous mode in force. */
-    int FSChMode(FS_FILE *file, int newmode);
-    /* HPGCC3 adapter handle numbers start at 3 and are local to each volume.
-     * Reverse lookup uses the current volume and leaves *file unchanged on
-     * failure. These are not POSIX descriptors. Close/restart/shutdown release
-     * the number, which a later open may reuse. Entry snapshots have no handle. */
-    int FSGetHandle(FS_FILE *file);
-    int FSGetFileFromHandle(int handle, FS_FILE **file);
-    int FSClose(FS_FILE *file);
-    int FSCloseAndDelete(FS_FILE *file);
-    int FSSeek(FS_FILE *file, int offset, int position);
-    int FSTell(FS_FILE *file);
-    int FSRead(char *buffer, int nbytes, FS_FILE *file);
-    int FSWrite(char *buffer, int nbytes, FS_FILE *file);
-    int FSEof(FS_FILE *file);
-    int FSDelete(char *name);
-    int FSRename(char *oldname, char *newname);
+int FSCreate(char* name, int attr, FS_FILE** fileptr);
+int FSOpen(char* name, int mode, FS_FILE** fileptr);
+/* Change an open file's mode without reopening, truncating or seeking.
+ * APPEND/MODIFY imply WRITE. Downgrading to READ flushes buffered writes;
+ * failure leaves the previous mode in force. */
+int FSChMode(FS_FILE* file, int newmode);
+/* HPGCC3 adapter handle numbers start at 3 and are local to each volume.
+ * Reverse lookup uses the current volume and leaves *file unchanged on
+ * failure. These are not POSIX descriptors. Close/restart/shutdown release
+ * the number, which a later open may reuse. Entry snapshots have no handle. */
+int FSGetHandle(FS_FILE* file);
+int FSGetFileFromHandle(int handle, FS_FILE** file);
+int FSClose(FS_FILE* file);
+int FSCloseAndDelete(FS_FILE* file);
+int FSSeek(FS_FILE* file, int offset, int position);
+int FSTell(FS_FILE* file);
+int FSRead(char* buffer, int nbytes, FS_FILE* file);
+int FSWrite(char* buffer, int nbytes, FS_FILE* file);
+int FSEof(FS_FILE* file);
+int FSDelete(char* name);
+int FSRename(char* oldname, char* newname);
 
-    int FSNameCompare(char *name1, char *name2, int caseflags);
-    int FSGetNameType(char *name);
-    void FSStripSemi(char *name);
-    char *FSGetErrorMsg(int errornum);
-    int FSAttr(FS_FILE *file);
-    int FSChAttr(FS_FILE *file, int newattr);
-    int FSFileLength(FS_FILE *file);
-    void FSGetWriteTime(FS_FILE *file, struct tm *timedate);
-    void FSGetCreatTime(FS_FILE *file, struct tm *timedate);
-    void FSGetAccessDate(FS_FILE *file, struct tm *timedate);
-    char *FSGetFileName(FS_FILE *file, int pathflags);
+int FSNameCompare(char* name1, char* name2, int caseflags);
+int FSGetNameType(char* name);
+void FSStripSemi(char* name);
+char* FSGetErrorMsg(int errornum);
+int FSAttr(FS_FILE* file);
+int FSChAttr(FS_FILE* file, int newattr);
+int FSFileLength(FS_FILE* file);
+void FSGetWriteTime(FS_FILE* file, struct tm* timedate);
+void FSGetCreatTime(FS_FILE* file, struct tm* timedate);
+void FSGetAccessDate(FS_FILE* file, struct tm* timedate);
+char* FSGetFileName(FS_FILE* file, int pathflags);
 
 #ifdef __cplusplus
 }

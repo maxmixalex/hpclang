@@ -5,11 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
 import zlib
-
+from pathlib import Path
 
 # Stable model numbers from the public hpclang target ABI.
 MODELS = {"hp39gplus": 1, "hp39gs": 2, "hp40gs": 3, "hp48gii": 4, "hp49gplus": 5, "hp50g": 6}

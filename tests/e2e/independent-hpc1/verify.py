@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import struct
+from pathlib import Path
 
 module = runpy.run_path(str(Path(__file__).resolve().parent.parent / "independent-entry/verify.py"))
 require = module["require"]

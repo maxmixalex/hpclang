@@ -7,9 +7,8 @@
 uint32_t hpclang_irq_save_disable(void);
 void hpclang_irq_restore(uint32_t state);
 
-struct hpclang_irq_bank
-{
-    uint32_t stack, link, status;
+struct hpclang_irq_bank {
+  uint32_t stack, link, status;
 };
 
 /* Exchange the banked IRQ SP/LR/SPSR through the supervisor bridge. The caller
@@ -19,6 +18,6 @@ struct hpclang_irq_bank
  * it again after masking interrupts to restore it before releasing the stack.
  * This does not change the IRQ vector, controller routing or interrupt masks.
  */
-void hpclang_irq_bank_exchange(struct hpclang_irq_bank *state);
+void hpclang_irq_bank_exchange(struct hpclang_irq_bank* state);
 
 #endif

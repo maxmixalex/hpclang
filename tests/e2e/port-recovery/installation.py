@@ -2,16 +2,16 @@
 
 import argparse
 import json
-from pathlib import Path
 import shutil
 import struct
 import zlib
+from pathlib import Path
 from types import SimpleNamespace
 
 from prepare import (
-    clear_ram_images,
     armed_authority,
     changed_library_title,
+    clear_ram_images,
     free_tail,
     prepare,
     reserve_bank_tail,
@@ -20,14 +20,13 @@ from reservation import packager, reader
 from verify import (
     home_string,
     installed_recovery,
-    verify_flash,
-    verify_restart,
     nibbles,
     require,
     require_stock_pc,
     symbol_offsets,
+    verify_flash,
+    verify_restart,
 )
-
 
 LIBRARY_ID = 1703
 IDENTITY_LIBRARY_ID = 1704
@@ -969,10 +968,10 @@ def verify_reclaim_plan(args, before, root, slot, transfer):
 
 
 def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_reads):
-    from startup import run_port1_inventory, verify_startup
-    from staging import run_staging
     from abort import run_abort
     from creation import run_creation_abort, run_creation_publication, run_creation_visibility
+    from staging import run_staging
+    from startup import run_port1_inventory, verify_startup
 
     root = args.output / "installation"
     root.mkdir()

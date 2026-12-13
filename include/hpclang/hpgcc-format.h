@@ -5,28 +5,26 @@
 #include <stdio.h>
 #ifdef __cplusplus
 #include <cstdio>
-extern "C"
-{
+extern "C" {
 #endif
-    /* Process-local legacy settings: default six digits and '.', capped at 15.
-     * Negative digits or a NUL separator leave the setting unchanged/EINVAL. */
-    int get_decimal_digits(void);
-    void set_decimal_digits(int value);
-    char *get_decimal_separator(void);
-    void set_decimal_separator(char value);
-    /* Historical grammar, not the standard printf grammar; see compatibility guide.
-     * Bounded calls return required length. Errors return -1 with errno and retain
-     * terminated partial output. sprintf destinations must fit, as in standard C.
-     * Stream calls use the supplied FILE and preserve its ordinary error state. */
-    int hpclang_hpgcc_snprintf(char *buffer, size_t capacity, const char *format, ...);
-    int hpclang_hpgcc_vsnprintf(char *buffer, size_t capacity, const char *format,
-                                va_list arguments);
-    int hpclang_hpgcc_sprintf(char *buffer, const char *format, ...);
-    int hpclang_hpgcc_vsprintf(char *buffer, const char *format, va_list arguments);
-    int hpclang_hpgcc_fprintf(FILE *stream, const char *format, ...);
-    int hpclang_hpgcc_vfprintf(FILE *stream, const char *format, va_list arguments);
-    int hpclang_hpgcc_printf(const char *format, ...);
-    int hpclang_hpgcc_vprintf(const char *format, va_list arguments);
+/* Process-local legacy settings: default six digits and '.', capped at 15.
+ * Negative digits or a NUL separator leave the setting unchanged/EINVAL. */
+int get_decimal_digits(void);
+void set_decimal_digits(int value);
+char* get_decimal_separator(void);
+void set_decimal_separator(char value);
+/* Historical grammar, not the standard printf grammar; see compatibility guide.
+ * Bounded calls return required length. Errors return -1 with errno and retain
+ * terminated partial output. sprintf destinations must fit, as in standard C.
+ * Stream calls use the supplied FILE and preserve its ordinary error state. */
+int hpclang_hpgcc_snprintf(char* buffer, size_t capacity, const char* format, ...);
+int hpclang_hpgcc_vsnprintf(char* buffer, size_t capacity, const char* format, va_list arguments);
+int hpclang_hpgcc_sprintf(char* buffer, const char* format, ...);
+int hpclang_hpgcc_vsprintf(char* buffer, const char* format, va_list arguments);
+int hpclang_hpgcc_fprintf(FILE* stream, const char* format, ...);
+int hpclang_hpgcc_vfprintf(FILE* stream, const char* format, va_list arguments);
+int hpclang_hpgcc_printf(const char* format, ...);
+int hpclang_hpgcc_vprintf(const char* format, va_list arguments);
 #ifdef __cplusplus
 }
 #endif

@@ -61,70 +61,67 @@ static const uint16_t hp4950_key_map[60] = {
     [58] = HPCLANG_KEY_LEFT_SHIFT,       [59] = HPCLANG_KEY_RIGHT_SHIFT,
 };
 
-static const uint16_t *model_specific_map(uint32_t model)
-{
-    if (model == HPCLANG_MODEL_HP39GPLUS || model == HPCLANG_MODEL_HP39GS ||
-        model == HPCLANG_MODEL_HP40GS)
-        return hp39_key_map;
-    if (model == HPCLANG_MODEL_HP48GII)
-        return hp48_key_map;
-    if (model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G)
-        return hp4950_key_map;
-    return 0;
+static const uint16_t* model_specific_map(uint32_t model) {
+  if (model == HPCLANG_MODEL_HP39GPLUS || model == HPCLANG_MODEL_HP39GS ||
+      model == HPCLANG_MODEL_HP40GS)
+    return hp39_key_map;
+  if (model == HPCLANG_MODEL_HP48GII)
+    return hp48_key_map;
+  if (model == HPCLANG_MODEL_HP49GPLUS || model == HPCLANG_MODEL_HP50G)
+    return hp4950_key_map;
+  return 0;
 }
 
-uint16_t hpclang_keyboard_key_from_scan(uint32_t model, uint8_t scan_code)
-{
-    if (scan_code >= 60u)
-        return HPCLANG_KEY_UNKNOWN;
+uint16_t hpclang_keyboard_key_from_scan(uint32_t model, uint8_t scan_code) {
+  if (scan_code >= 60u)
+    return HPCLANG_KEY_UNKNOWN;
 
-    const uint16_t *specific = model_specific_map(model);
-    if (!specific)
-        return HPCLANG_KEY_UNKNOWN;
+  const uint16_t* specific = model_specific_map(model);
+  if (!specific)
+    return HPCLANG_KEY_UNKNOWN;
 
-    if (common_key_map[scan_code] != HPCLANG_KEY_UNKNOWN)
-        return common_key_map[scan_code];
+  if (common_key_map[scan_code] != HPCLANG_KEY_UNKNOWN)
+    return common_key_map[scan_code];
 
-    if (model == HPCLANG_MODEL_HP49GPLUS) {
-        if (scan_code == 14u)
-            return HPCLANG_KEY_HP49_EQW;
-        if (scan_code == 21u)
-            return HPCLANG_KEY_HP49_CAT;
-    } else if (model == HPCLANG_MODEL_HP50G) {
-        if (scan_code == 14u)
-            return HPCLANG_KEY_HP50_QUOTE;
-        if (scan_code == 21u)
-            return HPCLANG_KEY_HP50_EVAL;
-    }
+  if (model == HPCLANG_MODEL_HP49GPLUS) {
+    if (scan_code == 14u)
+      return HPCLANG_KEY_HP49_EQW;
+    if (scan_code == 21u)
+      return HPCLANG_KEY_HP49_CAT;
+  } else if (model == HPCLANG_MODEL_HP50G) {
+    if (scan_code == 14u)
+      return HPCLANG_KEY_HP50_QUOTE;
+    if (scan_code == 21u)
+      return HPCLANG_KEY_HP50_EVAL;
+  }
 
-    return specific[scan_code];
+  return specific[scan_code];
 }
 
-uint32_t hpclang_keyboard_modifiers_from_bits(uint32_t model, uint64_t bits)
-{
-    uint32_t value = 0u;
+uint32_t hpclang_keyboard_modifiers_from_bits(uint32_t model, uint64_t bits) {
+  uint32_t value = 0u;
 
-    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_ON)) != 0u)
-        value |= HPCLANG_KEYBOARD_MOD_ON;
+  if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_ON)) != 0u)
+    value |= HPCLANG_KEYBOARD_MOD_ON;
 
-    if (model == HPCLANG_MODEL_HP39GPLUS || model == HPCLANG_MODEL_HP39GS ||
-        model == HPCLANG_MODEL_HP40GS) {
-        if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF5)) != 0u)
-            value |= HPCLANG_KEYBOARD_MOD_ALPHA;
-        if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF6)) != 0u)
-            value |= HPCLANG_KEYBOARD_MOD_SHIFT;
-        return value;
-    }
-
-    if (model == HPCLANG_MODEL_HP48GII || model == HPCLANG_MODEL_HP49GPLUS ||
-        model == HPCLANG_MODEL_HP50G) {
-        if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF4)) != 0u)
-            value |= HPCLANG_KEYBOARD_MOD_ALPHA;
-        if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF5)) != 0u)
-            value |= HPCLANG_KEYBOARD_MOD_SHIFT | HPCLANG_KEYBOARD_MOD_LEFT_SHIFT;
-        if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF6)) != 0u)
-            value |= HPCLANG_KEYBOARD_MOD_SHIFT | HPCLANG_KEYBOARD_MOD_RIGHT_SHIFT;
-    }
-
+  if (model == HPCLANG_MODEL_HP39GPLUS || model == HPCLANG_MODEL_HP39GS ||
+      model == HPCLANG_MODEL_HP40GS) {
+    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF5)) != 0u)
+      value |= HPCLANG_KEYBOARD_MOD_ALPHA;
+    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF6)) != 0u)
+      value |= HPCLANG_KEYBOARD_MOD_SHIFT;
     return value;
+  }
+
+  if (model == HPCLANG_MODEL_HP48GII || model == HPCLANG_MODEL_HP49GPLUS ||
+      model == HPCLANG_MODEL_HP50G) {
+    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF4)) != 0u)
+      value |= HPCLANG_KEYBOARD_MOD_ALPHA;
+    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF5)) != 0u)
+      value |= HPCLANG_KEYBOARD_MOD_SHIFT | HPCLANG_KEYBOARD_MOD_LEFT_SHIFT;
+    if ((bits & (UINT64_C(1) << HPCLANG_KEYBOARD_GPF6)) != 0u)
+      value |= HPCLANG_KEYBOARD_MOD_SHIFT | HPCLANG_KEYBOARD_MOD_RIGHT_SHIFT;
+  }
+
+  return value;
 }

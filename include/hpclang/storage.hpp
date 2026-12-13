@@ -9,68 +9,56 @@
 namespace hpclang {
 namespace detail {
 
-template <typename Resource, int (*Close)(Resource *)> class storage_owner {
-  public:
-    storage_owner() noexcept = default;
-    explicit storage_owner(Resource *resource) noexcept : resource_(resource)
-    {
+template <typename Resource, int (*Close)(Resource*)> class storage_owner {
+public:
+  storage_owner() noexcept = default;
+  explicit storage_owner(Resource* resource) noexcept : resource_(resource) {}
+  storage_owner(const storage_owner&) = delete;
+  storage_owner& operator=(const storage_owner&) = delete;
+  storage_owner(storage_owner&& other) noexcept : resource_(other.release()) {}
+  storage_owner& operator=(storage_owner&& other) noexcept {
+    if (this != &other) {
+      reset();
+      resource_ = other.release();
     }
-    storage_owner(const storage_owner &) = delete;
-    storage_owner &operator=(const storage_owner &) = delete;
-    storage_owner(storage_owner &&other) noexcept : resource_(other.release())
-    {
-    }
-    storage_owner &operator=(storage_owner &&other) noexcept
-    {
-        if (this != &other) {
-            reset();
-            resource_ = other.release();
-        }
-        return *this;
-    }
-    ~storage_owner()
-    {
-        reset();
-    }
+    return *this;
+  }
+  ~storage_owner() {
+    reset();
+  }
 
-    [[nodiscard]] Resource *get() const noexcept
-    {
-        return resource_;
-    }
-    explicit operator bool() const noexcept
-    {
-        return resource_ != nullptr;
-    }
-    [[nodiscard]] Resource *release() noexcept
-    {
-        return std::exchange(resource_, nullptr);
-    }
-    void swap(storage_owner &other) noexcept
-    {
-        std::swap(resource_, other.resource_);
-    }
+  [[nodiscard]] Resource* get() const noexcept {
+    return resource_;
+  }
+  explicit operator bool() const noexcept {
+    return resource_ != nullptr;
+  }
+  [[nodiscard]] Resource* release() noexcept {
+    return std::exchange(resource_, nullptr);
+  }
+  void swap(storage_owner& other) noexcept {
+    std::swap(resource_, other.resource_);
+  }
 
-    /* Closing consumes the handle even on error. Empty close succeeds without
-     * changing errno. Check this result before claiming a write was saved. */
-    [[nodiscard]] int close() noexcept
-    {
-        auto *resource = release();
-        return resource ? Close(resource) : 0;
-    }
-    /* Best-effort cleanup discards close errors and preserves errno. For a
-     * writable stream, explicitly close/check before reset or move assignment. */
-    void reset(Resource *replacement = nullptr) noexcept
-    {
-        if (resource_ == replacement)
-            return;
-        int error = errno;
-        (void)close();
-        resource_ = replacement;
-        errno = error;
-    }
+  /* Closing consumes the handle even on error. Empty close succeeds without
+   * changing errno. Check this result before claiming a write was saved. */
+  [[nodiscard]] int close() noexcept {
+    auto* resource = release();
+    return resource ? Close(resource) : 0;
+  }
+  /* Best-effort cleanup discards close errors and preserves errno. For a
+   * writable stream, explicitly close/check before reset or move assignment. */
+  void reset(Resource* replacement = nullptr) noexcept {
+    if (resource_ == replacement)
+      return;
+    int error = errno;
+    (void)close();
+    resource_ = replacement;
+    errno = error;
+  }
 
-  private:
-    Resource *resource_ = nullptr;
+private:
+  Resource* resource_ = nullptr;
 };
 
 } // namespace detail

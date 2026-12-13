@@ -2,25 +2,17 @@
 #define HPCLANG_IRQ_OWNER_H
 #include "irq.h"
 
-enum hpclang_irq_owner_reg
-{
-    IRQ_OWNER_MASK,
-    IRQ_OWNER_MODE,
-    IRQ_OWNER_PENDING,
-    IRQ_OWNER_VECTOR
+enum hpclang_irq_owner_reg { IRQ_OWNER_MASK, IRQ_OWNER_MODE, IRQ_OWNER_PENDING, IRQ_OWNER_VECTOR };
+struct hpclang_irq_owner_bus {
+  void* context;
+  uint32_t (*read)(void*, enum hpclang_irq_owner_reg);
+  void (*write)(void*, enum hpclang_irq_owner_reg, uint32_t);
+  void (*exchange_bank)(void*, struct hpclang_irq_bank*);
 };
-struct hpclang_irq_owner_bus
-{
-    void *context;
-    uint32_t (*read)(void *, enum hpclang_irq_owner_reg);
-    void (*write)(void *, enum hpclang_irq_owner_reg, uint32_t);
-    void (*exchange_bank)(void *, struct hpclang_irq_bank *);
-};
-struct hpclang_irq_owner
-{
-    struct hpclang_irq_bank bank;
-    uint32_t mask, mode, vector, source;
-    int owned;
+struct hpclang_irq_owner {
+  struct hpclang_irq_bank bank;
+  uint32_t mask, mode, vector, source;
+  int owned;
 };
 /* Exclusive application IRQ-vector/stack lease. Call only from foreground
  * with IRQ/FIQ masked. Caller serializes all owners and supplies a live,
@@ -31,7 +23,7 @@ struct hpclang_irq_owner
  * Release restores bank/vector/routing/masks and is idempotent. It must never
  * run on the IRQ stack being released. No allocation or user callbacks.
  */
-int hpclang_irq_owner_acquire(const struct hpclang_irq_owner_bus *, struct hpclang_irq_owner *,
+int hpclang_irq_owner_acquire(const struct hpclang_irq_owner_bus*, struct hpclang_irq_owner*,
                               uint32_t source, uint32_t stack_top, uint32_t handler);
-void hpclang_irq_owner_release(const struct hpclang_irq_owner_bus *, struct hpclang_irq_owner *);
+void hpclang_irq_owner_release(const struct hpclang_irq_owner_bus*, struct hpclang_irq_owner*);
 #endif

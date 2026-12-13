@@ -2,12 +2,12 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
-import struct
 import zlib
+from pathlib import Path
 from types import SimpleNamespace
 
 from prepare import changed_library_title, free_tail, prepare, reserve_bank_tail
@@ -19,11 +19,10 @@ from verify import (
     require_stock_pc,
     verify,
     verify_flash,
-    verify_retired,
     verify_restart,
+    verify_retired,
     verify_zero_real_array,
 )
-
 
 LIBRARY_ID = 1701
 RESERVE_POWER = 15

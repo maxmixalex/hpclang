@@ -1,9 +1,8 @@
 import hashlib
 import importlib.util
-from pathlib import Path
 import sys
 import unittest
-
+from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "e2e/port-recovery"
 sys.path.insert(0, str(SOURCE))

@@ -2,8 +2,8 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("runtime_plan", ROOT / "tools/e2e-runtime-plan.py")

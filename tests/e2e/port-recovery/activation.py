@@ -9,7 +9,6 @@ from reservation_failure import verify_retained_execution
 from staging import staged_flash
 from verify import home_string, require, symbol_offsets
 
-
 IMAGE = "installation-activation-reject"
 
 

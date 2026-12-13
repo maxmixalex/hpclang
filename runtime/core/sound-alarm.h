@@ -2,28 +2,25 @@
 #define HPCLANG_SOUND_ALARM_H
 #include <stdint.h>
 
-enum hpclang_sound_alarm_reg
-{
-    ALARM_CONFIG,
-    ALARM_MUX,
-    ALARM_CONTROL,
-    ALARM_COUNT,
-    ALARM_CURRENT,
-    ALARM_MASK,
-    ALARM_SOURCE,
-    ALARM_PENDING
+enum hpclang_sound_alarm_reg {
+  ALARM_CONFIG,
+  ALARM_MUX,
+  ALARM_CONTROL,
+  ALARM_COUNT,
+  ALARM_CURRENT,
+  ALARM_MASK,
+  ALARM_SOURCE,
+  ALARM_PENDING
 };
-struct hpclang_sound_alarm_bus
-{
-    void *context;
-    uint32_t (*read)(void *, enum hpclang_sound_alarm_reg);
-    void (*write)(void *, enum hpclang_sound_alarm_reg, uint32_t);
+struct hpclang_sound_alarm_bus {
+  void* context;
+  uint32_t (*read)(void*, enum hpclang_sound_alarm_reg);
+  void (*write)(void*, enum hpclang_sound_alarm_reg, uint32_t);
 };
-struct hpclang_sound_alarm
-{
-    uint32_t mux, control, count, current, mask;
-    uint64_t clock_num, clock_den;
-    int owned;
+struct hpclang_sound_alarm {
+  uint32_t mux, control, count, current, mask;
+  uint64_t clock_num, clock_den;
+  int owned;
 };
 
 /* Internal PWM4 one-shot deadline lease, separate from PWM2 audio output.
@@ -40,13 +37,13 @@ struct hpclang_sound_alarm
  * it clears only newly generated IRQ14 pending state. Other channels, the
  * shared prescaler and GPIO configuration are untouched. Release is idempotent.
  */
-int hpclang_sound_alarm_acquire(const struct hpclang_sound_alarm_bus *bus,
-                                struct hpclang_sound_alarm *alarm, uint64_t clock_num,
+int hpclang_sound_alarm_acquire(const struct hpclang_sound_alarm_bus* bus,
+                                struct hpclang_sound_alarm* alarm, uint64_t clock_num,
                                 uint64_t clock_den, uint32_t delay_us);
-int hpclang_sound_alarm_rearm(const struct hpclang_sound_alarm_bus *bus,
-                              struct hpclang_sound_alarm *alarm, uint32_t delay_us);
-void hpclang_sound_alarm_release(const struct hpclang_sound_alarm_bus *bus,
-                                 struct hpclang_sound_alarm *alarm);
+int hpclang_sound_alarm_rearm(const struct hpclang_sound_alarm_bus* bus,
+                              struct hpclang_sound_alarm* alarm, uint32_t delay_us);
+void hpclang_sound_alarm_release(const struct hpclang_sound_alarm_bus* bus,
+                                 struct hpclang_sound_alarm* alarm);
 
 /* Absolute monotonic deadlines, in microseconds. Caller samples time while
  * serialized with the clock and timer owners; these helpers never read a clock
@@ -57,9 +54,9 @@ void hpclang_sound_alarm_release(const struct hpclang_sound_alarm_bus *bus,
  * Long intervals are chunked without narrowing or adding to the timestamp.
  * A late handler completes immediately rather than scheduling another period.
  */
-int hpclang_sound_alarm_acquire_until(const struct hpclang_sound_alarm_bus *bus,
-                                      struct hpclang_sound_alarm *alarm, uint64_t clock_num,
+int hpclang_sound_alarm_acquire_until(const struct hpclang_sound_alarm_bus* bus,
+                                      struct hpclang_sound_alarm* alarm, uint64_t clock_num,
                                       uint64_t clock_den, uint64_t now, uint64_t deadline);
-int hpclang_sound_alarm_advance(const struct hpclang_sound_alarm_bus *bus,
-                                struct hpclang_sound_alarm *alarm, uint64_t now, uint64_t deadline);
+int hpclang_sound_alarm_advance(const struct hpclang_sound_alarm_bus* bus,
+                                struct hpclang_sound_alarm* alarm, uint64_t now, uint64_t deadline);
 #endif

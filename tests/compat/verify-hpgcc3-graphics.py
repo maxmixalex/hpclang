@@ -1,8 +1,8 @@
 """Check original HPGCC3 geometry/colors; font glyph identity is not asserted."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 from report import read_pgm  # noqa: E402

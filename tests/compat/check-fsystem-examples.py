@@ -5,10 +5,10 @@ import difflib
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+from pathlib import Path
 
 MEMBERS = {
     "example2": "5a8f551f5dff28fc76997379139e8099370743696fc424e459591d968082a630",

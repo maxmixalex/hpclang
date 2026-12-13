@@ -4,11 +4,11 @@ import argparse
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import zipfile
+from pathlib import Path
 
 MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
 # GitHub timed out serving 100 jobs with step details after a Runtime rerun.

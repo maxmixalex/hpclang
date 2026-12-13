@@ -3,8 +3,8 @@
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def load_commands(path: Path, family: str | None = None) -> list[str]:

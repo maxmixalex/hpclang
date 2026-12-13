@@ -3,10 +3,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import struct
 import subprocess
+from pathlib import Path
 
 # Repo and installed builders both live three directories below the SDK root.
 _script = Path(__file__).resolve()

@@ -3,9 +3,8 @@
 
 #include "rpl-reference.h"
 
-struct hpclang_rpl_code_bank_entry
-{
-    uint32_t selector, dispatch, body;
+struct hpclang_rpl_code_bank_entry {
+  uint32_t selector, dispatch, body;
 };
 
 /* Recognize the reviewed P=0/P=1 switch-program shapes in a caller-qualified
@@ -21,11 +20,11 @@ struct hpclang_rpl_code_bank_entry
  * semantics of CONFIG and DAT0. Caller still qualifies those, mutable selector
  * contents, owner/geometry state, pending interrupts and return-stack roots.
  * No execution, data access, mapping change or mutation authorization. */
-int hpclang_rpl_code_bank_entry_inspect(const struct hpclang_rpl_reader *reader, uint32_t first,
+int hpclang_rpl_code_bank_entry_inspect(const struct hpclang_rpl_reader* reader, uint32_t first,
                                         uint32_t end, uint32_t entry, unsigned p,
-                                        struct hpclang_rpl_code_bank_entry *view,
+                                        struct hpclang_rpl_code_bank_entry* view,
                                         hpclang_rpl_reference_dependency_fn dependency,
-                                        void *context);
+                                        void* context);
 
 /* Frame one Saturn/Saturn+ instruction at a caller-proven boundary. limit is
  * the available nibble count, not an end address. Validate every consumed nibble
@@ -35,60 +34,55 @@ int hpclang_rpl_code_bank_entry_inspect(const struct hpclang_rpl_reader *reader,
  * semantics, reachability, ownership or absence of embedded references. In
  * particular, inline data must be excluded by independent code provenance.
  * No writes; length changes only on success. */
-int hpclang_rpl_code_extent(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                            uint32_t limit, uint32_t *length);
+int hpclang_rpl_code_extent(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                            uint32_t limit, uint32_t* length);
 
-typedef int (*hpclang_rpl_code_visit_fn)(void *context, uint32_t instruction, uint32_t length);
+typedef int (*hpclang_rpl_code_visit_fn)(void* context, uint32_t instruction, uint32_t length);
 
 /* Walk an independently established instruction-only interval, without following
  * branches. Propagate the first decoder/callback error; callbacks preceding an
  * error have already run and must not mutate the input or commit relocation.
  * Input mapping must remain stable throughout. Zero means exact framing of the
  * interval, not complete reference coverage or permission to move its contents. */
-int hpclang_rpl_code_visit(const struct hpclang_rpl_reader *reader, uint32_t first, uint32_t length,
-                           hpclang_rpl_code_visit_fn visit, void *context);
+int hpclang_rpl_code_visit(const struct hpclang_rpl_reader* reader, uint32_t first, uint32_t length,
+                           hpclang_rpl_code_visit_fn visit, void* context);
 
-struct hpclang_rpl_code_branch
-{
-    uint32_t instruction, length, field, width, base, target, encoded;
-    unsigned conditional, call;
+struct hpclang_rpl_code_branch {
+  uint32_t instruction, length, field, width, base, target, encoded;
+  unsigned conditional, call;
 };
 
-struct hpclang_rpl_code_patch
-{
-    uint32_t field, width, expected, value;
+struct hpclang_rpl_code_patch {
+  uint32_t field, width, expected, value;
 };
 
-struct hpclang_rpl_code_indirect
-{
-    uint32_t instruction, register_value, target;
-    unsigned register_c, via_memory;
+struct hpclang_rpl_code_indirect {
+  uint32_t instruction, register_value, target;
+  unsigned register_c, via_memory;
 };
 
-enum hpclang_rpl_code_register
-{
-    HPCLANG_RPL_CODE_A,
-    HPCLANG_RPL_CODE_B,
-    HPCLANG_RPL_CODE_C,
-    HPCLANG_RPL_CODE_D,
-    HPCLANG_RPL_CODE_R0,
-    HPCLANG_RPL_CODE_R1,
-    HPCLANG_RPL_CODE_R2,
-    HPCLANG_RPL_CODE_R3,
-    HPCLANG_RPL_CODE_R4,
-    HPCLANG_RPL_CODE_P,
-    HPCLANG_RPL_CODE_CONSTANT,
-    HPCLANG_RPL_CODE_D0,
-    HPCLANG_RPL_CODE_D1,
-    HPCLANG_RPL_CODE_NEXT_PC
+enum hpclang_rpl_code_register {
+  HPCLANG_RPL_CODE_A,
+  HPCLANG_RPL_CODE_B,
+  HPCLANG_RPL_CODE_C,
+  HPCLANG_RPL_CODE_D,
+  HPCLANG_RPL_CODE_R0,
+  HPCLANG_RPL_CODE_R1,
+  HPCLANG_RPL_CODE_R2,
+  HPCLANG_RPL_CODE_R3,
+  HPCLANG_RPL_CODE_R4,
+  HPCLANG_RPL_CODE_P,
+  HPCLANG_RPL_CODE_CONSTANT,
+  HPCLANG_RPL_CODE_D0,
+  HPCLANG_RPL_CODE_D1,
+  HPCLANG_RPL_CODE_NEXT_PC
 };
 
-struct hpclang_rpl_code_literal
-{
-    uint32_t instruction, length, field;
-    enum hpclang_rpl_code_register destination;
-    unsigned nibbles;
-    uint64_t mask, value;
+struct hpclang_rpl_code_literal {
+  uint32_t instruction, length, field;
+  enum hpclang_rpl_code_register destination;
+  unsigned nibbles;
+  uint64_t mask, value;
 };
 
 /* Decode LC/LA or D0/D1 immediate loads at a caller-proven instruction boundary.
@@ -100,22 +94,20 @@ struct hpclang_rpl_code_literal
  * provenance, mapping identity or permission to relocate. Preserve guards on
  * the full instruction and P dependency before using this in data-flow analysis.
  * No writes; invalid/unsupported input leaves output untouched. */
-int hpclang_rpl_code_literal_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
+int hpclang_rpl_code_literal_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
                                      uint32_t limit, unsigned p,
-                                     struct hpclang_rpl_code_literal *literal);
+                                     struct hpclang_rpl_code_literal* literal);
 
-struct hpclang_rpl_code_assignment
-{
-    uint32_t instruction, length;
-    enum hpclang_rpl_code_register source, destination;
-    unsigned source_first, destination_first, nibbles;
-    uint32_t constant;
+struct hpclang_rpl_code_assignment {
+  uint32_t instruction, length;
+  enum hpclang_rpl_code_register source, destination;
+  unsigned source_first, destination_first, nibbles;
+  uint32_t constant;
 };
 
-struct hpclang_rpl_code_pc_exchange
-{
-    struct hpclang_rpl_code_assignment capture;
-    uint32_t target;
+struct hpclang_rpl_code_pc_exchange {
+  struct hpclang_rpl_code_assignment capture;
+  uint32_t target;
 };
 
 /* APCEX/CPCEX consume the OLD low 20 register bits as the next PC and replace
@@ -126,10 +118,10 @@ struct hpclang_rpl_code_pc_exchange
  * is not an ordinary scalar literal. Both effects belong to one instruction.
  * Inputs describe the registers AT this proven instruction boundary. No writes
  * or relocation authorization. Reject next-PC wrap; errors preserve output. */
-int hpclang_rpl_code_pc_exchange_inspect(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_pc_exchange_inspect(const struct hpclang_rpl_reader* reader,
                                          uint32_t instruction, uint32_t limit, uint32_t a_low,
                                          uint32_t c_low,
-                                         struct hpclang_rpl_code_pc_exchange *exchange);
+                                         struct hpclang_rpl_code_pc_exchange* exchange);
 
 /* Describe one plain register copy/zero or P literal/nibble transfer. Nibble
  * indices refer to 64-bit A/B/C/D/R0..R4, 20-bit D0/D1 or one-nibble P. Other destination
@@ -149,29 +141,26 @@ int hpclang_rpl_code_pc_exchange_inspect(const struct hpclang_rpl_reader *reader
  * A copy propagates caller-proven provenance; it does not create address
  * provenance from a numeric value. No mutation or relocation authorization.
  * Error leaves output untouched. */
-int hpclang_rpl_code_assignment_inspect(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_assignment_inspect(const struct hpclang_rpl_reader* reader,
                                         uint32_t instruction, uint32_t limit, unsigned p,
-                                        struct hpclang_rpl_code_assignment *assignment);
+                                        struct hpclang_rpl_code_assignment* assignment);
 
-struct hpclang_rpl_code_exchange
-{
-    uint32_t instruction, length;
-    enum hpclang_rpl_code_register left, right;
-    unsigned first, nibbles;
+struct hpclang_rpl_code_exchange {
+  uint32_t instruction, length;
+  enum hpclang_rpl_code_register left, right;
+  unsigned first, nibbles;
 };
 
-struct hpclang_rpl_code_memory
-{
-    uint32_t instruction, length;
-    enum hpclang_rpl_code_register data, address;
-    unsigned first, nibbles, load;
+struct hpclang_rpl_code_memory {
+  uint32_t instruction, length;
+  enum hpclang_rpl_code_register data, address;
+  unsigned first, nibbles, load;
 };
 
-struct hpclang_rpl_code_address_adjust
-{
-    uint32_t instruction, length;
-    enum hpclang_rpl_code_register address;
-    int32_t delta;
+struct hpclang_rpl_code_address_adjust {
+  uint32_t instruction, length;
+  enum hpclang_rpl_code_register address;
+  int32_t delta;
 };
 
 /* Describe D0/D1 plus or minus an immediate 1..16 at a proven instruction
@@ -182,9 +171,9 @@ struct hpclang_rpl_code_address_adjust
  * retain the instruction/mapping dependencies, then independently qualify the
  * resulting address (including wrap and mapping boundaries). No data access,
  * pointer provenance or relocation authorization. Errors preserve output. */
-int hpclang_rpl_code_address_adjust_inspect(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_address_adjust_inspect(const struct hpclang_rpl_reader* reader,
                                             uint32_t instruction, uint32_t limit,
-                                            struct hpclang_rpl_code_address_adjust *adjust);
+                                            struct hpclang_rpl_code_address_adjust* adjust);
 
 /* Describe DAT0/DAT1 transfers to/from A/C at a proven instruction boundary.
  * load=1 reads memory into the register, load=0 writes the register to memory.
@@ -195,9 +184,9 @@ int hpclang_rpl_code_address_adjust_inspect(const struct hpclang_rpl_reader *rea
  * No data-memory reads/writes, address-wrap policy, pointer classification or
  * relocation permission is implied. Guard code, P, address and mapping inputs
  * separately before using this descriptor. Errors leave the output untouched. */
-int hpclang_rpl_code_memory_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
+int hpclang_rpl_code_memory_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
                                     uint32_t limit, unsigned p,
-                                    struct hpclang_rpl_code_memory *memory);
+                                    struct hpclang_rpl_code_memory* memory);
 
 /* Abstract origins, not register values or pointer classifications. Each token
  * names one caller-owned nibble fact; zero means unknown. Register numbers are
@@ -206,34 +195,30 @@ int hpclang_rpl_code_memory_inspect(const struct hpclang_rpl_reader *reader, uin
  * 20-bit modular offset. Callers establish seeds, memory identity/aliasing, instruction identity
  * and the executed path. Unmodeled writes must invalidate their affected facts; never skip
  * unsupported instructions and continue with stale origins. */
-struct hpclang_rpl_code_origins
-{
-    uint32_t registers[HPCLANG_RPL_CODE_D1 + 1][16];
-    /* Low five digits represent (source + adjustment) modulo 20 bits.
-     * Tokens name the unadjusted source, not the current computed digits.
-     * Zero adjustment is an ordinary nibble copy; missing tokens stay unknown. */
-    uint32_t adjustment[HPCLANG_RPL_CODE_D1 + 1];
+struct hpclang_rpl_code_origins {
+  uint32_t registers[HPCLANG_RPL_CODE_D1 + 1][16];
+  /* Low five digits represent (source + adjustment) modulo 20 bits.
+   * Tokens name the unadjusted source, not the current computed digits.
+   * Zero adjustment is an ordinary nibble copy; missing tokens stay unknown. */
+  uint32_t adjustment[HPCLANG_RPL_CODE_D1 + 1];
 };
 
-struct hpclang_rpl_code_values
-{
-    uint64_t registers[HPCLANG_RPL_CODE_D1 + 1];
-    unsigned carry, decimal;
+struct hpclang_rpl_code_values {
+  uint64_t registers[HPCLANG_RPL_CODE_D1 + 1];
+  unsigned carry, decimal;
 };
 
-enum hpclang_rpl_code_relation
-{
-    HPCLANG_RPL_CODE_EQUAL,
-    HPCLANG_RPL_CODE_UNEQUAL,
-    HPCLANG_RPL_CODE_GREATER,
-    HPCLANG_RPL_CODE_LESS,
-    HPCLANG_RPL_CODE_GREATER_EQUAL,
-    HPCLANG_RPL_CODE_LESS_EQUAL
+enum hpclang_rpl_code_relation {
+  HPCLANG_RPL_CODE_EQUAL,
+  HPCLANG_RPL_CODE_UNEQUAL,
+  HPCLANG_RPL_CODE_GREATER,
+  HPCLANG_RPL_CODE_LESS,
+  HPCLANG_RPL_CODE_GREATER_EQUAL,
+  HPCLANG_RPL_CODE_LESS_EQUAL
 };
-struct hpclang_rpl_code_predicate
-{
-    uint64_t left_value, right_value;
-    uint32_t instruction, first, nibbles, left, right, relation, taken, displacement;
+struct hpclang_rpl_code_predicate {
+  uint64_t left_value, right_value;
+  uint32_t instruction, first, nibbles, left, right, relation, taken, displacement;
 };
 /* Inspect five-nibble opcode-9 and fixed A-field 8A/8B compare/GOYES/RTNYES.
  * Values are unsigned selected fields; decimal mode does not change comparison.
@@ -243,22 +228,20 @@ struct hpclang_rpl_code_predicate
  * changes occur. Output changes only on success; inputs and mappings stay stable.
  * Operand origins, guard retention and preservation of the predicate after edits
  * remain caller obligations. A numeric result does not certify relocation. */
-int hpclang_rpl_code_predicate_inspect(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_predicate_inspect(const struct hpclang_rpl_reader* reader,
                                        uint32_t instruction, uint32_t limit,
-                                       const struct hpclang_rpl_code_values *values,
-                                       struct hpclang_rpl_code_predicate *predicate);
+                                       const struct hpclang_rpl_code_values* values,
+                                       struct hpclang_rpl_code_predicate* predicate);
 
-struct hpclang_rpl_code_control
-{
-    uint32_t pc, carry, cursor, stack[8];
-    uint32_t stack_origins[8][5];
-    uint32_t stack_generated[8]; /* Producing call PC + 1; zero means not recorded. */
+struct hpclang_rpl_code_control {
+  uint32_t pc, carry, cursor, stack[8];
+  uint32_t stack_origins[8][5];
+  uint32_t stack_generated[8]; /* Producing call PC + 1; zero means not recorded. */
 };
 
-struct hpclang_rpl_code_return_use
-{
-    uint32_t present, target, origins[5];
-    uint32_t generated;
+struct hpclang_rpl_code_return_use {
+  uint32_t present, target, origins[5];
+  uint32_t generated;
 };
 
 /* Advance a private suspended-state copy through RTN/RTNSC/RTNCC, direct
@@ -274,26 +257,24 @@ struct hpclang_rpl_code_return_use
  * storage. No native writes or relocation permission. Errors preserve state
  * and use; success always replaces use (present=0 except a taken return).
  * State and use are disjoint from each other and the instruction reader. */
-int hpclang_rpl_code_control_step(const struct hpclang_rpl_reader *instructions, uint32_t limit,
-                                  struct hpclang_rpl_code_control *state,
-                                  struct hpclang_rpl_code_return_use *use);
+int hpclang_rpl_code_control_step(const struct hpclang_rpl_reader* instructions, uint32_t limit,
+                                  struct hpclang_rpl_code_control* state,
+                                  struct hpclang_rpl_code_return_use* use);
 
 /* Name an instruction/data nibble already read from a stable mapping. data is
  * zero for encoded literals and one for data loads. Return zero on success;
  * token zero explicitly means unknown. The caller owns token/mapping identity
  * and guards. This callback must not mutate the readers or suspended state. */
-typedef int (*hpclang_rpl_code_token_fn)(void *context, unsigned data, uint32_t address,
-                                         uint8_t value, uint32_t *token);
+typedef int (*hpclang_rpl_code_token_fn)(void* context, unsigned data, uint32_t address,
+                                         uint8_t value, uint32_t* token);
 
-struct hpclang_rpl_execution_value
-{
-    uint32_t value, origins[5], adjustment;
+struct hpclang_rpl_execution_value {
+  uint32_t value, origins[5], adjustment;
 };
 
-struct hpclang_rpl_execution_subtraction
-{
-    struct hpclang_rpl_execution_value left, right;
-    uint32_t first, nibbles, decimal, value, carry;
+struct hpclang_rpl_execution_subtraction {
+  struct hpclang_rpl_execution_value left, right;
+  uint32_t first, nibbles, decimal, value, carry;
 };
 
 /* Optional subtraction recorder. Save the immutable relation and return five
@@ -308,7 +289,7 @@ struct hpclang_rpl_execution_subtraction
  * On any step/collection failure discard speculative records and observations.
  * Emitted for EA and BfA fields wholly within the low five digits only. */
 typedef int (*hpclang_rpl_code_derive_fn)(
-    void *context, uint32_t instruction, const struct hpclang_rpl_execution_subtraction *expression,
+    void* context, uint32_t instruction, const struct hpclang_rpl_execution_subtraction* expression,
     uint32_t tokens[5]);
 
 /* Evaluate one supported data instruction from caller-proven incoming values,
@@ -334,27 +315,25 @@ typedef int (*hpclang_rpl_code_derive_fn)(
  * authorize repairs, or prove complete reference coverage. On error values,
  * origins and length remain unchanged; callback observations must be discarded.
  * State/output objects are disjoint, and callbacks may not change them. */
-int hpclang_rpl_code_data_step(const struct hpclang_rpl_reader *instructions,
-                               const struct hpclang_rpl_reader *data, uint32_t instruction,
-                               uint32_t limit, struct hpclang_rpl_code_values *values,
-                               struct hpclang_rpl_code_origins *origins,
-                               hpclang_rpl_code_token_fn token, void *context, uint32_t *length);
+int hpclang_rpl_code_data_step(const struct hpclang_rpl_reader* instructions,
+                               const struct hpclang_rpl_reader* data, uint32_t instruction,
+                               uint32_t limit, struct hpclang_rpl_code_values* values,
+                               struct hpclang_rpl_code_origins* origins,
+                               hpclang_rpl_code_token_fn token, void* context, uint32_t* length);
 
-struct hpclang_rpl_code_execution
-{
-    struct hpclang_rpl_code_values values;
-    struct hpclang_rpl_code_origins origins;
-    struct hpclang_rpl_code_control control;
-    uint32_t hst; /* Native hardware status word; 82x clears only selected low bits. */
-    /* RSTK can save an adjusted address without materializing its base digits. */
-    uint32_t stack_adjustment[8];
-    uint32_t status; /* Native software status word; 84n/85n clear/set bit n. */
+struct hpclang_rpl_code_execution {
+  struct hpclang_rpl_code_values values;
+  struct hpclang_rpl_code_origins origins;
+  struct hpclang_rpl_code_control control;
+  uint32_t hst; /* Native hardware status word; 82x clears only selected low bits. */
+  /* RSTK can save an adjusted address without materializing its base digits. */
+  uint32_t stack_adjustment[8];
+  uint32_t status; /* Native software status word; 84n/85n clear/set bit n. */
 };
 
-struct hpclang_rpl_code_native_push
-{
-    uint64_t a, d, d1;
-    uint32_t instruction, length, p, stores, store_address, store_value, exception_target;
+struct hpclang_rpl_code_native_push {
+  uint64_t a, d, d1;
+  uint32_t instruction, length, p, stores, store_address, store_value, exception_target;
 };
 /* Decode the qualified HP49g+/HP50g 80B40 service prefix through its first
  * memory effect. It resets P, sets A.A=0x3ac0 and decrements D.low32. If the
@@ -365,15 +344,14 @@ struct hpclang_rpl_code_native_push
  * the ROM service mapping, constant provenance, store aliases, subsequent
  * reads/dispatch and error target before execution or relocation. The normal
  * path requires canonical D1>=5; failure leaves output unchanged. */
-int hpclang_rpl_code_native_push_inspect(const struct hpclang_rpl_reader *instructions,
+int hpclang_rpl_code_native_push_inspect(const struct hpclang_rpl_reader* instructions,
                                          uint32_t limit,
-                                         const struct hpclang_rpl_code_execution *state,
-                                         struct hpclang_rpl_code_native_push *effect);
+                                         const struct hpclang_rpl_code_execution* state,
+                                         struct hpclang_rpl_code_native_push* effect);
 
-struct hpclang_rpl_code_native_scan
-{
-    uint64_t b;
-    uint32_t instruction, d0, d1, saved_b, saved_d1, target, cursor, carry, returns, reads;
+struct hpclang_rpl_code_native_scan {
+  uint64_t b;
+  uint32_t instruction, d0, d1, saved_b, saved_d1, target, cursor, carry, returns, reads;
 };
 /* Inspect the HP49g+/HP50g 81BA scan with P=0. Follow ordinary, nested-marker,
  * dispatch and return paths, bounded by max_reads five-nibble data reads.
@@ -386,38 +364,35 @@ struct hpclang_rpl_code_native_scan
  * provenance, both saves and eventual target. P changes/cache effects remain
  * unsupported. No execution integration, allocation or writes. Failure leaves
  * output unchanged; readers may have observed a partial dependency sequence. */
-int hpclang_rpl_code_native_scan_inspect(const struct hpclang_rpl_reader *instructions,
-                                         const struct hpclang_rpl_reader *data, uint32_t limit,
-                                         const struct hpclang_rpl_code_execution *state,
+int hpclang_rpl_code_native_scan_inspect(const struct hpclang_rpl_reader* instructions,
+                                         const struct hpclang_rpl_reader* data, uint32_t limit,
+                                         const struct hpclang_rpl_code_execution* state,
                                          uint32_t max_reads,
-                                         struct hpclang_rpl_code_native_scan *output);
+                                         struct hpclang_rpl_code_native_scan* output);
 
-enum hpclang_rpl_code_scan_read_kind
-{
-    HPCLANG_RPL_CODE_SCAN_POINTER = 1,
-    HPCLANG_RPL_CODE_SCAN_TAG,
-    HPCLANG_RPL_CODE_SCAN_TARGET
+enum hpclang_rpl_code_scan_read_kind {
+  HPCLANG_RPL_CODE_SCAN_POINTER = 1,
+  HPCLANG_RPL_CODE_SCAN_TAG,
+  HPCLANG_RPL_CODE_SCAN_TARGET
 };
-struct hpclang_rpl_code_scan_read
-{
-    uint32_t kind, address, value;
+struct hpclang_rpl_code_scan_read {
+  uint32_t kind, address, value;
 };
 /* Ordered five-nibble reads, after each complete successful word. The caller
  * retains addresses, values and their provenance, including branch decisions.
  * No writes. Any error invalidates ALL prior observations; positive callback
  * errors become MALFORMED and the scan output remains unchanged. */
-typedef int (*hpclang_rpl_code_scan_read_fn)(void *context,
-                                             const struct hpclang_rpl_code_scan_read *read);
-int hpclang_rpl_code_native_scan_observed(const struct hpclang_rpl_reader *instructions,
-                                          const struct hpclang_rpl_reader *data, uint32_t limit,
-                                          const struct hpclang_rpl_code_execution *state,
+typedef int (*hpclang_rpl_code_scan_read_fn)(void* context,
+                                             const struct hpclang_rpl_code_scan_read* read);
+int hpclang_rpl_code_native_scan_observed(const struct hpclang_rpl_reader* instructions,
+                                          const struct hpclang_rpl_reader* data, uint32_t limit,
+                                          const struct hpclang_rpl_code_execution* state,
                                           uint32_t max_reads, hpclang_rpl_code_scan_read_fn observe,
-                                          void *context,
-                                          struct hpclang_rpl_code_native_scan *output);
+                                          void* context,
+                                          struct hpclang_rpl_code_native_scan* output);
 
-struct hpclang_rpl_code_scan_origins
-{
-    uint32_t b[8], d1[5], target[5], d1_adjustment, target_adjustment;
+struct hpclang_rpl_code_scan_origins {
+  uint32_t b[8], d1[5], target[5], d1_adjustment, target_adjustment;
 };
 /* Qualify the entire scan before accepting a private execution step. Retain
  * ordered reads/predicates (replay native_scan_observed with immutable readers),
@@ -430,40 +405,36 @@ struct hpclang_rpl_code_scan_origins
  * Callbacks cannot change state/readers/output effects. Discard all scratch on
  * any later step/visitor/collection error. Zero accepts, negative propagates,
  * positive becomes MALFORMED. A missing callback rejects native execution. */
-typedef int (*hpclang_rpl_code_scan_fn)(void *context,
-                                        const struct hpclang_rpl_code_native_scan *effect,
-                                        const struct hpclang_rpl_code_execution *before,
-                                        struct hpclang_rpl_code_scan_origins *origins);
+typedef int (*hpclang_rpl_code_scan_fn)(void* context,
+                                        const struct hpclang_rpl_code_native_scan* effect,
+                                        const struct hpclang_rpl_code_execution* before,
+                                        struct hpclang_rpl_code_scan_origins* origins);
 
-enum hpclang_rpl_code_use_kind
-{
-    HPCLANG_RPL_CODE_USE_LOAD_ADDRESS = 1,
-    HPCLANG_RPL_CODE_USE_REGISTER_TARGET,
-    HPCLANG_RPL_CODE_USE_MEMORY_TARGET,
-    HPCLANG_RPL_CODE_USE_RETURN_TARGET,
-    HPCLANG_RPL_CODE_USE_STORE_ADDRESS
+enum hpclang_rpl_code_use_kind {
+  HPCLANG_RPL_CODE_USE_LOAD_ADDRESS = 1,
+  HPCLANG_RPL_CODE_USE_REGISTER_TARGET,
+  HPCLANG_RPL_CODE_USE_MEMORY_TARGET,
+  HPCLANG_RPL_CODE_USE_RETURN_TARGET,
+  HPCLANG_RPL_CODE_USE_STORE_ADDRESS
 };
 
-struct hpclang_rpl_code_address_use
-{
-    uint32_t kind, value, origins[5];
-    uint32_t adjustment; /* value = original source + adjustment modulo 20 bits. */
-    uint32_t generated;  /* For returns: producing call PC+1, not a nibble token. */
+struct hpclang_rpl_code_address_use {
+  uint32_t kind, value, origins[5];
+  uint32_t adjustment; /* value = original source + adjustment modulo 20 bits. */
+  uint32_t generated;  /* For returns: producing call PC+1, not a nibble token. */
 };
 
-struct hpclang_rpl_code_step_uses
-{
-    uint32_t count, has_branch;
-    struct hpclang_rpl_code_address_use addresses[4];
-    struct hpclang_rpl_code_branch branch;
+struct hpclang_rpl_code_step_uses {
+  uint32_t count, has_branch;
+  struct hpclang_rpl_code_address_use addresses[4];
+  struct hpclang_rpl_code_branch branch;
 };
 
-struct hpclang_rpl_code_store
-{
-    uint32_t instruction, first, nibbles;
-    struct hpclang_rpl_code_address_use address;
-    uint64_t value;                   /* Entire source register; selected digits start at first. */
-    uint32_t origins[16], adjustment; /* Preserve computed low-five-digit relation. */
+struct hpclang_rpl_code_store {
+  uint32_t instruction, first, nibbles;
+  struct hpclang_rpl_code_address_use address;
+  uint64_t value;                   /* Entire source register; selected digits start at first. */
+  uint32_t origins[16], adjustment; /* Preserve computed low-five-digit relation. */
 };
 
 /* Record a simulated store in caller-owned scratch only; never write the target.
@@ -473,11 +444,10 @@ struct hpclang_rpl_code_store
  * tokens. Unknown sources remain unknown. Return zero or a negative error;
  * positive becomes MALFORMED. Discard all speculative effects on any later
  * step/visitor/collection failure. This callback grants no mutation permission. */
-typedef int (*hpclang_rpl_code_store_fn)(void *context, const struct hpclang_rpl_code_store *store);
+typedef int (*hpclang_rpl_code_store_fn)(void* context, const struct hpclang_rpl_code_store* store);
 
-struct hpclang_rpl_code_configuration
-{
-    uint32_t instruction, value, origins[5], adjustment;
+struct hpclang_rpl_code_configuration {
+  uint32_t instruction, value, origins[5], adjustment;
 };
 /* CONFIG observes C.A and its relation. The callback owns a guarded scratch
  * native snapshot, applies the qualified configuration model and updates its
@@ -485,82 +455,75 @@ struct hpclang_rpl_code_configuration
  * original dependencies; discard scratch effects on any subsequent failure.
  * Zero succeeds; negative errors propagate; positive errors are malformed. */
 typedef int (*hpclang_rpl_code_config_fn)(
-    void *context, const struct hpclang_rpl_code_configuration *configuration);
+    void* context, const struct hpclang_rpl_code_configuration* configuration);
 
 /* Validate/retain the predicate and operand provenance before committing this
  * private step. before is the unchanged entry state, disjoint from callback
  * storage. Guard instruction/P selection and reject unqualified changed outcomes.
  * Zero accepts; negative errors propagate, positive errors are malformed.
  * Discard all callback observations on any step/collection error. */
-typedef int (*hpclang_rpl_code_predicate_fn)(void *context,
-                                             const struct hpclang_rpl_code_predicate *predicate,
-                                             const struct hpclang_rpl_code_execution *before);
+typedef int (*hpclang_rpl_code_predicate_fn)(void* context,
+                                             const struct hpclang_rpl_code_predicate* predicate,
+                                             const struct hpclang_rpl_code_execution* before);
 
-struct hpclang_rpl_code_constant
-{
-    struct hpclang_rpl_code_assignment assignment;
-    uint32_t p, p_origin, p_adjustment;
+struct hpclang_rpl_code_constant {
+  struct hpclang_rpl_code_assignment assignment;
+  uint32_t p, p_origin, p_adjustment;
 };
 /* Retain the exact constant-producing instruction and P provenance. Return one
  * nonzero relation token per assigned digit (relative to destination_first).
  * Tokens identify producer facts, never pretend to be physical constant cells.
  * No callback preserves legacy unknown origins. Errors leave step outputs intact;
  * discard callback facts after any failure. Readers/state must remain immutable. */
-typedef int (*hpclang_rpl_code_constant_fn)(void *context,
-                                            const struct hpclang_rpl_code_constant *constant,
+typedef int (*hpclang_rpl_code_constant_fn)(void* context,
+                                            const struct hpclang_rpl_code_constant* constant,
                                             uint32_t tokens[16]);
-struct hpclang_rpl_code_sum
-{
-    uint64_t left_value, right_value, result;
-    uint32_t instruction, length, left, right, destination, first, nibbles, decimal, carry, p;
+struct hpclang_rpl_code_sum {
+  uint64_t left_value, right_value, result;
+  uint32_t instruction, length, left, right, destination, first, nibbles, decimal, carry, p;
 };
 /* Inspect C0..CB address-field and Af0..AfB selected-field sums (f=0..7).
  * Both operands are retained; only the selected destination digits change.
  * Canonical BCD is required in decimal mode. Carry is normalized logical truth.
  * This pure inspector neither executes nor supplies provenance; errors leave
  * output unchanged. Execution integration and source repair are separate. */
-int hpclang_rpl_code_sum_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                                 uint32_t limit, const struct hpclang_rpl_code_values *values,
-                                 struct hpclang_rpl_code_sum *sum);
+int hpclang_rpl_code_sum_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                                 uint32_t limit, const struct hpclang_rpl_code_values* values,
+                                 struct hpclang_rpl_code_sum* sum);
 
-struct hpclang_rpl_code_unit
-{
-    uint64_t before, after;
-    uint32_t instruction, length, reg, first, nibbles, decrement, decimal, carry;
-    uint32_t p, p_origin, p_adjustment, origins[16], adjustment;
+struct hpclang_rpl_code_unit {
+  uint64_t before, after;
+  uint32_t instruction, length, reg, first, nibbles, decrement, decimal, carry;
+  uint32_t p, p_origin, p_adjustment, origins[16], adjustment;
 };
-struct hpclang_rpl_code_logical
-{
-    uint64_t left_value, right_value, result;
-    uint32_t instruction, length, left, right, first, nibbles, disjunction, p;
+struct hpclang_rpl_code_logical {
+  uint64_t left_value, right_value, result;
+  uint32_t instruction, length, left, right, first, nibbles, disjunction, p;
 };
 /* 0Efr: AND/OR selected fields (f=0..7 or address field F). The destination
  * is left. Carry, decimal mode and unselected digits are unchanged. Errors
  * leave output untouched. This inspector supplies no relocation authority. */
-int hpclang_rpl_code_logical_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                                     uint32_t limit, const struct hpclang_rpl_code_values *values,
-                                     struct hpclang_rpl_code_logical *logical);
-struct hpclang_rpl_code_logical_source
-{
-    struct hpclang_rpl_code_logical logical;
-    uint32_t p_origin, p_adjustment, origins[2][16], adjustment[2];
+int hpclang_rpl_code_logical_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                                     uint32_t limit, const struct hpclang_rpl_code_values* values,
+                                     struct hpclang_rpl_code_logical* logical);
+struct hpclang_rpl_code_logical_source {
+  struct hpclang_rpl_code_logical logical;
+  uint32_t p_origin, p_adjustment, origins[2][16], adjustment[2];
 };
-struct hpclang_rpl_code_bitshift
-{
-    uint64_t before, after;
-    uint32_t instruction, length, reg, first, nibbles, p, lost_bit;
+struct hpclang_rpl_code_bitshift {
+  uint64_t before, after;
+  uint32_t instruction, length, reg, first, nibbles, p, lost_bit;
 };
 /* Inspect 81C..81F whole-register and 819fr selected-field one-bit right
  * shifts (f=0..7/F, r=0..3). Zero-fill only the field's high bit; carry and
  * decimal mode are unchanged. Execution sets SB when lost_bit is one.
  * Errors leave output intact; provenance and movement approval are separate. */
-int hpclang_rpl_code_bitshift_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                                      uint32_t limit, const struct hpclang_rpl_code_values *values,
-                                      struct hpclang_rpl_code_bitshift *shift);
-struct hpclang_rpl_code_bitshift_source
-{
-    struct hpclang_rpl_code_bitshift shift;
-    uint32_t p_origin, p_adjustment, origins[16], adjustment;
+int hpclang_rpl_code_bitshift_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                                      uint32_t limit, const struct hpclang_rpl_code_values* values,
+                                      struct hpclang_rpl_code_bitshift* shift);
+struct hpclang_rpl_code_bitshift_source {
+  struct hpclang_rpl_code_bitshift shift;
+  uint32_t p_origin, p_adjustment, origins[16], adjustment;
 };
 /* Each result digit may depend on bits from two input digits. Return nonzero
  * producer tokens indexed by absolute register digit for the selected field.
@@ -569,15 +532,15 @@ struct hpclang_rpl_code_bitshift_source
  * Those digits retain their numerical values but need the adjusted input's
  * complete carry dependencies. No observer leaves affected origins unknown.
  * As with other observers, discard scratch facts after any step error. */
-typedef int (*hpclang_rpl_code_bitshift_fn)(void *context,
-                                            const struct hpclang_rpl_code_bitshift_source *fact,
+typedef int (*hpclang_rpl_code_bitshift_fn)(void* context,
+                                            const struct hpclang_rpl_code_bitshift_source* fact,
                                             uint32_t tokens[16]);
 /* Retain both operands and field-selection provenance. Supply nonzero producer
  * tokens in selected-digit order; they are relations, not physical cells.
  * Missing observer leaves computed origins unknown. Errors preserve step
  * outputs; discard callback scratch facts on any later error. */
-typedef int (*hpclang_rpl_code_logical_fn)(void *context,
-                                           const struct hpclang_rpl_code_logical_source *fact,
+typedef int (*hpclang_rpl_code_logical_fn)(void* context,
+                                           const struct hpclang_rpl_code_logical_source* fact,
                                            uint32_t tokens[16]);
 /* Inspect 0C/0D binary P increment/decrement (wrap modulo 16, carry on
  * overflow/underflow), AfC..AfF decrements and Bf4..Bf7 increments, f=0..7, and binary
@@ -588,25 +551,23 @@ typedef int (*hpclang_rpl_code_logical_fn)(void *context,
  * a true carry as a nonzero mask); the numerical result preserves other digits.
  * Origin fields are zero here; the execution observer fills captured provenance.
  * No execution or mutation; errors leave output unchanged. */
-int hpclang_rpl_code_unit_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                                  uint32_t limit, const struct hpclang_rpl_code_values *values,
-                                  struct hpclang_rpl_code_unit *unit);
-typedef int (*hpclang_rpl_code_unit_fn)(void *context, const struct hpclang_rpl_code_unit *unit,
+int hpclang_rpl_code_unit_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                                  uint32_t limit, const struct hpclang_rpl_code_values* values,
+                                  struct hpclang_rpl_code_unit* unit);
+typedef int (*hpclang_rpl_code_unit_fn)(void* context, const struct hpclang_rpl_code_unit* unit,
                                         uint32_t tokens[16]);
 
-struct hpclang_rpl_code_sum_source
-{
-    struct hpclang_rpl_code_sum sum;
-    uint32_t p_origin, p_adjustment, origins[2][16], adjustment[2];
+struct hpclang_rpl_code_sum_source {
+  struct hpclang_rpl_code_sum sum;
+  uint32_t p_origin, p_adjustment, origins[2][16], adjustment[2];
 };
-typedef int (*hpclang_rpl_code_sum_fn)(void *context,
-                                       const struct hpclang_rpl_code_sum_source *fact,
+typedef int (*hpclang_rpl_code_sum_fn)(void* context,
+                                       const struct hpclang_rpl_code_sum_source* fact,
                                        uint32_t tokens[16]);
 
-struct hpclang_rpl_code_native_word
-{
-    uint32_t instruction, reg, before, after, origins[8], adjustment;
-    int32_t delta;
+struct hpclang_rpl_code_native_word {
+  uint32_t instruction, reg, before, after, origins[8], adjustment;
+  int32_t delta;
 };
 /* 81BD/81BE use binary 32-bit arithmetic even in Saturn decimal mode. Retain
  * the complete input word, including its low-address adjustment, and return
@@ -616,13 +577,12 @@ struct hpclang_rpl_code_native_word
  * a zero observed high digit is not proof that it is a constant. This callback
  * only records facts in scratch. Discard all facts on any later error. Zero
  * accepts; negative propagates; positive and missing required tokens reject. */
-typedef int (*hpclang_rpl_code_native_word_fn)(void *context,
-                                               const struct hpclang_rpl_code_native_word *word,
+typedef int (*hpclang_rpl_code_native_word_fn)(void* context,
+                                               const struct hpclang_rpl_code_native_word* word,
                                                uint32_t tokens[8]);
 
-struct hpclang_rpl_code_push_origins
-{
-    uint32_t a[5], d[8], p, target[5];
+struct hpclang_rpl_code_push_origins {
+  uint32_t a[5], d[8], p, target[5];
 };
 /* Qualify the 80B40 native service/profile and retain the fixed A/P producers,
  * full D.low32 decrement (including incoming adjustment), and original D.A
@@ -633,29 +593,28 @@ struct hpclang_rpl_code_push_origins
  * constants. It records scratch facts only; discard them after any later
  * error. A missing observer rejects execution. Zero accepts, negative errors
  * propagate, positive errors and missing required tokens are malformed. */
-typedef int (*hpclang_rpl_code_native_push_fn)(void *context,
-                                               const struct hpclang_rpl_code_native_push *effect,
-                                               const struct hpclang_rpl_code_execution *before,
-                                               struct hpclang_rpl_code_push_origins *origins);
+typedef int (*hpclang_rpl_code_native_push_fn)(void* context,
+                                               const struct hpclang_rpl_code_native_push* effect,
+                                               const struct hpclang_rpl_code_execution* before,
+                                               struct hpclang_rpl_code_push_origins* origins);
 
-struct hpclang_rpl_code_callbacks
-{
-    hpclang_rpl_code_derive_fn derive;
-    hpclang_rpl_code_store_fn store;
-    hpclang_rpl_code_config_fn config;
-    hpclang_rpl_code_predicate_fn predicate;
-    hpclang_rpl_code_constant_fn constant;
-    hpclang_rpl_code_unit_fn unit;
-    hpclang_rpl_code_sum_fn sum;
-    /* Separate from CONFIG: caller qualifies cancellation and any map rebuild.
-     * A missing callback rejects UNCONFIG without changing execution state. */
-    hpclang_rpl_code_config_fn unconfig;
-    hpclang_rpl_code_scan_fn native_scan;
-    uint32_t native_scan_max_reads; /* Explicit bound; zero rejects the scan. */
-    hpclang_rpl_code_native_word_fn native_word;
-    hpclang_rpl_code_logical_fn logical;
-    hpclang_rpl_code_bitshift_fn bitshift;
-    hpclang_rpl_code_native_push_fn native_push;
+struct hpclang_rpl_code_callbacks {
+  hpclang_rpl_code_derive_fn derive;
+  hpclang_rpl_code_store_fn store;
+  hpclang_rpl_code_config_fn config;
+  hpclang_rpl_code_predicate_fn predicate;
+  hpclang_rpl_code_constant_fn constant;
+  hpclang_rpl_code_unit_fn unit;
+  hpclang_rpl_code_sum_fn sum;
+  /* Separate from CONFIG: caller qualifies cancellation and any map rebuild.
+   * A missing callback rejects UNCONFIG without changing execution state. */
+  hpclang_rpl_code_config_fn unconfig;
+  hpclang_rpl_code_scan_fn native_scan;
+  uint32_t native_scan_max_reads; /* Explicit bound; zero rejects the scan. */
+  hpclang_rpl_code_native_word_fn native_word;
+  hpclang_rpl_code_logical_fn logical;
+  hpclang_rpl_code_bitshift_fn bitshift;
+  hpclang_rpl_code_native_push_fn native_push;
 };
 /* 86n/87n test software status bit n against zero/one, update carry and execute
  * GOYES/RTNYES. They consume the supplied status, without a register-predicate
@@ -670,13 +629,13 @@ struct hpclang_rpl_code_callbacks
  * P's native cached fields remain the caller's responsibility. */
 /* Unified optional observation callbacks. Missing callbacks retain the legacy
  * rejection/unknown-source behavior; all prior error/discard contracts apply. */
-int hpclang_rpl_code_execution_step_observed(const struct hpclang_rpl_reader *instructions,
-                                             const struct hpclang_rpl_reader *data, uint32_t limit,
-                                             struct hpclang_rpl_code_execution *state,
+int hpclang_rpl_code_execution_step_observed(const struct hpclang_rpl_reader* instructions,
+                                             const struct hpclang_rpl_reader* data, uint32_t limit,
+                                             struct hpclang_rpl_code_execution* state,
                                              hpclang_rpl_code_token_fn token,
-                                             const struct hpclang_rpl_code_callbacks *callbacks,
-                                             void *context,
-                                             struct hpclang_rpl_code_step_uses *uses);
+                                             const struct hpclang_rpl_code_callbacks* callbacks,
+                                             void* context,
+                                             struct hpclang_rpl_code_step_uses* uses);
 
 /* 810..817 circular nibble shifts follow the qualified HP49g+/HP50g native ROM:
  * digit origins are permuted and HST is unchanged (hardware Saturn documents
@@ -717,19 +676,19 @@ int hpclang_rpl_code_execution_step_observed(const struct hpclang_rpl_reader *in
  * not native mutation, complete reference closure or an installation permission.
  * State and uses are disjoint; callbacks/readers are pure and may not alter them.
  * Errors leave both outputs unchanged; discard callback observations on failure. */
-int hpclang_rpl_code_execution_step(const struct hpclang_rpl_reader *instructions,
-                                    const struct hpclang_rpl_reader *data, uint32_t limit,
-                                    struct hpclang_rpl_code_execution *state,
-                                    hpclang_rpl_code_token_fn token, void *context,
-                                    struct hpclang_rpl_code_step_uses *uses);
+int hpclang_rpl_code_execution_step(const struct hpclang_rpl_reader* instructions,
+                                    const struct hpclang_rpl_reader* data, uint32_t limit,
+                                    struct hpclang_rpl_code_execution* state,
+                                    hpclang_rpl_code_token_fn token, void* context,
+                                    struct hpclang_rpl_code_step_uses* uses);
 
 /* Same evaluator, with optional caller-owned arithmetic result records. */
-int hpclang_rpl_code_execution_step_derived(const struct hpclang_rpl_reader *instructions,
-                                            const struct hpclang_rpl_reader *data, uint32_t limit,
-                                            struct hpclang_rpl_code_execution *state,
+int hpclang_rpl_code_execution_step_derived(const struct hpclang_rpl_reader* instructions,
+                                            const struct hpclang_rpl_reader* data, uint32_t limit,
+                                            struct hpclang_rpl_code_execution* state,
                                             hpclang_rpl_code_token_fn token,
-                                            hpclang_rpl_code_derive_fn derive, void *context,
-                                            struct hpclang_rpl_code_step_uses *uses);
+                                            hpclang_rpl_code_derive_fn derive, void* context,
+                                            struct hpclang_rpl_code_step_uses* uses);
 
 /* As execution_step_derived, with optional simulated memory-store effects.
  * Without store, stores still reject. A store's entire span must fit the
@@ -737,32 +696,32 @@ int hpclang_rpl_code_execution_step_derived(const struct hpclang_rpl_reader *ins
  * must expose the caller's current simulated view, including physical aliases
  * and instruction fetches affected by earlier stores. Other native/mapping/MMIO
  * effects remain unsupported and must never be treated as ordinary RAM writes. */
-int hpclang_rpl_code_execution_step_effects(const struct hpclang_rpl_reader *instructions,
-                                            const struct hpclang_rpl_reader *data, uint32_t limit,
-                                            struct hpclang_rpl_code_execution *state,
+int hpclang_rpl_code_execution_step_effects(const struct hpclang_rpl_reader* instructions,
+                                            const struct hpclang_rpl_reader* data, uint32_t limit,
+                                            struct hpclang_rpl_code_execution* state,
                                             hpclang_rpl_code_token_fn token,
                                             hpclang_rpl_code_derive_fn derive,
-                                            hpclang_rpl_code_store_fn store, void *context,
-                                            struct hpclang_rpl_code_step_uses *uses);
+                                            hpclang_rpl_code_store_fn store, void* context,
+                                            struct hpclang_rpl_code_step_uses* uses);
 
 /* Extended step with caller-owned CONFIG simulation. Without config, 805 remains
  * unsupported. On success only PC advances in execution state; native effects
  * reside in the callback-owned snapshot. Other entry points retain their ABI. */
 int hpclang_rpl_code_execution_step_native(
-    const struct hpclang_rpl_reader *instructions, const struct hpclang_rpl_reader *data,
-    uint32_t limit, struct hpclang_rpl_code_execution *state, hpclang_rpl_code_token_fn token,
+    const struct hpclang_rpl_reader* instructions, const struct hpclang_rpl_reader* data,
+    uint32_t limit, struct hpclang_rpl_code_execution* state, hpclang_rpl_code_token_fn token,
     hpclang_rpl_code_derive_fn derive, hpclang_rpl_code_store_fn store,
-    hpclang_rpl_code_config_fn config, void *context, struct hpclang_rpl_code_step_uses *uses);
+    hpclang_rpl_code_config_fn config, void* context, struct hpclang_rpl_code_step_uses* uses);
 
 /* Native step with explicit opcode-9/8A/8B predicate qualification. The legacy entry
  * points still reject those register predicates. Accepted comparisons update carry and execute
  * GOYES/RTNYES, including taken returns with source/generated metadata retained. */
 int hpclang_rpl_code_execution_step_predicates(
-    const struct hpclang_rpl_reader *instructions, const struct hpclang_rpl_reader *data,
-    uint32_t limit, struct hpclang_rpl_code_execution *state, hpclang_rpl_code_token_fn token,
+    const struct hpclang_rpl_reader* instructions, const struct hpclang_rpl_reader* data,
+    uint32_t limit, struct hpclang_rpl_code_execution* state, hpclang_rpl_code_token_fn token,
     hpclang_rpl_code_derive_fn derive, hpclang_rpl_code_store_fn store,
-    hpclang_rpl_code_config_fn config, hpclang_rpl_code_predicate_fn predicate, void *context,
-    struct hpclang_rpl_code_step_uses *uses);
+    hpclang_rpl_code_config_fn config, hpclang_rpl_code_predicate_fn predicate, void* context,
+    struct hpclang_rpl_code_step_uses* uses);
 
 /* Validate a collected generated return against its guarded producing call,
  * and plan that call's branch operand for a caller-qualified move. The return
@@ -775,23 +734,22 @@ int hpclang_rpl_code_execution_step_predicates(
  * Zero is only this generated-return relation, not complete path coverage or
  * mutation permission. Output changes only on 1; all reads must remain stable.
  * Non-generated, mixed-token or adjusted records reject; unknown is not generated. */
-int hpclang_rpl_code_generated_return_plan(const struct hpclang_rpl_reader *instructions,
-                                           const struct hpclang_rpl_code_address_use *use,
-                                           const struct hpclang_rpl_reference_mappings *mappings,
+int hpclang_rpl_code_generated_return_plan(const struct hpclang_rpl_reader* instructions,
+                                           const struct hpclang_rpl_code_address_use* use,
+                                           const struct hpclang_rpl_reference_mappings* mappings,
                                            uint32_t first, uint32_t end, int32_t delta,
                                            uint32_t replacement,
-                                           struct hpclang_rpl_code_patch *patch);
+                                           struct hpclang_rpl_code_patch* patch);
 
-struct hpclang_rpl_code_origin_cell
-{
-    uint32_t mapping, field, expected;
+struct hpclang_rpl_code_origin_cell {
+  uint32_t mapping, field, expected;
 };
 
 /* Resolve a caller-owned token to its original, guarded nibble cell. Zero is
  * unknown and is never passed to resolve. Return zero on success, negative on
  * failure; positive returns are malformed. Normalize physical aliases here. */
-typedef int (*hpclang_rpl_code_origin_resolve_fn)(void *context, uint32_t token,
-                                                  struct hpclang_rpl_code_origin_cell *cell);
+typedef int (*hpclang_rpl_code_origin_resolve_fn)(void* context, uint32_t token,
+                                                  struct hpclang_rpl_code_origin_cell* cell);
 
 /* Project a proven 20-bit address use back to its five original nibble sources.
  * tokens are in consumed low-to-high digit order; they need not name contiguous
@@ -806,9 +764,9 @@ typedef int (*hpclang_rpl_code_origin_resolve_fn)(void *context, uint32_t token,
  * failure must be discarded. No allocation or IO except resolve. On success
  * write count (1..5) edits; on error leave outputs untouched. Output storage is
  * five edits plus a disjoint count, also disjoint from callback-owned storage. */
-int hpclang_rpl_code_origins_plan(const uint32_t *tokens, uint32_t current, uint32_t replacement,
-                                  hpclang_rpl_code_origin_resolve_fn resolve, void *context,
-                                  struct hpclang_rpl_reference_edit *edits, unsigned *count);
+int hpclang_rpl_code_origins_plan(const uint32_t* tokens, uint32_t current, uint32_t replacement,
+                                  hpclang_rpl_code_origin_resolve_fn resolve, void* context,
+                                  struct hpclang_rpl_reference_edit* edits, unsigned* count);
 
 /* Propagate caller-established instruction-field tokens through LC/LA or a
  * D0/D1 immediate load. encoded contains count tokens in encoded nibble order,
@@ -821,9 +779,9 @@ int hpclang_rpl_code_origins_plan(const uint32_t *tokens, uint32_t current, uint
  * Snapshot tokens before writes, allowing encoded to overlap state. Validate
  * destination, count, P and mask before mutation; errors preserve state.
  * literal must be disjoint from writable token storage. */
-int hpclang_rpl_code_origins_literal(struct hpclang_rpl_code_origins *state,
-                                     const struct hpclang_rpl_code_literal *literal, unsigned p,
-                                     const uint32_t *encoded, unsigned count);
+int hpclang_rpl_code_origins_literal(struct hpclang_rpl_code_origins* state,
+                                     const struct hpclang_rpl_code_literal* literal, unsigned p,
+                                     const uint32_t* encoded, unsigned count);
 
 /* Apply descriptors obtained from the inspectors to abstract facts only.
  * Assignment snapshots its source, exchange snapshots both sides, and memory
@@ -836,14 +794,14 @@ int hpclang_rpl_code_origins_literal(struct hpclang_rpl_code_origins *state,
  * and field bounds before any change; errors preserve state and memory tags.
  * These operations do not execute code, access native memory, create pointer
  * provenance from numeric values, or establish complete relocation coverage. */
-int hpclang_rpl_code_origins_assign(struct hpclang_rpl_code_origins *state,
-                                    const struct hpclang_rpl_code_assignment *assignment,
-                                    const uint32_t *next_pc);
-int hpclang_rpl_code_origins_exchange(struct hpclang_rpl_code_origins *state,
-                                      const struct hpclang_rpl_code_exchange *exchange);
-int hpclang_rpl_code_origins_memory(struct hpclang_rpl_code_origins *state,
-                                    const struct hpclang_rpl_code_memory *transfer,
-                                    uint32_t *memory, unsigned count);
+int hpclang_rpl_code_origins_assign(struct hpclang_rpl_code_origins* state,
+                                    const struct hpclang_rpl_code_assignment* assignment,
+                                    const uint32_t* next_pc);
+int hpclang_rpl_code_origins_exchange(struct hpclang_rpl_code_origins* state,
+                                      const struct hpclang_rpl_code_exchange* exchange);
+int hpclang_rpl_code_origins_memory(struct hpclang_rpl_code_origins* state,
+                                    const struct hpclang_rpl_code_memory* transfer,
+                                    uint32_t* memory, unsigned count);
 
 /* D0/D1 immediate arithmetic retains the original low-five source tokens and
  * accumulates a modulo-20-bit adjustment. Other slots are preserved. Validate
@@ -851,8 +809,8 @@ int hpclang_rpl_code_origins_memory(struct hpclang_rpl_code_origins *state,
  * any change. Carry is not represented here: callers separately qualify all
  * carry-dependent effects of a proposed source repair. This relation alone
  * does not qualify the resulting address or authorize source mutation. */
-int hpclang_rpl_code_origins_adjust(struct hpclang_rpl_code_origins *state,
-                                    const struct hpclang_rpl_code_address_adjust *adjust);
+int hpclang_rpl_code_origins_adjust(struct hpclang_rpl_code_origins* state,
+                                    const struct hpclang_rpl_code_address_adjust* adjust);
 
 /* Describe a simultaneous exchange of the same field in two registers. Both
  * sources are the pre-instruction values; preserve all nibbles outside the field.
@@ -864,9 +822,9 @@ int hpclang_rpl_code_origins_adjust(struct hpclang_rpl_code_origins *state,
  * provenance only; it does not establish addresses or authorize relocation.
  * No writes; errors leave output untouched. Guard the instruction and P before
  * using the result, as for assignment_inspect. */
-int hpclang_rpl_code_exchange_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
+int hpclang_rpl_code_exchange_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
                                       uint32_t limit, unsigned p,
-                                      struct hpclang_rpl_code_exchange *exchange);
+                                      struct hpclang_rpl_code_exchange* exchange);
 
 /* Resolve PC=A, PC=C, PC=(A), PC=(C) at a proven instruction boundary.
  * a_low/c_low must describe the registers AT that instruction, not merely an
@@ -878,21 +836,21 @@ int hpclang_rpl_code_exchange_inspect(const struct hpclang_rpl_reader *reader, u
  * ownership/mapping, or authorize relocation. Guard both instruction and any
  * dereferenced cell before mutation; repair register sources separately from
  * memory pointer fields. No writes; output changes only on zero. */
-int hpclang_rpl_code_indirect_inspect(const struct hpclang_rpl_reader *instructions,
-                                      const struct hpclang_rpl_reader *pointers,
+int hpclang_rpl_code_indirect_inspect(const struct hpclang_rpl_reader* instructions,
+                                      const struct hpclang_rpl_reader* pointers,
                                       uint32_t instruction, uint32_t limit, uint32_t a_low,
-                                      uint32_t c_low, struct hpclang_rpl_code_indirect *transfer);
+                                      uint32_t c_low, struct hpclang_rpl_code_indirect* transfer);
 
 /* Plan an immediate D0=(5)/D1=(5) data-address update at a caller-proven
  * instruction boundary. Partial loads, A/C literals and computed addresses
  * require register/data-flow evidence and are not accepted here. The same
  * mapping, guard, return-value and OLD-field contract as branch_plan_shift
  * applies. Source movement alone never changes a full absolute address. */
-int hpclang_rpl_code_pointer_plan_shift(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_pointer_plan_shift(const struct hpclang_rpl_reader* reader,
                                         uint32_t instruction, uint32_t limit,
-                                        const struct hpclang_rpl_reference_mappings *mappings,
+                                        const struct hpclang_rpl_reference_mappings* mappings,
                                         uint32_t first, uint32_t end, int32_t delta,
-                                        struct hpclang_rpl_code_patch *patch);
+                                        struct hpclang_rpl_code_patch* patch);
 
 /* Decode only a caller-proven instruction boundary: GOC/GONC, GOTO/GOSUB,
  * GOLONG/GOSUBL, absolute GOVLNG/GOSBVL, and GOYES operands of register, HST,
@@ -902,8 +860,8 @@ int hpclang_rpl_code_pointer_plan_shift(const struct hpclang_rpl_reader *reader,
  * the supplied stable mapping and limit. No scanning or target dereference.
  * Success does not prove target instruction boundaries, mapping identity,
  * reachability, or complete CODE/reference coverage. Output changes on zero. */
-int hpclang_rpl_code_branch_inspect(const struct hpclang_rpl_reader *reader, uint32_t instruction,
-                                    uint32_t limit, struct hpclang_rpl_code_branch *branch);
+int hpclang_rpl_code_branch_inspect(const struct hpclang_rpl_reader* reader, uint32_t instruction,
+                                    uint32_t limit, struct hpclang_rpl_code_branch* branch);
 
 /* Inspect and plan a qualified move of [first,end) by delta. Reject a move
  * splitting the instruction, an unencodable displacement, or conversion of a
@@ -915,10 +873,10 @@ int hpclang_rpl_code_branch_inspect(const struct hpclang_rpl_reader *reader, uin
  * Retain guards on the complete instruction and mappings until commit; this
  * short patch must retain its explicit width when converted to a reference
  * edit (with the independently resolved source mapping). */
-int hpclang_rpl_code_branch_plan_shift(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_code_branch_plan_shift(const struct hpclang_rpl_reader* reader,
                                        uint32_t instruction, uint32_t limit,
-                                       const struct hpclang_rpl_reference_mappings *mappings,
+                                       const struct hpclang_rpl_reference_mappings* mappings,
                                        uint32_t first, uint32_t end, int32_t delta,
-                                       struct hpclang_rpl_code_patch *patch);
+                                       struct hpclang_rpl_code_patch* patch);
 
 #endif

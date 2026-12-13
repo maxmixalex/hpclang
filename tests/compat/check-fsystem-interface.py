@@ -3,11 +3,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import tarfile
-
+from pathlib import Path
 
 RELEASES = {
     "2.0": (

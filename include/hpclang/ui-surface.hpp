@@ -7,14 +7,12 @@
 
 namespace hpclang {
 namespace detail {
-struct ui_surface_deleter
-{
-    void operator()(::hpclang_ui_surface *renderer) const noexcept
-    {
-        int error = errno;
-        ::hpclang_ui_surface_destroy(renderer);
-        errno = error;
-    }
+struct ui_surface_deleter {
+  void operator()(::hpclang_ui_surface* renderer) const noexcept {
+    int error = errno;
+    ::hpclang_ui_surface_destroy(renderer);
+    errno = error;
+  }
 };
 } // namespace detail
 

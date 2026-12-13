@@ -4,18 +4,18 @@ This tests the shipped collector's ABI and output, not the entire stage1/MMU pat
 """
 
 import importlib
-from pathlib import Path
 import struct
 import sys
+from pathlib import Path
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
 from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R1,
     UC_ARM_REG_R2,
     UC_ARM_REG_R3,
-    UC_ARM_REG_LR,
-    UC_ARM_REG_PC,
     UC_ARM_REG_SP,
 )
 

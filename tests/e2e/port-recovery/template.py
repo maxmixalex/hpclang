@@ -1,10 +1,10 @@
 """Build witness constants and an independent oracle for the real recovery library."""
 
 import argparse
-from functools import partial
 import json
-from pathlib import Path
 import struct
+from functools import partial
+from pathlib import Path
 
 from reservation import packager, reader
 from verify import home_object, home_string, nibbles, require, symbol_offsets
@@ -97,6 +97,7 @@ def run_installed_recovery(
     installation provenance, resource ownership or activation permission.
     """
     import shutil
+
     from prepare import prepare
     from verify import verify_flash, verify_restart, verify_retired
 
@@ -423,8 +424,8 @@ def run_creation_registration(
     reclaim_bank=None,
 ):
     """Register the inert claim-bound root before creating transaction resources."""
-    from prepare import free_tail
     from installation import TARGET
+    from prepare import free_tail
     from reservation import require_absent
     from store import restart_storage, verify_storage
 
@@ -612,6 +613,7 @@ def run_activation_cuts(
     """Cut the actual activation write before/after its sole changing bit lands."""
     import re
     import shutil
+
     from reservation import require_absent
     from verify import verify_flash, verify_restart
 
@@ -715,6 +717,7 @@ def run_activation_ram_loss(
 ):
     """Recover the native-created Flash transaction with no installation RAM."""
     import shutil
+
     from prepare import clear_ram_images
     from reservation import require_absent
     from verify import require_stock_pc, verify_flash, verify_restart
@@ -805,6 +808,7 @@ def retry_backup(size, name=b"NB"):
 
 def prepare_retry_banks(before, dest, bank, request):
     import shutil
+
     from prepare import free_tail
 
     shutil.copytree(before, dest)
@@ -852,6 +856,7 @@ def run_registered_activation(
     fixture does not prove ordering before arbitrary user startup libraries.
     """
     import shutil
+
     from reservation import require_absent
     from store import verify_storage
     from verify import require_stock_pc, verify_flash, verify_restart, verify_retired

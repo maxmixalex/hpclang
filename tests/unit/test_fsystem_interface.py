@@ -1,11 +1,10 @@
 """Detect source-incompatible changes that a function-name inventory misses."""
 
 import importlib.util
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
     "fsystem_interface",

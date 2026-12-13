@@ -1,4 +1,3 @@
-from pathlib import Path
 import json
 import os
 import runpy
@@ -7,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 compile_key = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
     "compile_key"

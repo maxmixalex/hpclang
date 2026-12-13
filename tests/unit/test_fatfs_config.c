@@ -31,80 +31,73 @@
 
 static DSTATUS drive_status = STA_NOINIT;
 
-DSTATUS disk_initialize(BYTE pdrv)
-{
-    if (pdrv != 0u)
-        return STA_NOINIT;
-    drive_status = 0u;
-    return drive_status;
+DSTATUS disk_initialize(BYTE pdrv) {
+  if (pdrv != 0u)
+    return STA_NOINIT;
+  drive_status = 0u;
+  return drive_status;
 }
 
-DSTATUS disk_status(BYTE pdrv)
-{
-    return pdrv == 0u ? drive_status : STA_NOINIT;
+DSTATUS disk_status(BYTE pdrv) {
+  return pdrv == 0u ? drive_status : STA_NOINIT;
 }
 
-DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
-{
-    (void)buff;
-    (void)sector;
-    (void)count;
-    return pdrv == 0u ? RES_NOTRDY : RES_PARERR;
+DRESULT disk_read(BYTE pdrv, BYTE* buff, LBA_t sector, UINT count) {
+  (void)buff;
+  (void)sector;
+  (void)count;
+  return pdrv == 0u ? RES_NOTRDY : RES_PARERR;
 }
 
-DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
-{
-    (void)buff;
-    (void)sector;
-    (void)count;
-    return pdrv == 0u ? RES_NOTRDY : RES_PARERR;
+DRESULT disk_write(BYTE pdrv, const BYTE* buff, LBA_t sector, UINT count) {
+  (void)buff;
+  (void)sector;
+  (void)count;
+  return pdrv == 0u ? RES_NOTRDY : RES_PARERR;
 }
 
-DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
-{
-    if (pdrv != 0u)
-        return RES_PARERR;
+DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void* buff) {
+  if (pdrv != 0u)
+    return RES_PARERR;
 
-    switch (cmd) {
-    case CTRL_SYNC:
-        return RES_OK;
-    case GET_SECTOR_SIZE:
-        if (buff == NULL)
-            return RES_PARERR;
-        *(WORD *)buff = 512u;
-        return RES_OK;
-    case GET_BLOCK_SIZE:
-        if (buff == NULL)
-            return RES_PARERR;
-        *(DWORD *)buff = 1u;
-        return RES_OK;
-    case GET_SECTOR_COUNT:
-        if (buff == NULL)
-            return RES_PARERR;
-        *(LBA_t *)buff = 0u;
-        return RES_OK;
-    default:
-        return RES_PARERR;
-    }
+  switch (cmd) {
+  case CTRL_SYNC:
+    return RES_OK;
+  case GET_SECTOR_SIZE:
+    if (buff == NULL)
+      return RES_PARERR;
+    *(WORD*)buff = 512u;
+    return RES_OK;
+  case GET_BLOCK_SIZE:
+    if (buff == NULL)
+      return RES_PARERR;
+    *(DWORD*)buff = 1u;
+    return RES_OK;
+  case GET_SECTOR_COUNT:
+    if (buff == NULL)
+      return RES_PARERR;
+    *(LBA_t*)buff = 0u;
+    return RES_OK;
+  default:
+    return RES_PARERR;
+  }
 }
 
-DWORD get_fattime(void)
-{
-    return ((DWORD)(2026u - 1980u) << 25) | ((DWORD)1u << 21) | ((DWORD)1u << 16);
+DWORD get_fattime(void) {
+  return ((DWORD)(2026u - 1980u) << 25) | ((DWORD)1u << 21) | ((DWORD)1u << 16);
 }
 
-int main(void)
-{
-    FATFS fs = {0};
+int main(void) {
+  FATFS fs = {0};
 
-    /* opt=0 registers the work area without touching the stub disk. */
-    if (f_mount(&fs, "", 0u) != FR_OK)
-        return EXIT_FAILURE;
-    if (f_mount(NULL, "", 0u) != FR_OK)
-        return EXIT_FAILURE;
+  /* opt=0 registers the work area without touching the stub disk. */
+  if (f_mount(&fs, "", 0u) != FR_OK)
+    return EXIT_FAILURE;
+  if (f_mount(NULL, "", 0u) != FR_OK)
+    return EXIT_FAILURE;
 
-    if (sizeof(TCHAR) != 1u)
-        return EXIT_FAILURE;
+  if (sizeof(TCHAR) != 1u)
+    return EXIT_FAILURE;
 
-    return EXIT_SUCCESS;
+  return EXIT_SUCCESS;
 }

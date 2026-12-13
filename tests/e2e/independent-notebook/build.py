@@ -1,12 +1,12 @@
 """Build the independent HP49g+/HP50g Notebook transfer files."""
 
 import argparse
-from pathlib import Path
 import runpy
 import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 E2E = HERE.parent

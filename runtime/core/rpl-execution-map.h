@@ -19,10 +19,10 @@ int hpclang_rpl_execution_mapping_preserved(const uint32_t before[256], const ui
  * length unchanged and invalidate partial observations. This checks instruction
  * fetch continuity, not executable ownership, instruction semantics, subsequent
  * branches, interrupt handling or permission to mutate native storage. */
-int hpclang_rpl_execution_instruction_preserved(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_execution_instruction_preserved(const struct hpclang_rpl_reader* reader,
                                                 const uint32_t before[256],
                                                 const uint32_t after[256], uint32_t address,
-                                                uint32_t limit, uint32_t *length,
+                                                uint32_t limit, uint32_t* length,
                                                 hpclang_rpl_reference_dependency_fn dependency,
-                                                void *context);
+                                                void* context);
 #endif

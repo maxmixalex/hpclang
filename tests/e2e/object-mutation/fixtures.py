@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the nested classic-RPL directory used by the Stock mutation witness."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def word(value: int, width: int) -> list[int]:

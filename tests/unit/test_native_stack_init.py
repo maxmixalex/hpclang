@@ -1,9 +1,8 @@
 import importlib.util
 import json
-from pathlib import Path
 import struct
 import unittest
-
+from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[1] / "e2e/harness/verify-native-stack-init.py"
 SPEC = importlib.util.spec_from_file_location("native_stack_init", PATH)

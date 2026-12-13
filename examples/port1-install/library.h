@@ -3,10 +3,7 @@
 
 #include <stdint.h>
 
-enum
-{
-    LIBRARY_NUMBER = 1023
-};
+enum { LIBRARY_NUMBER = 1023 };
 
 /* Complete HPHP49-C transfer file. Library X has one message, no commands
  * and no configuration program. The UserRPL wrapper uses the same number. */

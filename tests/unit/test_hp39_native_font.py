@@ -1,13 +1,13 @@
 """ROM table identity must be independent of agreement with rendered pixels."""
 
 import contextlib
-from dataclasses import replace
 import importlib.util
 import io
 import lzma
-from pathlib import Path
 import sys
 import unittest
+from dataclasses import replace
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(

@@ -3,12 +3,11 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 from fixtures import RETURN, package
-
 
 ROOT = Path(__file__).resolve().parents[3]
 

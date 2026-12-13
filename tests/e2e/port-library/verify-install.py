@@ -3,18 +3,17 @@
 
 import argparse
 import json
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-from run import transfer
-from verify import home_string, nibbles, require
 from call_roots import attachment_records, catalog_records, verify_bindings
+from run import transfer
 from stock_caller import attachment_bindings, occupied, snapshot, verify_stack
-
+from verify import home_string, nibbles, require
 
 E2E = Path(__file__).resolve().parents[1]
 # Independent native encoding of library X, including its message and CRC.

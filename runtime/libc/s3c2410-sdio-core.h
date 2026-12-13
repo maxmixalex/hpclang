@@ -4,23 +4,20 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
-    enum hpclang_sdio_response
-    {
-        HPCLANG_SDIO_RESPONSE_NONE = 0,
-        HPCLANG_SDIO_RESPONSE_SHORT = 1,
-        HPCLANG_SDIO_RESPONSE_LONG = 2
-    };
+enum hpclang_sdio_response {
+  HPCLANG_SDIO_RESPONSE_NONE = 0,
+  HPCLANG_SDIO_RESPONSE_SHORT = 1,
+  HPCLANG_SDIO_RESPONSE_LONG = 2
+};
 
-    enum hpclang_sdio_data_direction
-    {
-        HPCLANG_SDIO_DATA_NONE = 0,
-        HPCLANG_SDIO_DATA_READ = 1,
-        HPCLANG_SDIO_DATA_WRITE = 2
-    };
+enum hpclang_sdio_data_direction {
+  HPCLANG_SDIO_DATA_NONE = 0,
+  HPCLANG_SDIO_DATA_READ = 1,
+  HPCLANG_SDIO_DATA_WRITE = 2
+};
 
 /* S3C2410 SDICON */
 #define HPCLANG_S3C2410_SDICON_CLOCKTYPE (UINT32_C(1) << 0)
@@ -59,26 +56,25 @@ extern "C"
 #define HPCLANG_S3C2410_SDIDSTA_CRCFAIL (UINT32_C(1) << 7)
 #define HPCLANG_S3C2410_SDIDSTA_FIFOFAIL (UINT32_C(1) << 8)
 
-    /*
-     * SDIPRE is an 8-bit divisor field. On S3C2410, SDCLK is derived from PCLK as
-     * PCLK / (2 * (prescaler + 1)). Return 0xff when target_hz is zero; callers
-     * use that as "clock disabled / invalid request".
-     */
-    uint8_t hpclang_s3c2410_sdio_prescaler(uint32_t pclk_hz, uint32_t target_hz);
+/*
+ * SDIPRE is an 8-bit divisor field. On S3C2410, SDCLK is derived from PCLK as
+ * PCLK / (2 * (prescaler + 1)). Return 0xff when target_hz is zero; callers
+ * use that as "clock disabled / invalid request".
+ */
+uint8_t hpclang_s3c2410_sdio_prescaler(uint32_t pclk_hz, uint32_t target_hz);
 
-    uint32_t hpclang_s3c2410_sdio_command_control(uint8_t command,
-                                                  enum hpclang_sdio_response response,
-                                                  int with_data);
+uint32_t hpclang_s3c2410_sdio_command_control(uint8_t command, enum hpclang_sdio_response response,
+                                              int with_data);
 
-    uint32_t hpclang_s3c2410_sdio_data_control(enum hpclang_sdio_data_direction direction,
-                                               uint16_t blocks);
+uint32_t hpclang_s3c2410_sdio_data_control(enum hpclang_sdio_data_direction direction,
+                                           uint16_t blocks);
 
-    /*
-     * SDSC cards use byte addressing; SDHC/SDXC cards use 512-byte block
-     * addressing. The block backend itself is always expressed in 512-byte LBAs.
-     * Returns 0 on overflow/invalid input and writes the command argument to out.
-     */
-    int hpclang_s3c2410_sdio_sector_argument(uint32_t sector, int high_capacity, uint32_t *out);
+/*
+ * SDSC cards use byte addressing; SDHC/SDXC cards use 512-byte block
+ * addressing. The block backend itself is always expressed in 512-byte LBAs.
+ * Returns 0 on overflow/invalid input and writes the command argument to out.
+ */
+int hpclang_s3c2410_sdio_sector_argument(uint32_t sector, int high_capacity, uint32_t* out);
 
 #ifdef __cplusplus
 }

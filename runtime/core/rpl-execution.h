@@ -4,19 +4,18 @@
 #include <hpclang/abi.h>
 #include "rpl-code.h"
 
-enum hpclang_rpl_execution_space
-{
-    HPCLANG_RPL_EXECUTION_CODE,
-    HPCLANG_RPL_EXECUTION_DATA,
-    HPCLANG_RPL_EXECUTION_NATIVE,
-    HPCLANG_RPL_EXECUTION_PC
+enum hpclang_rpl_execution_space {
+  HPCLANG_RPL_EXECUTION_CODE,
+  HPCLANG_RPL_EXECUTION_DATA,
+  HPCLANG_RPL_EXECUTION_NATIVE,
+  HPCLANG_RPL_EXECUTION_PC
 };
 
 /* CODE/DATA use Saturn nibble addresses; NATIVE uses CPU-relative offsets;
  * PC uses offsets 0..7 in the named RPL5 execution-PC word. The observer
  * retains mapping/field identity and all reads as transaction dependencies.
  * Return zero or a negative error; positive errors become MALFORMED. */
-typedef int (*hpclang_rpl_execution_observe_fn)(void *context, unsigned space, uint32_t address,
+typedef int (*hpclang_rpl_execution_observe_fn)(void* context, unsigned space, uint32_t address,
                                                 uint8_t value);
 
 /* Called after each supported instruction, with its original PC and resulting
@@ -24,24 +23,22 @@ typedef int (*hpclang_rpl_execution_observe_fn)(void *context, unsigned space, u
  * negative aborts; other positive values are malformed. Stopping is not a
  * completeness certificate. Uses include generated/unknown zero origins,
  * which still require separate proof before relocation. */
-typedef int (*hpclang_rpl_execution_visit_fn)(void *context, uint32_t pc,
-                                              const struct hpclang_rpl_code_execution *state,
-                                              const struct hpclang_rpl_code_step_uses *uses);
+typedef int (*hpclang_rpl_execution_visit_fn)(void* context, uint32_t pc,
+                                              const struct hpclang_rpl_code_execution* state,
+                                              const struct hpclang_rpl_code_step_uses* uses);
 
-struct hpclang_rpl_execution_io
-{
-    struct hpclang_rpl_reader native, code, data;
-    hpclang_rpl_execution_observe_fn observe;
-    hpclang_rpl_code_token_fn token;
-    hpclang_rpl_execution_visit_fn visit;
-    void *context;
-    hpclang_rpl_code_derive_fn derive; /* Optional caller-owned expression arena. */
+struct hpclang_rpl_execution_io {
+  struct hpclang_rpl_reader native, code, data;
+  hpclang_rpl_execution_observe_fn observe;
+  hpclang_rpl_code_token_fn token;
+  hpclang_rpl_execution_visit_fn visit;
+  void* context;
+  hpclang_rpl_code_derive_fn derive; /* Optional caller-owned expression arena. */
 };
 
-enum hpclang_rpl_execution_stop
-{
-    HPCLANG_RPL_EXECUTION_BOUNDARY = 1,
-    HPCLANG_RPL_EXECUTION_BUDGET = 2
+enum hpclang_rpl_execution_stop {
+  HPCLANG_RPL_EXECUTION_BOUNDARY = 1,
+  HPCLANG_RPL_EXECUTION_BUDGET = 2
 };
 
 /* Capture the negotiated RPL5 entry and CPU state, then collect a bounded
@@ -58,10 +55,10 @@ enum hpclang_rpl_execution_stop
  * Return BOUNDARY, BUDGET or a negative span/callback error; never success zero.
  * Budget exhaustion and unsupported instructions do not establish closure.
  * No native writes, allocation, bank switching or implicit mutation permission. */
-int hpclang_rpl_execution_collect(const struct hpclang_boot_info *boot,
-                                  const struct hpclang_rpl_execution_io *io,
+int hpclang_rpl_execution_collect(const struct hpclang_boot_info* boot,
+                                  const struct hpclang_rpl_execution_io* io,
                                   uint32_t native_origin_base, uint32_t budget,
-                                  struct hpclang_rpl_code_execution *state, uint32_t *steps);
+                                  struct hpclang_rpl_code_execution* state, uint32_t* steps);
 
 /* Same collection with caller-owned simulated stores. The store callback and
  * code/data readers/token resolver share io->context-managed effect storage.
@@ -69,41 +66,41 @@ int hpclang_rpl_execution_collect(const struct hpclang_boot_info *boot,
  * Retain the original sources/overwritten cells separately for validation.
  * On any error discard all effect storage and partial observations. No target
  * writes occur; the caller qualifies aliasing, mappings and store permissions. */
-int hpclang_rpl_execution_collect_effects(const struct hpclang_boot_info *boot,
-                                          const struct hpclang_rpl_execution_io *io,
+int hpclang_rpl_execution_collect_effects(const struct hpclang_boot_info* boot,
+                                          const struct hpclang_rpl_execution_io* io,
                                           uint32_t native_origin_base, uint32_t budget,
-                                          struct hpclang_rpl_code_execution *state, uint32_t *steps,
+                                          struct hpclang_rpl_code_execution* state, uint32_t* steps,
                                           hpclang_rpl_code_store_fn store);
 
 /* As collect_effects, with scratch CONFIG simulation and the same context.
  * Native/configuration effects and all reader-map changes are caller-owned;
  * reject/discard the whole speculative collection on any callback error. */
-int hpclang_rpl_execution_collect_native(const struct hpclang_boot_info *boot,
-                                         const struct hpclang_rpl_execution_io *io,
+int hpclang_rpl_execution_collect_native(const struct hpclang_boot_info* boot,
+                                         const struct hpclang_rpl_execution_io* io,
                                          uint32_t native_origin_base, uint32_t budget,
-                                         struct hpclang_rpl_code_execution *state, uint32_t *steps,
+                                         struct hpclang_rpl_code_execution* state, uint32_t* steps,
                                          hpclang_rpl_code_store_fn store,
                                          hpclang_rpl_code_config_fn config);
 
 /* Native collection with explicit predicate qualification; all observation and
  * failure-discard contracts above apply. Legacy collectors still reject opcode 9. */
-int hpclang_rpl_execution_collect_predicates(const struct hpclang_boot_info *boot,
-                                             const struct hpclang_rpl_execution_io *io,
+int hpclang_rpl_execution_collect_predicates(const struct hpclang_boot_info* boot,
+                                             const struct hpclang_rpl_execution_io* io,
                                              uint32_t native_origin_base, uint32_t budget,
-                                             struct hpclang_rpl_code_execution *state,
-                                             uint32_t *steps, hpclang_rpl_code_store_fn store,
+                                             struct hpclang_rpl_code_execution* state,
+                                             uint32_t* steps, hpclang_rpl_code_store_fn store,
                                              hpclang_rpl_code_config_fn config,
                                              hpclang_rpl_code_predicate_fn predicate);
 
 /* Collection with the unified effect/constant observation callbacks. derive is
  * taken from callbacks (not io->derive). NULL callbacks disable all optional
  * facts/effects; existing entry points retain their previous behavior. */
-int hpclang_rpl_execution_collect_observed(const struct hpclang_boot_info *boot,
-                                           const struct hpclang_rpl_execution_io *io,
+int hpclang_rpl_execution_collect_observed(const struct hpclang_boot_info* boot,
+                                           const struct hpclang_rpl_execution_io* io,
                                            uint32_t native_origin_base, uint32_t budget,
-                                           struct hpclang_rpl_code_execution *state,
-                                           uint32_t *steps,
-                                           const struct hpclang_rpl_code_callbacks *callbacks);
+                                           struct hpclang_rpl_code_execution* state,
+                                           uint32_t* steps,
+                                           const struct hpclang_rpl_code_callbacks* callbacks);
 
 /* Add all consumed address uses from one evaluated step to an initialized
  * edit builder. replacements has uses->count caller-qualified addresses;
@@ -125,10 +122,10 @@ int hpclang_rpl_execution_collect_observed(const struct hpclang_boot_info *boot,
  * separate obligations. Caller proves replacement semantics and excludes source
  * changes through later conversion/validation/commit. Never infer permission
  * from a successful empty/partial batch or omit a use that fails planning. */
-int hpclang_rpl_execution_plan_uses(struct hpclang_rpl_reference_edit_builder *builder,
-                                    const struct hpclang_rpl_code_step_uses *uses,
-                                    const uint32_t *replacements,
-                                    hpclang_rpl_code_origin_resolve_fn resolve, void *context);
+int hpclang_rpl_execution_plan_uses(struct hpclang_rpl_reference_edit_builder* builder,
+                                    const struct hpclang_rpl_code_step_uses* uses,
+                                    const uint32_t* replacements,
+                                    hpclang_rpl_code_origin_resolve_fn resolve, void* context);
 
 /* Resolve a computed payload digit by validating its retained producer and
  * adding all required original-source constraints to the same builder. Called
@@ -136,8 +133,8 @@ int hpclang_rpl_execution_plan_uses(struct hpclang_rpl_reference_edit_builder *b
  * Never manufacture a physical cell for a computed digit. The owner bounds
  * recursion, rejects cycles/unknown facts and qualifies any changed result.
  * Zero succeeds; negative errors propagate; positive errors are malformed. */
-typedef int (*hpclang_rpl_execution_payload_fn)(void *context,
-                                                struct hpclang_rpl_reference_edit_builder *builder,
+typedef int (*hpclang_rpl_execution_payload_fn)(void* context,
+                                                struct hpclang_rpl_reference_edit_builder* builder,
                                                 uint32_t token, uint8_t expected,
                                                 uint8_t replacement);
 
@@ -153,11 +150,11 @@ typedef int (*hpclang_rpl_execution_payload_fn)(void *context,
  * UNSUPPORTED never fall through. Destination mapping, overlay chronology,
  * dependency guards and complete relocation semantics remain caller duties.
  * No reads/writes outside supplied callbacks; store stays unchanged. */
-int hpclang_rpl_execution_plan_payload(struct hpclang_rpl_reference_edit_builder *builder,
-                                       const struct hpclang_rpl_code_store *store,
+int hpclang_rpl_execution_plan_payload(struct hpclang_rpl_reference_edit_builder* builder,
+                                       const struct hpclang_rpl_code_store* store,
                                        uint64_t replacement,
                                        hpclang_rpl_code_origin_resolve_fn resolve,
-                                       hpclang_rpl_execution_payload_fn derived, void *context);
+                                       hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Constrain both selected predicate operands after caller-qualified full-register
  * replacements. Verify the original descriptor against before and reject any
@@ -166,12 +163,12 @@ int hpclang_rpl_execution_plan_payload(struct hpclang_rpl_reference_edit_builder
  * operand requires replacement zero and consumes no source. Caller guards the
  * instruction, P/field selection and all producer relations through commit.
  * Every failure invalidates the builder; no native state is modified. */
-int hpclang_rpl_execution_plan_predicate(struct hpclang_rpl_reference_edit_builder *builder,
-                                         const struct hpclang_rpl_code_predicate *predicate,
-                                         const struct hpclang_rpl_code_execution *before,
+int hpclang_rpl_execution_plan_predicate(struct hpclang_rpl_reference_edit_builder* builder,
+                                         const struct hpclang_rpl_code_predicate* predicate,
+                                         const struct hpclang_rpl_code_execution* before,
                                          const uint64_t replacements[2],
                                          hpclang_rpl_code_origin_resolve_fn resolve,
-                                         hpclang_rpl_execution_payload_fn derived, void *context);
+                                         hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Validate a retained constant-assignment digit against its decoded producer.
  * Constrain all producer instruction cells unchanged. If its selected field
@@ -180,51 +177,51 @@ int hpclang_rpl_execution_plan_predicate(struct hpclang_rpl_reference_edit_build
  * Readers/tokens must guard and normalize original code/mapping identities.
  * Derived P facts use the caller-bounded producer resolver. Inputs stay stable
  * and disjoint; errors invalidate the shared builder. No native writes. */
-int hpclang_rpl_execution_plan_constant(struct hpclang_rpl_reference_edit_builder *builder,
-                                        const struct hpclang_rpl_code_constant *constant,
+int hpclang_rpl_execution_plan_constant(struct hpclang_rpl_reference_edit_builder* builder,
+                                        const struct hpclang_rpl_code_constant* constant,
                                         unsigned digit, uint8_t expected, uint8_t replacement,
-                                        const struct hpclang_rpl_reader *instructions,
+                                        const struct hpclang_rpl_reader* instructions,
                                         hpclang_rpl_code_token_fn token,
                                         hpclang_rpl_code_origin_resolve_fn resolve,
-                                        hpclang_rpl_execution_payload_fn derived, void *context);
+                                        hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Re-decode a retained sum and both proposed full operands. Require the exact
  * proposed output and unchanged logical carry; constrain both consumed fields,
  * instruction cells and P-dependent selection. Aliased operands must agree.
  * Caller bounds derived-source recursion and guards mappings/modes. Any error
  * invalidates the shared edit batch; no target memory is written. */
-int hpclang_rpl_execution_plan_sum(struct hpclang_rpl_reference_edit_builder *builder,
-                                   const struct hpclang_rpl_code_sum_source *fact,
+int hpclang_rpl_execution_plan_sum(struct hpclang_rpl_reference_edit_builder* builder,
+                                   const struct hpclang_rpl_code_sum_source* fact,
                                    const uint64_t inputs[2], uint64_t output,
-                                   const struct hpclang_rpl_reader *instructions,
+                                   const struct hpclang_rpl_reader* instructions,
                                    hpclang_rpl_code_token_fn token,
                                    hpclang_rpl_code_origin_resolve_fn resolve,
-                                   hpclang_rpl_execution_payload_fn derived, void *context);
+                                   hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Re-decode AND/OR and validate both original and proposed operands/output.
  * Constrain every consumed input digit even when AND/OR masks its contribution;
  * an observed zero/all-ones result does not make its sources constants. Guard
  * instruction cells and P-dependent fields. Caller bounds derived recursion
  * and guards mappings. Any error invalidates the batch; no native writes. */
-int hpclang_rpl_execution_plan_logical(struct hpclang_rpl_reference_edit_builder *builder,
-                                       const struct hpclang_rpl_code_logical_source *fact,
+int hpclang_rpl_execution_plan_logical(struct hpclang_rpl_reference_edit_builder* builder,
+                                       const struct hpclang_rpl_code_logical_source* fact,
                                        const uint64_t inputs[2], uint64_t output,
-                                       const struct hpclang_rpl_reader *instructions,
+                                       const struct hpclang_rpl_reader* instructions,
                                        hpclang_rpl_code_token_fn token,
                                        hpclang_rpl_code_origin_resolve_fn resolve,
-                                       hpclang_rpl_execution_payload_fn derived, void *context);
+                                       hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Bind a one-bit right shift to its exact instruction and full proposed result.
  * Constrain the entire consumed field and P-dependent selection. The discarded
  * bit must also agree, preserving the SB side effect. No guessed inverse or
  * constant origin for zero fill; caller bounds derived recursion. */
-int hpclang_rpl_execution_plan_bitshift(struct hpclang_rpl_reference_edit_builder *builder,
-                                        const struct hpclang_rpl_code_bitshift_source *fact,
+int hpclang_rpl_execution_plan_bitshift(struct hpclang_rpl_reference_edit_builder* builder,
+                                        const struct hpclang_rpl_code_bitshift_source* fact,
                                         uint64_t input, uint64_t output,
-                                        const struct hpclang_rpl_reader *instructions,
+                                        const struct hpclang_rpl_reader* instructions,
                                         hpclang_rpl_code_token_fn token,
                                         hpclang_rpl_code_origin_resolve_fn resolve,
-                                        hpclang_rpl_execution_payload_fn derived, void *context);
+                                        hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Bind a native full-word arithmetic fact to its exact 81BD/81BE/80B40 instruction
  * and all eight input digits, including carry/borrow into upper address bits.
@@ -233,13 +230,13 @@ int hpclang_rpl_execution_plan_bitshift(struct hpclang_rpl_reference_edit_builde
  * D only: the caller separately qualifies the immutable ROM service/profile,
  * fixed A/P/error-target producers and destination aliases before execution.
  * Errors invalidate the entire builder; no writes or execution authority. */
-int hpclang_rpl_execution_plan_native_word(struct hpclang_rpl_reference_edit_builder *builder,
-                                           const struct hpclang_rpl_code_native_word *word,
+int hpclang_rpl_execution_plan_native_word(struct hpclang_rpl_reference_edit_builder* builder,
+                                           const struct hpclang_rpl_code_native_word* word,
                                            uint32_t input, uint32_t output,
-                                           const struct hpclang_rpl_reader *instructions,
+                                           const struct hpclang_rpl_reader* instructions,
                                            hpclang_rpl_code_token_fn token,
                                            hpclang_rpl_code_origin_resolve_fn resolve,
-                                           hpclang_rpl_execution_payload_fn derived, void *context);
+                                           hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Validate a retained selected-field unit arithmetic fact and proposed full
  * input/output. Preserve normalized carry, all producer instruction cells and
@@ -247,12 +244,12 @@ int hpclang_rpl_execution_plan_native_word(struct hpclang_rpl_reference_edit_bui
  * plan_payload (including adjusted low-five carry dependencies). Caller resolves
  * derived facts with bounded recursion and guards all readers/mappings/modes.
  * Changed output must equal the recomputed result. Errors invalidate the batch. */
-int hpclang_rpl_execution_plan_unit(struct hpclang_rpl_reference_edit_builder *builder,
-                                    const struct hpclang_rpl_code_unit *unit, uint64_t input,
-                                    uint64_t output, const struct hpclang_rpl_reader *instructions,
+int hpclang_rpl_execution_plan_unit(struct hpclang_rpl_reference_edit_builder* builder,
+                                    const struct hpclang_rpl_code_unit* unit, uint64_t input,
+                                    uint64_t output, const struct hpclang_rpl_reader* instructions,
                                     hpclang_rpl_code_token_fn token,
                                     hpclang_rpl_code_origin_resolve_fn resolve,
-                                    hpclang_rpl_execution_payload_fn derived, void *context);
+                                    hpclang_rpl_execution_payload_fn derived, void* context);
 
 /* Plan both sources of a caller-proven selected-field subtraction. Values are
  * low 20-bit values; the selected field must lie within these five nibbles.
@@ -271,8 +268,8 @@ int hpclang_rpl_execution_plan_unit(struct hpclang_rpl_reference_edit_builder *b
  * coverage is provided. Other uses/effects of both repaired operands remain
  * independent obligations. Inputs/storage must be stable and disjoint. */
 int hpclang_rpl_execution_plan_subtraction(
-    struct hpclang_rpl_reference_edit_builder *builder,
-    const struct hpclang_rpl_execution_subtraction *expression, uint32_t left, uint32_t right,
-    uint32_t replacement, hpclang_rpl_code_origin_resolve_fn resolve, void *context);
+    struct hpclang_rpl_reference_edit_builder* builder,
+    const struct hpclang_rpl_execution_subtraction* expression, uint32_t left, uint32_t right,
+    uint32_t replacement, hpclang_rpl_code_origin_resolve_fn resolve, void* context);
 
 #endif

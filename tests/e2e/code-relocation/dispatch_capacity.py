@@ -5,7 +5,6 @@ when it reproduces stale execution registers; it is not a relocation pass.
 No allocator or Saturn instruction is stubbed.
 """
 
-from pathlib import Path
 import argparse
 import collections
 import hashlib
@@ -13,7 +12,9 @@ import importlib
 import json
 import struct
 import sys
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from pathlib import Path
+
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 parser = argparse.ArgumentParser(description=__doc__)

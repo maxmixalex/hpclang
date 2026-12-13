@@ -1,9 +1,8 @@
 import importlib.util
-from pathlib import Path
 import tempfile
 import unittest
 import zlib
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(

@@ -1,23 +1,7 @@
----
-Language: Cpp
 BasedOnStyle: LLVM
-IndentWidth: 4
-ContinuationIndentWidth: 4
-UseTab: Never
+IndentWidth: 2
 ColumnLimit: 100
-SortIncludes: Never
-BreakBeforeBraces: Custom
-BraceWrapping:
-  AfterFunction: true
-  AfterStruct: true
-  AfterUnion: true
-  AfterEnum: true
-  AfterExternBlock: true
-  BeforeElse: false
-  BeforeCatch: false
-AllowShortFunctionsOnASingleLine: None
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
-AllowShortLoopsOnASingleLine: false
-PointerAlignment: Right
-DerivePointerAlignment: false
-...
+SortIncludes: Never

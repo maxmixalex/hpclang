@@ -19,7 +19,6 @@ from verify import (
     verify_zero_real_array,
 )
 
-
 BANK = 0x20000
 SECTOR = 4096
 FIRST = 0x140000

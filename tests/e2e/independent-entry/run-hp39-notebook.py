@@ -1,16 +1,16 @@
 """Transfer an installed SDK's independent Notebook and verify Save on HP39/40 Stock."""
 
 import argparse
-from contextlib import ExitStack
 import hashlib
 import json
 import os
-from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 E2E = HERE.parent

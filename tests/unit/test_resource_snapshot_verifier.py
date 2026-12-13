@@ -1,11 +1,11 @@
 """Malformed allocator and snapshot metadata must not become capacity evidence."""
 
-from pathlib import Path
 import json
 import runpy
 import struct
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 VERIFY = runpy.run_path(

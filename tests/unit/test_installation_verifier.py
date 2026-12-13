@@ -1,11 +1,10 @@
 import importlib.util
-from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
 
 SOURCE = Path(__file__).resolve().parents[1] / "e2e/port-recovery"
 sys.path.insert(0, str(SOURCE))

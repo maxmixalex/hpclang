@@ -1,11 +1,11 @@
 """Reject incomplete or exhausted Notebook ARM resource observations."""
 
 import json
-from pathlib import Path
 import runpy
 import struct
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify.py"))["verify_resources"]

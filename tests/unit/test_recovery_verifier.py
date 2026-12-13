@@ -1,13 +1,12 @@
 import importlib.util
 import json
-from pathlib import Path
 import struct
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import zlib
-
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(

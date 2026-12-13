@@ -4,9 +4,9 @@ import argparse
 import json
 from pathlib import Path
 
+from call_roots import attachment_records, catalog_records, port1_word
 from run import transfer
 from verify import home_string, native_words, require, require_stock_pc
-from call_roots import attachment_records, catalog_records, port1_word
 
 
 def snapshot(state, flash):

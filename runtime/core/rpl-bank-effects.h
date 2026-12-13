@@ -3,12 +3,11 @@
 #include "rpl-stock-memory.h"
 #include "rpl-port.h"
 
-struct hpclang_rpl_bank_effects
-{
-    struct hpclang_rpl_stock_bank_map map;
-    uint32_t sentinel;    /* Native byte offset 0x400. */
-    uint32_t writes[256]; /* Native byte offsets 0x404..0x803. */
-    uint32_t cache[4];    /* Saved read/read/write/write words at 0xc4c..0xc58. */
+struct hpclang_rpl_bank_effects {
+  struct hpclang_rpl_stock_bank_map map;
+  uint32_t sentinel;    /* Native byte offset 0x400. */
+  uint32_t writes[256]; /* Native byte offsets 0x404..0x803. */
+  uint32_t cache[4];    /* Saved read/read/write/write words at 0xc4c..0xc58. */
 };
 
 /* Predict the reviewed HP49g+/50g native CONFIG handler from a guarded native
@@ -26,18 +25,16 @@ struct hpclang_rpl_bank_effects
  * frame. This is a prediction primitive, not execution/mutation authority. */
 int hpclang_rpl_config_predict(const uint8_t state[0xc60], uint32_t c, uint8_t output[0xc60]);
 
-enum hpclang_rpl_unconfig_kind
-{
-    HPCLANG_RPL_UNCONFIG_NONE,
-    HPCLANG_RPL_UNCONFIG_IO,
-    HPCLANG_RPL_UNCONFIG_RAM,
-    HPCLANG_RPL_UNCONFIG_ERAM,
-    HPCLANG_RPL_UNCONFIG_PORT,
-    HPCLANG_RPL_UNCONFIG_BANK
+enum hpclang_rpl_unconfig_kind {
+  HPCLANG_RPL_UNCONFIG_NONE,
+  HPCLANG_RPL_UNCONFIG_IO,
+  HPCLANG_RPL_UNCONFIG_RAM,
+  HPCLANG_RPL_UNCONFIG_ERAM,
+  HPCLANG_RPL_UNCONFIG_PORT,
+  HPCLANG_RPL_UNCONFIG_BANK
 };
-struct hpclang_rpl_unconfig
-{
-    uint32_t kind, flags, clear_field, rebuild;
+struct hpclang_rpl_unconfig {
+  uint32_t kind, flags, clear_field, rebuild;
 };
 /* Inspect native UNCONFIG dispatch from a stable, ROM-qualified full snapshot.
  * c contributes its low 20 bits. IO matches its containing 64-nibble block; enabled
@@ -48,11 +45,10 @@ struct hpclang_rpl_unconfig
  * guards input state/ROM and applies effects to scratch, never live CPU state.
  * No allocation or native-pointer access; errors leave output unchanged. */
 int hpclang_rpl_unconfig_inspect(const uint8_t state[0xc60], uint32_t c,
-                                 struct hpclang_rpl_unconfig *output);
+                                 struct hpclang_rpl_unconfig* output);
 
-struct hpclang_rpl_bank_write
-{
-    uint32_t lower, upper, unchanged;
+struct hpclang_rpl_bank_write {
+  uint32_t lower, upper, unchanged;
 };
 /* Classify the reviewed native memory-write dispatch using a stable full CPU
  * snapshot. The higher-priority IO window at 0xba0 must not match; the bank
@@ -63,14 +59,13 @@ struct hpclang_rpl_bank_write
  * guards ROM identity and native words 0xba0, 0xbb0, 0xbcc and 0xbd0. Errors
  * preserve output. No reads through native pointers, writes or allocation. */
 int hpclang_rpl_bank_write_inspect(const uint8_t state[0xc60], uint32_t address,
-                                   struct hpclang_rpl_bank_write *output);
+                                   struct hpclang_rpl_bank_write* output);
 
-struct hpclang_rpl_bank_cpu_effects
-{
-    /* Native-state byte slice [0x90c,0x99c): A..R4, D0/D1/P, flags,
-     * saved PC, eight return cells and circular cursor. */
-    uint8_t state[0x90];
-    uint32_t continuation;
+struct hpclang_rpl_bank_cpu_effects {
+  /* Native-state byte slice [0x90c,0x99c): A..R4, D0/D1/P, flags,
+   * saved PC, eight return cells and circular cursor. */
+  uint8_t state[0x90];
+  uint32_t continuation;
 };
 /* Predict the reviewed P=0/P=1 bank program's CPU effects after its final RTN.
  * Caller separately qualifies program/interpreter identity, incoming P,
@@ -83,7 +78,7 @@ struct hpclang_rpl_bank_cpu_effects
  * memory/map/CONFIG effects, IRQs, or authorize execution or movement.
  * Zero publishes output; failure preserves it. Input may be output.state. */
 int hpclang_rpl_bank_cpu_predict(const uint8_t state[0x90], uint32_t configuration,
-                                 struct hpclang_rpl_bank_cpu_effects *output);
+                                 struct hpclang_rpl_bank_cpu_effects* output);
 /* Capture the CPU slice through native-state-relative nibble coordinates and
  * predict the same normal return. The reviewed dispatch loop tests native
  * word 0xc24 before executing instructions; reject any nonzero value instead
@@ -94,11 +89,11 @@ int hpclang_rpl_bank_cpu_predict(const uint8_t state[0x90], uint32_t configurati
  * exclusive lifetime. This is not a complete interrupt model. Errors preserve
  * output and invalidate partial observations; positive callback errors become
  * MALFORMED. No native writes or allocation. */
-int hpclang_rpl_bank_cpu_capture_predict(const struct hpclang_rpl_reader *reader,
+int hpclang_rpl_bank_cpu_capture_predict(const struct hpclang_rpl_reader* reader,
                                          uint32_t configuration, unsigned expected_p,
-                                         struct hpclang_rpl_bank_cpu_effects *output,
+                                         struct hpclang_rpl_bank_cpu_effects* output,
                                          hpclang_rpl_reference_dependency_fn dependency,
-                                         void *context);
+                                         void* context);
 
 /* Capture read-map state plus sentinel, all write-map words and overlay caches.
  * Coordinates are native-state-relative NIBBLES, matching bank_map_capture.
@@ -108,9 +103,9 @@ int hpclang_rpl_bank_cpu_capture_predict(const struct hpclang_rpl_reader *reader
  * dependencies; negative errors propagate, positive errors become MALFORMED.
  * Output changes only on success. Capture does not semantically validate values
  * or establish ROM identity, geometry, routing or complete execution roots. */
-int hpclang_rpl_bank_effects_capture(const struct hpclang_rpl_reader *reader,
-                                     struct hpclang_rpl_bank_effects *state,
-                                     hpclang_rpl_reference_dependency_fn dependency, void *context);
+int hpclang_rpl_bank_effects_capture(const struct hpclang_rpl_reader* reader,
+                                     struct hpclang_rpl_bank_effects* state,
+                                     hpclang_rpl_reference_dependency_fn dependency, void* context);
 
 /* Predict the reviewed populated-bank handler's mapping/cache state without
  * executing it. Inputs are separately qualified, stable snapshots; retain all
@@ -122,7 +117,7 @@ int hpclang_rpl_bank_effects_capture(const struct hpclang_rpl_reader *reader,
  * Zero succeeds; negative span errors preserve output. Output may equal input.
  * No allocation, native memory access or writes. This is not a complete CPU,
  * routing/interrupt model, execution-edge proof or mutation authorization. */
-int hpclang_rpl_bank_effects_select(const struct hpclang_rpl_bank_effects *state,
+int hpclang_rpl_bank_effects_select(const struct hpclang_rpl_bank_effects* state,
                                     const struct hpclang_rpl_rom_bank banks[16], uint32_t lower,
-                                    uint32_t upper, struct hpclang_rpl_bank_effects *selected);
+                                    uint32_t upper, struct hpclang_rpl_bank_effects* selected);
 #endif

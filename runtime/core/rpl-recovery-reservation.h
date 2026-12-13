@@ -17,7 +17,7 @@
  */
 int hpclang_rpl_recovery_reservation_header(
     const uint8_t identity[HPCLANG_RPL_RECOVERY_IDENTITY_BYTES],
-    const struct hpclang_rpl_flash_installed_recovery *installed, uint32_t journal_crc,
+    const struct hpclang_rpl_flash_installed_recovery* installed, uint32_t journal_crc,
     uint32_t capacity, uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES]);
 
 /* Bind a fresh reservation to an encoded READY journal in RAM. Check its slot,
@@ -25,9 +25,9 @@ int hpclang_rpl_recovery_reservation_header(
  * Uses only the flash bounds. The caller supplies the trusted installation and identity.
  * Returns 1 on success; on failure returns 0 and leaves the output unchanged. */
 int hpclang_rpl_recovery_reservation_bind_journal(
-    const struct hpclang_rpl_flash_io *flash,
-    const struct hpclang_rpl_flash_installed_recovery *installed,
-    const uint8_t identity[HPCLANG_RPL_RECOVERY_IDENTITY_BYTES], const uint8_t *journal,
+    const struct hpclang_rpl_flash_io* flash,
+    const struct hpclang_rpl_flash_installed_recovery* installed,
+    const uint8_t identity[HPCLANG_RPL_RECOVERY_IDENTITY_BYTES], const uint8_t* journal,
     uint32_t journal_bytes, uint32_t capacity,
     uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES]);
 
@@ -38,12 +38,11 @@ int hpclang_rpl_recovery_reservation_bind_journal(
  * independently prove creation/publication/lifetime and startup ordering.
  */
 int hpclang_rpl_recovery_reservation_match(
-    const struct hpclang_rpl_reader *reader, uint32_t object,
+    const struct hpclang_rpl_reader* reader, uint32_t object,
     const uint8_t header[HPCLANG_RPL_RECOVERY_RESERVATION_HEADER_BYTES]);
 
-struct hpclang_rpl_recovery_reservation
-{
-    uint32_t object, capacity;
+struct hpclang_rpl_recovery_reservation {
+  uint32_t object, capacity;
 };
 
 /* Require Stock's oldest, inline null-named hidden directory in HOME, create a
@@ -61,10 +60,10 @@ struct hpclang_rpl_recovery_reservation
  * The verified resource must still be bound to a durable installation and
  * transaction before destructive target writes.
  */
-int hpclang_rpl_recovery_reservation_create(const struct hpclang_rpl_mutation_io *io,
-                                            const uint8_t *name, uint32_t name_length,
-                                            const struct hpclang_object *snapshot,
-                                            struct hpclang_rpl_recovery_reservation *created);
+int hpclang_rpl_recovery_reservation_create(const struct hpclang_rpl_mutation_io* io,
+                                            const uint8_t* name, uint32_t name_length,
+                                            const struct hpclang_object* snapshot,
+                                            struct hpclang_rpl_recovery_reservation* created);
 
 /* Recheck the original creation receipt and complete untouched snapshot before
  * advancing transaction publication. Same exclusive invocation as create: no
@@ -75,8 +74,8 @@ int hpclang_rpl_recovery_reservation_create(const struct hpclang_rpl_mutation_io
  * or authorize activation without the installed Flash transaction checks.
  */
 int hpclang_rpl_recovery_reservation_check_created(
-    const struct hpclang_rpl_reader *reader, const uint8_t *name, uint32_t name_length,
-    const struct hpclang_object *snapshot, const struct hpclang_rpl_recovery_reservation *created);
+    const struct hpclang_rpl_reader* reader, const uint8_t* name, uint32_t name_length,
+    const struct hpclang_object* snapshot, const struct hpclang_rpl_recovery_reservation* created);
 
 /* Commit a durable claim's CREATED phase after checking this invocation's
  * original receipt and entire untouched snapshot, then its exact binding header.
@@ -86,9 +85,9 @@ int hpclang_rpl_recovery_reservation_check_created(
  * activation/native return. No RAM writes or receipt changes. Does not prove
  * the initial name absence/intent ordering or reconstruct provenance after reset. */
 int hpclang_rpl_recovery_reservation_complete_creation(
-    const struct hpclang_rpl_flash_io *flash, uint32_t slot, const uint8_t *intent, uint32_t bytes,
-    const struct hpclang_rpl_reader *reader, const struct hpclang_object *snapshot,
-    const struct hpclang_rpl_recovery_reservation *created);
+    const struct hpclang_rpl_flash_io* flash, uint32_t slot, const uint8_t* intent, uint32_t bytes,
+    const struct hpclang_rpl_reader* reader, const struct hpclang_object* snapshot,
+    const struct hpclang_rpl_recovery_reservation* created);
 
 /* Arm the transaction bound to the original reservation. The caller has verified
  * the installed root, catalog, CREATED claim and staged allocation boundaries, and
@@ -97,10 +96,10 @@ int hpclang_rpl_recovery_reservation_complete_creation(
  * before using the bound Flash slots. The same owner can retry a lost acknowledgement
  * while the reservation is untouched. DIRTY requires retaining execution. */
 int hpclang_rpl_recovery_reservation_activate(
-    const struct hpclang_rpl_flash_io *flash, const uint8_t binding[80], const uint8_t *journal,
-    uint32_t journal_bytes, const struct hpclang_rpl_reader *reader, const uint8_t *name,
-    uint32_t name_length, const struct hpclang_object *snapshot,
-    const struct hpclang_rpl_recovery_reservation *created);
+    const struct hpclang_rpl_flash_io* flash, const uint8_t binding[80], const uint8_t* journal,
+    uint32_t journal_bytes, const struct hpclang_rpl_reader* reader, const uint8_t* name,
+    uint32_t name_length, const struct hpclang_object* snapshot,
+    const struct hpclang_rpl_recovery_reservation* created);
 
 /* Discard an untouched reservation created by this same exclusive invocation,
  * after cancelling any associated unpublished Flash transaction. The original
@@ -117,7 +116,7 @@ int hpclang_rpl_recovery_reservation_activate(
  * Existing native references are preserved by normal directory removal.
  */
 int hpclang_rpl_recovery_reservation_discard_created(
-    const struct hpclang_rpl_mutation_io *io, const uint8_t *name, uint32_t name_length,
-    const struct hpclang_object *snapshot, struct hpclang_rpl_recovery_reservation *created);
+    const struct hpclang_rpl_mutation_io* io, const uint8_t* name, uint32_t name_length,
+    const struct hpclang_object* snapshot, struct hpclang_rpl_recovery_reservation* created);
 
 #endif

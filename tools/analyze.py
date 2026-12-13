@@ -2,13 +2,13 @@
 """Analyze owned translation units using their real CMake compile commands."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
-import shlex
 import re
-from pathlib import Path
+import shlex
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 
 def contract_test_analyzer_args(relative):

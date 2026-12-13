@@ -1,11 +1,11 @@
 """Resource snapshots preserve byte-exact evidence without changing guest memory."""
 
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 

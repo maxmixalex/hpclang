@@ -1,14 +1,12 @@
 """Run controlled direct-call continuations through the standard Stock launcher."""
 
-from bisect import insort
-from concurrent.futures import ThreadPoolExecutor
 import json
 import struct
-
-from verify import home_string, home_object, require_stock_pc
+from bisect import insort
+from concurrent.futures import ThreadPoolExecutor
 
 from fixtures import word
-
+from verify import home_object, home_string, require_stock_pc
 
 CASES = {
     "native": b"",

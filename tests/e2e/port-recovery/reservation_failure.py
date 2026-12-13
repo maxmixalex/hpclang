@@ -7,7 +7,6 @@ import subprocess
 from installation import verify_owned_image
 from verify import require, symbol_offsets
 
-
 IMAGE = "installation-reservation-failure"
 
 

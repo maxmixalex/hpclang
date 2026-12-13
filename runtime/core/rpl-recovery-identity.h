@@ -14,7 +14,7 @@
  * This checks the outer library/placeholder bounds, not command provenance or
  * arbitrary library structure. Only use trusted owned templates; sealing is
  * content identity, never installation ownership or publication permission. */
-int hpclang_rpl_recovery_identity_seal(uint8_t *object, uint32_t bytes, uint32_t identity_nibble);
+int hpclang_rpl_recovery_identity_seal(uint8_t* object, uint32_t bytes, uint32_t identity_nibble);
 
 /* Compare a library object with the HPCROOT1 descriptor held in the executing
  * admission image. Object coordinates exclude any native allocation envelope.
@@ -25,7 +25,7 @@ int hpclang_rpl_recovery_identity_seal(uint8_t *object, uint32_t bytes, uint32_t
  * live allocation membership, unique catalog identity and trusted execution.
  * Content identity alone grants no ownership, startup order or erase/release
  * permission. This does not authenticate a replacement executing program. */
-int hpclang_rpl_recovery_identity_match(const struct hpclang_rpl_reader *reader, uint32_t object,
+int hpclang_rpl_recovery_identity_match(const struct hpclang_rpl_reader* reader, uint32_t object,
                                         const uint8_t expected[48]);
 
 /* Stage the exact nibbles authenticated by identity_match into an erased-padded
@@ -34,8 +34,8 @@ int hpclang_rpl_recovery_identity_match(const struct hpclang_rpl_reader *reader,
  * must remain stable and disjoint. Return 1 for a complete record, 0 for an
  * identity mismatch, -1 for invalid input or a read failure. Discard partial
  * output on failure (a nonempty output has no library tag). No Flash writes. */
-int hpclang_rpl_recovery_stage_template(const struct hpclang_rpl_reader *reader, uint32_t object,
-                                        const uint8_t expected[48], uint8_t *record,
+int hpclang_rpl_recovery_stage_template(const struct hpclang_rpl_reader* reader, uint32_t object,
+                                        const uint8_t expected[48], uint8_t* record,
                                         uint32_t bytes);
 
 #endif

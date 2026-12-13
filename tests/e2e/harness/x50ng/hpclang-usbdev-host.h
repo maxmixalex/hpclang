@@ -57,85 +57,82 @@
 #define HPUSB_OUT_OVRRUN 0x04u
 #define HPUSB_OUT_CLRDT 0x80u
 
-typedef void (*hpusb_irq_fn)(void *opaque, int level);
-typedef int (*hpusb_stream_read_fn)(void *opaque, uint8_t *buffer, size_t cap);
-typedef int (*hpusb_stream_write_fn)(void *opaque, const uint8_t *buffer, size_t len);
+typedef void (*hpusb_irq_fn)(void* opaque, int level);
+typedef int (*hpusb_stream_read_fn)(void* opaque, uint8_t* buffer, size_t cap);
+typedef int (*hpusb_stream_write_fn)(void* opaque, const uint8_t* buffer, size_t len);
 
-struct hpusb_ep
-{
-    uint8_t maxp;
-    uint8_t in_csr1;
-    uint8_t in_csr2;
-    uint8_t out_csr1;
-    uint8_t out_csr2;
-    uint8_t in_fifo[HPUSB_FIFO_CAP];
-    size_t in_count;
-    uint8_t out_fifo[HPUSB_FIFO_CAP];
-    size_t out_count;
-    size_t out_pos;
+struct hpusb_ep {
+  uint8_t maxp;
+  uint8_t in_csr1;
+  uint8_t in_csr2;
+  uint8_t out_csr1;
+  uint8_t out_csr2;
+  uint8_t in_fifo[HPUSB_FIFO_CAP];
+  size_t in_count;
+  uint8_t out_fifo[HPUSB_FIFO_CAP];
+  size_t out_count;
+  size_t out_pos;
 };
 
-enum hpusb_enum_state
-{
-    HPUSB_ENUM_WAIT_READY = 0,
-    HPUSB_ENUM_WAIT_RESET_ACK,
-    HPUSB_ENUM_GET_DEVICE,
-    HPUSB_ENUM_SET_ADDRESS,
-    HPUSB_ENUM_GET_CONFIG_HEAD,
-    HPUSB_ENUM_GET_CONFIG_FULL,
-    HPUSB_ENUM_SET_CONFIG,
-    HPUSB_ENUM_VERIFY_CONFIG,
-    HPUSB_ENUM_STREAM,
-    HPUSB_ENUM_FAILED,
+enum hpusb_enum_state {
+  HPUSB_ENUM_WAIT_READY = 0,
+  HPUSB_ENUM_WAIT_RESET_ACK,
+  HPUSB_ENUM_GET_DEVICE,
+  HPUSB_ENUM_SET_ADDRESS,
+  HPUSB_ENUM_GET_CONFIG_HEAD,
+  HPUSB_ENUM_GET_CONFIG_FULL,
+  HPUSB_ENUM_SET_CONFIG,
+  HPUSB_ENUM_VERIFY_CONFIG,
+  HPUSB_ENUM_STREAM,
+  HPUSB_ENUM_FAILED,
 };
 
-struct hpusb_core
-{
-    uint8_t func_addr;
-    uint8_t pwr;
-    uint8_t ep_int;
-    uint8_t usb_int;
-    uint8_t ep_int_en;
-    uint8_t usb_int_en;
-    uint16_t frame;
-    uint8_t index;
-    struct hpusb_ep ep[HPUSB_EP_COUNT];
+struct hpusb_core {
+  uint8_t func_addr;
+  uint8_t pwr;
+  uint8_t ep_int;
+  uint8_t usb_int;
+  uint8_t ep_int_en;
+  uint8_t usb_int_en;
+  uint16_t frame;
+  uint8_t index;
+  struct hpusb_ep ep[HPUSB_EP_COUNT];
 
-    int connected;
-    int irq_level;
-    hpusb_irq_fn irq;
-    void *irq_opaque;
+  int connected;
+  int irq_level;
+  hpusb_irq_fn irq;
+  void* irq_opaque;
 
-    hpusb_stream_read_fn stream_read;
-    hpusb_stream_write_fn stream_write;
-    void *stream_opaque;
+  hpusb_stream_read_fn stream_read;
+  hpusb_stream_write_fn stream_write;
+  void* stream_opaque;
 
-    enum hpusb_enum_state enum_state;
-    unsigned enum_wait_ticks;
-    int ctrl_active;
-    int ctrl_dir_in;
-    int ctrl_data_end;
-    int ctrl_status_out;
-    uint16_t ctrl_wlength;
-    uint8_t ctrl_response[HPUSB_CTRL_CAP];
-    size_t ctrl_response_len;
-    size_t ctrl_last_packet;
-    uint16_t config_total_length;
-    uint8_t bulk_in_ep;
-    uint8_t bulk_out_ep;
-    uint8_t configuration_value;
-    size_t bridge_in_pos;
+  enum hpusb_enum_state enum_state;
+  unsigned enum_wait_ticks;
+  int ctrl_active;
+  int ctrl_dir_in;
+  int ctrl_data_end;
+  int ctrl_status_out;
+  uint16_t ctrl_wlength;
+  uint8_t ctrl_response[HPUSB_CTRL_CAP];
+  size_t ctrl_response_len;
+  size_t ctrl_last_packet;
+  uint16_t config_total_length;
+  uint8_t bulk_in_ep;
+  uint8_t bulk_out_ep;
+  uint8_t configuration_value;
+  size_t bridge_in_pos;
 };
 
-void hpusb_init(struct hpusb_core *u, hpusb_irq_fn irq, void *irq_opaque);
-void hpusb_set_stream(struct hpusb_core *u, hpusb_stream_read_fn read_fn,
-                      hpusb_stream_write_fn write_fn, void *opaque);
-void hpusb_set_connected(struct hpusb_core *u, int connected);
-void hpusb_reset_device(struct hpusb_core *u);
-uint32_t hpusb_read(struct hpusb_core *u, uint32_t offset);
-void hpusb_write(struct hpusb_core *u, uint32_t offset, uint32_t data);
-void hpusb_sof(struct hpusb_core *u);
-void hpusb_tick(struct hpusb_core *u);
-int hpusb_is_streaming(const struct hpusb_core *u);
+void hpusb_init(struct hpusb_core* u, hpusb_irq_fn irq, void* irq_opaque);
+void hpusb_set_stream(struct hpusb_core* u, hpusb_stream_read_fn read_fn,
+                      hpusb_stream_write_fn write_fn, void* opaque);
+void hpusb_set_connected(struct hpusb_core* u, int connected);
+void hpusb_reset_device(struct hpusb_core* u);
+uint32_t hpusb_read(struct hpusb_core* u, uint32_t offset);
+void hpusb_write(struct hpusb_core* u, uint32_t offset, uint32_t data);
+void hpusb_sof(struct hpusb_core* u);
+void hpusb_tick(struct hpusb_core* u);
+int hpusb_is_streaming(const struct hpusb_core* u);
 
 #endif

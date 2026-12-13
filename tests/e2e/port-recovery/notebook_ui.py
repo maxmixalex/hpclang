@@ -3,7 +3,6 @@
 from reservation import reader
 from verify import home_string, require, require_stock_pc
 
-
 SIGNATURE = b"hpclang-notebook/1\n"
 
 

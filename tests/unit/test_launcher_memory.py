@@ -1,9 +1,8 @@
 import importlib.util
-from pathlib import Path
 import re
 import struct
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("build_launchers", ROOT / "tools/build-launchers.py")

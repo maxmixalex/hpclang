@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Exercise the real C++ counter on Stock and verify the next UserRPL command."""
 
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from stock_caller import verify_example
 from verify import require
-
 
 E2E = Path(__file__).resolve().parents[1]
 ACTIONS = """5200 capture zero

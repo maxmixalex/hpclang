@@ -2,11 +2,11 @@
 
 import argparse
 import hashlib
-from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
 import zipfile
+from pathlib import Path
 
 RELEASES = (
     ("hpgcc1.1-with-39g-support-windows.zip", "sources/win/checkbox/"),

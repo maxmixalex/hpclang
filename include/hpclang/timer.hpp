@@ -15,48 +15,40 @@ namespace hpclang {
  * Durations use signed chrono microseconds; negative values are EINVAL.
  * The C API remains available for the full unsigned duration range. */
 class cooperative_timer {
-  public:
-    cooperative_timer() noexcept = default;
-    cooperative_timer(const cooperative_timer &) = delete;
-    cooperative_timer &operator=(const cooperative_timer &) = delete;
-    cooperative_timer(cooperative_timer &&other) noexcept : timer_(std::exchange(other.timer_, {}))
-    {
+public:
+  cooperative_timer() noexcept = default;
+  cooperative_timer(const cooperative_timer&) = delete;
+  cooperative_timer& operator=(const cooperative_timer&) = delete;
+  cooperative_timer(cooperative_timer&& other) noexcept : timer_(std::exchange(other.timer_, {})) {}
+  cooperative_timer& operator=(cooperative_timer&& other) noexcept {
+    if (this != &other)
+      timer_ = std::exchange(other.timer_, {});
+    return *this;
+  }
+  ~cooperative_timer() {
+    cancel();
+  }
+  [[nodiscard]] int start(microseconds delay, microseconds period = microseconds{0}) noexcept {
+    if (delay.count() < 0 || period.count() < 0) {
+      errno = EINVAL;
+      return -1;
     }
-    cooperative_timer &operator=(cooperative_timer &&other) noexcept
-    {
-        if (this != &other)
-            timer_ = std::exchange(other.timer_, {});
-        return *this;
-    }
-    ~cooperative_timer()
-    {
-        cancel();
-    }
-    [[nodiscard]] int start(microseconds delay, microseconds period = microseconds{0}) noexcept
-    {
-        if (delay.count() < 0 || period.count() < 0) {
-            errno = EINVAL;
-            return -1;
-        }
-        return ::hpclang_timer_start(&timer_, static_cast<uint64_t>(delay.count()),
-                                     static_cast<uint64_t>(period.count()));
-    }
-    [[nodiscard]] int poll(uint64_t &count) noexcept
-    {
-        return ::hpclang_timer_poll(&timer_, &count);
-    }
-    void cancel() noexcept
-    {
-        ::hpclang_timer_cancel(&timer_);
-    }
-    /* A due one-shot stays armed until polled; this does not sample the clock. */
-    [[nodiscard]] bool armed() const noexcept
-    {
-        return timer_.armed != 0;
-    }
+    return ::hpclang_timer_start(&timer_, static_cast<uint64_t>(delay.count()),
+                                 static_cast<uint64_t>(period.count()));
+  }
+  [[nodiscard]] int poll(uint64_t& count) noexcept {
+    return ::hpclang_timer_poll(&timer_, &count);
+  }
+  void cancel() noexcept {
+    ::hpclang_timer_cancel(&timer_);
+  }
+  /* A due one-shot stays armed until polled; this does not sample the clock. */
+  [[nodiscard]] bool armed() const noexcept {
+    return timer_.armed != 0;
+  }
 
-  private:
-    hpclang_timer timer_{};
+private:
+  hpclang_timer timer_{};
 };
 
 } // namespace hpclang

@@ -1,10 +1,10 @@
 """Positive and corruption checks for an independent HPC1 snapshot."""
 
-from pathlib import Path
+import argparse
 import importlib.util
 import json
 import tempfile
-import argparse
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("verify", Path(__file__).with_name("verify.py"))
 m = importlib.util.module_from_spec(spec)

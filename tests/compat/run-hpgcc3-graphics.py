@@ -4,10 +4,10 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MODELS = ("hp50g", "hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus")
 PROGRAMS = ("hello", "gray", "shapes")

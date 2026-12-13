@@ -4,28 +4,26 @@
 #include <stdint.h>
 #include "rpl-flash-record.h"
 
-struct hpclang_rpl_flash_io
-{
-    void *context;
-    int (*read16)(void *context, uint32_t address, uint16_t *value);
-    int (*program16)(void *context, uint32_t address, uint16_t value);
-    uint32_t first, end;
+struct hpclang_rpl_flash_io {
+  void* context;
+  int (*read16)(void* context, uint32_t address, uint16_t* value);
+  int (*program16)(void* context, uint32_t address, uint16_t value);
+  uint32_t first, end;
 };
 
-enum hpclang_rpl_flash_write_result
-{
-    HPCLANG_RPL_FLASH_WRITTEN = 0,
-    HPCLANG_RPL_FLASH_INVALID = -1,
-    HPCLANG_RPL_FLASH_OCCUPIED = -2,
-    HPCLANG_RPL_FLASH_FAILED = -3,
-    HPCLANG_RPL_FLASH_DIRTY = -4,
-    HPCLANG_RPL_FLASH_UNSUPPORTED = -5,
-    HPCLANG_RPL_FLASH_EXISTS = -6,
-    HPCLANG_RPL_FLASH_NOSPACE = -7,
-    HPCLANG_RPL_FLASH_NOT_FOUND = -8,
-    HPCLANG_RPL_FLASH_RECLAIM_REQUIRED = -9,
-    HPCLANG_RPL_FLASH_NOMEM = -10,
-    HPCLANG_RPL_FLASH_BUSY = -11
+enum hpclang_rpl_flash_write_result {
+  HPCLANG_RPL_FLASH_WRITTEN = 0,
+  HPCLANG_RPL_FLASH_INVALID = -1,
+  HPCLANG_RPL_FLASH_OCCUPIED = -2,
+  HPCLANG_RPL_FLASH_FAILED = -3,
+  HPCLANG_RPL_FLASH_DIRTY = -4,
+  HPCLANG_RPL_FLASH_UNSUPPORTED = -5,
+  HPCLANG_RPL_FLASH_EXISTS = -6,
+  HPCLANG_RPL_FLASH_NOSPACE = -7,
+  HPCLANG_RPL_FLASH_NOT_FOUND = -8,
+  HPCLANG_RPL_FLASH_RECLAIM_REQUIRED = -9,
+  HPCLANG_RPL_FLASH_NOMEM = -10,
+  HPCLANG_RPL_FLASH_BUSY = -11
 };
 
 /* Append one CRC-valid native backup/library allocation into a reserved erased tail.
@@ -38,8 +36,8 @@ enum hpclang_rpl_flash_write_result
  * FAILED means no write occurred or the failed append was discarded. DIRTY
  * means cleanup could not be verified: do not return that bank to native STO.
  * No sector is erased. This covers returned IO errors, not power-loss recovery. */
-int hpclang_rpl_flash_append(const struct hpclang_rpl_flash_io *io, uint32_t address,
-                             const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_append(const struct hpclang_rpl_flash_io* io, uint32_t address,
+                             const uint8_t* record, uint32_t bytes);
 
 /* Recover an interrupted body behind an erased FF end marker. first/end are
  * byte bounds of one caller-validated bank's allocation chain, excluding its
@@ -51,7 +49,7 @@ int hpclang_rpl_flash_append(const struct hpclang_rpl_flash_io *io, uint32_t add
  * Own the mapping/exclude writers throughout. No erase or space reclamation;
  * unknown/partially programmed status bytes are rejected without mutation.
  * This is a recovery primitive, not a complete power-loss transaction. */
-int hpclang_rpl_flash_recover_tail(const struct hpclang_rpl_flash_io *io, uint32_t first,
+int hpclang_rpl_flash_recover_tail(const struct hpclang_rpl_flash_io* io, uint32_t first,
                                    uint32_t end);
 
 /* Recover interrupted backups and erased-marker tails across all six user banks. Validate every
@@ -89,17 +87,17 @@ int hpclang_rpl_flash_recover_tail(const struct hpclang_rpl_flash_io *io, uint32
  * This cannot infer replacement intent or perform sector erasure, and does not
  * implement automatic startup recovery.
  * The IO extent is the same six-bank extent used by create_backup. */
-int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io *io);
+int hpclang_rpl_flash_recover_tails(const struct hpclang_rpl_flash_io* io);
 
 /* The same preflight without any writes. BUSY means repair is still needed. */
-int hpclang_rpl_flash_check_tails_idle(const struct hpclang_rpl_flash_io *io);
+int hpclang_rpl_flash_check_tails_idle(const struct hpclang_rpl_flash_io* io);
 
 /* Prepare a whole port for a normal mutation under continued exclusive ownership.
  * Preflight errors return without writes. Once any programming is attempted,
  * retry recovery until the native chain is verified; never release ownership
  * with uncertain cleanup. Persistent hardware failure consequently does not
  * return, matching the Stock backend's append/remove cleanup policy. */
-int hpclang_rpl_flash_prepare_write(const struct hpclang_rpl_flash_io *io);
+int hpclang_rpl_flash_prepare_write(const struct hpclang_rpl_flash_io* io);
 
 /* Finish a known backup/library commit after interruption/uncertain acknowledgement.
  * The caller retains the exact expected record and owns this reserved slot.
@@ -109,13 +107,12 @@ int hpclang_rpl_flash_prepare_write(const struct hpclang_rpl_flash_io *io);
  * a preflight read failed without mutation; DIRTY means mismatched contents or
  * an unverified status write. This does not infer transaction intent from a
  * damaged bank: restart integration must supply durable expected contents. */
-int hpclang_rpl_flash_finish_commit(const struct hpclang_rpl_flash_io *io, uint32_t address,
-                                    const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_finish_commit(const struct hpclang_rpl_flash_io* io, uint32_t address,
+                                    const uint8_t* record, uint32_t bytes);
 
-struct hpclang_rpl_flash_append_space
-{
-    uint32_t slot;         /* Absolute byte address after any planned reclamation. */
-    uint32_t sector_count; /* Consecutive sectors starting at the one containing slot. */
+struct hpclang_rpl_flash_append_space {
+  uint32_t slot;         /* Absolute byte address after any planned reclamation. */
+  uint32_t sector_count; /* Consecutive sectors starting at the one containing slot. */
 };
 
 /* Read-only placement for an even-sized allocation across all six Stock banks.
@@ -125,67 +122,67 @@ struct hpclang_rpl_flash_append_space
  * only on success. The caller keeps Flash stable. An extent plan does not reserve
  * space, validate a new object's identity or grant ownership of hidden records,
  * references or journal storage. Establish these before erasing any sector. */
-int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io *io, uint32_t bytes,
-                                        struct hpclang_rpl_flash_append_space *space);
+int hpclang_rpl_flash_plan_append_space(const struct hpclang_rpl_flash_io* io, uint32_t bytes,
+                                        struct hpclang_rpl_flash_append_space* space);
 
 /* As above, but require room in other banks for a whole recovery record per
  * reclaimed sector. The caller must still establish ownership before staging. */
-int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io *io,
+int hpclang_rpl_flash_plan_journaled_append_space(const struct hpclang_rpl_flash_io* io,
                                                   uint32_t bytes,
-                                                  struct hpclang_rpl_flash_append_space *space);
+                                                  struct hpclang_rpl_flash_append_space* space);
 
 /* For a new library, validate the packed record and check the ID across all
  * six banks in the placement scan. Return EXISTS for an installed copy.
  * Both direct and reclaim placements carry the ownership requirements above. */
-int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io *io,
-                                          const uint8_t *record, uint32_t bytes,
-                                          struct hpclang_rpl_flash_append_space *space);
+int hpclang_rpl_flash_plan_library_append(const struct hpclang_rpl_flash_io* io,
+                                          const uint8_t* record, uint32_t bytes,
+                                          struct hpclang_rpl_flash_append_space* space);
 /* Same placement policy for a backup, matching its entire native name. */
-int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io *io,
-                                         const uint8_t *record, uint32_t bytes,
-                                         struct hpclang_rpl_flash_append_space *space);
+int hpclang_rpl_flash_plan_backup_append(const struct hpclang_rpl_flash_io* io,
+                                         const uint8_t* record, uint32_t bytes,
+                                         struct hpclang_rpl_flash_append_space* space);
 /* Revalidate the backup, its unique name and the owned erased tail at commit. */
-int hpclang_rpl_flash_create_backup_at(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+int hpclang_rpl_flash_create_backup_at(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
                                        uint32_t bytes, uint32_t slot);
 
 /* Build the desired image from the target bank's native deleted suffix.
  * This reads only that bank. It does not reserve journal space or validate other banks. */
-int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                         uint8_t *image, uint32_t capacity);
+int hpclang_rpl_flash_read_reclaim_image(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                         uint8_t* image, uint32_t capacity);
 
 /* Prepare all journals for count consecutive sectors of one bank under a stable
  * exclusive mapping. records is scratch for count consecutive sector records.
  * On success slots[0..count) gives their distinct native locations in other
  * banks in publication order. An error leaves slots unchanged. This only reads
  * Flash. Durable publication and recovery authority are separate operations. */
-int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io *io,
-                                              uint32_t target, uint32_t count, uint8_t *records,
-                                              uint32_t capacity, uint32_t *slots);
+int hpclang_rpl_flash_prepare_reclaim_sectors(const struct hpclang_rpl_flash_io* io,
+                                              uint32_t target, uint32_t count, uint8_t* records,
+                                              uint32_t capacity, uint32_t* slots);
 
 /* Find every donor slot before acquiring write ownership. Reuse one sector
  * record of scratch to validate all images. On success slots receives count
  * addresses in publication order. Failure leaves slots unchanged. The plan
  * is valid only while the port remains stable and does not reserve space. */
-int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                         uint32_t count, uint8_t *scratch, uint32_t capacity,
-                                         uint32_t *slots);
+int hpclang_rpl_flash_plan_reclaim_slots(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                         uint32_t count, uint8_t* scratch, uint32_t capacity,
+                                         uint32_t* slots);
 
 /* Under the same exclusive mapping, stage the complete range in other banks
  * with one sector record of scratch. Preflight failures leave slots and Flash
  * unchanged. Before publication, slots receives all intended locations.
  * DIRTY means one or more journals may be partially or fully published.
  * The target bank stays intact. Activation and replay are separate operations. */
-int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                            uint32_t count, uint8_t *scratch, uint32_t capacity,
-                                            uint32_t *slots);
+int hpclang_rpl_flash_stage_reclaim_sectors(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                            uint32_t count, uint8_t* scratch, uint32_t capacity,
+                                            uint32_t* slots);
 
 /* Start fresh staging under ownership of the exact slots previously returned
  * by plan_reclaim_slots. Recheck every address before the first write. A changed
  * placement returns OCCUPIED without publication. The caller keeps exclusive
  * ownership throughout preflight and staging. */
-int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                             uint32_t count, uint8_t *scratch, uint32_t capacity,
-                                             const uint32_t *reserved);
+int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                             uint32_t count, uint8_t* scratch, uint32_t capacity,
+                                             const uint32_t* reserved);
 
 /* Start a backup or library append under exclusive ownership of the selected
  * deleted suffix and all reserved journal slots. Check the request and its native
@@ -194,10 +191,10 @@ int hpclang_rpl_flash_stage_reserved_sectors(const struct hpclang_rpl_flash_io *
  * publication. reserved contains owned->sector_count addresses in order.
  * The caller keeps the request stable and disjoint from scratch. Successful
  * staging leaves the target intact for separately authorized recovery. */
-int hpclang_rpl_flash_stage_append_reclaim(const struct hpclang_rpl_flash_io *io,
-                                           const uint8_t *record, uint32_t bytes,
-                                           const struct hpclang_rpl_flash_append_space *owned,
-                                           const uint32_t *reserved, uint8_t *scratch,
+int hpclang_rpl_flash_stage_append_reclaim(const struct hpclang_rpl_flash_io* io,
+                                           const uint8_t* record, uint32_t bytes,
+                                           const struct hpclang_rpl_flash_append_space* owned,
+                                           const uint32_t* reserved, uint8_t* scratch,
                                            uint32_t capacity);
 
 /* Finish interrupted staging using the ordered reservations from the original
@@ -206,9 +203,9 @@ int hpclang_rpl_flash_stage_append_reclaim(const struct hpclang_rpl_flash_io *io
  * expected journals, check the whole batch before writing and complete only
  * the unfinished suffix. No target erase or write. Already staged is a no-op.
  * This does not discover reservations or provide durable startup authority. */
-int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                             const uint32_t *slots, uint32_t count,
-                                             uint8_t *scratch, uint32_t capacity);
+int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                             const uint32_t* slots, uint32_t count,
+                                             uint8_t* scratch, uint32_t capacity);
 
 /* Under a stable exclusive mapping, prepare a RAM journal for one sector intersecting
  * the trailing deleted allocations. Validate all six banks and choose an erased tail
@@ -217,8 +214,8 @@ int hpclang_rpl_flash_finish_staging_sectors(const struct hpclang_rpl_flash_io *
  * bank can hold the journal. Only success sets slot; record is scratch on error.
  * This reads Flash only. Publication, ownership of the deleted allocations, and
  * staging every required image before a multi-sector erase are caller responsibilities. */
-int hpclang_rpl_flash_prepare_reclaim_sector(const struct hpclang_rpl_flash_io *io, uint32_t target,
-                                             uint8_t *record, uint32_t capacity, uint32_t *slot);
+int hpclang_rpl_flash_prepare_reclaim_sector(const struct hpclang_rpl_flash_io* io, uint32_t target,
+                                             uint8_t* record, uint32_t capacity, uint32_t* slot);
 
 /* Create one native backup across the six user Flash banks. IO spans exactly
  * six 128-KiB banks; its first address corresponds to native bank 8. Validate
@@ -228,14 +225,14 @@ int hpclang_rpl_flash_prepare_reclaim_sector(const struct hpclang_rpl_flash_io *
  * the mapping and excludes other writers throughout selection and append.
  * Uses append's error/dirty contract, plus EXISTS and NOSPACE. No erase or
  * automatic recovery is attempted by this operation. */
-int hpclang_rpl_flash_create_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                    uint32_t bytes, uint32_t *attempted_slot);
+int hpclang_rpl_flash_create_backup(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                    uint32_t bytes, uint32_t* attempted_slot);
 
 /* Same selection/append contract as create_backup, with library-ID uniqueness
  * across all six banks. Stores the record only; no registration or attachment.
  * Each typed create function rejects the other object's encoding. */
-int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                     uint32_t bytes, uint32_t *attempted_slot);
+int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                     uint32_t bytes, uint32_t* attempted_slot);
 
 /* Ordinary Stock create with all six banks exclusively mapped and the request
  * held stable. Repair interrupted writes, select the native tail and finish
@@ -243,9 +240,9 @@ int hpclang_rpl_flash_create_library(const struct hpclang_rpl_flash_io *io, cons
  * RECLAIM_REQUIRED reports a journalable deleted suffix under this mapping.
  * The latter does not reserve or erase it. Other failures preserve placement.
  * Callers without a placement receive NOSPACE when reclamation is required. */
-int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
                                    uint32_t bytes, int library,
-                                   struct hpclang_rpl_flash_append_space *placement);
+                                   struct hpclang_rpl_flash_append_space* placement);
 
 /* Store a library at the caller-selected exact erased tail. Revalidate every
  * bank, ID absence and the selected tail/capacity before attempting a write.
@@ -253,8 +250,8 @@ int hpclang_rpl_flash_create_owned(const struct hpclang_rpl_flash_io *io, const 
  * another bank has room. Same append failure/cleanup and exclusive-mapping
  * contract as create_library. No cross-port exclusion, registration, durable
  * ownership or startup permission is inferred from the supplied coordinates. */
-int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io *io,
-                                        const uint8_t *record, uint32_t bytes, uint32_t slot);
+int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io* io,
+                                        const uint8_t* record, uint32_t bytes, uint32_t slot);
 
 /* Read-only selection for a complete encoded library record. Validate every
  * Port 2 bank/allocation/tail and require its ID to be absent from that port,
@@ -265,28 +262,26 @@ int hpclang_rpl_flash_create_library_at(const struct hpclang_rpl_flash_io *io,
  * registration, startup priority or ownership of an existing matching library.
  * An installer must retain exclusive ownership and revalidate after changing
  * its encoded record; the selected address alone never authorizes a write. */
-int hpclang_rpl_flash_plan_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, uint32_t *slot);
+int hpclang_rpl_flash_plan_library(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                   uint32_t bytes, uint32_t* slot);
 
-struct hpclang_rpl_flash_recovery_space
-{
-    uint32_t library_slot, journal_slot, authority_slot;
+struct hpclang_rpl_flash_recovery_space {
+  uint32_t library_slot, journal_slot, authority_slot;
 };
 
-struct hpclang_rpl_flash_tail
-{
-    uint32_t slot, bytes;
+struct hpclang_rpl_flash_tail {
+  uint32_t slot, bytes;
 };
 
 /* Use tails from a successful scan of the same stable Flash view and record. */
-int hpclang_rpl_flash_scan_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, uint32_t *slot,
+int hpclang_rpl_flash_scan_library(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                   uint32_t bytes, uint32_t* slot,
                                    struct hpclang_rpl_flash_tail tails[6]);
-int hpclang_rpl_flash_place_recovery(const struct hpclang_rpl_flash_io *io,
+int hpclang_rpl_flash_place_recovery(const struct hpclang_rpl_flash_io* io,
                                      const struct hpclang_rpl_flash_tail tails[6], uint32_t bytes,
                                      uint32_t target,
-                                     struct hpclang_rpl_flash_recovery_space *space,
-                                     uint32_t *claim_slot);
+                                     struct hpclang_rpl_flash_recovery_space* space,
+                                     uint32_t* claim_slot);
 
 /* Read-only placement of a fresh native-aligned library and one recovery pair.
  * Validate all banks and ID absence, then allocate each extent from an erased
@@ -294,18 +289,18 @@ int hpclang_rpl_flash_place_recovery(const struct hpclang_rpl_flash_io *io,
  * combinations; the pair need not share the library's bank. Output changes only
  * on success. This reserves nothing and does not seal descriptors, establish
  * cross-port exclusion, authorize publication or prove safe startup ordering. */
-int hpclang_rpl_flash_plan_recovery_space(const struct hpclang_rpl_flash_io *io,
-                                          const uint8_t *record, uint32_t bytes, uint32_t target,
-                                          struct hpclang_rpl_flash_recovery_space *space);
+int hpclang_rpl_flash_plan_recovery_space(const struct hpclang_rpl_flash_io* io,
+                                          const uint8_t* record, uint32_t bytes, uint32_t target,
+                                          struct hpclang_rpl_flash_recovery_space* space);
 
 /* Same complete-bank planning, including a separate 240-byte creation claim.
  * Search alternate placements when the first three extents leave no claim tail.
  * Both disjoint outputs change only on success. No storage is reserved and no
  * publication, cross-port exclusion or creation provenance is established. */
-int hpclang_rpl_flash_plan_creation_space(const struct hpclang_rpl_flash_io *io,
-                                          const uint8_t *record, uint32_t bytes, uint32_t target,
-                                          struct hpclang_rpl_flash_recovery_space *space,
-                                          uint32_t *claim_slot);
+int hpclang_rpl_flash_plan_creation_space(const struct hpclang_rpl_flash_io* io,
+                                          const uint8_t* record, uint32_t bytes, uint32_t target,
+                                          struct hpclang_rpl_flash_recovery_space* space,
+                                          uint32_t* claim_slot);
 
 /* Resolve one installed library against the complete expected native record.
  * Validate all six bank identities, live records and erased tails, then require
@@ -318,13 +313,12 @@ int hpclang_rpl_flash_plan_creation_space(const struct hpclang_rpl_flash_io *io,
  * Keep the expected record and mapped port stable throughout. The returned
  * physical address is an installation witness, not a persistent ownership
  * token, catalog/attachment check or authorization to erase/replay anything. */
-int hpclang_rpl_flash_match_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                    uint32_t bytes, uint32_t *slot);
+int hpclang_rpl_flash_match_library(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                    uint32_t bytes, uint32_t* slot);
 
-struct hpclang_rpl_flash_catalog
-{
-    const struct hpclang_rpl_reader *reader;
-    uint32_t address, nibbles, flash_table;
+struct hpclang_rpl_flash_catalog {
+  const struct hpclang_rpl_reader* reader;
+  uint32_t address, nibbles, flash_table;
 };
 
 /* Also require one native catalog binding to the exact matched library header
@@ -336,10 +330,10 @@ struct hpclang_rpl_flash_catalog
  * No writes, registration, attachment, persistent ownership or recovery entry
  * are established; this verifies an installation before starting a transaction.
  * Same result codes as match_library; an absent catalog entry is NOT_FOUND. */
-int hpclang_rpl_flash_match_installation(const struct hpclang_rpl_flash_io *io,
-                                         const uint8_t *record, uint32_t bytes,
-                                         const struct hpclang_rpl_flash_catalog *catalog,
-                                         uint32_t *slot);
+int hpclang_rpl_flash_match_installation(const struct hpclang_rpl_flash_io* io,
+                                         const uint8_t* record, uint32_t bytes,
+                                         const struct hpclang_rpl_flash_catalog* catalog,
+                                         uint32_t* slot);
 
 /* Locate one live library ID after validating all banks, allocations/tails and
  * its unique catalog/bank binding. This does not compare expected content:
@@ -347,39 +341,37 @@ int hpclang_rpl_flash_match_installation(const struct hpclang_rpl_flash_io *io,
  * or nested copies are not live installations. Read-only; slot changes only on
  * success. Keep the same stable mapping/ownership for subsequent content checks.
  * Same result codes as match_installation; no transaction authority is granted. */
-int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io *io,
+int hpclang_rpl_flash_locate_installation(const struct hpclang_rpl_flash_io* io,
                                           uint32_t library_number,
-                                          const struct hpclang_rpl_flash_catalog *catalog,
-                                          uint32_t *slot);
+                                          const struct hpclang_rpl_flash_catalog* catalog,
+                                          uint32_t* slot);
 
 /* Validate all six banks before deleting one uniquely named backup. Only its
  * status byte changes; payload, references and allocation extents stay put.
  * No erase/reclamation. Missing names return NOT_FOUND; ambiguous names DIRTY.
  * attempted_slot is changed only immediately before clearing the status. Own
  * the mapping throughout, including finish_remove after an uncertain write. */
-int hpclang_rpl_flash_remove_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *name,
-                                    uint32_t name_length, uint32_t *attempted_slot);
+int hpclang_rpl_flash_remove_backup(const struct hpclang_rpl_flash_io* io, const uint8_t* name,
+                                    uint32_t name_length, uint32_t* attempted_slot);
 
 /* Same logical deletion for a unique library ID. The caller checks the
  * registration and attachment state before acquiring the Flash transaction. */
-int hpclang_rpl_flash_remove_library(const struct hpclang_rpl_flash_io *io, uint32_t number,
-                                     uint32_t *attempted_slot);
+int hpclang_rpl_flash_remove_library(const struct hpclang_rpl_flash_io* io, uint32_t number,
+                                     uint32_t* attempted_slot);
 
 /* Complete a caller-owned, previously validated deletion. Accept status 53,
  * a partially cleared subset, or already deleted 00. No other byte changes.
  * DIRTY requires retaining ownership and retrying before native return. */
-int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io *io, uint32_t address);
+int hpclang_rpl_flash_finish_remove(const struct hpclang_rpl_flash_io* io, uint32_t address);
 
-struct hpclang_rpl_flash_replacement
-{
-    uint32_t old_slot, new_slot;
-    int committed;
+struct hpclang_rpl_flash_replacement {
+  uint32_t old_slot, new_slot;
+  int committed;
 };
 
-struct hpclang_rpl_flash_replace_plan
-{
-    uint32_t intent_slot;
-    struct hpclang_rpl_flash_intent intent;
+struct hpclang_rpl_flash_replace_plan {
+  uint32_t intent_slot;
+  struct hpclang_rpl_flash_intent intent;
 };
 
 /* Read-only preparation for journaled replacement. Validate the whole port,
@@ -389,15 +381,15 @@ struct hpclang_rpl_flash_replace_plan
  * RAM allocation; output changes only on success. Caller must keep the port
  * and source record stable until the eventual journal publication. This does
  * not itself publish an intent. */
-int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan);
+int hpclang_rpl_flash_plan_replace(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                   uint32_t bytes, struct hpclang_rpl_flash_replace_plan* plan);
 
 /* Read-only geometry and checksums for replacing one library by its embedded ID.
  * Both records may have different titles. The backup journal publisher only
  * accepts backups; this plan does not authorize Flash writes or library activation. */
-int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io,
-                                           const uint8_t *record, uint32_t bytes,
-                                           struct hpclang_rpl_flash_replace_plan *plan);
+int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io* io,
+                                           const uint8_t* record, uint32_t bytes,
+                                           struct hpclang_rpl_flash_replace_plan* plan);
 
 /* Plan and publish the durable intent before touching the replacement value.
  * Writes/reads back the complete body before publishing hidden status 7E.
@@ -406,8 +398,8 @@ int hpclang_rpl_flash_plan_library_replace(const struct hpclang_rpl_flash_io *io
  * objects are untouched. DIRTY after a programming/readback failure requires
  * retaining ownership and recovery; do not begin writing the new value unless
  * publication succeeded. */
-int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
-                                     uint32_t bytes, struct hpclang_rpl_flash_replace_plan *plan);
+int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
+                                     uint32_t bytes, struct hpclang_rpl_flash_replace_plan* plan);
 
 /* Publish a sector recovery image into a caller-reserved erased allocation.
  * Validate the encoded record and require its complete span plus end marker
@@ -420,8 +412,8 @@ int hpclang_rpl_flash_publish_intent(const struct hpclang_rpl_flash_io *io, cons
  * Retrying a partially written allocation is not supported by this entry.
  * Discovery and whole-port preflight are separate operations; publication
  * does not establish automatic startup recovery. */
-int hpclang_rpl_flash_publish_sector(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                     const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_publish_sector(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                     const uint8_t* record, uint32_t bytes);
 
 /* Resume publication of the SAME caller-owned sector journal, using the exact
  * original READY capsule retained/reconstructed from trusted installation state.
@@ -436,8 +428,8 @@ int hpclang_rpl_flash_publish_sector(const struct hpclang_rpl_flash_io *io, uint
  * the bound lifecycle checks instead. Never infer ownership from compatible
  * bits, scan for a convenient capsule, or substitute a newly generated image.
  */
-int hpclang_rpl_flash_finish_sector(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                    const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_finish_sector(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                    const uint8_t* record, uint32_t bytes);
 
 /* Publish a codec-valid INTENT creation record at a caller-owned erased tail.
  * The installer must establish the exact allocation, sealed root binding,
@@ -447,8 +439,8 @@ int hpclang_rpl_flash_finish_sector(const struct hpclang_rpl_flash_io *io, uint3
  * The following end marker must be erased. FAILED/OCCUPIED occur before writes;
  * DIRTY retains exclusive ownership and prohibits native return/RAM creation.
  * No erase, RAM allocation, CREATED activation or lifecycle permission. */
-int hpclang_rpl_flash_publish_creation_intent(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                              const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_publish_creation_intent(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                              const uint8_t* record, uint32_t bytes);
 
 /* Retry the SAME owned attempt with its original exact expected INTENT bytes.
  * Phase FF permits NOR-compatible partial body/envelope; phase 7F requires the
@@ -456,8 +448,8 @@ int hpclang_rpl_flash_publish_creation_intent(const struct hpclang_rpl_flash_io 
  * occupied following end marker without writes. DIRTY retains ownership.
  * Compatible bytes are not provenance: no discovery/adoption or reconstructed
  * cross-reset ownership is provided. Use before publishing an adjacent object. */
-int hpclang_rpl_flash_finish_creation_intent(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                             const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_finish_creation_intent(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                             const uint8_t* record, uint32_t bytes);
 
 /* Commit CREATED only after the installer revalidates its original fresh RAM
  * receipt, entire snapshot, exact claim binding/name and exclusive invocation.
@@ -467,8 +459,8 @@ int hpclang_rpl_flash_finish_creation_intent(const struct hpclang_rpl_flash_io *
  * DIRTY retains ownership and forbids transaction activation/native return.
  * This primitive does not verify RAM or reconstruct ownership after restart;
  * a matching Flash record alone never authorizes this transition. */
-int hpclang_rpl_flash_complete_creation(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                        const uint8_t *intent, uint32_t bytes);
+int hpclang_rpl_flash_complete_creation(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                        const uint8_t* intent, uint32_t bytes);
 
 /* Close an owned CREATED claim only AFTER its transaction has been closed and
  * its resource safely released. The caller must establish those prerequisites
@@ -481,8 +473,8 @@ int hpclang_rpl_flash_complete_creation(const struct hpclang_rpl_flash_io *io, u
  * An occupied following allocation is allowed and preserved. No erase or RAM
  * writes. DIRTY retains ownership; same-owned retries remain possible with the
  * original bytes. Matching contents do not reconstruct ownership after reset. */
-int hpclang_rpl_flash_close_creation(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                     const uint8_t *intent, uint32_t bytes);
+int hpclang_rpl_flash_close_creation(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                     const uint8_t* intent, uint32_t bytes);
 
 /* Bind one caller-reserved erased authority allocation to an already durable
  * ready journal. Verify the complete journal, then publish/verify the binding
@@ -493,8 +485,8 @@ int hpclang_rpl_flash_close_creation(const struct hpclang_rpl_flash_io *io, uint
  * no target operation may start unless publication succeeded. Partial binding
  * publication uses finish_authority below; this entry requires erased storage.
  * This is not an installer, root replacement or startup discovery. */
-int hpclang_rpl_flash_publish_authority(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                        uint32_t journal_slot, const uint8_t *journal,
+int hpclang_rpl_flash_publish_authority(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                        uint32_t journal_slot, const uint8_t* journal,
                                         uint32_t journal_bytes);
 
 /* Store the same binding body but stop at durable status 7F (UNPUBLISHED).
@@ -504,8 +496,8 @@ int hpclang_rpl_flash_publish_authority(const struct hpclang_rpl_flash_io *io, u
  * activate_staged_authority after the installer's resource/ownership prerequisites.
  * A complete 7F record is not itself durable installation provenance or RAM
  * ownership: an interrupted older direct publication can have the same bytes. */
-int hpclang_rpl_flash_stage_authority(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                      uint32_t journal_slot, const uint8_t *journal,
+int hpclang_rpl_flash_stage_authority(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                      uint32_t journal_slot, const uint8_t* journal,
                                       uint32_t journal_bytes);
 
 /* Retry this SAME owned staging attempt without enabling it. Only FF with a
@@ -514,8 +506,8 @@ int hpclang_rpl_flash_stage_authority(const struct hpclang_rpl_flash_io *io, uin
  * without writes; never reinterpret activation as a fresh staging attempt.
  * Validates the whole body and erased end marker before its first write.
  * DIRTY retains ownership. This does not reconstruct a trusted claim after reset. */
-int hpclang_rpl_flash_finish_staged_authority(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                              uint32_t journal_slot, const uint8_t *journal,
+int hpclang_rpl_flash_finish_staged_authority(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                              uint32_t journal_slot, const uint8_t* journal,
                                               uint32_t journal_bytes);
 
 /* Activate a complete, owned staged allocation after installation/resource and
@@ -526,9 +518,9 @@ int hpclang_rpl_flash_finish_staged_authority(const struct hpclang_rpl_flash_io 
  * trusted root, creation ownership, fresh RAM receipt and exclusive stable views.
  * This primitive does not establish those prerequisites or adopt an old record.
  * DIRTY retains ownership; no target write may start until success. */
-int hpclang_rpl_flash_activate_staged_authority(const struct hpclang_rpl_flash_io *io,
+int hpclang_rpl_flash_activate_staged_authority(const struct hpclang_rpl_flash_io* io,
                                                 uint32_t slot, uint32_t journal_slot,
-                                                const uint8_t *journal, uint32_t journal_bytes);
+                                                const uint8_t* journal, uint32_t journal_bytes);
 
 /* Resume this SAME reserved transaction after a publication cut, including a
  * lost acknowledgement of ARMED. Requires the exact durable READY journal and
@@ -541,8 +533,8 @@ int hpclang_rpl_flash_activate_staged_authority(const struct hpclang_rpl_flash_i
  * Reconstructing the trusted reservation after reset remains the installer's
  * responsibility; byte compatibility alone is not ownership or freshness.
  */
-int hpclang_rpl_flash_finish_authority(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                       uint32_t journal_slot, const uint8_t *journal,
+int hpclang_rpl_flash_finish_authority(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                       uint32_t journal_slot, const uint8_t* journal,
                                        uint32_t journal_bytes);
 
 /* Close a known transaction only after its journal is fully retired and the
@@ -554,8 +546,8 @@ int hpclang_rpl_flash_finish_authority(const struct hpclang_rpl_flash_io *io, ui
  * must separately finish reference repair and native return obligations.
  * CLOSED prohibits replay; this does not authorize erasing/reusing the binding.
  */
-int hpclang_rpl_flash_close_authority(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                      uint32_t journal_slot, const uint8_t *journal,
+int hpclang_rpl_flash_close_authority(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                      uint32_t journal_slot, const uint8_t* journal,
                                       uint32_t journal_bytes);
 
 /* Retire a caller-owned sector journal only after reference repair and all
@@ -567,8 +559,8 @@ int hpclang_rpl_flash_close_authority(const struct hpclang_rpl_flash_io *io, uin
  * even a preflight mismatch cannot authorize Stock return. WRITTEN proves the
  * journal retired with matching target, not reference safety or startup recovery.
  * Caller establishes allocation identity, freshness and exclusive ownership. */
-int hpclang_rpl_flash_retire_sector(const struct hpclang_rpl_flash_io *io, uint32_t slot,
-                                    const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_retire_sector(const struct hpclang_rpl_flash_io* io, uint32_t slot,
+                                    const uint8_t* record, uint32_t bytes);
 
 /* Read-only discovery in one intact native bank. Validate its identity, walk
  * allocation boundaries (never search payload bytes), validate live objects,
@@ -581,9 +573,9 @@ int hpclang_rpl_flash_retire_sector(const struct hpclang_rpl_flash_io *io, uint3
  * restored-image validity and reference ownership still require validation.
  * Recovery from a damaged target bank needs an intact journal bank; this does
  * not discover records beyond a broken allocation chain or implement startup. */
-int hpclang_rpl_flash_find_sector(const struct hpclang_rpl_flash_io *io, uint32_t bank,
-                                  uint8_t *scratch, uint32_t capacity, uint32_t *slot,
-                                  uint32_t *target);
+int hpclang_rpl_flash_find_sector(const struct hpclang_rpl_flash_io* io, uint32_t bank,
+                                  uint8_t* scratch, uint32_t capacity, uint32_t* slot,
+                                  uint32_t* target);
 
 /* Replace exactly one existing backup without relocating its payload. Validate
  * all banks, publish a durable intent, write the complete replacement, then
@@ -596,21 +588,21 @@ int hpclang_rpl_flash_find_sector(const struct hpclang_rpl_flash_io *io, uint32_
  * exact byte match commits without writing and reports the same old/new slot. Do not
  * use legacy discard_record cleanup. Initialize new_slot to UINT32_MAX to
  * distinguish preflight DIRTY. No reclamation or automatic startup hook. */
-int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+int hpclang_rpl_flash_replace_backup(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
                                      uint32_t bytes,
-                                     struct hpclang_rpl_flash_replacement *transaction);
+                                     struct hpclang_rpl_flash_replacement* transaction);
 
-int hpclang_rpl_flash_replace_library(const struct hpclang_rpl_flash_io *io, const uint8_t *record,
+int hpclang_rpl_flash_replace_library(const struct hpclang_rpl_flash_io* io, const uint8_t* record,
                                       uint32_t bytes,
-                                      struct hpclang_rpl_flash_replacement *transaction);
+                                      struct hpclang_rpl_flash_replacement* transaction);
 
 /* Resolve a caller-owned replacement using durable whole-port recovery.
  * WRITTEN means the new value committed; FAILED means the old value remains.
  * DIRTY means recovery/readback is unresolved and ownership must be retained.
  * The transaction must be from replace_backup or replace_library and the mapping still owned;
  * replay after restart uses recover_tails without this optional RAM outcome. */
-int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,
-                                     struct hpclang_rpl_flash_replacement *transaction);
+int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io* io,
+                                     struct hpclang_rpl_flash_replacement* transaction);
 
 /* Discard a caller-owned failed append using its retained expected record.
  * Verify its exact reserved extent before clearing status. If publication has
@@ -621,7 +613,7 @@ int hpclang_rpl_flash_finish_replace(const struct hpclang_rpl_flash_io *io,
  * create_backup writes attempted_slot immediately before append (and leaves
  * it unchanged on preflight rejection), distinguishing an existing malformed
  * bank from the caller's failed transaction. The pointer is optional. */
-int hpclang_rpl_flash_discard_record(const struct hpclang_rpl_flash_io *io, uint32_t address,
-                                     const uint8_t *record, uint32_t bytes);
+int hpclang_rpl_flash_discard_record(const struct hpclang_rpl_flash_io* io, uint32_t address,
+                                     const uint8_t* record, uint32_t bytes);
 
 #endif

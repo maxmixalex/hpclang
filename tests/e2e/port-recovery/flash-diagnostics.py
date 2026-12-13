@@ -2,8 +2,8 @@
 
 import hashlib
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def summarize(root):
