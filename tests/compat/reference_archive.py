@@ -11,13 +11,23 @@ from pathlib import Path
 def open_reference(path: Path) -> Iterator[Callable[[str], bytes]]:
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
-            yield archive.read
+
+            def read_zip(name: str) -> bytes:
+                entry = archive.getinfo(name)
+                if entry.is_dir():
+                    raise ValueError(f"{path}: {name} is not a file")
+                return archive.read(entry)
+
+            yield read_zip
         return
 
     with tarfile.open(path) as tar:
 
         def read(name: str) -> bytes:
-            stream = tar.extractfile(name)
+            entry = tar.getmember(name)
+            if not entry.isfile():
+                raise ValueError(f"{path}: {name} is not a file")
+            stream = tar.extractfile(entry)
             if stream is None:
                 raise ValueError(f"{path}: {name} is not a file")
             with stream:
