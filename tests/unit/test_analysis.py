@@ -137,6 +137,34 @@ class AnalysisRunner(unittest.TestCase):
             with self.subTest(tracked=tracked):
                 self.second_configuration_case(tracked)
 
+    def test_project_coverage_rejects_a_production_or_example_source_missing_from_the_database(
+        self,
+    ) -> None:
+        check = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
+            "check_coverage"
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            required = {
+                "runtime/bootstrap/start.c",
+                "platform/example/launcher.cc",
+                "examples/demo/main.cpp",
+            }
+            files = required | {
+                "runtime/fonts/generated/t.c",
+                "tests/external.c",
+                "third_party/dependency.c",
+                "runtime/core/ignore.h",
+            }
+            for name in files:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            check(root, files | {"runtime/deleted.c"}, required)
+            for missing in required:
+                with self.subTest(source=missing), self.assertRaisesRegex(SystemExit, missing):
+                    check(root, files, required - {missing})
+
     def test_ignored_sources_are_excluded_but_unstaged_sources_are_owned(self) -> None:
         owned_sources = runpy.run_path(
             str(Path(__file__).resolve().parents[2] / "tools/analyze.py")

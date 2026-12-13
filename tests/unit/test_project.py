@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -89,6 +90,54 @@ class ProjectTests(unittest.TestCase):
         for group in batches:
             self.assertLessEqual(len(subprocess.list2cmdline(group)), 12000)
 
+    def test_launcher_database_has_real_arm_arguments_and_omits_vendor_code(self) -> None:
+        with tempfile.TemporaryDirectory() as temp, patch.object(PROJECT, "BUILD", Path(temp)):
+            db = PROJECT.launcher_database(Path(temp) / "cross compiler")
+            entries = json.loads((db / "compile_commands.json").read_text())
+            files = {Path(entry["file"]).relative_to(ROOT).as_posix() for entry in entries}
+            self.assertIn("platform/armtoolbox/stage1.c", files)
+            self.assertIn("runtime/bootstrap/run.c", files)
+            self.assertTrue(
+                all(name.endswith(".c") and not name.startswith("third_party/") for name in files)
+            )
+            for entry in entries:
+                args = entry["arguments"]
+                self.assertEqual(args[0], str(Path(temp) / "cross compiler/bin/clang"))
+                self.assertIn("--target=arm-none-eabi", args)
+                self.assertIn("-mthumb", args)
+                self.assertIn("-ffreestanding", args)
+                self.assertEqual(args[args.index("-c") + 1], entry["file"])
+
+    def test_analysis_uses_nested_clients_and_distinct_builds_for_optional_sources(self) -> None:
+        names = [
+            "tests/unit/CMakeLists.txt",
+            "tests/e2e/CMakeLists.txt",
+            "tests/e2e/port-recovery/application/CMakeLists.txt",
+            "examples/hello/CMakeLists.txt",
+            "tests/font-cmake/CMakeLists.txt",
+            "tests/e2e/harness/build.sh",
+        ]
+        with patch.object(PROJECT, "sources", return_value=names):
+            plans = list(PROJECT.arm_projects())
+        self.assertIn(
+            (Path("tests/e2e/port-recovery/application"), "", ("-DHPCLANG_BUILD_MODEL=hp50g",)),
+            plans,
+        )
+        self.assertIn((Path("examples/hello"), "", ()), plans)
+        self.assertIn((Path("tests/font-cmake"), "", ()), plans)
+        self.assertNotIn(Path("tests/unit"), {p for p, _, _ in plans})
+        self.assertEqual(len(plans), len({str(p) + suffix for p, suffix, _ in plans}))
+        settings = {option for _, _, options in plans for option in options}
+        self.assertTrue(
+            {
+                "-DHPCLANG_E2E_STORAGE=ON",
+                "-DHPCLANG_E2E_KEYBOARD=ON",
+                "-DHPCLANG_E2E_SOUND_EXIT=exit",
+                "-DHPCLANG_E2E_SOUND_EXIT=_Exit",
+            }
+            <= settings
+        )
+
     def test_separate_harnesses_keep_distinct_import_contexts(self) -> None:
         with patch.object(PROJECT, "run") as run:
             PROJECT.type_check(["one/run.py", "one/verify.py", "two/verify.py", "two/app.c"])
@@ -127,6 +176,7 @@ class ProjectTests(unittest.TestCase):
             self.assertIn("--tidy", cpp[0])
             self.assertIn(ROOT / "arm/bin/clang-check", cpp[1])
             for command in cpp:
+                self.assertIn("--require-coverage", command)
                 self.assertEqual(command[-4:], ("--host-build", "host", "--arm-build", "arm"))
             self.assertIn("ctest", [c.args[0] for c in run.call_args_list])
 

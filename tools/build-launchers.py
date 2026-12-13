@@ -146,23 +146,8 @@ def memory_report(
     }
 
 
-def build(
-    root: Path,
-    tools: Path,
-    payload: Path,
-    output: Path,
-    models: list[str],
-    *,
-    wrap: bool = True,
-    hp39_armsys_probe: bool = False,
-    max_rw_bytes: int | None = None,
-    min_rw_bytes: int | None = None,
-) -> None:
-    validate_rw_bounds(payload.read_bytes(), min_rw_bytes, max_rw_bytes)
-    output.mkdir(parents=True, exist_ok=True)
-    scratch = output / "objects"
-    scratch.mkdir(exist_ok=True)
-    cc, ld, nm = (tools / name for name in ("clang", "ld.lld", "llvm-nm"))
+def compile_flags(root: Path, source: Path) -> list[str]:
+    """Select the same ARM and Thumb options for the builder and the analysis database."""
     flags = [
         "--target=arm-none-eabi",
         "-march=armv4t",
@@ -182,47 +167,63 @@ def build(
         "-DNDEBUG",
         "-I" + str(root / "include"),
     ]
+    if source.suffix == ".c":
+        flags.extend(("-mthumb", "-Oz"))
+    return flags
+
+
+def stage1_inputs(root: Path) -> list[tuple[Path, str]]:
+    """List stage-one sources in linker order with their object names."""
+    platform = root / "platform/armtoolbox"
+    bootstrap = root / "runtime/bootstrap"
+    return [
+        (platform / "stage1-entry.S", "stage1-entry"),
+        (platform / "stage1.c", "stage1"),
+        (platform / "stage-image.c", "stage-image"),
+        (platform / "stage-stack.c", "stage-stack"),
+        (platform / "hp39-portal.S", "stage1-hp39-portal"),
+        (bootstrap / "mmu.c", "bootstrap-mmu"),
+        (bootstrap / "run.c", "bootstrap-run"),
+        (bootstrap / "sync.S", "bootstrap-sync"),
+        (bootstrap / "enter.S", "bootstrap-enter"),
+        (root / "third_party/tinf/tinflate.c", "tinflate"),
+        (root / "runtime/core/armv4t-eabi-div.S", "stage-div"),
+    ]
+
+
+def build(
+    root: Path,
+    tools: Path,
+    payload: Path,
+    output: Path,
+    models: list[str],
+    *,
+    wrap: bool = True,
+    hp39_armsys_probe: bool = False,
+    max_rw_bytes: int | None = None,
+    min_rw_bytes: int | None = None,
+) -> None:
+    validate_rw_bounds(payload.read_bytes(), min_rw_bytes, max_rw_bytes)
+    output.mkdir(parents=True, exist_ok=True)
+    scratch = output / "objects"
+    scratch.mkdir(exist_ok=True)
+    cc, ld, nm = (tools / name for name in ("clang", "ld.lld", "llvm-nm"))
 
     def compile_source(source: Path, name: str, *extra: str) -> Path:
         obj = scratch / (name + ".o")
-        language = ["-mthumb", "-Oz"] if source.suffix == ".c" else []
-        run(cc, *flags, *language, *extra, "-c", source, "-o", obj)
+        run(cc, *compile_flags(root, source), *extra, "-c", source, "-o", obj)
         return obj
 
-    objects = [
-        compile_source(root / "runtime/bootstrap" / source, "bootstrap-" + name)
-        for source, name in (
-            ("mmu.c", "mmu"),
-            ("run.c", "run"),
-            ("sync.S", "sync"),
-            ("enter.S", "enter"),
-        )
-    ]
     platform = root / "platform/armtoolbox"
+    bounds = [
+        f"-DHPCLANG_{name}_RW_BYTES={value}"
+        for name, value in (("MAX", max_rw_bytes), ("MIN", min_rw_bytes))
+        if value is not None
+    ]
     objects = [
-        compile_source(
-            platform / source,
-            name,
-            *(
-                [
-                    f"-DHPCLANG_{name}_RW_BYTES={value}"
-                    for name, value in (("MAX", max_rw_bytes), ("MIN", min_rw_bytes))
-                    if value is not None
-                ]
-                if source == "stage1.c"
-                else []
-            ),
-        )
-        for source, name in (
-            ("stage1-entry.S", "stage1-entry"),
-            ("stage1.c", "stage1"),
-            ("stage-image.c", "stage-image"),
-            ("stage-stack.c", "stage-stack"),
-            ("hp39-portal.S", "stage1-hp39-portal"),
-        )
-    ] + objects
-    objects.append(compile_source(root / "third_party/tinf/tinflate.c", "tinflate"))
-    objects.append(compile_source(root / "runtime/core/armv4t-eabi-div.S", "stage-div"))
+        compile_source(source, name, *(bounds if name == "stage1" else []))
+        for source, name in stage1_inputs(root)
+    ]
     script = scratch / "stage1.ld"
     run(cc, "-E", "-P", "-x", "c", platform / "stage1.ld", "-o", script)
     stage1_elf = scratch / "stage1.elf"

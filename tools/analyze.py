@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze owned translation units using their real CMake compile commands."""
+"""Analyze owned translation units using their real compiler arguments."""
 
 import argparse
 import json
@@ -141,11 +141,35 @@ def tidy_includes(arguments: list[str], suffix: str) -> list[str]:
     return system_includes(arguments[0], flags, "c" if suffix == ".c" else "c++")
 
 
+def check_coverage(root: Path, owned: set[str], analyzed: set[str]) -> None:
+    """Reject production or example sources absent from all selected databases."""
+    required = {
+        name
+        for name in owned
+        if name.startswith(("platform/", "runtime/", "examples/"))
+        and not name.startswith("runtime/fonts/generated/")
+        and Path(name).suffix in {".c", ".cc", ".cpp", ".cxx"}
+        and (root / name).is_file()
+        and not (root / name).is_symlink()
+    }
+    missing = sorted(required - analyzed)
+    if missing:
+        raise SystemExit("No compile command for: " + ", ".join(missing))
+    print(
+        f"Clang analysis: {len(required)} platform, runtime and example sources covered", flush=True
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", help="clang-check or clang-tidy executable")
     parser.add_argument(
         "--tidy", action="store_true", help="apply the repository .clang-tidy rules"
+    )
+    parser.add_argument(
+        "--require-coverage",
+        action="store_true",
+        help="require a compile command for all platform, runtime and example translation units",
     )
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--host-build", action="append", default=[], type=Path)
@@ -214,6 +238,12 @@ def main() -> int:
         f"Clang analysis: {configurations} compile entries, {len(entries)} unique configurations",
         flush=True,
     )
+    if args.require_coverage:
+        check_coverage(
+            root,
+            owned,
+            {Path(entry["file"]).relative_to(root).as_posix() for entry in entries.values()},
+        )
     with tempfile.TemporaryDirectory(prefix="hpclang-analysis-") as temporary:
         database = Path(temporary)
         (database / "compile_commands.json").write_text(json.dumps(list(entries.values())))

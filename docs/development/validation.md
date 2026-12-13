@@ -37,8 +37,13 @@ shell warnings. Strict mypy runs by directory so unrelated launch scripts
 can keep their local entry-point names.
 
 `cpp-tidy` and `analyze` read CMake compilation databases for the host tests,
-application examples and ARM test projects. The analyzer uses ATfE's
-`clang-check`. The standalone clang-tidy driver obtains the target include
+application examples and ARM test projects. Additional configurations include
+the storage and keyboard fixtures, exit policies and recovery clients. The
+launcher builder supplies its own source list and target options because
+it invokes Clang directly. Both checks fail if a maintained C or C++ source
+under `platform/`, `runtime/` or `examples/` has no compile command.
+
+The analyzer uses ATfE's `clang-check`. The standalone clang-tidy driver obtains the target include
 paths from the selected ATfE compiler, including its multilib selection.
 Both tools use the actual project flags. Unrecognized flags retain the build
 directory when compile commands are deduplicated.

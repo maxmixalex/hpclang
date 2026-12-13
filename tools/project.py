@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import runpy
 import shlex
 import subprocess
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,37 +144,90 @@ def configure_host() -> None:
     )
 
 
+def launcher_database(arm: Path) -> Path:
+    """The SDK launcher drives Clang directly, outside CMake."""
+    launcher = runpy.run_path(str(ROOT / "tools/build-launchers.py"))
+    inputs: Callable[[Path], list[tuple[Path, str]]] = launcher["stage1_inputs"]
+    flags: Callable[[Path, Path], list[str]] = launcher["compile_flags"]
+    build = BUILD / "analysis-arm/launchers"
+    build.mkdir(exist_ok=True, parents=True)
+    entries = [
+        {
+            "directory": str(build),
+            "file": str(source),
+            "arguments": [
+                str(arm / "bin/clang"),
+                *flags(ROOT, source),
+                "-c",
+                str(source),
+                "-o",
+                name + ".o",
+            ],
+        }
+        for source, name in inputs(ROOT)
+        if source.suffix == ".c" and "third_party" not in source.relative_to(ROOT).parts
+    ]
+    (build / "compile_commands.json").write_text(json.dumps(entries), encoding="utf-8")
+    return build
+
+
+def arm_projects() -> Iterable[tuple[Path, str, tuple[str, ...]]]:
+    """Configure standalone CMake clients and the options that add source files."""
+    for name in sources():
+        project = Path(name)
+        if project.name != "CMakeLists.txt" or not name.startswith(
+            ("tests/e2e/", "tests/font-cmake/", "examples/")
+        ):
+            continue
+        relative = project.parent
+        options = (
+            ("-DHPCLANG_BUILD_MODEL=hp50g",)
+            if relative == Path("tests/e2e/port-recovery/application")
+            else ()
+        )
+        yield relative, "", options
+    app = Path("tests/e2e")
+    yield app, "-storage", ("-DHPCLANG_E2E_STORAGE=ON",)
+    yield app, "-keyboard", ("-DHPCLANG_E2E_KEYBOARD=ON",)
+    for policy in ("exit", "_Exit"):
+        yield app / "system-services", "-" + policy, (f"-DHPCLANG_E2E_SOUND_EXIT={policy}",)
+    yield (
+        app / "port-recovery",
+        "-configuration",
+        (
+            "-DHPCLANG_RECOVERY_RETIRE_JOURNAL=ON",
+            "-DHPCLANG_RECOVERY_RESTART_AFTER_REPAIR=ON",
+            "-DHPCLANG_RECOVERY_BOUND_JOURNAL_SLOT=0x160105",
+        ),
+    )
+
+
 def databases() -> list[str]:
     arm = toolchain()
     configure_host()
-    arguments = ["--host-build", str(UNIT)]
+    arguments = ["--host-build", str(UNIT), "--arm-build", str(launcher_database(arm))]
     env = {**os.environ, "PATH": str(arm / "bin") + os.pathsep + os.environ["PATH"]}
-    for pattern in (
-        "tests/e2e/CMakeLists.txt",
-        "tests/e2e/*/CMakeLists.txt",
-        "examples/*/CMakeLists.txt",
-    ):
-        for project in sorted(ROOT.glob(pattern)):
-            source = project.parent.relative_to(ROOT)
-            build = BUILD / "analysis-arm" / source
-            run(
-                "cmake",
-                "-S",
-                source,
-                "-B",
-                build,
-                f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/toolchains/hpclang-armv4t.cmake'}",
-                f"-DHPCLANG_ROOT={ROOT}",
-                f"-Dhpclang_DIR={ROOT / 'cmake'}",
-                "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
-                env=env,
-            )
-            arguments.extend(["--arm-build", str(build)])
+    for source, suffix, options in arm_projects():
+        build = BUILD / "analysis-arm" / (str(source) + suffix)
+        run(
+            "cmake",
+            "-S",
+            source,
+            "-B",
+            build,
+            f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/toolchains/hpclang-armv4t.cmake'}",
+            f"-DHPCLANG_ROOT={ROOT}",
+            f"-Dhpclang_DIR={ROOT / 'cmake'}",
+            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            *options,
+            env=env,
+        )
+        arguments.extend(["--arm-build", str(build)])
     return arguments
 
 
 def native_analysis(task: str, jobs: int) -> None:
-    base = [sys.executable, "tools/analyze.py", "--jobs", str(jobs)]
+    base = [sys.executable, "tools/analyze.py", "--require-coverage", "--jobs", str(jobs)]
     db = databases()
     if task != "analyze":
         run(*base, "clang-tidy", "--tidy", *db)

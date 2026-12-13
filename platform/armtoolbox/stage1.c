@@ -1606,12 +1606,12 @@ int hpclang_armtoolbox_stage1(void* saturn_state, const struct hpclang_image_hea
       const struct hpclang_stage_stack_io io = {(void*)saturn_state, stage_stack_read, NULL};
       /* Carry belongs to this same suspended SAT_CPU. Preserve unknown
        * semantics for noncanonical values instead of guessing a branch. */
-      uint32_t saved_carry = cpu[0x970u / sizeof(uint32_t)];
+      uint32_t saved_carry = cpu[0x970u / sizeof(*cpu)];
       int carry = saved_carry <= 1u ? (int)saved_carry : -1;
       rpl_bounds.native_root_count += hpclang_stage_execution_roots(
-          &io, *(uint32_t*)stock_frame, cpu + 0x978u / sizeof(uint32_t),
-          cpu[0x998u / sizeof(uint32_t)], carry, cpu + 0x90cu / sizeof(uint32_t),
-          cpu + 0x91cu / sizeof(uint32_t), native_roots + 2, native_root_masks + 2);
+          &io, *(uint32_t*)stock_frame, &cpu[0x978u / sizeof(*cpu)], cpu[0x998u / sizeof(*cpu)],
+          carry, &cpu[0x90cu / sizeof(*cpu)], &cpu[ARMSYS_C_LO / sizeof(*cpu)], native_roots + 2,
+          native_root_masks + 2);
       for (uint32_t i = 2; i < rpl_bounds.native_root_count; ++i)
         if (native_root_masks[i] != UINT32_MAX) {
           rpl_bounds.magic = HPCLANG_RPL_BOUNDS_MAGIC_V4;
