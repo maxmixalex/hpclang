@@ -12,7 +12,7 @@ VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify.py"))["verif
 
 
 class NotebookResourcesTests(unittest.TestCase):
-    def test_independent_image_fits_selected_rw_mapping(self):
+    def test_independent_image_fits_selected_rw_mapping(self) -> None:
         builder = runpy.run_path(str(ROOT / "tests/e2e/independent-notebook/build.py"))
         for static, mapping in ((4320, 32768), (8192, 32768), (8193, 36864), (20480, 45056)):
             with self.subTest(static=static):
@@ -29,7 +29,7 @@ class NotebookResourcesTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, str(budget)):
                     builder["read_image"](header + b"code", budget)
 
-    def test_resource_bounds_and_required_observation(self):
+    def test_resource_bounds_and_required_observation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "hp39gplus-frame-memory-1.json"

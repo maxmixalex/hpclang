@@ -1,20 +1,21 @@
 """A failed producing run must not be restarted as a message-query fixture."""
 
-import importlib.util
+from __future__ import annotations
+
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
+
+from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def load(name, relative):
-    spec = importlib.util.spec_from_file_location(name, ROOT / relative)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+def load(name: str, relative: str) -> ModuleType:
+    module: ModuleType = load_module(name, ROOT / relative)
     return module
 
 
@@ -25,7 +26,7 @@ with patch.dict(sys.modules, {"verify": VERIFY, "fixtures": FIXTURES}):
 
 
 class CallReturnTests(unittest.TestCase):
-    def test_exception_stops_before_second_launch(self):
+    def test_exception_stops_before_second_launch(self) -> None:
         for mode in (0x17, 0x1B):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -37,7 +38,9 @@ class CallReturnTests(unittest.TestCase):
                 (build / "launchers").mkdir(parents=True)
                 (build / "launchers/hp49gplus.hp").write_bytes(b"")
 
-                def failed_run(args, phase, *unused, mode=mode, **kwargs):
+                def failed_run(
+                    args: object, phase: Path, *unused: object, mode: int = mode, **kwargs: object
+                ) -> None:
                     state = phase / "state"
                     state.mkdir(parents=True)
                     (state / "state").write_text(f"[s3c2410-arm]\nreg-15=0x10\ncpsr={mode}\n")

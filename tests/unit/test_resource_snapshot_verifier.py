@@ -1,5 +1,7 @@
 """Malformed allocator and snapshot metadata must not become capacity evidence."""
 
+from __future__ import annotations
+
 import json
 import runpy
 import struct
@@ -15,14 +17,14 @@ BASE = 0x08000000
 
 
 class ResourceVerifierTests(unittest.TestCase):
-    def memory(self):
+    def memory(self) -> bytearray:
         data = bytearray(256)
         struct.pack_into("<I", data, 0, BASE + 64)
         struct.pack_into("<4I", data, 64, 32, 0x100, 0, 0)
         struct.pack_into("<I", data, 112, 32)
         return data
 
-    def test_valid_free_capacity(self):
+    def test_valid_free_capacity(self) -> None:
         ram = self.memory()
         struct.pack_into("<I", ram, 16, BASE + 128)
         struct.pack_into("<II", ram, 128, 32, 0x1102)
@@ -39,7 +41,7 @@ class ResourceVerifierTests(unittest.TestCase):
         )
         self.assertEqual(len(heaps), 1)
 
-    def test_invalid_blocks(self):
+    def test_invalid_blocks(self) -> None:
         for offset, value in (
             (0, BASE + 65),
             (64, 0xFFFFFFFC),
@@ -58,11 +60,11 @@ class ResourceVerifierTests(unittest.TestCase):
                 struct.pack_into("<I", memory, offset, value)
                 VERIFY["free_capacity"](memory, BASE)
 
-    def test_root_outside_snapshot(self):
+    def test_root_outside_snapshot(self) -> None:
         with self.assertRaises(ValueError):
             VERIFY["free_capacity"](self.memory(), BASE + 256)
 
-    def test_metadata_schema_and_types(self):
+    def test_metadata_schema_and_types(self) -> None:
         valid = {
             "version": 1,
             "model": 6,
@@ -88,11 +90,11 @@ class ResourceVerifierTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 VERIFY["metadata"](data, 6, "application-pass", 0x80000)
 
-    def test_unreviewed_rom_is_rejected(self):
+    def test_unreviewed_rom_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
             VERIFY["allocator_root"](bytes(512), 6)
 
-    def lifecycle(self, directory, baseline="prelaunch"):
+    def lifecycle(self, directory: Path, baseline: str = "prelaunch") -> None:
         """Synthetic capture for lifecycle checks; ROM identity is tested separately."""
         (directory / "state").mkdir()
         (directory / "state/flash").write_bytes(b"synthetic ROM")
@@ -120,7 +122,7 @@ class ResourceVerifierTests(unittest.TestCase):
                 )
             )
 
-    def test_ui_return_capacity_rejects_valid_but_depleted_heap(self):
+    def test_ui_return_capacity_rejects_valid_but_depleted_heap(self) -> None:
         verify = VERIFY["verify"]
         for defect in (None, "missing-baseline", "late-baseline", "depleted", "fragmented"):
             with (
@@ -157,7 +159,7 @@ class ResourceVerifierTests(unittest.TestCase):
                     report = verify(directory, "hp50g", ui_return=True)
                     self.assertEqual(report["ui_return_capacity"]["heaps"][0]["usable_delta"], 0)
 
-    def test_ui_return_uses_each_family_pre_entry_phase(self):
+    def test_ui_return_uses_each_family_pre_entry_phase(self) -> None:
         for model, ident in VERIFY["MODELS"].items():
             baseline = "fetch-complete" if ident <= 3 else "armtoolbox"
             phases = {
@@ -171,7 +173,7 @@ class ResourceVerifierTests(unittest.TestCase):
             result = VERIFY["ui_return_capacity"](phases, model)
             self.assertEqual(result["baseline_phase"], baseline)
 
-    def test_lifecycle_report_fingerprints_and_order(self):
+    def test_lifecycle_report_fingerprints_and_order(self) -> None:
         verify = VERIFY["verify"]
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -193,7 +195,7 @@ class ResourceVerifierTests(unittest.TestCase):
             ):
                 self.assertRegex(digest, r"^[0-9a-f]{64}$")
 
-    def test_incomplete_or_failed_lifecycle_is_rejected(self):
+    def test_incomplete_or_failed_lifecycle_is_rejected(self) -> None:
         verify = VERIFY["verify"]
         for defect in (
             "missing-return",

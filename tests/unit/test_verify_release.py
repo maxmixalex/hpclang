@@ -1,20 +1,20 @@
 """Check the release gate offline, without using Actions or downloading artifacts."""
 
-import importlib.util
+from __future__ import annotations
+
 import json
 import unittest
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import call, patch
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "verify_release", ROOT / "tests/sdk/verify-release.py"
-)
-RELEASE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(RELEASE)
+RELEASE = load_module("verify_release", ROOT / "tests/sdk/verify-release.py")
 
 
-def passed(*steps):
+def passed(*steps: str) -> dict[str, Any]:
     return {
         "conclusion": "success",
         "steps": [{"name": step, "conclusion": "success"} for step in steps],
@@ -22,7 +22,7 @@ def passed(*steps):
 
 
 class ReleaseTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.core = {"id": 1, "event": "push", "head_branch": "main", "head_sha": "a" * 40}
         self.runtime = dict(
             self.core,
@@ -32,12 +32,15 @@ class ReleaseTests(unittest.TestCase):
             conclusion="success",
         )
 
-    def companion(self, *runs):
+    def companion(self, *runs: dict[str, Any]) -> dict[str, dict[str, Any]]:
         result = json.dumps({"workflow_runs": runs})
         with patch.object(RELEASE, "api", return_value=result):
-            return RELEASE.companion_jobs("owner/repo", self.core, "e2e-runtime.yml")
+            return cast(
+                dict[str, dict[str, Any]],
+                RELEASE.companion_jobs("owner/repo", self.core, "e2e-runtime.yml"),
+            )
 
-    def test_wrong_run_and_stale_success(self):
+    def test_wrong_run_and_stale_success(self) -> None:
         for key, value in (
             ("event", "pull_request"),
             ("head_branch", "topic"),
@@ -51,7 +54,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "run 3 has not passed"):
                 self.companion(self.runtime, newer)
 
-    def test_jobs_must_match_the_run_and_include_later_pages(self):
+    def test_jobs_must_match_the_run_and_include_later_pages(self) -> None:
         job = dict(passed(), head_sha=self.core["head_sha"])
         records = [dict(job, name=str(i)) for i in range(142)]
         batches = [json.dumps({"jobs": records[i : i + 50]}) for i in range(0, len(records), 50)]
@@ -71,7 +74,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different commit"):
                 RELEASE.workflow_jobs("owner/repo", self.runtime)
 
-    def test_port_matrix_requires_both_roms_and_the_stock_steps(self):
+    def test_port_matrix_requires_both_roms_and_the_stock_steps(self) -> None:
         objects = {f"Stock object-mutation / {model}": passed() for model in RELEASE.MODELS}
         core = {}
         runtime = {"Stock / port-library / hp48gii": passed()}

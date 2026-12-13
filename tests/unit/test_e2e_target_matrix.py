@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -10,15 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("matrix", ROOT / "tools/e2e-target-matrix.py")
-assert SPEC is not None and SPEC.loader is not None
-matrix = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(matrix)
+matrix = load_module("matrix", ROOT / "tools/e2e-target-matrix.py")
 
 
 class MatrixTests(unittest.TestCase):
-    def test_boot_dialog_is_relative_to_profile_and_clears_when_absent(self):
+    def test_boot_dialog_is_relative_to_profile_and_clears_when_absent(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             profile = directory / "probe.json"
@@ -38,7 +36,7 @@ class MatrixTests(unittest.TestCase):
             result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True)
             self.assertIn("HPCLANG_E2E_BOOT_DIALOG=\n", result.stdout)
 
-    def test_all_six_models_remain_covered(self):
+    def test_all_six_models_remain_covered(self) -> None:
         for mode in ("direct", "stock"):
             selected = matrix.targets(ROOT / "tests/e2e/targets", mode)
             self.assertEqual(
@@ -47,7 +45,7 @@ class MatrixTests(unittest.TestCase):
             )
             self.assertEqual(len(selected), 6)
 
-    def test_automation_flags_and_family_filters(self):
+    def test_automation_flags_and_family_filters(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             profiles = Path(temporary)
             for target, fields in (
@@ -63,13 +61,13 @@ class MatrixTests(unittest.TestCase):
                 [{"family": "hp39", "target": "stock"}],
             )
             self.assertEqual(len(matrix.targets(profiles, "direct", "hp39")), 2)
-            for family, target in (
+            for family, selected in (
                 ("hp48", None),
                 ("hp39", "disabled"),
                 (None, "direct"),
             ):
                 with self.assertRaises(ValueError):
-                    matrix.targets(profiles, "stock", family, target)
+                    matrix.targets(profiles, "stock", family, selected)
 
 
 if __name__ == "__main__":

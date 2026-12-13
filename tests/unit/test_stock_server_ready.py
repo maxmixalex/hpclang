@@ -1,5 +1,7 @@
 """Exercise the shipped readiness loop without real-time sleeps or a calculator."""
 
+from __future__ import annotations
+
 import shutil
 import subprocess
 import tempfile
@@ -11,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which("bash"), "requires bash")
 class StockServerReadyTests(unittest.TestCase):
-    def invoke(self, ready_after, exits_after):
+    def invoke(self, ready_after: float, exits_after: float) -> subprocess.CompletedProcess[str]:
         script = (ROOT / "tests/e2e/harness/run-stock-hp4950-usb.sh").read_text()
         # Run the actual loop and its existing failure check, with deterministic
         # stand-ins for elapsed time and the emulator process's liveness.
@@ -51,25 +53,25 @@ sleep() {
             )
         return result
 
-    def test_slow_live_emulator_reaches_readiness(self):
+    def test_slow_live_emulator_reaches_readiness(self) -> None:
         # The preceding fixed 400-poll loop rejects this valid boot.
         result = self.invoke(405, 500)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("ticks=405", result.stdout)
 
-    def test_exited_emulator_without_capture_fails(self):
+    def test_exited_emulator_without_capture_fails(self) -> None:
         for exits_after in (0, 3):
             with self.subTest(exits_after=exits_after):
                 result = self.invoke(405, exits_after)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("server-ready capture was not produced", result.stderr)
 
-    def test_ready_capture_stops_waiting(self):
+    def test_ready_capture_stops_waiting(self) -> None:
         result = self.invoke(1, 500)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("ticks=1", result.stdout)
 
-    def test_outer_timeout_still_bounds_the_emulator(self):
+    def test_outer_timeout_still_bounds_the_emulator(self) -> None:
         script = (ROOT / "tests/e2e/harness/run-stock-hp4950-usb.sh").read_text()
         self.assertRegex(script, r'timeout "\$\{EMULATOR_TIMEOUT\}s".*x50ng')
         self.assertLess(

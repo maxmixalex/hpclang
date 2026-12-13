@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import runpy
@@ -6,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 compile_key = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
     "compile_key"
@@ -14,7 +18,7 @@ compile_key = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/an
 
 
 class AnalysisCommands(unittest.TestCase):
-    def test_move_contract_exception_is_limited_to_timer_fixtures(self):
+    def test_move_contract_exception_is_limited_to_timer_fixtures(self) -> None:
         arguments = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
             "contract_test_analyzer_args"
         ]
@@ -38,31 +42,36 @@ class AnalysisCommands(unittest.TestCase):
         ):
             self.assertEqual(arguments(source), [], source)
 
-    def key(self, extra=(), directory="/build/a", output="first.o"):
-        return compile_key(
-            [
-                "/tools/clang",
-                "-I/sdk/include",
-                "--target=arm-none-eabi",
-                "-march=armv4t",
-                "-ffunction-sections",
-                *extra,
-                "-o",
-                output,
-                "-c",
-                "/sdk/runtime.c",
-            ],
-            Path(directory),
+    def key(
+        self, extra: Sequence[str] = (), directory: str = "/build/a", output: str = "first.o"
+    ) -> tuple[tuple[str, ...], str | None]:
+        return cast(
+            tuple[tuple[str, ...], str | None],
+            compile_key(
+                [
+                    "/tools/clang",
+                    "-I/sdk/include",
+                    "--target=arm-none-eabi",
+                    "-march=armv4t",
+                    "-ffunction-sections",
+                    *extra,
+                    "-o",
+                    output,
+                    "-c",
+                    "/sdk/runtime.c",
+                ],
+                Path(directory),
+            ),
         )
 
-    def test_same_configuration_in_different_targets(self):
+    def test_same_configuration_in_different_targets(self) -> None:
         self.assertEqual(self.key(), self.key(directory="/build/b", output="second.o"))
 
-    def test_definitions_and_architectures_remain_distinct(self):
+    def test_definitions_and_architectures_remain_distinct(self) -> None:
         self.assertNotEqual(self.key(["-DMODEL=1"]), self.key(["-DMODEL=2"]))
         self.assertNotEqual(self.key(), self.key(["--target=x86_64-linux-gnu"]))
 
-    def test_relative_include_paths_keep_their_context(self):
+    def test_relative_include_paths_keep_their_context(self) -> None:
         for option in ("-I", "-isystem", "-iquote", "-include", "-imacros"):
             with self.subTest(option=option):
                 self.assertNotEqual(
@@ -71,10 +80,10 @@ class AnalysisCommands(unittest.TestCase):
                 )
         self.assertNotEqual(self.key(["-Igenerated"]), self.key(["-Igenerated"], directory="/b"))
 
-    def test_absolute_include_spelling_is_preserved(self):
+    def test_absolute_include_spelling_is_preserved(self) -> None:
         self.assertNotEqual(self.key(["-I/sdk/alias"]), self.key(["-I/sdk/real"]))
 
-    def test_unknown_options_and_response_files_keep_context(self):
+    def test_unknown_options_and_response_files_keep_context(self) -> None:
         for option in (
             "@options",
             "-fmodule-map-file=module.map",
@@ -86,12 +95,12 @@ class AnalysisCommands(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("git"), "POSIX analysis runner")
 class AnalysisRunner(unittest.TestCase):
-    def test_second_configuration_failure_and_duplicate_elimination(self):
+    def test_second_configuration_failure_and_duplicate_elimination(self) -> None:
         for tracked in (True, False):
             with self.subTest(tracked=tracked):
                 self.second_configuration_case(tracked)
 
-    def test_ignored_sources_are_excluded_but_unstaged_sources_are_owned(self):
+    def test_ignored_sources_are_excluded_but_unstaged_sources_are_owned(self) -> None:
         owned_sources = runpy.run_path(
             str(Path(__file__).resolve().parents[2] / "tools/analyze.py")
         )["owned_sources"]
@@ -106,7 +115,7 @@ class AnalysisRunner(unittest.TestCase):
             (root / "ignored/private.c").write_text("int ignored;\n")
             self.assertEqual(owned_sources(root), {".gitignore", "tracked.c", "new source.c"})
 
-    def second_configuration_case(self, tracked):
+    def second_configuration_case(self, tracked: bool) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "tools").mkdir()

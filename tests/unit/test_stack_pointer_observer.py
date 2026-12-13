@@ -1,7 +1,8 @@
 """SP observations include untouched reservations and keep CPU modes separate."""
 
+from __future__ import annotations
+
 import copy
-import importlib.util
 import json
 import os
 import shutil
@@ -10,15 +11,16 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+
+from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("ui_sp_verify", ROOT / "tests/e2e/ui/verify.py")
-VERIFY = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(VERIFY)
+VERIFY = load_module("ui_sp_verify", ROOT / "tests/e2e/ui/verify.py")
 
 
 class StackPointerBudgetTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="stack-budget-test-")
         self.addCleanup(self.temp.cleanup)
         self.prefix = Path(self.temp.name) / "frame"
@@ -38,10 +40,10 @@ class StackPointerBudgetTests(unittest.TestCase):
             "minimum_pc": 0x1220100,
         }
 
-    def write(self, rows):
+    def write(self, rows: list[dict[str, Any]]) -> None:
         self.trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
-    def test_reservation_can_exceed_watermark(self):
+    def test_reservation_can_exceed_watermark(self) -> None:
         self.row["minimum"] = 0x1109000 - 4144
         self.write([self.row])
         result = VERIFY.verify_stack_pointer(self.prefix)
@@ -49,7 +51,7 @@ class StackPointerBudgetTests(unittest.TestCase):
         self.assertEqual(result["stack_touched_bytes"], 2424)
         self.assertEqual(json.loads(self.output.read_text()), result)
 
-    def test_native_mode_does_not_replace_application_budget(self):
+    def test_native_mode_does_not_replace_application_budget(self) -> None:
         native = dict(self.row, mode=19, minimum=0x8007000, maximum=0x8008000)
         self.write([native, self.row])
         self.assertEqual(VERIFY.verify_stack_pointer(self.prefix)["stack_pointer_bytes"], 2424)
@@ -58,7 +60,7 @@ class StackPointerBudgetTests(unittest.TestCase):
             VERIFY.verify_stack_pointer(self.prefix)
         self.assertFalse(self.output.exists())
 
-    def test_borrowed_stack_is_bound_to_image_and_separate_from_arena(self):
+    def test_borrowed_stack_is_bound_to_image_and_separate_from_arena(self) -> None:
         artifact = Path(self.temp.name) / "artifact"
         artifact.mkdir()
         # Independent fixture for the ARM cache-maintenance supervisor body.
@@ -94,7 +96,7 @@ class StackPointerBudgetTests(unittest.TestCase):
             VERIFY.verify_stack_pointer(self.prefix, artifact)
         self.assertFalse(self.output.exists())
 
-    def test_user_mode_and_shared_bank_transitions(self):
+    def test_user_mode_and_shared_bank_transitions(self) -> None:
         user = dict(self.row, mode=16)
         self.write([user])
         self.assertEqual(VERIFY.verify_stack_pointer(self.prefix)["stack_pointer_bytes"], 2424)
@@ -107,7 +109,7 @@ class StackPointerBudgetTests(unittest.TestCase):
                 VERIFY.verify_stack_pointer(self.prefix)
             self.assertFalse(self.output.exists())
 
-    def test_invalid_bounds_and_schema_remove_stale_success(self):
+    def test_invalid_bounds_and_schema_remove_stale_success(self) -> None:
         for key, value in (
             ("minimum", 0x1109000 - 8192),
             ("minimum", 0x1109000 - 2000),
@@ -130,7 +132,7 @@ class StackPointerBudgetTests(unittest.TestCase):
                     VERIFY.verify_stack_pointer(self.prefix)
                 self.assertFalse(self.output.exists())
 
-    def test_missing_duplicate_and_truncated_trace_rejected(self):
+    def test_missing_duplicate_and_truncated_trace_rejected(self) -> None:
         for rows in ([], [self.row, self.row]):
             self.write(rows)
             with self.assertRaises(AssertionError):
@@ -145,8 +147,12 @@ class StackPointerBudgetTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("cc"), "requires a host C compiler")
 class StackPointerObserverTests(unittest.TestCase):
+    binary: Path
+    root: Path
+    temp: tempfile.TemporaryDirectory[str]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix="stack-pointer-test-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
@@ -179,12 +185,12 @@ class StackPointerObserverTests(unittest.TestCase):
             check=True,
         )
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.case = tempfile.TemporaryDirectory(dir=self.root)
         self.addCleanup(self.case.cleanup)
         self.path = Path(self.case.name) / "trace.jsonl"
 
-    def invoke(self, enabled=True):
+    def invoke(self, enabled: bool = True) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         env.pop("HPCLANG_X50NG_STACK_POINTER", None)
         if enabled:
@@ -193,7 +199,7 @@ class StackPointerObserverTests(unittest.TestCase):
             [str(self.binary)], env=env, capture_output=True, text=True, check=False
         )
 
-    def test_untouched_reservation_and_modes(self):
+    def test_untouched_reservation_and_modes(self) -> None:
         self.assertEqual(self.invoke().returncode, 0)
         rows = {row["mode"]: row for row in map(json.loads, self.path.read_text().splitlines())}
         self.assertEqual(set(rows), {18, 31})
@@ -210,16 +216,16 @@ class StackPointerObserverTests(unittest.TestCase):
         )
         self.assertEqual(rows[18]["minimum"], 0x8000100)
 
-    def test_disabled_creates_nothing(self):
+    def test_disabled_creates_nothing(self) -> None:
         self.assertEqual(self.invoke(enabled=False).returncode, 0)
         self.assertFalse(self.path.exists())
 
-    def test_existing_evidence_is_preserved(self):
+    def test_existing_evidence_is_preserved(self) -> None:
         self.path.write_text("previous evidence")
         self.assertNotEqual(self.invoke().returncode, 0)
         self.assertEqual(self.path.read_text(), "previous evidence")
 
-    def test_unwritable_destination_fails(self):
+    def test_unwritable_destination_fails(self) -> None:
         self.path = self.path / "absent" / "trace.jsonl"
         self.assertNotEqual(self.invoke().returncode, 0)
 

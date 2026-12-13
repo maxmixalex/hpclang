@@ -1,16 +1,15 @@
-import importlib.util
 import struct
 import unittest
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("armtoolbox_wrap", ROOT / "tools/armtoolbox-wrap.py")
-WRAP = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(WRAP)
+WRAP = load_module("armtoolbox_wrap", ROOT / "tools/armtoolbox-wrap.py")
 
 
 class StockReservationTests(unittest.TestCase):
-    def test_request_leaves_room_for_object_edits_without_changing_memory_modes(self):
+    def test_request_leaves_room_for_object_edits_without_changing_memory_modes(self) -> None:
         # Decode the on-wire Launcher V3 trailer independently. D is a four-bit
         # count of 16-byte blocks; bits 28+ select different memory/code modes.
         wrapped = WRAP.wrap(bytes(range(256)))
@@ -22,7 +21,7 @@ class StockReservationTests(unittest.TestCase):
         self.assertEqual(request & 0xFFFFF, 0)  # No TEMPOB policy change.
         self.assertEqual(((request >> 24) & 15) * 16, 240)
 
-    def test_envelope_preserves_stage0_and_native_object_extent(self):
+    def test_envelope_preserves_stage0_and_native_object_extent(self) -> None:
         for payload in (b"", b"x", bytes(range(256))):
             with self.subTest(length=len(payload)):
                 wrapped = WRAP.wrap(payload)

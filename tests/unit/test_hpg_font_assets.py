@@ -1,5 +1,7 @@
 """Exercise HPG byte text using actual packaged glyphs and the clean renderer."""
 
+from __future__ import annotations
+
 import shutil
 import subprocess
 import tempfile
@@ -44,7 +46,7 @@ SYMBOLS = [
 ]
 
 
-def load_face(name):
+def load_face(name: str) -> dict[int, list[int]]:
     glyphs = {}
     for line in (ROOT / "runtime/fonts/generated" / f"{name}.S").read_text().splitlines():
         if line.startswith("G "):
@@ -53,7 +55,7 @@ def load_face(name):
     return glyphs
 
 
-def host_face(name, glyphs):
+def host_face(name: str, glyphs: dict[int, list[int]]) -> str:
     """Rebase the checked-in ARM asset's pointers for the host ABI, unchanged pixels."""
     lines = []
     for cp, (xo, yo, w, h, a, stride, *bits) in glyphs.items():
@@ -119,7 +121,7 @@ int main(void) {
 
 @unittest.skipUnless(shutil.which("cc"), "host C compiler required")
 class HpgFontAssets(unittest.TestCase):
-    def test_all_bytes_on_six_models_without_native_mapping(self):
+    def test_all_bytes_on_six_models_without_native_mapping(self) -> None:
         names = ["newrpl_font6_menus", "newrpl_font8_styleb"]
         faces = [load_face(name) for name in names]
         expected = bytearray()

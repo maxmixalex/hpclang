@@ -1,35 +1,38 @@
 """ROM table identity must be independent of agreement with rendered pixels."""
 
+from __future__ import annotations
+
 import contextlib
-import importlib.util
 import io
 import lzma
-import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
+
+from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "hp39_font_oracle", ROOT / "tests/e2e/harness/verify-hp39-native-font.py"
+oracle = load_module(
+    "hp39_font_oracle", ROOT / "tests/e2e/harness/verify-hp39-native-font.py", register=True
 )
-oracle = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = oracle
-SPEC.loader.exec_module(oracle)
 
 
 class NativeFontIdentityTests(unittest.TestCase):
+    bases: Any
+    nor: bytes
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.nor = lzma.decompress((ROOT / "tests/e2e/fixtures/hp39gplus/flash.bin.xz").read_bytes())
         cls.bases = oracle.BASES["hp39gplus"]
 
-    def test_d155_matches_reviewed_ascii_and_editline(self):
+    def test_d155_matches_reviewed_ascii_and_editline(self) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             oracle.verify_ascii_anchors(self.nor, self.bases)
             oracle.verify_editline_fingerprint(self.nor, self.bases, "hp39gplus")
 
-    def test_wrong_table_location_cannot_validate_itself(self):
+    def test_wrong_table_location_cannot_validate_itself(self) -> None:
         for field in ("main", "mini"):
             with self.subTest(font=field), self.assertRaises(ValueError):
                 shifted = replace(self.bases, **{field: getattr(self.bases, field) + 1})

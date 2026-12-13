@@ -1,5 +1,7 @@
 """Exercise the production launcher decoder against independent zlib streams."""
 
+from __future__ import annotations
+
 import random
 import struct
 import subprocess
@@ -9,13 +11,15 @@ import zlib
 from pathlib import Path
 
 
-def main():
+def main() -> None:
     executable = sys.argv[1]
     rng = random.Random(734)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "image.bin"
 
-        def check(packed, size, expected=None, capabilities=0):
+        def check(
+            packed: bytes, size: int, expected: bytes | None = None, capabilities: int = 0
+        ) -> None:
             path.write_bytes(packed)
             result = subprocess.run(
                 [executable, str(path), str(size), str(capabilities)],

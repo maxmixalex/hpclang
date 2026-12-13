@@ -1,23 +1,23 @@
+from __future__ import annotations
+
 import hashlib
-import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "package_recovery", ROOT / "tools/package-recovery.py"
-)
-PACK = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PACK)
+PACK = load_module("package_recovery", ROOT / "tools/package-recovery.py")
 
 
 class RecoveryPackageTests(unittest.TestCase):
-    def test_library_identity_seal_has_no_recursive_digest_dependency(self):
+    def test_library_identity_seal_has_no_recursive_digest_dependency(self) -> None:
         placeholder = b"HPCROOT1" + bytes(40)
         payload = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in placeholder)
         literal = PACK.immediate(0x2A2C) + PACK.immediate(5 + len(payload)) + payload
@@ -76,7 +76,7 @@ class RecoveryPackageTests(unittest.TestCase):
         self.assertEqual(alignments, {0, 1})
         self.assertEqual(lengths, {0, 1})
 
-    def test_bound_cli_packages_both_elfs_before_publishing_outputs(self):
+    def test_bound_cli_packages_both_elfs_before_publishing_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             recovery, predicate = root / "recovery.elf", root / "admission.elf"
@@ -90,7 +90,7 @@ class RecoveryPackageTests(unittest.TestCase):
             identity_offset = None
             creation_offset = None
 
-            def listing(command, **kwargs):
+            def listing(command: list[str | Path], **kwargs: object) -> str:
                 if command[0] == "readelf":
                     return "R_ARM_REL32"
                 offset = 32 if command[-1] == recovery else (0 if valid_predicate else 64)
@@ -110,7 +110,7 @@ class RecoveryPackageTests(unittest.TestCase):
                     f"{offset:08x} D hpclang_recovery_binding\n" + identity_symbol + creation_symbol
                 )
 
-            def extract(command, **kwargs):
+            def extract(command: list[str | Path], **kwargs: object) -> None:
                 Path(command[-1]).write_bytes(image if command[-2] == recovery else predicate_image)
 
             argv = [
@@ -307,17 +307,17 @@ class RecoveryPackageTests(unittest.TestCase):
                     )
                 )
 
-    def test_admission_precedes_the_complete_reservation_guard(self):
+    def test_admission_precedes_the_complete_reservation_guard(self) -> None:
         recovery = PACK.package(bytes(range(64)), 4096, model="hp50g")
         admission = PACK.package(bytes(range(8)), 64, model="hp50g")
         options = {"name": "RESERVE", "capacity": 8192, "prefix": b"bound"}
         plain = PACK.guarded_configuration_library(recovery, 1701, **options)
         guarded = PACK.guarded_configuration_library(recovery, 1701, **options, admission=admission)
 
-        def parts(package):
+        def parts(package: bytes) -> tuple[list[str], str]:
             data = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in package[8:])
 
-            def word(at, width=5):
+            def word(at: int, width: int = 5) -> int:
                 return int(data[at : at + width][::-1], 16)
 
             fields = 17 + 2 * word(10, 2)
@@ -342,7 +342,7 @@ class RecoveryPackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PACK.guarded_configuration_library(recovery, 1701, **options, admission=b"not code")
 
-    def test_elf_validates_compiled_binding_and_preserves_unbound_images(self):
+    def test_elf_validates_compiled_binding_and_preserves_unbound_images(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             elf = Path(temporary) / "recovery.elf"
             options = {"model": "hp50g", "nm": "nm", "readelf": "readelf", "objcopy": "objcopy"}
@@ -350,10 +350,10 @@ class RecoveryPackageTests(unittest.TestCase):
             descriptor = "00000020 D hpclang_recovery_binding\n"
             image = bytes(32) + b"HPCBIND1" + bytes(8) + bytes(16)
 
-            def extract(command, **kwargs):
+            def extract(command: list[str | Path], **kwargs: object) -> None:
                 Path(command[-1]).write_bytes(image)
 
-            def package(binding_symbols, **kwargs):
+            def package(binding_symbols: str, **kwargs: object) -> tuple[bytes, bytes]:
                 with (
                     patch.object(
                         PACK.subprocess,
@@ -362,7 +362,7 @@ class RecoveryPackageTests(unittest.TestCase):
                     ),
                     patch.object(PACK.subprocess, "run", side_effect=extract),
                 ):
-                    return PACK.package_elf(elf, **options, **kwargs)
+                    return cast(tuple[bytes, bytes], PACK.package_elf(elf, **options, **kwargs))
 
             with self.assertRaisesRegex(ValueError, "user Flash"):
                 package(descriptor)
@@ -407,7 +407,7 @@ class RecoveryPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside initialized"):
                 package("00000020 D hpclang_recovery_creation_slot\n")
 
-    def test_creation_slot_uses_only_owned_disjoint_placeholder(self):
+    def test_creation_slot_uses_only_owned_disjoint_placeholder(self) -> None:
         image = bytes(range(16)) + b"\xff" * 8
         binding = (0x180105, 0x181121)
         self.assertEqual(PACK.bind_creation_slot(image, 16, None, None), image)
@@ -438,7 +438,7 @@ class RecoveryPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sealed admission"):
             PACK.recovery_layout(b"", (), creation_offset=0)
 
-    def test_library_number_uses_only_owned_placeholder(self):
+    def test_library_number_uses_only_owned_placeholder(self) -> None:
         image = bytes(range(16)) + b"\xff" * 4 + bytes(range(16))
         self.assertEqual(PACK.bind_library_id(image, 16, None), image)
         for number in (769, 1701, 1791):
@@ -446,16 +446,16 @@ class RecoveryPackageTests(unittest.TestCase):
             self.assertEqual(patched[:16], image[:16])
             self.assertEqual(patched[20:], image[20:])
             self.assertEqual(int.from_bytes(patched[16:20], "little"), number)
-        for number in (0, 768, 1792, True, 1701.0):
-            with self.subTest(number=number), self.assertRaises(ValueError):
-                PACK.bind_library_id(image, 16, number)
+        for invalid in (0, 768, 1792, True, 1701.0):
+            with self.subTest(number=invalid), self.assertRaises(ValueError):
+                PACK.bind_library_id(image, 16, invalid)
         for offset in (-4, 1, 36, True):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 PACK.bind_library_id(image, offset, 1701)
         with self.assertRaisesRegex(ValueError, "placeholder"):
             PACK.bind_library_id(image, 0, 1701)
 
-    def test_reservation_contract_uses_only_owned_placeholder(self):
+    def test_reservation_contract_uses_only_owned_placeholder(self) -> None:
         image = bytes(range(16)) + b"HPCRESV1" + bytes(136) + bytes(range(16))
         self.assertEqual(PACK.bind_reservation(image, 16, None), image)
         for name in ("HPCRES", "x" * 127):
@@ -482,7 +482,7 @@ class RecoveryPackageTests(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 PACK.bind_reservation(image, offset, ("HPCRES", 32768))
 
-    def test_binding_changes_only_reserved_address_fields(self):
+    def test_binding_changes_only_reserved_address_fields(self) -> None:
         image = bytes(range(32)) + b"HPCBIND1" + bytes(8) + bytes(range(64))
         patched = PACK.bind_image(image, 32, 0x160105, 0x181005)
         self.assertEqual(patched[:40], image[:40])
@@ -491,7 +491,7 @@ class RecoveryPackageTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(patched[44:48], "little"), 0x181005)
         self.assertEqual(image[40:48], bytes(8))
 
-    def test_binding_rejects_unowned_layout_and_invalid_geometry(self):
+    def test_binding_rejects_unowned_layout_and_invalid_geometry(self) -> None:
         image = b"HPCBIND1" + bytes(8)
         for offset in (-4, 1, 4, True, 0.0):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
@@ -511,7 +511,7 @@ class RecoveryPackageTests(unittest.TestCase):
             with self.subTest(journal=journal, authority=authority), self.assertRaises(ValueError):
                 PACK.bind_image(image, 0, journal, authority)
 
-    def test_binding_cli_rejects_partial_or_raw_mode_without_writes(self):
+    def test_binding_cli_rejects_partial_or_raw_mode_without_writes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             source, output = Path(temporary) / "input", Path(temporary) / "output"
             source.write_bytes(b"HPCBIND1" + bytes(8))
@@ -546,7 +546,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(output.read_bytes(), b"retained")
 
-    def test_guarded_library_keeps_recovery_outside_small_configuration(self):
+    def test_guarded_library_keeps_recovery_outside_small_configuration(self) -> None:
         program = PACK.package(bytes(range(64)), 4096, model="hp50g", fresh_copy=True)
         for library_id, name, prefix in ((769, "R", b"\x00\xffroot"), (1791, "HPCRES", b"owned:1")):
             with self.subTest(library_id=library_id):
@@ -555,7 +555,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 )
                 data = [n for byte in raw[8:] for n in (byte & 15, byte >> 4)]
 
-                def word(at, width=5, *, data=data):
+                def word(at: int, width: int = 5, *, data: list[int] = data) -> int:
                     return sum(data[at + i] << (4 * i) for i in range(width))
 
                 self.assertEqual(word(0), 0x2B40)
@@ -594,10 +594,12 @@ class RecoveryPackageTests(unittest.TestCase):
                 self.assertEqual(word(end - 4, 4), crc)
                 self.assertIn(data[end:], ([], [0]))
 
-    def test_guard_rejects_invalid_reservation_metadata(self):
+    def test_guard_rejects_invalid_reservation_metadata(self) -> None:
         program = PACK.package(bytes(range(8)), 64, model="hp50g", fresh_copy=True)
         defaults = {"name": "HPCRES", "capacity": 4096, "prefix": b"owned"}
-        cases = [{"name": n} for n in ("", "has space", "\0", "R" * 128, "\u00e9")]
+        cases: list[dict[str, object]] = [
+            {"name": n} for n in ("", "has space", "\0", "R" * 128, "\u00e9")
+        ]
         cases += [{"capacity": n} for n in (0, 1, -1, True, 4096.0, 262144)]
         cases += [{"prefix": p} for p in (b"", "owned", b"x" * 4097)]
         for change in cases:
@@ -605,7 +607,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PACK.guarded_configuration_library(program, 1701, **(defaults | change))
 
-    def test_guard_cli_requires_complete_metadata_without_partial_output(self):
+    def test_guard_cli_requires_complete_metadata_without_partial_output(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source, output, companion = (root / name for name in ("in.bin", "out.hp", "program.hp"))
@@ -659,7 +661,7 @@ class RecoveryPackageTests(unittest.TestCase):
             self.assertTrue(output.read_bytes().startswith(b"HPHP49-C"))
             self.assertGreater(len(output.read_bytes()), len(companion.read_bytes()))
 
-    def test_fresh_flash_copy_alignment_and_lifetime(self):
+    def test_fresh_flash_copy_alignment_and_lifetime(self) -> None:
         for model in ("hp49gplus", "hp50g"):
             for size in (1, 8, 9, 24, 4096, 32768, 32769, 65536):
                 payload = bytes(i % 251 for i in range(size))
@@ -695,7 +697,7 @@ class RecoveryPackageTests(unittest.TestCase):
                             self.assertEqual(memory[:dst], prefix)
                             self.assertEqual(memory[phase + end :], suffix)
 
-    def test_flash_cli_requires_library_and_separate_outputs(self):
+    def test_flash_cli_requires_library_and_separate_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source, output, program = (
@@ -739,12 +741,12 @@ class RecoveryPackageTests(unittest.TestCase):
             self.assertEqual(program.read_bytes(), expected)
             self.assertEqual(output.read_bytes(), PACK.configuration_library(expected, 1701))
 
-    def test_configuration_library_fields_payload_and_crc(self):
+    def test_configuration_library_fields_payload_and_crc(self) -> None:
         program = PACK.package(bytes(range(8)), 32, model="hp50g")
         raw = PACK.configuration_library(program, 1701)
         data = [n for byte in raw[8:] for n in (byte & 15, byte >> 4)]
 
-        def word(at, width=5):
+        def word(at: int, width: int = 5) -> int:
             return sum(data[at + i] << (4 * i) for i in range(width))
 
         self.assertEqual(raw[:8], b"HPHP49-C")
@@ -773,7 +775,7 @@ class RecoveryPackageTests(unittest.TestCase):
         self.assertEqual(word(end - 4, 4), crc)
         self.assertIn(data[end:], ([], [0]))
 
-    def test_configuration_library_rejects_invalid_ids_and_programs(self):
+    def test_configuration_library_rejects_invalid_ids_and_programs(self) -> None:
         program = PACK.package(bytes(range(8)), 32, model="hp50g")
         for library_id in (0, 768, 1792, 4095, True):
             with self.assertRaises(ValueError):
@@ -790,7 +792,7 @@ class RecoveryPackageTests(unittest.TestCase):
         for library_id in (769, 1791):
             self.assertTrue(PACK.configuration_library(program, library_id))
 
-    def test_object_extent_payload_and_owned_storage(self):
+    def test_object_extent_payload_and_owned_storage(self) -> None:
         for size in (1, 8, 9, 24, 4096, 32768, 32769, 65536):
             with self.subTest(size=size):
                 payload = bytes(i % 251 for i in range(size))
@@ -800,7 +802,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 self.assertEqual(raw[:8], b"HPHP49-C")
                 nibbles = [n for byte in raw[8:] for n in (byte & 15, byte >> 4)]
 
-                def word(offset, *, nibbles=nibbles):
+                def word(offset: int, *, nibbles: list[int] = nibbles) -> int:
                     return sum(nibbles[offset + i] << (4 * i) for i in range(5))
 
                 self.assertEqual(word(0), 0x2D9D)
@@ -836,7 +838,7 @@ class RecoveryPackageTests(unittest.TestCase):
                         self.assertEqual(memory[:reserved_start], prefix)
                         memory[aligned : aligned + runtime * 2] = [15] * (runtime * 2)
 
-    def test_invalid_inputs(self):
+    def test_invalid_inputs(self) -> None:
         for payload, runtime, model in (
             (b"", 8, "hp50g"),
             (bytes(256 * 1024 + 1), 256 * 1024 + 8, "hp50g"),
@@ -853,14 +855,14 @@ class RecoveryPackageTests(unittest.TestCase):
             ):
                 PACK.package(payload, runtime, model=model)
 
-    def test_hp4950_models_share_the_validated_envelope(self):
+    def test_hp4950_models_share_the_validated_envelope(self) -> None:
         payload = bytes(range(32))
         self.assertEqual(
             PACK.package(payload, 4096, model="hp49gplus"),
             PACK.package(payload, 4096, model="hp50g"),
         )
 
-    def test_copy_count_uses_the_complete_address_field(self):
+    def test_copy_count_uses_the_complete_address_field(self) -> None:
         # LC(5), A=DAT0 W, DAT1=A W, D0/D1 += 16, C=C-1 A, GONC.
         loop = "1527151716f17fce5fe"
         for size in (8, 32768, 32776, 65536, 256 * 1024):
@@ -871,7 +873,7 @@ class RecoveryPackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PACK.entry(256 * 1024 + 8, 0)
 
-    def test_complete_program_must_fit_main_ram_window(self):
+    def test_complete_program_must_fit_main_ram_window(self) -> None:
         # Measure the serialized overhead independently, including both copies
         # of initialized data and the surrounding RPL objects. The HP transfer
         # header is not calculator memory. Passing this ceiling is not proof of

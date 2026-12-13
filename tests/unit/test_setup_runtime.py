@@ -1,5 +1,7 @@
 """Local harness execution must inherit the portable environment used by CI."""
 
+from __future__ import annotations
+
 import os
 import shutil
 import subprocess
@@ -12,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "requires POSIX shell")
 class SetupRuntimeTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="hpclang-runtime-env-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
@@ -36,12 +38,12 @@ class SetupRuntimeTests(unittest.TestCase):
             self.env.pop(name, None)
 
     @staticmethod
-    def binary(path, body):
+    def binary(path: Path, body: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o755)
 
-    def run_setup(self, *arguments):
+    def run_setup(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["bash", str(self.script), *arguments],
             env=self.env,
@@ -50,7 +52,7 @@ class SetupRuntimeTests(unittest.TestCase):
             check=False,
         )
 
-    def test_exec_uses_bundle_and_preserves_arguments_and_status(self):
+    def test_exec_uses_bundle_and_preserves_arguments_and_status(self) -> None:
         literal = "argument with spaces; $(literal)"
         result = self.run_setup("stock", "hp39", "--", "kermit", literal)
         self.assertEqual(result.returncode, 23, result.stderr)
@@ -59,7 +61,7 @@ class SetupRuntimeTests(unittest.TestCase):
             [str(self.dist / "tools/kermit"), f"{self.dist}/runtime-lib:/prior/lib", literal],
         )
 
-    def test_existing_ci_export_contract(self):
+    def test_existing_ci_export_contract(self) -> None:
         env_file, path_file = self.root / "github-env", self.root / "github-path"
         self.env.update(GITHUB_ENV=str(env_file), GITHUB_PATH=str(path_file))
         result = self.run_setup("stock", "hp4950")
@@ -69,14 +71,14 @@ class SetupRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(path_file.read_text(), f"{self.dist}/tools\n")
 
-    def test_missing_bundle_tool_does_not_fall_back_to_system(self):
+    def test_missing_bundle_tool_does_not_fall_back_to_system(self) -> None:
         (self.dist / "tools/kermit").unlink()
         result = self.run_setup("stock", "hp48", "--", "kermit")
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing C-Kermit", result.stderr)
         self.assertNotIn("wrong system", result.stdout)
 
-    def test_rejects_incomplete_or_ambiguous_command(self):
+    def test_rejects_incomplete_or_ambiguous_command(self) -> None:
         for arguments in ((), ("stock",), ("stock", "hp39", "--"), ("stock", "hp39", "kermit")):
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.run_setup(*arguments).returncode, 2)

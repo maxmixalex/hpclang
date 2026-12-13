@@ -1,23 +1,16 @@
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "text_pixels", ROOT / "tests/e2e/system-services/verify.py"
-)
-pixels = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(pixels)
-SIEVE_SPEC = importlib.util.spec_from_file_location(
-    "sieve_pixels", ROOT / "tests/e2e/hpgcc-system/verify.py"
-)
-sieve = importlib.util.module_from_spec(SIEVE_SPEC)
-SIEVE_SPEC.loader.exec_module(sieve)
+pixels = load_module("text_pixels", ROOT / "tests/e2e/system-services/verify.py")
+sieve = load_module("sieve_pixels", ROOT / "tests/e2e/hpgcc-system/verify.py")
 
 
 class TextPixelTests(unittest.TestCase):
-    def test_visible_text_and_corruption(self):
+    def test_visible_text_and_corruption(self) -> None:
         for height in (64, 80):
             with self.subTest(height=height), tempfile.TemporaryDirectory() as directory:
                 prefix = Path(directory) / "text"

@@ -1,17 +1,17 @@
 """Generate independent hashlib/native-CRC reference objects for the C reader."""
 
-import importlib.util
+from __future__ import annotations
+
 import struct
 import sys
 import zlib
 from pathlib import Path
+from typing import Any
+
+from test_support import load_module
 
 root = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location(
-    "recovery_packager", root / "tools/package-recovery.py"
-)
-pack = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pack)
+pack = load_module("recovery_packager", root / "tools/package-recovery.py")
 placeholder = b"HPCROOT1" + bytes(40)
 encoded = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in placeholder)
 literal = pack.immediate(0x2A2C) + pack.immediate(101) + encoded
@@ -49,7 +49,9 @@ Path(sys.argv[1]).write_text(
 )
 
 
-def bound_record(journal, authority, claim=None):
+def bound_record(
+    journal: int, authority: int, claim: int | None = None
+) -> tuple[bytes, dict[str, Any]]:
     image = pack.bind_image(
         bytes.fromhex("1eff2fe1") + bytes(12) + b"HPCBIND1" + bytes(8) + placeholder,
         16,
@@ -59,7 +61,9 @@ def bound_record(journal, authority, claim=None):
     return guarded_record(image, 32, claim)
 
 
-def guarded_record(image, identity_offset, claim=None):
+def guarded_record(
+    image: bytes, identity_offset: int, claim: int | None = None
+) -> tuple[bytes, dict[str, Any]]:
     program = pack._recovery_program(pack.package(image, (len(image) + 7) & ~7, model="hp50g"))
     admission = image if claim is None else image + claim.to_bytes(4, "little")
     admission_program = pack._recovery_program(
@@ -84,7 +88,7 @@ def guarded_record(image, identity_offset, claim=None):
     return record, layout
 
 
-def batch_record():
+def batch_record() -> tuple[bytes, dict[str, Any]]:
     # The first donor contains one 32-byte live backup immediately after its header.
     slots = [0x160125 + i * 4124 for i in range(3)]
     binding = b"HPCBTCH1" + struct.pack("<5I", 0x140105, 3, *slots) + bytes(29 * 4)

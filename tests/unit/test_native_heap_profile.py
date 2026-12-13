@@ -11,11 +11,11 @@ ROM_IMAGE = runpy.run_path(str(HARNESS / "native-heap-profile.py"))["rom_image"]
 
 
 class HeapProfileInput(unittest.TestCase):
-    def test_full_nor_is_unchanged(self):
+    def test_full_nor_is_unchanged(self) -> None:
         data = bytes(range(256))
         self.assertIs(ROM_IMAGE(data), data)
 
-    def test_update_preserves_header_and_mapping(self):
+    def test_update_preserves_header_and_mapping(self) -> None:
         for header in (
             b"KINPOUPDATEIMAGE",
             b"KINPOHP39G+IMAGE",
@@ -27,7 +27,7 @@ class HeapProfileInput(unittest.TestCase):
             self.assertEqual(mapped[:0x4000], bytes(0x4000))
             self.assertEqual(mapped[0x4000:], data)
 
-    def test_invalid_update(self):
+    def test_invalid_update(self) -> None:
         for data in (
             b"",
             b"KINPOUPDATEIMAG",
@@ -38,7 +38,7 @@ class HeapProfileInput(unittest.TestCase):
                 ROM_IMAGE(data, True)
 
     @unittest.skipUnless(shutil.which("bash"), "Bash is required")
-    def test_disabled_capture_needs_no_rom_or_runner_paths(self):
+    def test_disabled_capture_needs_no_rom_or_runner_paths(self) -> None:
         result = subprocess.run(
             [
                 "bash",
@@ -54,7 +54,7 @@ class HeapProfileInput(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("bash"), "Bash is required")
-    def test_invalid_capture_switch_rejects(self):
+    def test_invalid_capture_switch_rejects(self) -> None:
         result = subprocess.run(
             [
                 "bash",

@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_support import load_module
+
 SOURCE = Path(__file__).resolve().parents[2] / "tools" / "kermit_watchdog.py"
-SPEC = importlib.util.spec_from_file_location("watchdog_under_test", SOURCE)
-assert SPEC is not None and SPEC.loader is not None
-watchdog = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(watchdog)
+watchdog = load_module("watchdog_under_test", SOURCE)
 
 
 def ack(window: int) -> str:

@@ -1,25 +1,29 @@
 """Migration diagnostics must not mistake comments/literals for calls."""
 
+from __future__ import annotations
+
 import contextlib
 import errno
-import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from unittest import mock
 
+from test_support import load_module
+
 TOOL = Path(__file__).resolve().parents[2] / "tools/check-migration.py"
-SPEC = importlib.util.spec_from_file_location("migration_check", TOOL)
-CHECK = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(CHECK)
+CHECK = load_module("migration_check", TOOL)
 
 
 class MigrationTests(unittest.TestCase):
-    def test_window_borrowing_distinguishes_internal_text_and_caller_strings(self):
+    def test_window_borrowing_distinguishes_internal_text_and_caller_strings(self) -> None:
         source = (
             "copy(win_text_get_text(w));\n"
             "win_choose_add(w, local);\n"
@@ -40,7 +44,7 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("rather than copying", rows[1]["message"])
         self.assertIn("does not transfer ownership", rows[3]["message"])
 
-    def test_raw_address_translation_requires_design_review(self):
+    def test_raw_address_translation_requires_design_review(self) -> None:
         rows = CHECK.scan("sys_map_v2p(ptr);\nsys_map_p2v(address);\n", "legacy.c")
         self.assertEqual(
             [(r["rule"], r["line"], r["column"]) for r in rows], [("HP013", 1, 1), ("HP013", 2, 1)]
@@ -48,11 +52,11 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue(all("not public hpclang APIs" in r["message"] for r in rows))
         self.assertTrue(all("fixed address offset" in r["message"] for r in rows))
 
-    def test_address_translation_ignores_text_and_other_names(self):
+    def test_address_translation_ignores_text_and_other_names(self) -> None:
         source = '// sys_map_v2p(p);\n"sys_map_p2v(a)"; my_sys_map_v2p(p);\n'
         self.assertEqual(CHECK.scan(source, "legacy.cpp"), [])
 
-    def test_excluded_directories_are_not_entered(self):
+    def test_excluded_directories_are_not_entered(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "src").mkdir()
@@ -62,29 +66,29 @@ class MigrationTests(unittest.TestCase):
                 (root / "src" / name / "nested").mkdir(parents=True)
                 (root / "src" / name / "nested/generated.c").write_text("exit(0);")
             visited = []
-            scandir = CHECK.os.scandir
+            scandir = os.scandir
 
-            def observe(path):
+            def observe(path: str | Path) -> AbstractContextManager[Iterator[os.DirEntry[str]]]:
                 visited.append(Path(path))
                 self.assertFalse(CHECK.SKIP.intersection(Path(path).relative_to(root).parts))
                 return scandir(path)
 
-            errors = []
+            errors: list[str] = []
             with mock.patch.object(CHECK.os, "scandir", side_effect=observe):
                 files = list(CHECK.source_files(root, errors))
             self.assertEqual(files, [source.resolve()])
             self.assertEqual(errors, [])
             self.assertEqual(set(visited), {root, root / "src"})
 
-    def test_unreadable_directory_reports_incomplete_scan(self):
+    def test_unreadable_directory_reports_incomplete_scan(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             blocked = root / "src"
             blocked.mkdir()
             (root / "visible.c").write_text("gets(buffer);")
-            scandir = CHECK.os.scandir
+            scandir = os.scandir
 
-            def deny(path):
+            def deny(path: str | Path) -> AbstractContextManager[Iterator[os.DirEntry[str]]]:
                 if Path(path) == blocked:
                     raise PermissionError(errno.EACCES, "permission denied", str(path))
                 return scandir(path)
@@ -100,7 +104,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(len(report["errors"]), 1)
             self.assertIn(str(blocked), report["errors"][0])
 
-    def test_explicit_build_source_remains_reviewable(self):
+    def test_explicit_build_source_remains_reviewable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "build").mkdir()
@@ -115,7 +119,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(report["errors"], [])
             self.assertEqual(report["findings"][0]["path"], str(source.resolve()))
 
-    def test_text_hint_preserves_utf8_and_gbk_sources(self):
+    def test_text_hint_preserves_utf8_and_gbk_sources(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "text.c"
             text = '// \u4e2d\u6587\nhpg_draw_text("\u4e2d\u6587", 0, 0);\n'
@@ -146,7 +150,7 @@ class MigrationTests(unittest.TestCase):
                     )
                     self.assertEqual(source.read_bytes(), original)
 
-    def test_hpg_text_encoding_boundaries(self):
+    def test_hpg_text_encoding_boundaries(self) -> None:
         source = (
             'hpg_draw_text /* bytes */ ("text", 0, 0);\n'
             "hpg_draw_text_on(g, dynamic, 0, 0);\n"
@@ -172,7 +176,7 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue(all("dynamic characters" in r["message"] for r in rows))
         self.assertTrue(all("does not transcode" in r["message"] for r in rows))
 
-    def test_kos_tones_request_semantic_review_without_guessing_modes(self):
+    def test_kos_tones_request_semantic_review_without_guessing_modes(self) -> None:
         source = (
             "kos_beep /* ms */ (880, 10, 0);\n"
             "if (kos_CheckBeepEnd()) saved = 1;\n"
@@ -190,7 +194,7 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue(all("does not guarantee silence" in r["message"] for r in rows))
         self.assertTrue(all("hpclang_sound_status" in r["message"] for r in rows))
 
-    def test_capability_hints_cover_storage_entry_points(self):
+    def test_capability_hints_cover_storage_entry_points(self) -> None:
         source = (
             "FSOpen /* path */ (name, mode, &file); FSCreate(name, 0, &file);\n"
             "FSOpenDir(name, &dir);\n"
@@ -214,7 +218,7 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("HPCLANG_CAPABILITY_STREAM_STORAGE", rows[0]["message"])
         self.assertIn("HPCLANG_CAPABILITY_RPL_OBJECT_STORE", rows[-1]["message"])
 
-    def test_capability_hint_does_not_claim_to_validate_guards(self):
+    def test_capability_hint_does_not_claim_to_validate_guards(self) -> None:
         source = (
             "if (hpclang_device_capability(HPCLANG_CAPABILITY_STREAM_STORAGE) == 1)\n"
             "  FSOpen(name, mode, &file);\n"
@@ -226,7 +230,7 @@ class MigrationTests(unittest.TestCase):
             [("HP009", 2, 3), ("HP010", 4, 3)],
         )
 
-    def test_borrowed_buffers_report_calls_without_claiming_a_lifetime_proof(self):
+    def test_borrowed_buffers_report_calls_without_claiming_a_lifetime_proof(self) -> None:
         source = (
             "auto *a = ints /* base */ (12, 10);\n"
             "auto *b = uints(34, 10);\n"
@@ -243,7 +247,7 @@ class MigrationTests(unittest.TestCase):
         )
         self.assertTrue(all("do not free or adopt" in row["message"] for row in rows))
 
-    def test_digit_separators_do_not_hide_calls(self):
+    def test_digit_separators_do_not_hide_calls(self) -> None:
         source = (
             "auto a = 1'000; gets(buffer); auto b = 2'000;\n"
             "auto c = 0xAB'CD; exit(1); auto d = 0b10'01;\n"
@@ -261,7 +265,7 @@ class MigrationTests(unittest.TestCase):
         )
         self.assertEqual(rows[0]["column"], source.index("gets") + 1)
 
-    def test_comments_and_literals(self):
+    def test_comments_and_literals(self) -> None:
         source = """// gets(x);\n/* sat_peek(0); */
 const char *s = "exit(1)";
 const char *r = R"tag(
@@ -273,7 +277,7 @@ char c = '\\'';
 """
         self.assertEqual(CHECK.scan(source, "literal.cpp"), [])
 
-    def test_positions_and_splicing(self):
+    def test_positions_and_splicing(self) -> None:
         source = '#include "hpgcc49.h"\n// hidden \\\ngets(x);\n  sat_\\\npeek(0);\n'
         rows = CHECK.scan(source, "old.c")
         self.assertEqual(
@@ -281,14 +285,14 @@ char c = '\\'';
             [("HP006", 1, 1), ("HP001", 4, 3)],
         )
 
-    def test_review_categories_and_identifier_boundaries(self):
+    def test_review_categories_and_identifier_boundaries(self) -> None:
         source = "void f() { gets(x); _Exit(1); sys_playTone2(440, 2); }\nint errno;\nmygets(x);"
         self.assertEqual(
             [r["rule"] for r in CHECK.scan(source, "old.c")],
             ["HP002", "HP003", "HP004", "HP005"],
         )
 
-    def test_decimal_settings_request_review_even_with_local_opt_in(self):
+    def test_decimal_settings_request_review_even_with_local_opt_in(self) -> None:
         source = (
             "#define HPCLANG_HPGCC_LEGACY_FORMAT 1\n"
             "// set_decimal_digits(2);\n"
@@ -304,7 +308,7 @@ char c = '\\'';
         )
         self.assertTrue(all("HPCLANG_HPGCC_LEGACY_FORMAT=1" in row["message"] for row in rows))
 
-    def test_cli_is_read_only_deduplicates_and_skips_build(self):
+    def test_cli_is_read_only_deduplicates_and_skips_build(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "old.c"
@@ -331,7 +335,7 @@ char c = '\\'';
             self.assertEqual(len(report["findings"]), 1)
             self.assertEqual(source.read_bytes(), original)
 
-    def test_legacy_encoding_is_explicit_and_preserves_bytes_and_locations(self):
+    def test_legacy_encoding_is_explicit_and_preserves_bytes_and_locations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "legacy.c"
             original = "// caf\u00e9\r\nvoid f() { gets(buffer); }\r\n".encode("cp1252")
@@ -352,7 +356,7 @@ char c = '\\'';
             )
             self.assertEqual(source.read_bytes(), original)
 
-    def test_invalid_or_nontext_encoding_is_an_argument_error(self):
+    def test_invalid_or_nontext_encoding_is_an_argument_error(self) -> None:
         for encoding in ("not-an-encoding", "base64_codec", "rot_13"):
             result = subprocess.run(
                 [sys.executable, str(TOOL), "--encoding", encoding, str(TOOL)],
@@ -365,7 +369,7 @@ char c = '\\'';
                 self.assertIn("unsupported source encoding", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
-    def test_io_errors_are_not_clean_results(self):
+    def test_io_errors_are_not_clean_results(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "bad.c"
             source.write_bytes(b"\xff")

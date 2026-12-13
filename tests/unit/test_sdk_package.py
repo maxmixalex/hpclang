@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -8,14 +7,14 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("sdk_package", ROOT / "tools/package-sdk.py")
-PACK = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PACK)
+PACK = load_module("sdk_package", ROOT / "tools/package-sdk.py")
 
 
 class SdkPackageTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -28,7 +27,7 @@ class SdkPackageTests(unittest.TestCase):
         (self.sdk / "example.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
         self.output = self.root / "sdk.zip"
 
-    def test_reproducible_after_copy_timestamp_and_mode_changes(self):
+    def test_reproducible_after_copy_timestamp_and_mode_changes(self) -> None:
         first = PACK.package(self.prefix, self.output)
         other = self.root / "different prefix"
         shutil.copytree(self.prefix, other)
@@ -50,14 +49,14 @@ class SdkPackageTests(unittest.TestCase):
             archive.extractall(self.root / "unpacked")
         self.assertEqual((self.root / "unpacked/share/hpclang/LICENSE").read_bytes(), b"LICENSE\n")
 
-    def test_missing_sdk_and_self_inclusion_reject(self):
+    def test_missing_sdk_and_self_inclusion_reject(self) -> None:
         with self.assertRaises(ValueError):
             PACK.package(self.root / "missing", self.output)
         with self.assertRaises(ValueError):
             PACK.package(self.prefix, self.sdk / "recursive.zip")
         self.assertFalse(self.output.exists())
 
-    def test_symlink_reject_preserves_previous_archive(self):
+    def test_symlink_reject_preserves_previous_archive(self) -> None:
         PACK.package(self.prefix, self.output)
         before = self.output.read_bytes()
         try:

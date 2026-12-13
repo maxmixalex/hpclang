@@ -1,19 +1,19 @@
 """Runtime planning preserves coverage while separating Stock-only fixtures."""
 
-import importlib.util
 import json
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("runtime_plan", ROOT / "tools/e2e-runtime-plan.py")
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+MODULE = load_module("runtime_plan", ROOT / "tools/e2e-runtime-plan.py")
 PROFILES = [json.loads(path.read_text()) for path in (ROOT / "tests/e2e/targets").glob("*.json")]
 
 
 class RuntimePlanTests(unittest.TestCase):
-    def test_window_split_preserves_all_model_and_context_coverage(self):
+    def test_window_split_preserves_all_model_and_context_coverage(self) -> None:
         suites = json.loads((ROOT / "tests/e2e/runtime-suites.json").read_text())
         names = {"hpgcc-window", "hpgcc-window-dialogs"}
         selected = [suite for suite in suites if suite["mode"] in names]
@@ -30,14 +30,14 @@ class RuntimePlanTests(unittest.TestCase):
             )
             self.assertTrue(all(job["suite"]["verifier"] for job in direct + stock))
 
-    def test_existing_universal_coverage(self):
+    def test_existing_universal_coverage(self) -> None:
         result = MODULE.plan([{"mode": "runtime", "keyboard": True}], PROFILES)
         self.assertEqual(len(result["builds"]), 1)
         self.assertEqual(len(result["direct"]), 3)
         self.assertEqual(len(result["stock"]), 6)
         self.assertEqual({job["model"]["target"] for job in result["direct"]}, {""})
 
-    def test_stock_only_model_payloads(self):
+    def test_stock_only_model_payloads(self) -> None:
         result = MODULE.plan(
             [{"mode": "notebook", "keyboard": False, "contexts": ["stock"], "build": "model"}],
             PROFILES,
@@ -49,7 +49,7 @@ class RuntimePlanTests(unittest.TestCase):
             self.assertEqual(job["suite"]["artifact"], f"notebook-{job['model']['target']}")
         self.assertTrue(all(build["stock"] for build in result["builds"]))
 
-    def test_port_fixture_only_selects_supported_families(self):
+    def test_port_fixture_only_selects_supported_families(self) -> None:
         suites = json.loads((ROOT / "tests/e2e/runtime-suites.json").read_text())
         result = MODULE.plan([s for s in suites if s["mode"] == "notebook-backup"], PROFILES)
         self.assertEqual(result["direct"], [])
@@ -59,7 +59,7 @@ class RuntimePlanTests(unittest.TestCase):
         for job in result["stock"]:
             self.assertEqual(job["suite"]["artifact"], f"notebook-backup-{job['model']['target']}")
 
-    def test_direct_model_builds_do_not_expand_to_other_calculators(self):
+    def test_direct_model_builds_do_not_expand_to_other_calculators(self) -> None:
         result = MODULE.plan(
             [{"mode": "probe", "keyboard": False, "contexts": ["direct"], "build": "model"}],
             PROFILES,
@@ -68,8 +68,9 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertTrue(all(job["model"]["target"] for job in result["direct"]))
         self.assertFalse(any(build["stock"] for build in result["builds"]))
 
-    def test_invalid_schema_fails_before_building(self):
+    def test_invalid_schema_fails_before_building(self) -> None:
         base = {"mode": "runtime", "keyboard": True}
+        change: Mapping[str, object]
         for change in (
             {"extra": True},
             {"keyboard": 1},
@@ -85,12 +86,12 @@ class RuntimePlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.plan([base, base], PROFILES)
 
-    def test_disabled_stock_target_is_not_scheduled(self):
+    def test_disabled_stock_target_is_not_scheduled(self) -> None:
         profiles = [{**p, "automated_stock_e2e": False} for p in PROFILES]
         with self.assertRaises(ValueError):
             MODULE.plan([{"mode": "probe", "keyboard": False}], profiles)
 
-    def test_artifact_collisions_are_rejected(self):
+    def test_artifact_collisions_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
             MODULE.plan(
                 [

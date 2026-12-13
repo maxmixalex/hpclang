@@ -1,4 +1,6 @@
-import importlib.util
+from __future__ import annotations
+
+import importlib
 import struct
 import sys
 import tempfile
@@ -6,11 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_support import load_module
+
 SOURCE = Path(__file__).resolve().parents[1] / "e2e/port-recovery"
 sys.path.insert(0, str(SOURCE))
-SPEC = importlib.util.spec_from_file_location("installation_verify", SOURCE / "installation.py")
-VERIFY = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(VERIFY)
+VERIFY = load_module("installation_verify", SOURCE / "installation.py")
 startup = importlib.import_module("startup")
 storage = importlib.import_module("store")
 staging = importlib.import_module("staging")
@@ -19,7 +21,7 @@ staging = importlib.import_module("staging")
 class InstallationExecutionTests(unittest.TestCase):
     fresh_copy = False
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.initialized = bytes(range(32))
         self.symbols = {
             "__image_end": 128,
@@ -55,7 +57,7 @@ class InstallationExecutionTests(unittest.TestCase):
         for offset in (64, 120):
             struct.pack_into("<2I", self.ram, self.base + offset, 0x51A7B09D, 0x51A7B09D)
 
-    def check(self, ram, package=None):
+    def check(self, ram: bytes | bytearray, package: bytes | None = None) -> None:
         VERIFY.verify_execution(
             ram,
             self.initialized,
@@ -66,7 +68,7 @@ class InstallationExecutionTests(unittest.TestCase):
             fresh_copy=self.fresh_copy,
         )
 
-    def test_owned_image_is_required_in_addition_to_result_marker(self):
+    def test_owned_image_is_required_in_addition_to_result_marker(self) -> None:
         self.check(self.ram)
         for offset in (
             self.owner,
@@ -81,7 +83,7 @@ class InstallationExecutionTests(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 self.check(changed)
 
-    def test_incomplete_snapshot_and_invalid_package_are_rejected(self):
+    def test_incomplete_snapshot_and_invalid_package_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
             self.check(self.ram[:-1])
         with self.assertRaises(ValueError):
@@ -95,7 +97,7 @@ class FreshInstallationExecutionTests(InstallationExecutionTests):
 
 
 class PlacementTests(unittest.TestCase):
-    def test_selection_conflict_and_immutable_flash(self):
+    def test_selection_conflict_and_immutable_flash(self) -> None:
         flash = bytearray(b"\xff" * 0x200000)
         # A deleted eight-byte allocation must still occupy space.
         flash[0x140105:0x14010D] = bytes.fromhex("000e0000ffffffff")
@@ -125,15 +127,15 @@ class PlacementTests(unittest.TestCase):
                                 before, after, root, "unused", 0, existing=existing
                             )
                     (after / "sram").write_bytes(struct.pack("<2I", *words))
-                    changed = bytearray(flash)
-                    changed[0x140109] ^= 1
-                    (after / "flash").write_bytes(changed)
+                    changed_flash = bytearray(flash)
+                    changed_flash[0x140109] ^= 1
+                    (after / "flash").write_bytes(changed_flash)
                     with self.assertRaises(ValueError):
                         VERIFY.verify_placement(before, after, root, "unused", 0, existing=existing)
 
 
 class PreparationTests(unittest.TestCase):
-    def test_complete_draft_coordinates_and_failure_staging(self):
+    def test_complete_draft_coordinates_and_failure_staging(self) -> None:
         _, original, _ = VERIFY.fixture()
         library = 0x160105
         journal = library + len(original)
@@ -186,7 +188,7 @@ class PreparationTests(unittest.TestCase):
 
 
 class StorageTests(unittest.TestCase):
-    def test_written_record_matches_draft_and_operation_count(self):
+    def test_written_record_matches_draft_and_operation_count(self) -> None:
         _, original, _ = VERIFY.fixture()
         slot = 0x160105
         journal = slot + len(original)
@@ -235,7 +237,7 @@ class StorageTests(unittest.TestCase):
 
 
 class CleanupTests(unittest.TestCase):
-    def test_abandoned_header_transitions_and_operation_counts(self):
+    def test_abandoned_header_transitions_and_operation_counts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             before, after = root / "before", root / "after"
@@ -272,7 +274,7 @@ class CleanupTests(unittest.TestCase):
 
 
 class StagingTests(unittest.TestCase):
-    def test_staged_oracle_and_replay_rejection_diagnostics(self):
+    def test_staged_oracle_and_replay_rejection_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             before, after = root / "before", root / "after"
@@ -325,14 +327,14 @@ class StagingTests(unittest.TestCase):
 
 
 class StartupInventoryTests(unittest.TestCase):
-    def test_eram_callback_uses_port1_bytes(self):
+    def test_eram_callback_uses_port1_bytes(self) -> None:
         flash = bytearray(0x200000)
         struct.pack_into("<II", flash, 0x248A0, 0x47FF1, 0x47FF2)
         flash[0x47FF1:0x48000] = bytes([14, 96] + [128] * 13)
         original = bytearray(0x80000)
         header, target = 0x40020, 0x40080
 
-        def put(at, value, count):
+        def put(at: int, value: int, count: int) -> None:
             for i in range(count):
                 offset = 0x20000 + (at + i - 0x40000) // 2
                 shift = 4 * ((at + i) & 1)
@@ -377,13 +379,13 @@ class StartupInventoryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     startup.verify_startup(before, after, root, "unused", 0)
 
-    def test_independent_layout_and_diagnostic_checks(self):
+    def test_independent_layout_and_diagnostic_checks(self) -> None:
         flash = bytearray(0x200000)
         struct.pack_into("<II", flash, 0x248A0, 0x47FF1, 0x47FF2)
         flash[0x47FF1:0x48000] = bytes([14, 96] + [128] * 13)
         header, target = 0x40020, 0x40080
 
-        def write_word(at, value, count):
+        def write_word(at: int, value: int, count: int) -> None:
             for j in range(count):
                 byte, shift = (at + j) // 2, 4 * ((at + j) & 1)
                 flash[byte] = (flash[byte] & ~(15 << shift)) | ((value >> (4 * j) & 15) << shift)

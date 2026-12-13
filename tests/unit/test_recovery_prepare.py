@@ -1,19 +1,18 @@
-import importlib.util
+from __future__ import annotations
+
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "recovery_prepare", ROOT / "tests/e2e/port-recovery/prepare.py"
-)
-PREPARE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PREPARE)
+PREPARE = load_module("recovery_prepare", ROOT / "tests/e2e/port-recovery/prepare.py")
 
 
 class RecoveryPrepareTests(unittest.TestCase):
-    def test_complete_ram_loss_preserves_nonvolatile_and_device_state(self):
+    def test_complete_ram_loss_preserves_nonvolatile_and_device_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
             contents = {
@@ -29,7 +28,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                 expected = bytes(len(data)) if name in ("sram", "s3c2410-sram") else data
                 self.assertEqual((state / name).read_bytes(), expected)
 
-    def test_incomplete_ram_snapshot_rejected_before_mutation(self):
+    def test_incomplete_ram_snapshot_rejected_before_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
             (state / "sram").write_bytes(b"retained")
@@ -41,7 +40,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                 PREPARE.clear_ram_images(state)
             self.assertEqual((state / "sram").read_bytes(), b"retained")
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.source = Path(self.directory.name) / "source"
@@ -56,7 +55,7 @@ class RecoveryPrepareTests(unittest.TestCase):
         (self.source / "flash").write_bytes(self.flash)
         (self.source / "sram").write_bytes(b"original RAM; requires hardware reset")
 
-    def test_installation_reservation_preserves_existing_records_and_other_banks(self):
+    def test_installation_reservation_preserves_existing_records_and_other_banks(self) -> None:
         first = 0x140105
         self.flash[first : first + 8] = bytes.fromhex("000e000012345678")
         (self.source / "flash").write_bytes(self.flash)
@@ -73,7 +72,7 @@ class RecoveryPrepareTests(unittest.TestCase):
             (self.destination / "sram").read_bytes(), (self.source / "sram").read_bytes()
         )
 
-    def test_installation_reservation_rejects_unresolved_or_malformed_banks(self):
+    def test_installation_reservation_rejects_unresolved_or_malformed_banks(self) -> None:
         for header in (
             bytes.fromhex("7e0e0030"),
             bytes.fromhex("00000000"),
@@ -88,7 +87,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                     PREPARE.reserve_bank_tail(self.source, self.destination, 0x140000)
                 self.assertFalse(self.destination.exists())
 
-    def test_only_target_and_journal_change_and_source_is_preserved(self):
+    def test_only_target_and_journal_change_and_source_is_preserved(self) -> None:
         PREPARE.prepare(self.source, self.destination, 0x160105, 0x140000)
         actual = (self.destination / "flash").read_bytes()
         self.assertEqual((self.source / "flash").read_bytes(), self.flash)
@@ -103,7 +102,7 @@ class RecoveryPrepareTests(unittest.TestCase):
         expected[0x160105 : 0x160105 + 4124] = record
         self.assertEqual(actual, expected)
 
-    def test_existing_output_is_never_overwritten(self):
+    def test_existing_output_is_never_overwritten(self) -> None:
         self.destination.mkdir()
         retained = self.destination / "flash"
         retained.write_bytes(b"previous state")
@@ -111,7 +110,7 @@ class RecoveryPrepareTests(unittest.TestCase):
             PREPARE.prepare(self.source, self.destination, 0x160105, 0x140000)
         self.assertEqual(retained.read_bytes(), b"previous state")
 
-    def test_partial_bank_status_preserves_the_original_recovery_records(self):
+    def test_partial_bank_status_preserves_the_original_recovery_records(self) -> None:
         slot, target = 0x160105, 0x140000
         PREPARE.prepare(self.source, self.destination, slot, target, bound=True)
         erased = (self.destination / "flash").read_bytes()
@@ -126,7 +125,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                 (destination / "sram").read_bytes(), (self.source / "sram").read_bytes()
             )
 
-    def test_partial_bank_status_rejects_impossible_tears_and_body_sectors(self):
+    def test_partial_bank_status_rejects_impossible_tears_and_body_sectors(self) -> None:
         for status, target in (
             (0xEF, 0x140000),
             (256, 0x140000),
@@ -138,7 +137,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                 PREPARE.prepare(self.source, self.destination, 0x160105, target, bank_status=status)
             self.assertFalse(self.destination.exists())
 
-    def test_body_fault_preserves_bank_header_and_binds_the_exact_sector(self):
+    def test_body_fault_preserves_bank_header_and_binds_the_exact_sector(self) -> None:
         for target in (0x141000, 0x154000, 0x15F000):
             with self.subTest(target=target):
                 original = self.flash.copy()
@@ -168,7 +167,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                     (destination / "sram").read_bytes(), (self.source / "sram").read_bytes()
                 )
 
-    def test_bound_fixture_adds_exact_independent_authority_record(self):
+    def test_bound_fixture_adds_exact_independent_authority_record(self) -> None:
         slot, target = 0x160105, 0x140000
         PREPARE.prepare(self.source, self.destination, slot, target, bound=True)
         actual = (self.destination / "flash").read_bytes()
@@ -187,7 +186,7 @@ class RecoveryPrepareTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual((self.source / "flash").read_bytes(), self.flash)
 
-    def test_invalid_bank_or_nonempty_journal_bank_rejected_before_copy(self):
+    def test_invalid_bank_or_nonempty_journal_bank_rejected_before_copy(self) -> None:
         for offset in (0x140100, 0x160100, 0x160105, 0x17FFFF):
             with self.subTest(offset=offset):
                 changed = self.flash.copy()
@@ -197,7 +196,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                     PREPARE.prepare(self.source, self.destination, 0x160105, 0x140000)
                 self.assertFalse(self.destination.exists())
 
-    def test_invalid_geometry_is_rejected(self):
+    def test_invalid_geometry_is_rejected(self) -> None:
         for slot, target in (
             (0x140105, 0x140000),
             (0x160106, 0x140000),
@@ -210,7 +209,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                 PREPARE.prepare(self.source, self.destination, slot, target)
             self.assertFalse(self.destination.exists())
 
-    def test_journal_can_follow_existing_allocations_without_modifying_them(self):
+    def test_journal_can_follow_existing_allocations_without_modifying_them(self) -> None:
         first = 0x160105
         prefix = bytes.fromhex("000e000012345678530e001078563412")
         self.flash[first : first + len(prefix)] = prefix
@@ -229,7 +228,7 @@ class RecoveryPrepareTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual((self.source / "flash").read_bytes(), self.flash)
 
-    def test_journal_rejects_payload_offsets_holes_and_insufficient_tail(self):
+    def test_journal_rejects_payload_offsets_holes_and_insufficient_tail(self) -> None:
         first = 0x160105
         for extent, slot in ((16, first + 4), (16, first + 12), (0x3FDF0, first + 0x1FEF8)):
             with self.subTest(extent=extent, slot=slot):
@@ -240,7 +239,7 @@ class RecoveryPrepareTests(unittest.TestCase):
                     PREPARE.prepare(self.source, self.destination, slot, 0x140000, bound=True)
                 self.assertFalse(self.destination.exists())
 
-    def test_journal_can_share_target_bank_but_not_target_sector(self):
+    def test_journal_can_share_target_bank_but_not_target_sector(self) -> None:
         first, slot = 0x140105, 0x142105
         self.flash[first : first + 4] = b"\0" + (2 * (slot - first) - 2).to_bytes(3, "little")
         (self.source / "flash").write_bytes(self.flash)
@@ -253,11 +252,11 @@ class RecoveryPrepareTests(unittest.TestCase):
         self.assertEqual(actual[0x141000:slot], self.flash[0x141000:slot])
         self.assertEqual(actual[slot + 4156 :], self.flash[slot + 4156 :])
 
-    def test_callback_body_target_is_derived_and_rejects_changed_mapping(self):
+    def test_callback_body_target_is_derived_and_rejects_changed_mapping(self) -> None:
         flash = self.flash.copy()
         header, callback = 0x61BE8, 0x6896F
 
-        def write(address, value, width=5):
+        def write(address: int, value: int, width: int = 5) -> None:
             for i in range(width):
                 byte = 0x140000 + (address + i - 0x40000) // 2
                 shift = 4 * ((address + i) & 1)
@@ -274,7 +273,7 @@ class RecoveryPrepareTests(unittest.TestCase):
             0x26BBB + 8 * 7: 0x22F5A,
         }
 
-        def read(address, count=5):
+        def read(address: int, count: int = 5) -> int:
             return words[address]
 
         self.assertEqual(PREPARE.configuration_body_sector(flash, read), 0x154000)

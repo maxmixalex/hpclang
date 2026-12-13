@@ -1,5 +1,7 @@
 """Native-PC SP writes and disjoint stacks remain observable without guest writes."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -13,8 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which("cc"), "requires a host C compiler")
 class StackRegionObserverTests(unittest.TestCase):
+    binary: Path
+    root: Path
+    temp: tempfile.TemporaryDirectory[str]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix="stack-regions-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
@@ -55,13 +61,15 @@ class StackRegionObserverTests(unittest.TestCase):
             check=True,
         )
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.case = tempfile.TemporaryDirectory(dir=self.root)
         self.addCleanup(self.case.cleanup)
         self.regions = Path(self.case.name) / "regions.jsonl"
         self.application = Path(self.case.name) / "application.jsonl"
 
-    def invoke(self, regions=True, application=True):
+    def invoke(
+        self, regions: bool = True, application: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         for name, enabled, path in (
             ("HPCLANG_X50NG_STACK_REGIONS", regions, self.regions),
@@ -74,7 +82,7 @@ class StackRegionObserverTests(unittest.TestCase):
             [str(self.binary)], env=env, capture_output=True, text=True, check=False
         )
 
-    def test_native_calls_modes_and_boundaries(self):
+    def test_native_calls_modes_and_boundaries(self) -> None:
         self.assertEqual(self.invoke().returncode, 0)
         rows = [json.loads(line) for line in self.regions.read_text().splitlines()]
         indexed = {(row["mode"], row["region"]): row for row in rows}
@@ -107,7 +115,7 @@ class StackRegionObserverTests(unittest.TestCase):
         self.assertEqual(len(old), 1)
         self.assertEqual((old[0]["writes"], old[0]["minimum"]), (1, 0x1109000))
 
-    def test_independent_opt_in(self):
+    def test_independent_opt_in(self) -> None:
         self.assertEqual(self.invoke(regions=False).returncode, 0)
         self.assertFalse(self.regions.exists())
         self.assertTrue(self.application.exists())
@@ -116,12 +124,12 @@ class StackRegionObserverTests(unittest.TestCase):
         self.assertTrue(self.regions.exists())
         self.assertFalse(self.application.exists())
 
-    def test_existing_evidence_is_not_overwritten(self):
+    def test_existing_evidence_is_not_overwritten(self) -> None:
         self.regions.write_text("retained")
         self.assertNotEqual(self.invoke().returncode, 0)
         self.assertEqual(self.regions.read_text(), "retained")
 
-    def test_missing_parent_fails(self):
+    def test_missing_parent_fails(self) -> None:
         self.regions = self.regions / "absent" / "trace"
         self.assertNotEqual(self.invoke().returncode, 0)
 

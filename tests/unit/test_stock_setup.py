@@ -1,23 +1,22 @@
-import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("stock_setup", ROOT / "tools/stock-setup.py")
-setup = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(setup)
+setup = load_module("stock_setup", ROOT / "tools/stock-setup.py")
 
 
 class StockSetupTests(unittest.TestCase):
-    def test_repository_contracts(self):
+    def test_repository_contracts(self) -> None:
         for path in (ROOT / "tests/e2e").glob("*/stock-setup.json"):
             value = json.loads(path.read_text())
             for family in value.get("families", {None: None}):
                 self.assertTrue(setup.load_commands(path, family))
 
-    def test_family_commands_never_leak_to_another_model(self):
+    def test_family_commands_never_leak_to_another_model(self) -> None:
         path = ROOT / "tests/e2e/object-mutation/stock-setup.json"
         self.assertEqual(setup.load_commands(path, "hp48"), ["123 :0:PORTZERO STO"])
         self.assertEqual(
@@ -33,7 +32,7 @@ class StockSetupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.load_commands(path, family)
 
-    def test_invalid_unselected_family_is_not_ignored(self):
+    def test_invalid_unselected_family_is_not_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "setup.json"
             path.write_text(
@@ -43,7 +42,7 @@ class StockSetupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.load_commands(path, "hp48")
 
-    def test_rejects_invalid_schema_and_command_boundaries(self):
+    def test_rejects_invalid_schema_and_command_boundaries(self) -> None:
         invalid = [
             [],
             {"version": True, "commands": ["1"]},

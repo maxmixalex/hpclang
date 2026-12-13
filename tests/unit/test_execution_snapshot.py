@@ -1,5 +1,7 @@
 """Instruction snapshots preserve guest state and distinguish SRAM/model geometry."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -13,8 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which("cc"), "requires a host C compiler")
 class ExecutionSnapshotTests(unittest.TestCase):
+    binary: Path
+    root: Path
+    temp: tempfile.TemporaryDirectory[str]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix="execution-snapshot-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
@@ -55,12 +61,12 @@ class ExecutionSnapshotTests(unittest.TestCase):
             check=True,
         )
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(dir=self.root)
         self.addCleanup(self.temp.cleanup)
         self.prefix = Path(self.temp.name) / "snapshot"
 
-    def invoke(self, model="hp50g", **extra):
+    def invoke(self, model: str = "hp50g", **extra: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ, TARGET=model, HPCLANG_X50NG_EXECUTION_SNAPSHOT=str(self.prefix))
         env.pop("FAIL_READ", None)
         env.update(extra)
@@ -68,23 +74,23 @@ class ExecutionSnapshotTests(unittest.TestCase):
             [str(self.binary)], env=env, capture_output=True, text=True, check=False
         )
 
-    def test_exact_snapshot_once_without_guest_changes(self):
+    def test_exact_snapshot_once_without_guest_changes(self) -> None:
         self.assertEqual(self.invoke().returncode, 0)
         report = json.loads(Path(f"{self.prefix}-entry.json").read_text())
         self.assertEqual((report["model"], report["pc"], report["time_us"]), (6, 0x01220200, 0))
         self.assertEqual(Path(f"{self.prefix}-entry.sram").read_bytes(), bytes(range(256)) * 2048)
 
-    def test_hp48_geometry(self):
+    def test_hp48_geometry(self) -> None:
         self.assertEqual(self.invoke("hp48gii").returncode, 0)
         self.assertEqual(Path(f"{self.prefix}-entry.sram").stat().st_size, 0x40000)
 
-    def test_existing_evidence_preserved(self):
+    def test_existing_evidence_preserved(self) -> None:
         raw = Path(f"{self.prefix}-entry.sram")
         raw.write_bytes(b"retained")
         self.assertNotEqual(self.invoke().returncode, 0)
         self.assertEqual(raw.read_bytes(), b"retained")
 
-    def test_invalid_model_and_failed_read_publish_nothing(self):
+    def test_invalid_model_and_failed_read_publish_nothing(self) -> None:
         for model, extra in (("unknown", {}), ("hp50g", {"FAIL_READ": "1"})):
             self.assertNotEqual(self.invoke(model, **extra).returncode, 0)
             self.assertFalse(Path(f"{self.prefix}-entry.sram").exists())

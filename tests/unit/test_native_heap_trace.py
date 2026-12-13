@@ -1,5 +1,7 @@
 """Exercise the actual host trace writer without a running emulator."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -7,14 +9,19 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 @unittest.skipUnless(shutil.which("cc"), "requires a host C compiler")
 class NativeHeapTraceTests(unittest.TestCase):
+    binary: Path
+    root: Path
+    temp: tempfile.TemporaryDirectory[str]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix="native-heap-trace-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
@@ -78,7 +85,9 @@ int main(int argc, char **argv) {
             capture_output=True,
         )
 
-    def invoke(self, mode="normal", enabled=True, settings=None):
+    def invoke(
+        self, mode: str = "normal", enabled: bool = True, settings: dict[str, str] | None = None
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
         with tempfile.TemporaryDirectory(dir=self.root) as temporary:
             path = Path(temporary) / "trace.json"
             env = {
@@ -100,15 +109,16 @@ int main(int argc, char **argv) {
             data = json.loads(path.read_text()) if path.exists() else None
             return result, data
 
-    def test_disabled_performs_no_reads_or_writes(self):
+    def test_disabled_performs_no_reads_or_writes(self) -> None:
         result, data = self.invoke(enabled=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "0")
         self.assertIsNone(data)
 
-    def test_phase_summary_retains_transient_minimum(self):
+    def test_phase_summary_retains_transient_minimum(self) -> None:
         result, data = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
+        assert data is not None
         self.assertEqual(data["ignored_before_first_phase"], 1)
         receive, passed, returned = data["phases"]
         self.assertEqual((receive["start_us"], receive["end_us"]), (100, 200))
@@ -121,20 +131,21 @@ int main(int argc, char **argv) {
         self.assertIsNone(passed["minimum_total_usable"])
         self.assertIsNone(returned["end_us"])
 
-    def test_rejected_event_is_visible(self):
+    def test_rejected_event_is_visible(self) -> None:
         result, data = self.invoke("corrupt")
         self.assertEqual(result.returncode, 0, result.stderr)
+        assert data is not None
         phase = data["phases"][0]
         self.assertEqual((phase["accepted"], phase["rejected"]), (3, 1))
         self.assertEqual(phase["minimum_total_usable"], 40)
 
-    def test_bad_phase_and_time_fail(self):
+    def test_bad_phase_and_time_fail(self) -> None:
         for mode in ("bad-phase", "bad-time"):
             with self.subTest(mode=mode):
                 result, _ = self.invoke(mode)
                 self.assertNotEqual(result.returncode, 0)
 
-    def test_invalid_profile_settings_fail(self):
+    def test_invalid_profile_settings_fail(self) -> None:
         for key, value in (
             ("MODEL", "0"),
             ("MODEL", "7"),

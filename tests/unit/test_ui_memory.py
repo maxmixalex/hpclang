@@ -1,5 +1,6 @@
+from __future__ import annotations
+
 import copy
-import importlib.util
 import json
 import os
 import struct
@@ -8,16 +9,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("ui_verify", ROOT / "tests/e2e/ui/verify.py")
-VERIFY = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(VERIFY)
+VERIFY = load_module("ui_verify", ROOT / "tests/e2e/ui/verify.py")
 
 
 class UiMemoryTests(unittest.TestCase):
-    def test_cli_keeps_image_budget_and_native_release_checks(self):
+    def test_cli_keeps_image_budget_and_native_release_checks(self) -> None:
         # Combining the two independently developed gates must not make one
         # silently skip the other through an if/elif dispatch.
         with tempfile.TemporaryDirectory() as directory:
@@ -59,7 +61,7 @@ class UiMemoryTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
-    def test_cli_keeps_stack_and_native_release_checks(self):
+    def test_cli_keeps_stack_and_native_release_checks(self) -> None:
         # Keep both stack gates and native release active in the merged CI invocation.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -104,7 +106,7 @@ class UiMemoryTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
-    def test_stage_cli_clears_prior_pass_before_earlier_ui_gate_failure(self):
+    def test_stage_cli_clears_prior_pass_before_earlier_ui_gate_failure(self) -> None:
         root = self.prefix.parent
         (root / "build").mkdir()
         (root / "build/stock-hp39-targets.txt").write_text("hp39gs\n")
@@ -130,12 +132,12 @@ class UiMemoryTests(unittest.TestCase):
         self.assertIn("hp39gs-frame-memory-1.json", result.stderr)
         self.assertFalse(output.exists())
 
-    def test_pool_budget_is_bound_to_linked_image_and_arena(self):
+    def test_pool_budget_is_bound_to_linked_image_and_arena(self) -> None:
         artifact = self.prefix.parent / "artifact"
         (artifact / "launchers").mkdir(parents=True)
         payload = struct.pack("<4sIII", b"HPC1", 4097, 0, 1656) + bytes(4097)
         (artifact / "e2e.hpc").write_bytes(payload)
-        layout = {
+        layout: dict[str, Any] = {
             "version": 1,
             "page_bytes": 4096,
             "pool_capacity_pages": 256,
@@ -211,9 +213,9 @@ class UiMemoryTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             VERIFY.verify_budget(self.prefix, "hp50g", artifact)
 
-    def check_stage_stack(self, artifact):
+    def check_stage_stack(self, artifact: Path) -> None:
         top = 0x01300000 + 30 * 4096
-        row = {
+        row: dict[str, Any] = {
             "version": 1,
             "mode": 16,
             "region": 19,
@@ -250,24 +252,22 @@ class UiMemoryTests(unittest.TestCase):
                 VERIFY.verify_stage_stack(self.prefix, "hp50g", artifact)["observed_bytes"],
                 report["observed_bytes"],
             )
+        invalid_low: tuple[object, ...] = (
+            {},
+            [],
+            dict(low, writes=True),
+            dict(low, writes=101),
+            dict(low, minimum=0x080003FC),
+            dict(low, maximum=0x08001000),
+            dict(low, maximum_pc=-2),
+            dict(low, unknown=0),
+        )
         for rows in (
             [],
             [row, row],
             [dict(row, low_sram=None)],
             [dict(row, unknown=0)],
-            *(
-                [row, dict(native, low_sram=bad)]
-                for bad in (
-                    {},
-                    [],
-                    dict(low, writes=True),
-                    dict(low, writes=101),
-                    dict(low, minimum=0x080003FC),
-                    dict(low, maximum=0x08001000),
-                    dict(low, maximum_pc=-2),
-                    dict(low, unknown=0),
-                )
-            ),
+            *([row, dict(native, low_sram=bad)] for bad in invalid_low),
             [dict(row, minimum=top - 4096)],
             [dict(row, maximum=top)],
             [dict(row, writes=0)],
@@ -290,25 +290,25 @@ class UiMemoryTests(unittest.TestCase):
             VERIFY.verify_stage_stack(self.prefix, "hp50g", artifact)
         self.assertFalse(output.exists())
 
-    def setUp(self):
+    def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.prefix = Path(temporary.name) / "model-frame"
         self.path = Path(f"{self.prefix}-memory-1.json")
-        self.report = {
+        self.report: dict[str, Any] = {
             "version": 1,
             "id": 1,
             "words": [1, 48, 2188, 2416, 8192, 18892, 22920, 36864],
         }
 
-    def check(self, report):
+    def check(self, report: dict[str, Any]) -> dict[str, Any]:
         self.path.write_text(json.dumps(report))
-        return VERIFY.verify_memory(self.prefix)
+        return cast(dict[str, Any], VERIFY.verify_memory(self.prefix))
 
-    def test_pool_observation_requires_distinct_stable_native_pages(self):
+    def test_pool_observation_requires_distinct_stable_native_pages(self) -> None:
         with self.assertRaises(FileNotFoundError):
             VERIFY.verify_pool(self.prefix, 6)
-        report = {
+        report: dict[str, Any] = {
             "version": 1,
             "model": 6,
             "rw_bytes": 36864,
@@ -319,7 +319,7 @@ class UiMemoryTests(unittest.TestCase):
             "physical_pages": [0x08000000 + i * 4096 for i in range(30)],
         }
 
-        def save(value, checkpoint):
+        def save(value: dict[str, Any], checkpoint: int) -> None:
             Path(f"{self.prefix}-pool-{checkpoint}.json").write_text(
                 json.dumps(dict(value, id=checkpoint))
             )
@@ -342,7 +342,7 @@ class UiMemoryTests(unittest.TestCase):
             with self.subTest(report=invalid), self.assertRaises(AssertionError):
                 VERIFY.verify_pool(self.prefix, 6)
 
-    def test_final_cleanup_watermark_and_heap_are_required(self):
+    def test_final_cleanup_watermark_and_heap_are_required(self) -> None:
         self.assertEqual(self.check(self.report), (2416, 8192, 18892, 22920))
         for index, value in (
             (1, 0),
@@ -363,8 +363,8 @@ class UiMemoryTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.check(invalid)
 
-    def test_native_allocation_cross_checks_pool_without_double_counting(self):
-        pool = {
+    def test_native_allocation_cross_checks_pool_without_double_counting(self) -> None:
+        pool: dict[str, Any] = {
             "version": 1,
             "model": 6,
             "rw_bytes": 36864,
@@ -387,7 +387,7 @@ class UiMemoryTests(unittest.TestCase):
             "unmapped_usable_bytes": 0xFF0,
         }
 
-        def save(block, pages=pool):
+        def save(block: dict[str, int], pages: dict[str, Any] = pool) -> None:
             for checkpoint in (1, 2):
                 for kind, value in (("allocation", block), ("pool", pages)):
                     Path(f"{self.prefix}-{kind}-{checkpoint}.json").write_text(
@@ -442,7 +442,7 @@ class UiMemoryTests(unittest.TestCase):
         save(empty, dict(pool, native_os_block=0))
         self.assertEqual(VERIFY.verify_allocation(self.prefix, 6), 32 * 4096)
 
-    def test_schema_and_missing_artifact_are_not_accepted(self):
+    def test_schema_and_missing_artifact_are_not_accepted(self) -> None:
         with self.assertRaises(FileNotFoundError):
             VERIFY.verify_memory(self.prefix)
         for invalid in (
@@ -457,7 +457,7 @@ class UiMemoryTests(unittest.TestCase):
             with self.subTest(report=invalid), self.assertRaises(AssertionError):
                 self.check(invalid)
 
-    def test_native_release_requires_complete_consistent_free_list(self):
+    def test_native_release_requires_complete_consistent_free_list(self) -> None:
         memory = {
             0x1040: 0x100,
             0x1044: 0x100,
@@ -471,9 +471,12 @@ class UiMemoryTests(unittest.TestCase):
             0x1290: 0x80,
         }
 
-        def check(values, low=0x1080, high=0x1100):
-            return VERIFY.free_list_covers(
-                values.__getitem__, 0x1040, 0x1000, 0x2000, 0x100, low, high
+        def check(values: dict[int, int], low: int = 0x1080, high: int = 0x1100) -> bool:
+            return cast(
+                bool,
+                VERIFY.free_list_covers(
+                    values.__getitem__, 0x1040, 0x1000, 0x2000, 0x100, low, high
+                ),
             )
 
         self.assertTrue(check(memory))  # coalescing may absorb the original header
@@ -500,11 +503,11 @@ class UiMemoryTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             check(overlap)
 
-    def test_update_observations_require_complete_unsaturated_samples(self):
+    def test_update_observations_require_complete_unsaturated_samples(self) -> None:
         path = Path(f"{self.prefix}-memory-2.json")
         with self.assertRaises(FileNotFoundError):
             VERIFY.verify_updates(self.prefix)
-        report = {"version": 1, "id": 2, "words": [1, 5614, 1234, 9, 34]}
+        report: dict[str, Any] = {"version": 1, "id": 2, "words": [1, 5614, 1234, 9, 34]}
         path.write_text(json.dumps(report))
         self.assertEqual(VERIFY.verify_updates(self.prefix), (5614, 1234, 9, 34))
         for index, value in (
@@ -542,10 +545,10 @@ class UiMemoryTests(unittest.TestCase):
             with self.subTest(report=invalid), self.assertRaises(AssertionError):
                 VERIFY.verify_updates(self.prefix)
 
-    def test_update_processing_budgets_reject_regression_and_remove_stale_pass(self):
+    def test_update_processing_budgets_reject_regression_and_remove_stale_pass(self) -> None:
         path = Path(f"{self.prefix}-memory-2.json")
         output = Path(f"{self.prefix}-update-budget.json")
-        report = {"version": 1, "id": 2, "words": [1, 100_000, 5_000, 9, 34]}
+        report: dict[str, Any] = {"version": 1, "id": 2, "words": [1, 100_000, 5_000, 9, 34]}
         path.write_text(json.dumps(report))
         self.assertEqual(VERIFY.verify_updates(self.prefix), (100_000, 5_000, 9, 34))
         accepted = json.loads(output.read_text())

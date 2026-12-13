@@ -1,24 +1,25 @@
-import importlib.util
+from __future__ import annotations
+
 import unittest
 from pathlib import Path
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("prepare_aplet", ROOT / "tools/prepare-hp39-aplet.py")
-APLET = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(APLET)
+APLET = load_module("prepare_aplet", ROOT / "tools/prepare-hp39-aplet.py")
 
 
 class ApletResetTests(unittest.TestCase):
     ORIGINAL = bytes.fromhex("742ab012030c0000c0a2020500c0000000742ab01203")
 
-    def test_views_and_backward_link(self):
+    def test_views_and_backward_link(self) -> None:
         data = APLET.reset_views_epilog(self.ORIGINAL)
         n = [v for b in data for v in (b & 15, b >> 4)]
 
-        def read(offset, width=5):
+        def read(offset: int, width: int = 5) -> int:
             return sum(n[offset + i] << (4 * i) for i in range(width))
 
-        def string(offset):
+        def string(offset: int) -> tuple[str, int]:
             self.assertEqual(read(offset), 0x2A2C)
             end = offset + 5 + read(offset + 5)
             value = bytes(read(i, 2) for i in range(offset + 10, end, 2))
@@ -40,7 +41,7 @@ class ApletResetTests(unittest.TestCase):
         original = [v for b in self.ORIGINAL for v in (b & 15, b >> 4)]
         self.assertEqual(n[cursor + 5 :], original[15:])
 
-    def test_reject_unrecognized_template(self):
+    def test_reject_unrecognized_template(self) -> None:
         for invalid in (
             b"",
             self.ORIGINAL[:-1],
@@ -50,7 +51,7 @@ class ApletResetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 APLET.reset_views_epilog(invalid)
 
-    def test_reset_program_balances_context(self):
+    def test_reset_program_balances_context(self) -> None:
         self.assertEqual(
             APLET.reset_program(),
             b"HP39AscD 9 .HPCRESETSYSEVAL 38496:SYSEVAL 75526:"

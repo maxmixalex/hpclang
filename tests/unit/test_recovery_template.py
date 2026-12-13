@@ -1,11 +1,14 @@
 """Cross-check the native-template oracle against independent fixture creation."""
 
+from __future__ import annotations
+
 import importlib
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,7 +18,9 @@ with patch.object(sys, "path", [str(ROOT / "tests/e2e/port-recovery"), *sys.path
 
 
 class TemplateTests(unittest.TestCase):
-    def reservation_fixture(self, name="CUSTOM", capacity=4096):
+    def reservation_fixture(
+        self, name: str = "CUSTOM", capacity: int = 4096
+    ) -> tuple[ModuleType, bytes, bytes]:
         pack = TEMPLATE.packager()
         image = pack.bind_image(
             bytes.fromhex("1eff2fe1")
@@ -38,7 +43,7 @@ class TemplateTests(unittest.TestCase):
         )
         return pack, library, image
 
-    def test_reservation_metadata_comes_from_linked_descriptor(self):
+    def test_reservation_metadata_comes_from_linked_descriptor(self) -> None:
         for name, capacity in (("CUSTOM", 4096), ("HPCRES", 32768)):
             with self.subTest(name=name, capacity=capacity):
                 pack, library, image = self.reservation_fixture(name, capacity)
@@ -53,7 +58,7 @@ class TemplateTests(unittest.TestCase):
                         library, (("admission", 6, changed, 16, False),), reservation_offset=80
                     )
 
-    def test_reservation_metadata_rejects_invalid_descriptor(self):
+    def test_reservation_metadata_rejects_invalid_descriptor(self) -> None:
         pack, library, image = self.reservation_fixture()
         for offset in (-4, 81, len(image)):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
@@ -72,7 +77,7 @@ class TemplateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "admission"):
             pack.recovery_layout(library, (), reservation_offset=80)
 
-    def test_native_template_uses_bound_reservation(self):
+    def test_native_template_uses_bound_reservation(self) -> None:
         pack, library, image = self.reservation_fixture("ALTRESOURCE", 8192)
         layout = pack.recovery_layout(
             library,
@@ -94,7 +99,7 @@ class TemplateTests(unittest.TestCase):
             generated,
         )
 
-    def test_rebind_matches_library_created_with_final_coordinates(self):
+    def test_rebind_matches_library_created_with_final_coordinates(self) -> None:
         library, record, layout = INSTALLATION.fixture()
         self.assertEqual(TEMPLATE.fixture(library, layout), (library, record, layout))
         for journal, authority in ((0x180105, 0x181121), (0x1A0105, 0x1C0105)):
@@ -107,7 +112,7 @@ class TemplateTests(unittest.TestCase):
                 self.assertNotEqual(actual[0], library)
         self.assertEqual(INSTALLATION.fixture(), (library, record, layout))
 
-    def test_incomplete_pair_is_not_silently_ignored(self):
+    def test_incomplete_pair_is_not_silently_ignored(self) -> None:
         library, _, layout = INSTALLATION.fixture()
         for binding in ({"journal_slot": 0x180105}, {"authority_slot": 0x181121}):
             with self.subTest(binding=binding), self.assertRaisesRegex(ValueError, "Incomplete"):

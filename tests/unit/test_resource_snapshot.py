@@ -1,5 +1,7 @@
 """Resource snapshots preserve byte-exact evidence without changing guest memory."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import subprocess
@@ -12,8 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(shutil.which("cc"), "requires host C compiler")
 class ResourceSnapshotTests(unittest.TestCase):
+    binary: Path
+    root: Path
+    temp: tempfile.TemporaryDirectory[str]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory(prefix="resource-snapshot-test-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.root = Path(cls.temp.name)
@@ -50,13 +56,19 @@ class ResourceSnapshotTests(unittest.TestCase):
             capture_output=True,
         )
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp_case = tempfile.TemporaryDirectory(dir=self.root)
         self.addCleanup(self.temp_case.cleanup)
         self.path = Path(self.temp_case.name)
         self.prefix = str(self.path / "capture")
 
-    def invoke(self, phase="before-launch", model=1, failure=0, prefix=None):
+    def invoke(
+        self,
+        phase: str = "before-launch",
+        model: int = 1,
+        failure: int = 0,
+        prefix: str | None = None,
+    ) -> str:
         return subprocess.check_output(
             [
                 str(self.binary),
@@ -68,11 +80,11 @@ class ResourceSnapshotTests(unittest.TestCase):
             text=True,
         ).strip()
 
-    def test_disabled_does_not_read(self):
+    def test_disabled_does_not_read(self) -> None:
         self.assertEqual(self.invoke(model=0, failure=1, prefix=""), "0 0")
         self.assertEqual(list(self.path.iterdir()), [])
 
-    def test_all_models_have_exact_bytes_and_identity(self):
+    def test_all_models_have_exact_bytes_and_identity(self) -> None:
         for model in range(1, 7):
             phase = f"model-{model}"
             self.assertEqual(self.invoke(phase, model), "1 1")
@@ -95,7 +107,7 @@ class ResourceSnapshotTests(unittest.TestCase):
                 },
             )
 
-    def test_invalid_selection_never_reads(self):
+    def test_invalid_selection_never_reads(self) -> None:
         for phase, model in (
             ("../escape", 1),
             ('bad"json', 1),
@@ -107,17 +119,17 @@ class ResourceSnapshotTests(unittest.TestCase):
             self.assertEqual(self.invoke(phase, model), "-1 0")
         self.assertEqual(list(self.path.iterdir()), [])
 
-    def test_read_failure_leaves_no_evidence(self):
+    def test_read_failure_leaves_no_evidence(self) -> None:
         self.assertEqual(self.invoke(failure=1), "-1 1")
         self.assertEqual(list(self.path.iterdir()), [])
 
-    def test_existing_evidence_is_never_overwritten(self):
+    def test_existing_evidence_is_never_overwritten(self) -> None:
         self.assertEqual(self.invoke(), "1 1")
         before = {p.name: p.read_bytes() for p in self.path.iterdir()}
         self.assertEqual(self.invoke(), "-1 1")
         self.assertEqual({p.name: p.read_bytes() for p in self.path.iterdir()}, before)
 
-    def test_sidecar_collision_removes_only_new_raw_file(self):
+    def test_sidecar_collision_removes_only_new_raw_file(self) -> None:
         sidecar = self.path / "capture-before-launch.json"
         sidecar.write_text("retained")
         self.assertEqual(self.invoke(), "-1 1")

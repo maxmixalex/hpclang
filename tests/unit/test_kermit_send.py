@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import shutil
 import subprocess
@@ -10,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "POSIX Kermit transport script")
 class KermitSendTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -21,7 +23,7 @@ class KermitSendTests(unittest.TestCase):
         fake.chmod(0o755)
         self.capture = self.root / "arguments"
 
-    def invoke(self, *arguments):
+    def invoke(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 "bash",
@@ -41,11 +43,11 @@ class KermitSendTests(unittest.TestCase):
             check=False,
         )
 
-    def commands(self):
+    def commands(self) -> list[str]:
         arguments = self.capture.read_text().splitlines()
         return arguments[arguments.index("-C") + 1].split(",")
 
-    def test_remote_only_invokes_existing_program(self):
+    def test_remote_only_invokes_existing_program(self) -> None:
         result = self.invoke("--remote-host", "-95 CF HOME 'RECOVERYRETIRE' RCL")
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = self.commands()
@@ -53,7 +55,7 @@ class KermitSendTests(unittest.TestCase):
         self.assertFalse(any(command.startswith("send ") for command in commands))
         self.assertEqual(commands[-3:], ["finish", "if failure exit 1", "exit 0"])
 
-    def test_upload_still_precedes_remote_command(self):
+    def test_upload_still_precedes_remote_command(self) -> None:
         (self.root / "PROGRAM.HP").write_bytes(b"fixture")
         result = self.invoke("--remote-host", "HOME", "PROGRAM.HP=RECOVERY")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -63,7 +65,7 @@ class KermitSendTests(unittest.TestCase):
             commands.index("remote host {HOME}"),
         )
 
-    def test_empty_or_incomplete_request_never_starts_kermit(self):
+    def test_empty_or_incomplete_request_never_starts_kermit(self) -> None:
         for arguments in ((), ("--remote-host",), ("--remote-host", ""), ("--remote-host", "a,b")):
             with self.subTest(arguments=arguments):
                 result = self.invoke(*arguments)

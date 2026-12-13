@@ -1,23 +1,24 @@
-import importlib.util
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    "stock_lifecycle", ROOT / "tests/e2e/harness/stock-lifecycle.py"
-)
-lifecycle = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(lifecycle)
+lifecycle = load_module("stock_lifecycle", ROOT / "tests/e2e/harness/stock-lifecycle.py")
 
 
 class StockLifecycleTests(unittest.TestCase):
-    def test_relaunch_checkpoints_do_not_overwrite_initial_or_prior_launch(self):
+    def test_relaunch_checkpoints_do_not_overwrite_initial_or_prior_launch(self) -> None:
         for family in ("hp39", "hp48", "hp4950"):
             with self.subTest(family=family), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -49,9 +50,16 @@ class StockLifecycleTests(unittest.TestCase):
                         }
                     )
                 )
-                observed = []
+                observed: list[Path] = []
 
-                def launch(command, *, env, good=good, observed=observed, **kwargs):
+                def launch(
+                    command: list[str],
+                    *,
+                    env: dict[str, str],
+                    good: dict[str, Any] = good,
+                    observed: list[Path] = observed,
+                    **kwargs: object,
+                ) -> None:
                     # Match the observer's exclusive creation: a reused prefix
                     # must fail rather than silently replace an earlier report.
                     path = Path(env["HPCLANG_E2E_FRAME_PREFIX"] + "-memory-1.json")
@@ -83,7 +91,7 @@ class StockLifecycleTests(unittest.TestCase):
                     [build / f"model-lifecycle-{index}-frame-memory-1.json" for index in (2, 3)],
                 )
 
-    def test_transport_selection_rejects_malformed_contracts(self):
+    def test_transport_selection_rejects_malformed_contracts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "e2e.stock-lifecycle.json"
             path.write_text(
@@ -115,7 +123,7 @@ class StockLifecycleTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("requires at least one family", result.stderr)
 
-    def test_family_profiles_preserve_hp39_and_add_classic_relaunches(self):
+    def test_family_profiles_preserve_hp39_and_add_classic_relaunches(self) -> None:
         profiles = lifecycle.load_contract(
             ROOT / "tests/e2e/object-mutation/stock-lifecycle.json",
             ROOT / "tests/e2e/sequences",
@@ -129,21 +137,22 @@ class StockLifecycleTests(unittest.TestCase):
                 ["0x4f530401", "0x4f530402"],
             )
 
-    def test_invalid_family_profiles_are_rejected(self):
+    def test_invalid_family_profiles_are_rejected(self) -> None:
         good = json.loads((ROOT / "tests/e2e/object-mutation/stock-lifecycle.json").read_text())
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "contract.json"
+            families: object
             for families in ({}, [], {"unknown": good["families"]["hp39"]}, {"hp48": {}}):
                 with self.subTest(families=families), self.assertRaises(ValueError):
                     path.write_text(json.dumps(good | {"families": families}), encoding="utf-8")
                     lifecycle.load_contract(path, ROOT / "tests/e2e/sequences")
 
-    def test_repository_contract(self):
+    def test_repository_contract(self) -> None:
         for contract in (ROOT / "tests/e2e").glob("*/stock-lifecycle.json"):
             with self.subTest(contract=contract):
                 lifecycle.load_contract(contract, ROOT / "tests/e2e/sequences")
 
-    def test_stale_phase_and_unsettled_pass_are_rejected(self):
+    def test_stale_phase_and_unsettled_pass_are_rejected(self) -> None:
         good = {
             "status": "pass",
             "saw_pass": True,
@@ -155,6 +164,7 @@ class StockLifecycleTests(unittest.TestCase):
             path = Path(directory) / "result.json"
             path.write_text(json.dumps(good), encoding="utf-8")
             lifecycle.verify_result(path, "0x4f530301")
+            change: Mapping[str, object]
             for change in (
                 {"object_store_phase": 0x4F530300},
                 {"return_settled": False},
@@ -166,10 +176,11 @@ class StockLifecycleTests(unittest.TestCase):
                     path.write_text(json.dumps(good | change), encoding="utf-8")
                     lifecycle.verify_result(path, "0x4f530301")
 
-    def test_contract_cannot_escape_sequences_or_silently_ignore_fields(self):
+    def test_contract_cannot_escape_sequences_or_silently_ignore_fields(self) -> None:
         good = json.loads((ROOT / "tests/e2e/object-composite/stock-lifecycle.json").read_text())
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "contract.json"
+            change: Mapping[str, object]
             for change in (
                 {"version": True},
                 {"extra": 1},

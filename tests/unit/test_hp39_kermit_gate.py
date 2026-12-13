@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_support import load_module
+
 SOURCE = Path(__file__).resolve().parents[2] / "tools" / "wait-hp39-kermit-fetch.py"
-SPEC = importlib.util.spec_from_file_location("hp39_kermit_fetch", SOURCE)
-assert SPEC is not None and SPEC.loader is not None
-fetch = importlib.util.module_from_spec(SPEC)
 with patch.object(sys, "path", [str(SOURCE.parent), *sys.path]):
-    SPEC.loader.exec_module(fetch)
+    fetch = load_module("hp39_kermit_fetch", SOURCE)
 
 
 class KermitFetchGateTests(unittest.TestCase):

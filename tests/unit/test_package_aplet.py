@@ -1,17 +1,16 @@
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_support import load_module
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("package_aplet", ROOT / "tools/package-aplet.py")
-APLET = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(APLET)
+APLET = load_module("package_aplet", ROOT / "tools/package-aplet.py")
 
 
 class ApletPackageTests(unittest.TestCase):
-    def test_builtin_writer_matches_historical_binary_layout(self):
+    def test_builtin_writer_matches_historical_binary_layout(self) -> None:
         # hp2aplet output using single-byte template, launcher, graphic and epilog.
         data = {"apletcode.bin": b"\xaa", "apletepilog.bin": b"\xbb", "blank.gro": b"HPHP49-C\xcc"}
         expected = bytes.fromhex(
@@ -20,7 +19,7 @@ class ApletPackageTests(unittest.TestCase):
         )
         self.assertEqual(APLET.encode_aplet(b"\xdd", data, b"X", b"Y"), expected)
 
-    def test_invalid_project_fields_never_invoke_historical_writer(self):
+    def test_invalid_project_fields_never_invoke_historical_writer(self) -> None:
         with patch.object(APLET.subprocess, "run") as run:
             for name, author in (
                 ("bad\nN", "author"),
@@ -35,7 +34,7 @@ class ApletPackageTests(unittest.TestCase):
                     )
             run.assert_not_called()
 
-    def test_unprepared_views_with_reset_companion(self):
+    def test_unprepared_views_with_reset_companion(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for asset in APLET.ASSETS:
@@ -56,7 +55,7 @@ class ApletPackageTests(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse(output.exists())
 
-    def test_oversized_input_and_tool_failure_preserve_existing_output(self):
+    def test_oversized_input_and_tool_failure_preserve_existing_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for asset in APLET.ASSETS:
