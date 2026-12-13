@@ -58,7 +58,7 @@ Use `poetry run python tools/project.py TASK --help` for the options.
 | `sdk` | Install the source SDK under `build/installed`. Override with `--prefix PATH`. |
 | `package` | Build twice, compare the results and verify external clients before writing `dist/hpclang-sdk.zip`. |
 | `e2e runtime` | Cross-compile the runtime test application for the emulator. |
-| `e2e-matrix runtime` or `e2e-matrix objects` | Preview the CI jobs. Add `--build` to compile all selected payloads. |
+| `e2e-matrix runtime` or `e2e-matrix objects` | Preview CI jobs. Use `--build` to compile them or `--stock-assets` to prepare their Stock transfers. |
 | `fonts audit` | Compare generated glyphs with the source archive. See the [font guide](runtime/fonts/README.md). |
 
 A focused edit can use shorter checks before the complete run.

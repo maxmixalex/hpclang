@@ -42,7 +42,22 @@ poetry run poe e2e runtime --family hp4950 --model hp50g --output build/test-50g
 Check the generated `e2e.hpc`, `e2e.elf`, `e2e.result-address` and
 `launchers/` in `build/test-50g`. Keep notes and other inputs outside that
 directory. To compile a full matrix under `build/e2e`, append `--build`
-to the corresponding matrix command.
+to the corresponding matrix command. The runtime build also prepares the
+HP 49g+ and 50g clients for the Port 1, library startup, window and UI tests.
+
+To prepare Stock assets after building or downloading the payloads, use
+the same matrix command with `--stock-assets`. The preparation step uses the
+[HP39 Aplet resources](../docs/sdk/getting-started.md#package-an-hp39-aplet)
+and ARMToolbox. It can download missing resources into `.cache/`. Install
+`innoextract` for first-time setup. To work on a single suite, add `--suite`.
+
+```sh
+poetry run poe e2e-matrix objects --build
+poetry run poe e2e-matrix objects --stock-assets --suite object-mutation
+```
+
+Keep `build/assets/` for generated transfer files. A Stock asset build
+replaces the selected suite's files.
 
 - [Target profiles](e2e/targets/) select model and family capabilities.
 - [Runtime suites](e2e/runtime-suites.json) describe the CI build and execution combinations.

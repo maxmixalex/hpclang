@@ -291,6 +291,10 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                 help="prepare Stock installation files for the compiled applications",
             )
             command.add_argument(
+                "--suite",
+                help="prepare Stock assets only for this suite (requires --stock-assets)",
+            )
+            command.add_argument(
                 "--github-output",
                 type=Path,
                 help="append job matrices to a GitHub Actions output file",
@@ -316,6 +320,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                 help="target calculator, e.g. hp39gs or hp50g (default: universal)",
             )
     args = parser.parse_args(argv)
+    if args.task == "e2e-matrix" and args.suite is not None and not args.stock_assets:
+        parser.error("--suite requires --stock-assets")
     if getattr(args, "jobs", 1) < 1:
         parser.error("--jobs must be positive")
     return args
@@ -366,7 +372,7 @@ def dispatch(args: argparse.Namespace) -> None:
         if args.build:
             matrix.compile(toolchain(), args.jobs)
         elif args.stock_assets:
-            matrix.stock_assets()
+            matrix.stock_assets(args.suite)
         if not args.stock_assets or args.github_output:
             matrix.write(args.github_output)
     elif task == "e2e":

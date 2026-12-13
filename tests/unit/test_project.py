@@ -180,6 +180,14 @@ class ProjectTests(unittest.TestCase):
                 self.assertEqual(command[-4:], ("--host-build", "host", "--arm-build", "arm"))
             self.assertIn("ctest", [c.args[0] for c in run.call_args_list])
 
+    def test_rejects_stock_filters_during_matrix_builds(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "2"):
+            PROJECT.parse_args(["e2e-matrix", "runtime", "--build", "--suite", "notebook"])
+        args = PROJECT.parse_args(
+            ["e2e-matrix", "objects", "--stock-assets", "--suite", "object-catalog"]
+        )
+        self.assertEqual(args.suite, "object-catalog")
+
     def test_rejects_nonpositive_jobs_before_execution(self) -> None:
         with (
             patch.object(PROJECT, "dispatch") as dispatch,

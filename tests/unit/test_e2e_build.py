@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from e2e import build
+from e2e import matrix as suite_matrix
 from e2e.matrix import load_matrix, object_matrix
 from e2e.target_matrix import targets
 
@@ -183,6 +184,79 @@ class MatrixTests(unittest.TestCase):
         ):
             with self.subTest(suites=invalid), self.assertRaises(ValueError):
                 object_matrix(invalid, build.E2E / "targets")
+
+    def test_runtime_builds_supplemental_example_and_startup_launchers(self) -> None:
+        runtime = load_matrix("runtime")
+        self.assertEqual(load_matrix("objects").clients, ())
+        expected = {
+            "port1-install",
+            "port1-native",
+            "port1-remove",
+            "library-startup",
+            "manager",
+            "counter",
+            "window-example",
+        }
+        names = [name for client in runtime.clients for name in client.launchers.values()]
+        self.assertCountEqual(names, expected)
+        self.assertFalse(set(names) & {payload.artifact for payload in runtime.builds})
+        for client in runtime.clients:
+            self.assertTrue((ROOT / client.project / "CMakeLists.txt").is_file())
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(suite_matrix, "ROOT", Path(temp)),
+            patch("e2e.matrix.subprocess.run") as run,
+            patch("e2e.matrix.shutil.copy") as copy,
+        ):
+            for client in runtime.clients:
+                client.compile(Path(temp) / "toolchain", 3)
+            self.assertEqual(run.call_count, 2 * 2 * len(runtime.clients))
+            self.assertCountEqual(
+                [
+                    c.args[1].relative_to(Path(temp)).as_posix() + "/" + c.args[0].name
+                    for c in copy.call_args_list
+                ],
+                [
+                    f"build/e2e/{name}/launchers/{model}.hp"
+                    for name in expected
+                    for model in ("hp49gplus", "hp50g")
+                ],
+            )
+
+    def test_stock_assets_use_hp39_for_each_object_suite_and_distinct_runtime_payloads(
+        self,
+    ) -> None:
+        objects = load_matrix("objects")
+        self.assertEqual(
+            objects.asset_inputs(),
+            {
+                name: f"{name}/hp39"
+                for name in ("object-mutation", "object-catalog", "object-composite")
+            },
+        )
+        self.assertEqual(
+            objects.asset_inputs("object-catalog"), {"object-catalog": "object-catalog/hp39"}
+        )
+        runtime = load_matrix("runtime")
+        self.assertEqual(
+            runtime.asset_inputs(),
+            {payload.artifact: payload.artifact for payload in runtime.builds if payload.stock},
+        )
+        self.assertEqual(len(runtime.asset_inputs("notebook")), 6)
+        with self.assertRaisesRegex(ValueError, "No Stock assets"):
+            objects.asset_inputs("../../unknown")
+
+    def test_missing_stock_build_is_reported_before_preparing_assets(self) -> None:
+        plan = load_matrix("objects")
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(suite_matrix, "ROOT", Path(temp)),
+            patch("e2e.matrix.subprocess.run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "Build or download"):
+                plan.stock_assets("object-catalog")
+            run.assert_not_called()
 
     def test_github_outputs_keep_the_previewed_coverage(self) -> None:
         for name, keys in (("runtime", {"direct", "stock"}), ("objects", {"suites", "matrix"})):

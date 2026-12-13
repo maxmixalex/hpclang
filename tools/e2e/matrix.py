@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -22,10 +24,58 @@ class Payload:
     stock: bool
 
 
+@dataclass(frozen=True)
+class Client:
+    """An ordinary SDK client used by the Stock tests on HP49g+ and HP50g."""
+
+    project: str
+    launchers: dict[str, str]
+
+    def compile(self, atfe: Path, jobs: int) -> None:
+        env = {**os.environ, "PATH": str(atfe / "bin") + os.pathsep + os.environ["PATH"]}
+        for model in ("hp49gplus", "hp50g"):
+            output = ROOT / "build/e2e-clients" / self.project / model
+            subprocess.run(
+                [
+                    "cmake",
+                    "-S",
+                    ROOT / self.project,
+                    "-B",
+                    output,
+                    "-DCMAKE_BUILD_TYPE=MinSizeRel",
+                    f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/toolchains/hpclang-armv4t.cmake'}",
+                    f"-Dhpclang_DIR={ROOT / 'cmake'}",
+                    f"-DHPCLANG_BUILD_MODEL={model}",
+                ],
+                env=env,
+                check=True,
+            )
+            subprocess.run(
+                ["cmake", "--build", output, "--parallel", str(jobs)], env=env, check=True
+            )
+            for target, artifact in self.launchers.items():
+                launchers = ROOT / "build/e2e" / artifact / "launchers"
+                launchers.mkdir(exist_ok=True, parents=True)
+                shutil.copy(output / (target + "-launchers") / (model + ".hp"), launchers)
+
+
+RUNTIME_CLIENTS = (
+    Client(
+        "examples/port1-install",
+        {f"port1_{name}": f"port1-{name}" for name in ("install", "native", "remove")},
+    ),
+    Client("tests/e2e/port-library/startup", {"library_startup": "library-startup"}),
+    Client("examples/declarative-ui", {"declarative_ui": "manager"}),
+    Client("examples/declarative-ui-cpp", {"declarative_ui_cpp": "counter"}),
+    Client("examples/hpgcc-window", {"hpgcc_window": "window-example"}),
+)
+
+
 @dataclass
 class Matrix:
     builds: list[Payload]
     outputs: dict[str, object]
+    clients: tuple[Client, ...] = ()
 
     def write(self, path: Path | None) -> None:
         if path is None:
@@ -46,19 +96,39 @@ class Matrix:
                 jobs,
             )
 
-    def stock_assets(self) -> None:
+        for client in self.clients:
+            client.compile(atfe, jobs)
+
+    def asset_inputs(self, suite: str | None = None) -> dict[str, str]:
+        """Group object assets by suite and runtime assets by build artifact."""
+        selected: dict[str, str] = {}
         for payload in self.builds:
-            if payload.stock:
-                subprocess.run(
-                    [
-                        "bash",
-                        E2E / "harness/prepare-stock-assets.sh",
-                        ROOT / "build/e2e" / payload.artifact,
-                        ROOT / "build/assets" / payload.artifact,
-                    ],
-                    cwd=ROOT,
-                    check=True,
-                )
+            if not payload.stock or (suite is not None and suite != payload.mode):
+                continue
+            # Only the HP39 launchers are put into Aplets. The HP48/49/50
+            # library files are identical for every payload in the same suite.
+            key = payload.mode if payload.mode in OBJECTS else payload.artifact
+            if key not in selected or payload.family == "hp39":
+                selected[key] = payload.artifact
+        if not selected:
+            raise ValueError(f"No Stock assets for suite {suite!r}")
+        return selected
+
+    def stock_assets(self, suite: str | None = None) -> None:
+        for destination, artifact in self.asset_inputs(suite).items():
+            source = ROOT / "build/e2e" / artifact
+            if not (source / "launchers").is_dir():
+                raise ValueError(f"Build or download {artifact} before preparing Stock assets")
+            subprocess.run(
+                [
+                    "bash",
+                    E2E / "harness/prepare-stock-assets.sh",
+                    source,
+                    ROOT / "build/assets" / destination,
+                ],
+                cwd=ROOT,
+                check=True,
+            )
 
 
 def object_matrix(suites: list[dict[str, Any]], profiles: Path) -> Matrix:
@@ -113,4 +183,5 @@ def load_matrix(group: str) -> Matrix:
     return Matrix(
         [Payload(**item) for item in planned["builds"]],
         {context: planned[context] for context in ("direct", "stock")},
+        RUNTIME_CLIENTS,
     )

@@ -172,13 +172,13 @@ jobs:
             bash tools/ci/install-packages.sh innoextract
           fi
       - name: Prepare Stock assets
-        run: bash tests/e2e/harness/prepare-stock-assets.sh "build/e2e/$OBJECT_SUITE/hp39" build/assets
+        run: python3 tools/project.py e2e-matrix objects --stock-assets --suite "$OBJECT_SUITE"
       - name: Upload object Stock assets
         uses: actions/upload-artifact@v7
         with:
           name: e2e-${{ matrix.suite }}-stock-assets
           retention-days: 1
-          path: build/assets/
+          path: build/assets/${{ matrix.suite }}/
           if-no-files-found: error
 
   e2e:

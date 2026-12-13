@@ -55,7 +55,7 @@ poetry run poe check
 | `sdk` | 默认安装源码 SDK 到 `build/installed`，可用 `--prefix 路径` 指定位置。 |
 | `package` | 两次构建并比对结果，验证外部应用后生成 `dist/hpclang-sdk.zip`。 |
 | `e2e runtime` | 为模拟器交叉编译运行库测试程序。 |
-| `e2e-matrix runtime`、`e2e-matrix objects` | 查看 CI 的构建和测试清单。加上 `--build` 可编译清单中的全部应用。 |
+| `e2e-matrix runtime`、`e2e-matrix objects` | 查看 CI 任务清单。用 `--build` 编译应用，用 `--stock-assets` 准备原厂系统的传输文件。 |
 | `fonts audit` | 比较生成的字形与原始字库，详见[字体指南](runtime/fonts/README.md)。 |
 
 小范围修改可以先跑相应的任务。

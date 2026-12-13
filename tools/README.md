@@ -20,6 +20,9 @@ The [E2E builder](e2e/build.py) compiles the application and launchers in a
 dedicated output directory. It restores an existing build if a later attempt
 fails. The [matrix generator](e2e/matrix.py) reads the runtime and object
 suite registries. Use `poetry run poe e2e-matrix runtime` to preview its jobs.
+The runtime build also prepares the SDK examples and startup program needed
+for the Stock tests. The [test guide](../tests/README.md#calculator-tests)
+explains how to prepare the transfer files.
 
 `lint.sh`, `format.sh`, `analyze.sh` and `build-e2e.sh` forward to the Python tasks. Activate
 the project environment before invoking them directly. The original
