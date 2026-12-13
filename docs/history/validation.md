@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # Earlier validation records
 
 This archive preserves the evidence for M7 and earlier integration work.

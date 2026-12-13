@@ -18,11 +18,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel \
 cmake --build build
 ```
 
-- On HP 39g+, 39gs or 40gs, [prepare the Aplet assets](https://maxmixalex.github.io/hpclang/sdk/getting-started/#play-a-calculator-tone)
+- On HP 39g+, 39gs or 40gs, [prepare the Aplet assets](https://maxmixalex.github.io/hpclang/sdk/aplet/)
   and add `-DHP39_APLET_ASSETS=/path/to/data` during configuration. Transfer
   the files from `build/tone-aplet/<model>/` except `footprint.json`, then
   open **Tone** in the Aplet library.
-- On HP 48gII, 49g+ or 50g, [set up ARMToolbox](https://maxmixalex.github.io/hpclang/sdk/getting-started/#transfer-and-launch-on-hp48gii-hp49g-or-hp50g)
+- On HP 48gII, 49g+ or 50g, [set up ARMToolbox](https://maxmixalex.github.io/hpclang/sdk/armtoolbox/)
   and transfer the matching `build/tone-launchers/<model>.hp`.
 
 ## Try another sound

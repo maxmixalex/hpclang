@@ -110,7 +110,7 @@ poetry run poe docs
 在能覆盖这次修改的层级添加回归测试。运行 `check`，再按[验收指南](docs/development/validation.md)
 补充模拟器、硬件或发布测试。修改 SDK 随包交付的头文件、工具、示例或指南后，请运行
 `poetry run poe package`。完整验证 HP39 系列打包时，还要传入
-`--aplet-tool 路径 --aplet-assets 目录`，详见 [Aplet 资源准备](docs/sdk/getting-started.md#package-an-hp39-aplet)。
+`--aplet-tool 路径 --aplet-assets 目录`，详见 [Aplet 资源准备](docs/sdk/aplet.md)。
 
 固件、私人 ROM 备份、临时状态和构建产物留在本地。请在拉取请求中注明测试版本和相关结果。
 范围或验收结论改变时，更新[路线图](docs/development/roadmap.md)。

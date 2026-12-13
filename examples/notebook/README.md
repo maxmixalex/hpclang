@@ -122,8 +122,7 @@ Use the corresponding model name for another calculator. `notebook.hpc`,
 
 For HP48gII, HP49g+ and HP50g, transfer the matching
 `notebook-launchers/<model>.hp` in binary mode. Follow the installed
-`docs/getting-started.md` section **Transfer and launch on HP48gII, HP49g+ or
-HP50g**: HP48gII uses ARMToolbox48 in Port 0; HP49g+/HP50g use ARMToolbox
+`docs/armtoolbox.md` guide. HP48gII uses ARMToolbox48 in Port 0. HP49g+/HP50g use ARMToolbox
 in Port 2. Recall the transferred Notebook object in RPN mode and launch
 it from **ARMTo → PrRUN**.
 
@@ -147,7 +146,7 @@ choose another Port 0 name and use it in both commands.
 
 The default Notebook build does not produce an HP39 Aplet. Prepare the
 external HPGCC39 resources as described in the installed
-getting-started guide, then wrap the existing launcher:
+`docs/aplet.md` guide, then wrap the existing launcher:
 
 ```sh
 python3 /path/to/sdk/share/hpclang/tools/package-aplet.py \

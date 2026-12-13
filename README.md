@@ -1,6 +1,6 @@
 # hpclang
 
-[简体中文](README.zh-CN.md) · [SDK guide](docs/sdk/getting-started.md) · [Examples](examples/README.md) · [Development](DEVELOPMENT.md)
+[简体中文](README.zh-CN.md) · [Get started](docs/sdk/getting-started.md) · [Documentation](https://maxmixalex.github.io/hpclang/) · [Examples](examples/README.md) · [Development](DEVELOPMENT.md)
 
 Write C and C++ applications for six ARM-based HP graphing calculators.
 hpclang uses LLVM and CMake to build a shared application image and a launcher
@@ -8,21 +8,21 @@ for each model. You can also target a single calculator to save memory.
 
 - Draw text and graphics, play tones, read keys and handle timers.
 - Build a [declarative UI in C](docs/sdk/declarative-ui.md) with focus, scrolling, controlled input and a custom canvas.
-- Use [C++ resource handles](docs/sdk/getting-started.md#own-calculator-objects-in-c) or [port an HPGCC application](docs/sdk/migration.md).
-- Store notes and calculator objects using the [services available on the running device](docs/sdk/getting-started.md#choose-services-at-runtime).
+- Use [C++ resource handles](docs/sdk/cpp.md#own-calculator-objects-in-c) or [port an HPGCC application](docs/sdk/migration.md).
+- Store notes and calculator objects using the [services available on the running device](docs/sdk/services.md).
 
 ## Build Hello
 
-Download **verified-sdk** from a [successful Core build on main](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess).
-Unpack the browser download to get `hpclang-sdk.zip`. The [installation guide](docs/sdk/getting-started.md#distribute-or-unpack-the-sdk)
+Sign in to GitHub and download **verified-sdk** from a [successful Core build on main](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess).
+Unpack the browser download to get `hpclang-sdk.zip`. The [installation guide](docs/sdk/installation.md)
 covers checksum verification and building the SDK from source.
 
-Use CMake 3.20 or newer, Make or Ninja, Python 3 (tested with 3.12) and Arm Toolchain for Embedded
-(ATfE, tested with 22.1.0). In an empty working directory containing the ZIP,
+Use CMake 3.20 or newer, Make or Ninja, Python 3 (tested with 3.12) and
+[Arm Toolchain for Embedded 22.1.0](https://github.com/arm/arm-toolchain/releases/tag/release-22.1.0-ATfE). In an empty working directory containing the ZIP,
 set `ATFE` to your extracted toolchain and run these commands in a POSIX shell.
 
 ```sh
-export ATFE=/path/to/atfe
+export ATFE="/path/to/atfe"
 export PATH="$ATFE/bin:$PATH"
 SDK="$PWD/sdk"
 cmake -E make_directory "$SDK"
@@ -43,8 +43,8 @@ two seconds, then return to the calculator OS.
 
 | Models | What to transfer |
 | --- | --- |
-| HP 39g+, 39gs, 40gs | [Prepare the Aplet assets](docs/sdk/getting-started.md#package-an-hp39-aplet) and reconfigure with `-DHP39_APLET_ASSETS=/path/to/data`. Rebuild and transfer the selected model's Aplet folder. Keep `footprint.json` on the computer. |
-| HP 48gII, 49g+, 50g | [Set up ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g) and send the matching `.hp` object from `build/hello/hello_c-launchers/` or `build/hello/hello_cpp-launchers/`. |
+| HP 39g+, 39gs, 40gs | [Prepare the Aplet assets](docs/sdk/aplet.md) and reconfigure with `-DHP39_APLET_ASSETS=/path/to/data`. Rebuild and transfer the selected model's Aplet folder. Keep `footprint.json` on the computer. |
+| HP 48gII, 49g+, 50g | [Set up ARMToolbox](docs/sdk/armtoolbox.md) and send the matching `.hp` object from `build/hello/hello_c-launchers/` or `build/hello/hello_cpp-launchers/`. |
 
 The `.hpc` file is the application image embedded by the launcher. Standard
 builds use the calculator's original OS. Obtain the model-specific Aplet
@@ -62,7 +62,7 @@ resources or ARMToolbox library separately.
 
 Notebook has experimental [standalone downloads](examples/notebook/README.md#install-on-the-calculator).
 On HP 49g+ and 50g with Stock 2.15, the default download assumes an empty Port 1.
-Check existing contents before transfer. [Automatic Port 2 recovery](docs/sdk/getting-started.md#experimental-automatic-space-recovery)
+Check existing contents before transfer. [Automatic Port 2 recovery](docs/sdk/ports.md#experimental-automatic-space-recovery)
 requires a matching, explicitly enrolled library. Physical Flash timing and endurance remain unverified.
 
 ## Project and license

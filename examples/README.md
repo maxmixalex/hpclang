@@ -20,7 +20,7 @@ cmake --build build/checklist
 ```
 
 To build for one device, add `-DHPCLANG_BUILD_MODEL=hp39gs` or another model ID
-when configuring. The HP 39/40 family also needs the [Aplet resources](https://maxmixalex.github.io/hpclang/sdk/getting-started/#package-an-hp39-aplet)
+when configuring. The HP 39/40 family also needs the [Aplet resources](https://maxmixalex.github.io/hpclang/sdk/aplet/)
 to create transfer folders.
 
 ## Find a starting point

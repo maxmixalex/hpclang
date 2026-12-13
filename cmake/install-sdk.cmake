@@ -46,11 +46,26 @@ install(FILES tests/e2e/independent-notebook/acquire.c
 install(FILES LICENSE DESTINATION "${sdk_root}")
 install(DIRECTORY examples DESTINATION "${sdk_root}" ${sdk_exclusions})
 install(FILES
-    docs/sdk/getting-started.md
     docs/sdk/api-conventions.md
+    docs/sdk/aplet.md
+    docs/sdk/armtoolbox.md
+    docs/sdk/build-options.md
+    docs/sdk/cpp.md
     docs/sdk/declarative-ui.md
+    docs/sdk/examples.md
+    docs/sdk/getting-started.md
+    docs/sdk/installation.md
     docs/sdk/memory.md
     docs/sdk/migration.md
+    docs/sdk/notebook.md
     docs/sdk/ports.md
+    docs/sdk/quick-start-zh.md
+    docs/sdk/services.md
+    docs/sdk/tone.md
+    docs/sdk/troubleshooting.md
     docs/development/licensing.md
     DESTINATION "${sdk_root}/docs")
+install(FILES
+    docs/sdk/screens/checklist-mark.png
+    docs/sdk/screens/checklist-reverse.png
+    DESTINATION "${sdk_root}/docs/screens")

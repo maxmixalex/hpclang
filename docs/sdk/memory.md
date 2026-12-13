@@ -99,7 +99,7 @@ For HP39 Aplets, the adjacent `footprint.json` accounts for all five generated
 transfer files. The full bundle includes the library even when it is already
 installed on your calculator. The wrapped launcher is embedded in the Aplet;
 adding both file sizes would count it twice. See
-[Aplet packaging](getting-started.md#package-an-hp39-aplet)
+[Aplet packaging](aplet.md)
 for the packaging command and output files.
 
 ## Choose and validate a working-set budget

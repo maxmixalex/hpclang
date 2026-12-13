@@ -1,63 +1,82 @@
 [project]
 site_name = "hpclang"
 site_url = "https://maxmixalex.github.io/hpclang/"
-repo_url = "https://github.com/maxmixalex/hpclang"
-repo_name = "maxmixalex/hpclang"
+site_description = "Build C and C++ apps for HP graphing calculators."
+
+extra_css = ["assets/guide.css"]
+extra_javascript = ["assets/bookmarks.js"]
 
 nav = [
   { "Home" = "index.md" },
-  { "Build applications" = [
-    { "Get started" = "sdk/getting-started.md" },
-    { "Declarative UI" = "sdk/declarative-ui.md" },
-    { "Results and ownership" = "sdk/api-conventions.md" },
+  { "Get started" = [
+    { "Build your first app" = "sdk/getting-started.md" },
+    { "HP 39g+, 39gs, 40gs" = "sdk/aplet.md" },
+    { "HP 48gII, 49g+, 50g" = "sdk/armtoolbox.md" },
+    { "Troubleshooting" = "sdk/troubleshooting.md" },
+    { "Get the SDK" = "sdk/installation.md" },
+    { "中文入门" = "sdk/quick-start-zh.md" },
+  ] },
+  { "Examples" = [
+    { "Checklist and more" = "sdk/examples.md" },
+    { "Play a tone" = "sdk/tone.md" },
+    { "Notebook" = "sdk/notebook.md" },
+    { "C++ objects and files" = "sdk/cpp.md" },
+  ] },
+  { "Guides" = [
+    { "Set up a project" = "sdk/build-options.md" },
+    { "Build a UI in C" = "sdk/declarative-ui.md" },
+    { "Check device features" = "sdk/services.md" },
+    { "Errors and ownership" = "sdk/api-conventions.md" },
     { "Memory budgets" = "sdk/memory.md" },
-    { "Native storage" = "sdk/ports.md" },
+    { "Storage and libraries" = "sdk/ports.md" },
     { "Migrate HPGCC code" = "sdk/migration.md" },
   ] },
   { "Reference" = [
-    { "Models and capabilities" = "development/platforms.md" },
-    { "Public API" = "development/api-reference.md" },
+    { "API reference" = "development/api-reference.md" },
+    { "Calculator models" = "development/platforms.md" },
     { "HPGCC compatibility" = "development/hpgcc-compat.md" },
-    { "HPGCC console and system services" = "development/hpgcc-services.md" },
+    { "Console and system services" = "development/hpgcc-services.md" },
     { "Saturn adapters" = "development/hpgcc-saturn-adapter.md" },
   ] },
-  { "Implementation" = [
-    "development/architecture.md",
-    "development/abi.md",
-    "development/sdk-design.md",
-    { "Launchers and memory" = "development/launchers.md" },
-    { "Port 2 recovery" = "development/recovery.md" },
-    { "Catalog relocation" = "development/relocation.md" },
-    "development/object-service.md",
-  ] },
-  { "Testing" = [
-    { "Checks and acceptance" = "development/validation.md" },
-    { "Running calculator tests" = "development/e2e.md" },
-    { "Launcher and relocation tests" = "development/relocation-tests.md" },
-    "development/stock-usb-transport.md",
-    "development/fixtures.md",
-    "development/sd-media-check.md",
-  ] },
-  { "Project" = [
+  { "Development" = [
     { "Roadmap" = "development/roadmap.md" },
-    { "Licensing and attribution" = "development/licensing.md" },
+    { "License and credits" = "development/licensing.md" },
+    { "Implementation" = [
+      "development/architecture.md",
+      "development/abi.md",
+      "development/sdk-design.md",
+      { "Launchers and memory" = "development/launchers.md" },
+      { "Port 2 recovery" = "development/recovery.md" },
+      { "Catalog relocation" = "development/relocation.md" },
+      "development/object-service.md",
+    ] },
+    { "Testing" = [
+      { "Checks and acceptance" = "development/validation.md" },
+      { "Running calculator tests" = "development/e2e.md" },
+      { "Launcher and relocation tests" = "development/relocation-tests.md" },
+      "development/stock-usb-transport.md",
+      "development/fixtures.md",
+      "development/sd-media-check.md",
+    ] },
+    { "History" = [
+      { "HPGCC lineage" = "development/history.md" },
+      { "Retired experiments" = "development/experiments.md" },
+      { "Milestone criteria" = "development/roadmap-history.md" },
+      { "Earlier validation" = "history/validation.md" },
+      { "HPGCC application tests" = "history/hpgcc-programs.md" },
+      { "HPGCC window adapters" = "history/hpgcc-windows.md" },
+      { "Native port experiments" = "history/native-ports.md" },
+      { "M8 development records" = "development/m8-validation-history.md" },
+    ] },
   ] },
-  { "History" = [
-    { "HPGCC lineage" = "development/history.md" },
-    { "Retired experiments" = "development/experiments.md" },
-    { "Milestone criteria" = "development/roadmap-history.md" },
-    { "Earlier validation" = "history/validation.md" },
-    { "HPGCC application tests" = "history/hpgcc-programs.md" },
-    { "HPGCC window adapters" = "history/hpgcc-windows.md" },
-    { "Native port experiments" = "history/native-ports.md" },
-    { "M8 development records" = "development/m8-validation-history.md" },
-  ] },
+  { "GitHub" = "https://github.com/maxmixalex/hpclang" },
 ]
 
 [project.theme]
 features = [
-  "navigation.sections",
-  "navigation.indexes",
+  "navigation.tabs",
   "navigation.path",
   "navigation.tracking",
+  "navigation.top",
+  "content.code.copy",
 ]

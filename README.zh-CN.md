@@ -1,27 +1,27 @@
 # hpclang
 
-[English](README.md) · [SDK 指南](docs/sdk/getting-started.md) · [示例目录](examples/README.md) · [参与开发](DEVELOPMENT.zh-CN.md)
+[English](README.md) · [中文入门](docs/sdk/quick-start-zh.md) · [文档站](https://maxmixalex.github.io/hpclang/) · [示例目录](examples/README.md) · [参与开发](DEVELOPMENT.zh-CN.md)
 
 用 C 或 C++ 为六款基于 ARM 的 HP 图形计算器写应用。hpclang 使用 LLVM 和 CMake，
 默认生成一份通用应用镜像和各机型的启动器。内存紧张时，可以只针对一款机型构建。
 
 - 显示文字和图形，播放提示音，读取按键，使用定时器。
 - 用[声明式 C 界面](docs/sdk/declarative-ui.md)组织控件，处理焦点、滚动、输入和自定义绘图。
-- 用 [C++ 封装](docs/sdk/getting-started.md#own-calculator-objects-in-c)管理资源，或[迁移已有的 HPGCC 程序](docs/sdk/migration.md)。
-- 根据[当前设备支持的服务](docs/sdk/getting-started.md#choose-services-at-runtime)保存笔记和计算器对象。
+- 用 [C++ 封装](docs/sdk/cpp.md#own-calculator-objects-in-c)管理资源，或[迁移已有的 HPGCC 程序](docs/sdk/migration.md)。
+- 根据[当前设备支持的服务](docs/sdk/services.md)保存笔记和计算器对象。
 
 ## 编译第一个应用
 
-在 [main 分支成功的 Core 构建](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess)中下载 **verified-sdk**。
+登录 GitHub，在 [main 分支成功的 Core 构建](https://github.com/maxmixalex/hpclang/actions/workflows/atfe-runtime.yml?query=branch%3Amain+is%3Asuccess)中下载 **verified-sdk**。
 解开浏览器下载的外层压缩包，取出 `hpclang-sdk.zip`。
-[安装指南](docs/sdk/getting-started.md#distribute-or-unpack-the-sdk)介绍了如何核对校验值和从源码安装 SDK。
+[安装指南](docs/sdk/installation.md)介绍了如何核对校验值和从源码安装 SDK。
 
-准备 CMake 3.20 或更新版本、Make 或 Ninja、Python 3（已验证 3.12）和 Arm Toolchain for Embedded
-（ATfE，已验证 22.1.0）。把 ZIP 放在一个空目录里，进入该目录，使用 Bash 等兼容 POSIX
+准备 CMake 3.20 或更新版本、Make 或 Ninja、Python 3（已验证 3.12）和
+[Arm Toolchain for Embedded 22.1.0](https://github.com/arm/arm-toolchain/releases/tag/release-22.1.0-ATfE)。把 ZIP 放在一个空目录里，进入该目录，使用 Bash 等兼容 POSIX
 的终端执行下面的命令。将第一行改成你解压工具链的位置。
 
 ```sh
-export ATFE=/path/to/atfe
+export ATFE="/path/to/atfe"
 export PATH="$ATFE/bin:$PATH"
 SDK="$PWD/sdk"
 cmake -E make_directory "$SDK"
@@ -41,8 +41,8 @@ cmake --build build/hello
 
 | 机型 | 需要传输的文件 |
 | --- | --- |
-| HP 39g+、39gs、40gs | [准备 Aplet 资源](docs/sdk/getting-started.md#package-an-hp39-aplet)，在 CMake 配置命令中加入 `-DHP39_APLET_ASSETS=/path/to/data`，重新构建。传输对应机型的 Aplet 文件夹，`footprint.json` 留在电脑上。 |
-| HP 48gII、49g+、50g | [配置 ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g)，从 `build/hello/hello_c-launchers/` 或 `build/hello/hello_cpp-launchers/` 选择对应机型的 `.hp` 文件。 |
+| HP 39g+、39gs、40gs | [准备 Aplet 资源](docs/sdk/aplet.md)，在 CMake 配置命令中加入 `-DHP39_APLET_ASSETS=/path/to/data`，重新构建。传输对应机型的 Aplet 文件夹，`footprint.json` 留在电脑上。 |
+| HP 48gII、49g+、50g | [配置 ARMToolbox](docs/sdk/armtoolbox.md)，从 `build/hello/hello_c-launchers/` 或 `build/hello/hello_cpp-launchers/` 选择对应机型的 `.hp` 文件。 |
 
 `.hpc` 是供启动器打包的应用镜像。常规应用运行在原厂系统上，所需的 Aplet 资源或 ARMToolbox 库需要另外准备。
 
@@ -58,7 +58,7 @@ cmake --build build/hello
 
 笔记本还提供实验性的[独立安装包](examples/notebook/README.md#install-on-the-calculator)。
 运行原厂 2.15 系统的 HP 49g+ 和 50g，默认安装包假定 Port 1 为空，传输前请先检查已有内容。
-[Port 2 自动恢复](docs/sdk/getting-started.md#experimental-automatic-space-recovery)需要主动启用并配套安装对应的库。
+[Port 2 自动恢复](docs/sdk/ports.md#experimental-automatic-space-recovery)需要主动启用并配套安装对应的库。
 实机闪存的写入时序和耐久性仍待验证。
 
 ## 项目与许可

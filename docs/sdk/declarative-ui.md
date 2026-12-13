@@ -5,11 +5,13 @@ changes the model, declare the view again. Stable keys keep focus on the same
 item when a list changes. A renderer measures and draws the view using the
 chosen fonts and theme.
 
-Start with `examples/checklist` in the installed SDK. Its README gives the
-build commands. Press **Enter** to check the first item, then **2** to
-reverse the list. The outline and checkmark move together. Press **ON** to
-return to the calculator. See the [SDK guide](getting-started.md#build-the-c-and-c-examples)
-for the toolchain and transfer steps.
+[Build the checklist](examples.md#build-a-checklist) to see how it works.
+Press **Enter** to check the first item, then **2** to reverse the list.
+The outline and checkmark move together. Press **ON** to exit.
+
+- [Lay out buttons](#layout-and-button-actions) or [edit text](#controlled-text-edits).
+- [Draw a canvas](#canvas-and-damaged-regions) or [scroll a list](#vertical-scrolling).
+- [Use C++](#c-declaration-guards) or [check memory use](#memory-and-update-costs).
 
 For a larger program, try the `examples/declarative-ui` device manager.
 Connect a simulated device, edit the filter, retry a failed scan and reverse

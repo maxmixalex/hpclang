@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # Native port implementation history
 
 The M7.3 review identified which records lived in RAM and Flash. The M8

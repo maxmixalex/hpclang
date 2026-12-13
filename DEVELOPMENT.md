@@ -122,7 +122,7 @@ Add a regression test in the layer that exercises the behavior. Run `check`,
 then use the [validation guide](docs/development/validation.md) to select
 additional hardware, emulator or release checks. A change to installed headers,
 tools, examples or guides warrants `poetry run poe package`. For complete HP39
-packaging pass `--aplet-tool PATH --aplet-assets DIR` with the [prepared resources](docs/sdk/getting-started.md#package-an-hp39-aplet).
+packaging pass `--aplet-tool PATH --aplet-assets DIR` with the [prepared resources](docs/sdk/aplet.md).
 
 Keep firmware, private calculator dumps, temporary states and build outputs
 out of commits. Record the tested revision and relevant results in the pull

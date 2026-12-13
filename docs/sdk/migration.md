@@ -9,6 +9,8 @@ Do not put historical include directories before the installed headers.
 The [API contracts and ownership guide](api-conventions.md) explains result
 conventions, versioned output structures and the owner/view distinction.
 
+[Try the examples](#try-a-small-hpgcc-program) or [check individual calls](#choose-the-boundary-for-each-old-call).
+
 ## Locate migration work
 
 Run the installed read-only checker against your application's source:
@@ -318,5 +320,52 @@ startup recovery in emulation, build a matching application and recovery
 library with `hpclang_target_flash_recovery`, install the library, restart
 Stock and call `hpclang_port2_enroll()`. An earlier configuration program
 or low RAM can block enrollment before it writes Flash. Follow the
-[installation and recovery instructions](getting-started.md#experimental-automatic-space-recovery)
+[installation and recovery instructions](ports.md#experimental-automatic-space-recovery)
 on a disposable image. Physical Flash recovery remains unverified.
+
+## Try a small HPGCC program
+
+The SDK includes three projects that use familiar HPGCC calls alongside
+hpclang. Build each one from its own directory using the instructions in
+its README.
+
+### Measure a delay
+
+`examples/hpgcc-timer` measures a short delay, draws its duration and exits.
+The clock and sound functions in `hpsys.h` use several units.
+`sys_playTone2(hz, ms)` takes milliseconds and `sys_playTone(hz, cs)` takes
+hundredths of a second. Both wait until playback ends, restore borrowed
+hardware state and report failure through `errno`. `sys_bcd2str` returns
+borrowed text overwritten by its next call. `sys_slowOn/Off` select economy
+mode and restore the original clock. Monotonic timing continues across
+both transitions. Repeated calls select a profile without nesting.
+
+### Animate a window
+
+`examples/hpgcc-window` uses `winevent.h` and `wintimer.h` to repaint a moving
+rectangle through HPG and exits after twenty 50 ms timer callbacks.
+Check `hpclang_win_error()` after the loop for failures from historical void
+calls. Callbacks borrow application data during synchronous dispatch.
+`winkeys.h` supplies typed-key and modifier events.
+`win.h` includes the persistent control adapters.
+
+### Edit text in a console
+
+`examples/hpgcc-console` combines C `printf`/`puts`, C++ `std::printf` and HPG
+graphics, edits a name in a 16-byte buffer, reads a count and a value, prints
+their product, then waits for a key before returning.
+Including `hpconio.h` enables
+lazy calculator-byte output without replacing standard C/C++ function names.
+The same header can appear in multiple translation units. Explicit
+`hpclang_stdio_bind` callbacks take priority over the historical default.
+The bounded editor takes an explicit capacity and supports backspace and ON
+cancellation. `hpstdio.h` provides `readint/readdouble` and the unsigned,
+hexadecimal and 64-bit integer variants. These use a 31-byte edited line and
+report conversion/input errors through `errno` and stream flags. They accept
+numeric prefixes. Use the clean text-input parsers for whole-line validation.
+Historical `gets/_gets` call aliases accept fixed `char` arrays in C and C++.
+Use `hpclang_hpgcc_gets(buffer, capacity)` for pointers or dynamic buffers.
+Legacy decimal formatting is explicitly selected per application translation
+unit with `HPCLANG_HPGCC_LEGACY_FORMAT=1` before the compatibility include.
+Omitted/zero preserves standard formatting. See [numbers and text](#preserve-numbers-and-text-deliberately)
+for the distinct legacy grammar, shared settings and bounded output entry points.

@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # M8 validation history
 
 These dated results record intermediate builds. For the accepted scope and final

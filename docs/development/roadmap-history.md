@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # Roadmap archive — frozen 2026-10-26
 
 Historical statuses are not current acceptance claims. Both sides of the roadmap

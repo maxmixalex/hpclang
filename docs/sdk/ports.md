@@ -1,9 +1,8 @@
 # Native storage and calculator libraries
 
 The available operations depend on the calculator, the launcher and the port.
-For ordinary files on an SD card, use the byte-stream API described in the
-[application guide](getting-started.md#choose-services-at-runtime). This guide
-covers native calculator backups, libraries and recovery.
+For ordinary files on an SD card, use the [byte-stream API](cpp.md#close-a-file) on
+HP 49g+ or 50g. This guide covers native calculator backups, libraries and recovery.
 
 | Device | Native storage in scope |
 | --- | --- |

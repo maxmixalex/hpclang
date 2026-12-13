@@ -57,7 +57,7 @@ HP 49g+ and 50g clients for the Port 1, library startup, window and UI tests.
 
 To prepare Stock assets after building or downloading the payloads, use
 the same matrix command with `--stock-assets`. The preparation step uses the
-[HP39 Aplet resources](../docs/sdk/getting-started.md#package-an-hp39-aplet)
+[HP39 Aplet resources](../docs/sdk/aplet.md)
 and ARMToolbox. It can download missing resources into `.cache/`. Install
 `innoextract` for first-time setup. To work on a single suite, add `--suite`.
 

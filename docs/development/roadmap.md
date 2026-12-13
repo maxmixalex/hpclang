@@ -96,12 +96,12 @@ M7 acceptance does not imply those capabilities are implemented.
 | Stage | Accepted scope | Regression coverage |
 | --- | --- | --- |
 | M8.0 Native ports | [Operations by model](api-reference.md#native-port-operations) | [Port 0/1/2 tests](validation.md#m8-native-port-acceptance), startup recovery and space reclamation |
-| M8.1 Installable SDK | [C and C++ builds](../sdk/getting-started.md#build-the-c-and-c-examples) | External clients, relocation and [reproducible packaging](validation.md#installed-sdk-release-reproducibility) |
+| M8.1 Installable SDK | [C and C++ builds](../sdk/getting-started.md#build-hello) | External clients, relocation and [reproducible packaging](validation.md#installed-sdk-release-reproducibility) |
 | M8.2 Declarative C UI | [Stable keys](../sdk/declarative-ui.md#a-checklist-with-stable-keys), layout, focus, controlled input and effects | Input, rollback, cleanup and [resource budgets](../sdk/declarative-ui.md#memory-and-update-costs) |
 | M8.3 Components and renderers | [Rendering](../sdk/declarative-ui.md#surfacefont-renderer), themes and revision-driven canvas | Six-model rendering, low-memory recovery and clean return |
 | M8.4 HPGCC source adapters | [Compatibility map](hpgcc-compat.md#current-m84-acceptance-map) | Original clients, explicit migrations, tone and clock ownership |
-| M8.5 C++ and migration | [Owned objects](../sdk/getting-started.md#own-calculator-objects-in-c) and [migration tools](../sdk/migration.md) | Lifetimes, errors, external clients and deterministic resources |
-| M8.6 Applications and release | [Notebook on six models](../sdk/getting-started.md#run-notebook-without-library-275) | [Download verification](validation.md#m8-final-acceptance), persistence, backups and SD export |
+| M8.5 C++ and migration | [Owned objects](../sdk/cpp.md#own-calculator-objects-in-c) and [migration tools](../sdk/migration.md) | Lifetimes, errors, external clients and deterministic resources |
+| M8.6 Applications and release | [Notebook on six models](../sdk/notebook.md) | [Download verification](validation.md#m8-final-acceptance), persistence, backups and SD export |
 
 The [M8 stage contracts](roadmap-history.md#m8-stages) retain the original
 declarative C design. The view is a function of the model. Nested C declarations

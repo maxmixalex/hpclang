@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # HPGCC window adapter development
 
 The compatibility library keeps the older event loop, callbacks and persistent

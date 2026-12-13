@@ -39,6 +39,11 @@ class SdkDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "missing a public guide"):
             CHECK.check_public_docs(self.package)
 
+    def test_missing_checklist_illustration_rejects(self) -> None:
+        (self.package / "docs/screens/checklist-mark.png").unlink()
+        with self.assertRaisesRegex(AssertionError, "Broken installed documentation link"):
+            CHECK.check_public_docs(self.package)
+
     def test_missing_example_or_catalog_rejects(self) -> None:
         examples = self.package / "examples"
         (examples / "hello/main.cpp").unlink()

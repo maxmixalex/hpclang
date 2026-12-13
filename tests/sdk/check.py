@@ -208,13 +208,24 @@ def check_public_docs(package: Path) -> None:
     """Check the inline local links used by the installed Markdown guides."""
     docs = package / "docs"
     required = {
-        "getting-started.md",
         "api-conventions.md",
-        "migration.md",
+        "aplet.md",
+        "armtoolbox.md",
+        "build-options.md",
+        "cpp.md",
         "declarative-ui.md",
-        "memory.md",
-        "ports.md",
+        "examples.md",
+        "getting-started.md",
+        "installation.md",
         "licensing.md",
+        "memory.md",
+        "migration.md",
+        "notebook.md",
+        "ports.md",
+        "quick-start-zh.md",
+        "services.md",
+        "tone.md",
+        "troubleshooting.md",
     }
     if not all((docs / name).is_file() for name in required):
         raise AssertionError("SDK is missing a public guide or licensing document")

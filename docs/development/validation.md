@@ -376,7 +376,9 @@ with the commit and workflow run from `BUILD_INFO.txt`.
 
 The real HP39gs run has passed the complete canonical runtime and returned cleanly to the stock OS. HP39g+ now has its own verified model-1 full-NOR fixture; emulator E2E against that fixture, not the earlier hardware package or sibling ROMs, is the authority for model-1 runtime validation.
 
-## HP39gs/40gs Stock emulator gate
+<a id="hp39gs40gs-stock-emulator-gate"></a>
+
+## Test Aplet launch and return on HP 39g+, 39gs and 40gs
 
 `Stock / hp39` boots the verified HP39g+ D1.55 full-NOR fixture or the official HP39gs/40gs 2.22 ROM, transfers `HP39DIR.CUR`, `HP39DIR.000`, `HPGCC000.000`, and `LIB275L.000` through the original USB path, launches the installed aplet through ARMToolbox39, and requires the canonical HPC1 PASS result. The gs/40gs UART serial-disk path remains an explicit override.
 
@@ -398,7 +400,9 @@ Stock uses the verified NOR fixture, switches the factory-default Algebraic mode
 
 HP48 Stock now reaches HPC1 PASS, control-flow restoration, temporary-stage teardown, and a genuinely stock-owned settled repaint. Runtime #122 is the first strict settled-return witness; Runtime #357 is the historical fully-green cross-family regression witness after M7.3a-e cleanup, and Gallery #130 independently retains the settled HP48 return around the live native-font path. The harness still retains `return-unsettled` as a failure label so future regressions cannot be silently reclassified.
 
-## HP49g+/50g stream-storage and Stock gate
+<a id="hp49g50g-stream-storage-and-stock-gate"></a>
+
+## Test SD storage on HP 49g+ and HP 50g
 
 M7.2 keeps standard byte-stream I/O in picolibc, but the production filesystem backend is now hpclang-owned FatFs rather than Stock KOS file calls. The first storage operation acquires a whole-process SD namespace lease; from then until shutdown, stdio, metadata, capacity, rename/mkdir/rmdir and directory traversal all use the same direct S3C2410 SDI + FatFs stack.
 

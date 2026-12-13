@@ -90,7 +90,7 @@ The experiments in this section trace the recovery design from a standalone
 test program to a registered startup library. Open items in the early
 experiments describe those builds. For the supported installation and
 reclamation sequence, see the [application recovery library](#application-recovery-library-on-hp49g-and-hp50g)
-and [Port 2 guide](../sdk/getting-started.md#experimental-automatic-space-recovery).
+and [Port 2 guide](../sdk/ports.md#experimental-automatic-space-recovery).
 
 `tools/package-recovery.py` is an internal HP49g+/HP50g Stock recovery packager. It
 wraps a trusted position-independent ARM-entry binary in a self-copying RPL CODE

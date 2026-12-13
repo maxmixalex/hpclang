@@ -1,11 +1,9 @@
 # API reference and HPGCC parity
 
-This is the progress-oriented API reference for hpclang. It deliberately answers two different questions:
+[Device](#execution-and-device-identity) · [Clock and sound](#time-and-system-services) · [Keyboard](#keyboard) · [Display](#display-and-surfaces) · [Text](#fonts-and-text) · [Storage](#storage-model)
 
-1. What can a native hpclang application call today?
-2. How much of the historical HPGCC application surface has an hpclang equivalent yet?
-
-The historical comparison is based on the complete HPGCC 1.0.3 beta, HPGCC 1.1 with 39g support, HPGCC 2.0 SP2, and HPGCC3 R004.revA distribution archives. Function counts below are de-duplicated public function names extracted from their installed/public headers. They are not a compatibility percentage.
+For your first program, [build Hello](../sdk/getting-started.md). For an existing project,
+[check the migration guide](../sdk/migration.md) or [look up an HPGCC call](hpgcc-compat.md).
 
 ## Status legend
 
@@ -113,7 +111,7 @@ Unknown layouts can return `ENOTSUP` and a full port can return `ENOSPC`
 even when the operation is available.
 
 Storing a library leaves registration and HOME attachment to the caller.
-See the [library guide](../sdk/getting-started.md#find-a-classic-stock-library)
+See the [library guide](../sdk/ports.md#find-a-classic-stock-library)
 for the installation sequence, saved caller requirements and removal.
 
 **Flash.** The runtime checks all six banks before appending. A changed
@@ -130,7 +128,7 @@ the original value. Ambiguous names or malformed banks can produce
 requested edit then fails. On permanent hardware failure during a Flash
 update, the runtime retains ownership and stays in RAM.
 
-[Automatic recovery](../sdk/getting-started.md#experimental-automatic-space-recovery)
+[Automatic recovery](../sdk/ports.md#experimental-automatic-space-recovery)
 requires a matching application, installed recovery library and enrollment.
 It can repair interrupted changes on startup and reclaim a deleted suffix
 when an append runs out of space. If the last live record in a bank is a
@@ -153,7 +151,7 @@ unverified.
 | `hpclang_datetime_to_seconds/from_seconds()` | 🧪 | Gregorian years 1–9999, seconds relative to civil 2000-01-01; no UTC/timezone assumption. |
 | `hpclang_datetime_weekday()` | 🧪 | Computed weekday, Sunday=0; does not trust the RTC weekday register. |
 | `hpclang_timer_start/poll/cancel()` | 🧪 | Caller-owned one-shot/periodic events; cooperative polling, missed-expiration counts, cancellation and overflow checks. |
-| `hpclang_sound_play()` | ✅ | Blocking square-wave tone with a frequency in Hz, duration in ms and optional cancellation. Restores the borrowed timer and output pin. [Six-model tone example](../sdk/getting-started.md#play-a-calculator-tone) |
+| `hpclang_sound_play()` | ✅ | Blocking square-wave tone with a frequency in Hz, duration in ms and optional cancellation. Restores the borrowed timer and output pin. [Six-model tone example](../sdk/tone.md) |
 | `hpclang_sound_start()`, `hpclang_sound_status()`, `hpclang_sound_stop()` | ✅ | Start an asynchronous tone from the foreground. The replacement flag allows a new request to interrupt the active tone. Status returns 1 while playing, 0 when idle or complete, and −1 on error. Status after completion, stop and runtime exit release resources. |
 | `hpclang_delay_us()` | ✅ | Explicit microsecond busy-wait; returns rather than deadlocking if the clock cannot be sampled. |
 | `hpclang::monotonic_time()` | ✅ | C++23 chrono wrapper returning `std::chrono::microseconds`. |
@@ -741,6 +739,8 @@ Formal `E2E / Font Gallery` run **35298949457 / #112** is fully green across Bui
 
 ## Historical public-surface size
 
+The historical comparison is based on the complete HPGCC 1.0.3 beta, HPGCC 1.1 with 39g support, HPGCC 2.0 SP2, and HPGCC3 R004.revA distribution archives. Function counts below are de-duplicated public function names extracted from their installed/public headers. The counts describe the original archives.
+
 | Historical surface | 1.0.3 | 1.1 39G | 2.0 SP2 | HPGCC3 | hpclang today |
 | --- | ---: | ---: | ---: | ---: | --- |
 | HPG `hpgraphics.h` | 55 | 59 | 59 | 59 | all 59 adapter entries implemented; broad target/application acceptance in progress |
@@ -858,7 +858,7 @@ Historical `hpsys.h` mixes time, clock control, interrupts, LCD state, address m
 | LCD hardware state | `sys_lcd*`, `setDisplayPlane` | ↪ Owned display sessions restore LCD configuration and manage physical grayscale. |
 | virtual/physical mapping | `sys_map_*` | ✕ canonical application API. |
 | physical allocation/cache | `sys_phys_malloc`, `sys_flush_cache` | ✕ raw application API; display sessions own and publish validated DMA buffers internally. |
-| tone/beep | `sys_playTone*`, `kos_beep` | ✅ `sys_playTone2` takes hertz and milliseconds, and `sys_playTone` takes hertz and hundredths of a second. Both restore the borrowed PWM hardware. HPGCC3 asynchronous beep, completion, preemption and exit restoration were accepted on main in [#25](https://github.com/maxmixalex/hpclang/pull/25). The [SDK tone example](../sdk/getting-started.md#play-a-calculator-tone) includes the HP39g+, HP39gs and HP40gs Aplet build instructions. |
+| tone/beep | `sys_playTone*`, `kos_beep` | ✅ `sys_playTone2` takes hertz and milliseconds, and `sys_playTone` takes hertz and hundredths of a second. Both restore the borrowed PWM hardware. HPGCC3 asynchronous beep, completion, preemption and exit restoration were accepted on main in [#25](https://github.com/maxmixalex/hpclang/pull/25). The [SDK tone example](../sdk/tone.md) includes the HP39g+, HP39gs and HP40gs Aplet build instructions. |
 | packed BCD | `sys_bcd2bin`, `sys_bcd2bin_nibbles`, `sys_bcd2str` | ✅ Adapters follow 1.1/2.0: low-two-digit convenience, bounded nibble count and borrowed static text. Nondecimal nibbles retain historical behavior. See the compatibility guide for the different 1.0 ABI and numeric bug. |
 
 ## Files, stdio and storage

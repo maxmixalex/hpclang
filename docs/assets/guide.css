@@ -1,0 +1,21 @@
+/* Keep the calculator's original LCD pixels sharp at double size. */
+.md-typeset img[src*="screens/checklist-"] {
+  width: 262px;
+  image-rendering: pixelated;
+  outline: 1px solid var(--md-default-fg-color--light);
+  margin: 0 0.75rem 0.5rem 0;
+}
+
+/* The home page links to the same screenshots in the example. */
+@media screen and (min-width: 60em) {
+  .md-typeset img[src="sdk/screens/checklist-mark.png"] {
+    float: right;
+    margin: 0 3rem 1rem 1rem;
+  }
+}
+
+@media screen and (max-width: 59.99em) {
+  .md-typeset p:has(img[src="sdk/screens/checklist-mark.png"]) {
+    display: none;
+  }
+}

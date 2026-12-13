@@ -2,7 +2,9 @@
 
 Automated E2E depends on external stock firmware, bootloader, or full-NOR material. These inputs are part of the validation evidence and must be distinguished from hpclang build products.
 
-## HP 39gs and HP 40gs
+<a id="hp-39gs-and-hp-40gs"></a>
+
+## Firmware archives for HP 39gs and HP 40gs
 
 HP 39gs and HP 40gs Direct and stock-launch tests use the official 2.22 firmware archives preserved by hpcalc.org:
 
@@ -11,7 +13,9 @@ HP 39gs and HP 40gs Direct and stock-launch tests use the official 2.22 firmware
 
 Pinned x50ng still supplies the generic bootloader mechanism used for these update images. These gates validate the original HP39gs/40gs stock OS and launcher behavior; they are not evidence that the emulator bootloader is a native dump from those models.
 
-## HP 39g+
+<a id="hp-39g"></a>
+
+## ROM image for HP 39g+
 
 The HP39g+ fixture is a complete 1 MiB NOR image acquired from real hardware in
 September 2026. The read-only one-launch acquisition path streamed the physical
@@ -51,7 +55,9 @@ physical ROM-font object/page layout as HP39gs/40gs. That mapping remains a
 separate evidence task, so the gs/40gs-only native EditLine/font offsets are not
 silently promoted to HP39g+.
 
-## HP 48gII
+<a id="hp-48gii"></a>
+
+## ROM image for HP 48gII
 
 The validated HP48gII target is the second-generation USB model.
 
@@ -111,7 +117,9 @@ stock HP48gII UI
  -> HPC1 PASS
 ```
 
-## HP 49g+ and HP 50g
+<a id="hp-49g-and-hp-50g"></a>
+
+## Bootloaders and firmware for HP 49g+ and HP 50g
 
 HP 49g+ and HP 50g use the shared official 2.15 OS fixture while retaining distinct native ARM bootloaders:
 

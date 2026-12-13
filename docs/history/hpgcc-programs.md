@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true
+---
+
 # Original HPGCC application tests
 
 These tests compare the source edits needed for historical programs with the
