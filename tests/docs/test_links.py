@@ -30,6 +30,16 @@ class LinkTests(unittest.TestCase):
         self.readme = self.root / "README.md"
         self.readme.write_text("# Example\n")
 
+    def test_external_navigation_is_not_a_local_page(self) -> None:
+        config = self.root / "zensical.toml"
+        config.write_text(
+            config.read_text().replace(
+                "nav = [", 'nav = [{"Source" = "https://github.com/example/project"}, '
+            )
+        )
+        self.assertEqual(check(self.root, self.files), [])
+        self.assertEqual(build_site(self.root), [])
+
     def test_resolves_guides_site_urls_and_unicode_headings_outside_code(self) -> None:
         self.readme.write_text(
             "# Example\n"
@@ -61,6 +71,23 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(len(problems), 3)
         self.assertTrue(any("missing.png" in line for line in problems))
         self.assertTrue(any("guide/#first-steps" in line for line in problems))
+
+    def test_site_requires_local_scripts_and_stylesheets(self) -> None:
+        site = self.root / "site"
+        (site / "guide").mkdir(parents=True)
+        (site / "guide/index.html").write_text("<h1>Guide</h1>")
+        (site / "index.html").write_text(
+            '<h1>Home</h1><link href="guide.css" rel="stylesheet">'
+            '<script src="/sdk/bookmarks.js"></script>'
+            '<script src="https://elsewhere.example/script.js"></script>'
+        )
+        errors = check_site(self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("guide.css" in error for error in errors))
+        self.assertTrue(any("bookmarks.js" in error for error in errors))
+        (site / "guide.css").touch()
+        (site / "bookmarks.js").touch()
+        self.assertEqual(check_site(self.root), [])
 
     def test_build_isolates_downloads_and_only_replaces_a_verified_site(self) -> None:
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)

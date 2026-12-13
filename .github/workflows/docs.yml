@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - "**/*.md"
+      - "docs/assets/**"
+      - "docs/sdk/screens/**"
       - "pyproject.toml"
       - "poetry.lock"
       - "tools/project.py"
@@ -18,6 +20,8 @@ on:
     branches: [main]
     paths:
       - "**/*.md"
+      - "docs/assets/**"
+      - "docs/sdk/screens/**"
       - "pyproject.toml"
       - "poetry.lock"
       - "tools/project.py"

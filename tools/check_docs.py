@@ -43,13 +43,16 @@ class Page(HTMLParser):
                 continue
             if key == "id" or (tag == "a" and key == "name"):
                 self.anchors.add(value)
-            if (tag, key) in (("a", "href"), ("img", "src")):
+            if (tag, key) in (("a", "href"), ("img", "src"), ("script", "src")) or (
+                tag == "link" and key == "href" and dict(attrs).get("rel") == "stylesheet"
+            ):
                 self.links.append(value)
 
 
 def nav_files(node: object) -> Iterator[str]:
     if isinstance(node, str):
-        yield node
+        if urlsplit(node).scheme not in {"http", "https"}:
+            yield node
     elif isinstance(node, list):
         for item in node:
             yield from nav_files(item)
