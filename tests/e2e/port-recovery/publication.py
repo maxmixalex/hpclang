@@ -1,8 +1,15 @@
 """Native partial-programming retry and closed-transaction restart checks."""
 
+from __future__ import annotations
+
+import argparse
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, TARGET, fixture_identity, verify_probe
 from prepare import prepare
@@ -10,7 +17,7 @@ from reservation import packager, reader
 from verify import home_string, require, require_stock_pc, symbol_offsets
 
 
-def reservation_value(flash, slot):
+def reservation_value(flash: bytes | bytearray, slot: int) -> bytes:
     capsule = bytes.fromhex("362030") + b"HPCSECT1"
     capsule += struct.pack("<3I", JOURNAL_SLOT, TARGET, 4096)
     capsule += flash[TARGET : TARGET + 4096]
@@ -23,7 +30,15 @@ def reservation_value(flash, slot):
     return bytes(value)
 
 
-def verify_publication(before, after, build, nm, expected, slot, repeated):
+def verify_publication(
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
+    expected: bytes | bytearray,
+    slot: int,
+    repeated: bool,
+) -> int:
     base = verify_probe(
         before,
         after,
@@ -57,10 +72,18 @@ def verify_publication(before, after, build, nm, expected, slot, repeated):
         results[9] == 0 if repeated else results[9] > 0,
         "Unexpected publication or closed-repeat program count",
     )
-    return results[9]
+    return int(results[9])
 
 
-def run_reservation_collisions(args, baseline, root, slot, *, transfer, verify_busy_reads):
+def run_reservation_collisions(
+    args: argparse.Namespace,
+    baseline: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     pack = packager()
     expected = reservation_value((baseline / "flash").read_bytes(), slot)
     for label, value in (("different", b"user-owned reservation name"), ("identical", expected)):
@@ -121,7 +144,16 @@ def run_reservation_collisions(args, baseline, root, slot, *, transfer, verify_b
         print(f"Reservation creation rejected {label} existing content without writes", flush=True)
 
 
-def run_publication(args, baseline, slot, *, transfer, emulator, completed, verify_busy_reads):
+def run_publication(
+    args: argparse.Namespace,
+    baseline: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from activation import run_activation_rejection
     from cancellation import run_cancellation
     from reservation_failure import run_failure

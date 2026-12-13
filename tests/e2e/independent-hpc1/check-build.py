@@ -1,5 +1,7 @@
 """Compare bounded HPC1 release artifacts from two isolated source copies."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -9,9 +11,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 
-def check(toolchain, model="hp50g"):
+def check(toolchain: Path, model: str = "hp50g") -> dict[str, Any]:
     source = Path(__file__).resolve().parents[3]
     fixture = runpy.run_path(str(Path(__file__).with_name("build.py")))
     inputs = {
@@ -64,7 +67,7 @@ def check(toolchain, model="hp50g"):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--model", choices=("hp48gii", "hp49gplus", "hp50g"), default="hp50g")

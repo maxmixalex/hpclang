@@ -1,17 +1,20 @@
 """Verify the bounded independent HPC1 fixture against the selected model's Stock snapshot."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import runpy
 import struct
 from pathlib import Path
+from typing import Any
 
 module = runpy.run_path(str(Path(__file__).resolve().parent.parent / "independent-entry/verify.py"))
 require = module["require"]
 
 
-def verify(artifact, state, baseline):
+def verify(artifact: Path, state: Path, baseline: Path) -> dict[str, Any]:
     manifest = json.loads((artifact / "build.json").read_text())
     model = manifest.get("model", "hp50g")
     require(model in ("hp48gii", "hp49gplus", "hp50g"), "unsupported fixture model")
@@ -151,7 +154,7 @@ def verify(artifact, state, baseline):
         if not any((lo <= i < hi for lo, hi in mutable)):
             require(a == b, hex(i))
 
-    def nibbles(data):
+    def nibbles(data: bytes) -> str:
         return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
     packed = nibbles(ram)
@@ -245,7 +248,7 @@ def verify(artifact, state, baseline):
     return report
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("artifact", "state", "baseline", "report"):
         parser.add_argument("--" + name, type=Path, required=True)

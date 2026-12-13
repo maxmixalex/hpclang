@@ -1,8 +1,15 @@
 """Creation-claim native fixtures; production restart ownership remains separate."""
 
+from __future__ import annotations
+
+import argparse
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
 
 from prepare import free_tail
 from publication import reservation_value
@@ -10,7 +17,7 @@ from reservation import reader
 from verify import home_string, require, require_stock_pc, symbol_offsets
 
 
-def creation_record(binding, name, slot, phase):
+def creation_record(binding: bytes | bytearray, name: bytes, slot: int, phase: int) -> bytearray:
     """Independent fixed-format oracle; phase is excluded from the immutable CRC."""
     if len(binding) != 80 or not 1 <= len(name) <= 127 or any(not 33 <= c <= 126 for c in name):
         raise ValueError("Invalid creation-claim fixture binding or name")
@@ -26,7 +33,15 @@ def creation_record(binding, name, slot, phase):
     return data
 
 
-def run_creation_publication(args, before, root, slot, *, transfer, verify_busy_reads):
+def run_creation_publication(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from installation import AUTHORITY_SLOT, JOURNAL_SLOT, TARGET, verify_probe
     from prepare import prepare
 
@@ -115,7 +130,16 @@ def run_creation_publication(args, before, root, slot, *, transfer, verify_busy_
     print("Native creation, staging and read-only admission verified", flush=True)
 
 
-def run_creation_visibility(args, before, root, slot, *, emulator, completed, verify_busy_reads):
+def run_creation_visibility(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     flash = bytearray((before / "flash").read_bytes())
     binding = reservation_value(flash, slot)[:80]
     first = free_tail(flash, 0x1E0000)
@@ -149,8 +173,16 @@ def run_creation_visibility(args, before, root, slot, *, emulator, completed, ve
 
 
 def run_creation_abort(
-    args, before, root, slot, *, transfer, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from installation import AUTHORITY_SLOT, JOURNAL_SLOT, verify_probe
     from reservation import require_absent
     from staging import staged_flash
@@ -194,7 +226,7 @@ def run_creation_abort(
         "Creation closure Flash operation accounting differs",
     )
 
-    def verify_closed(state):
+    def verify_closed(state: Path) -> None:
         require_stock_pc(state)
         require((state / "flash").read_bytes() == expected, "Closed records changed")
         read, original = reader(state), reader(before)

@@ -1,8 +1,16 @@
 """Native retirement and claim closure against a real installed transaction."""
 
+from __future__ import annotations
+
+import argparse
 import re
 import shutil
 import struct
+import subprocess
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any
 
 from installation import verify_probe
 from reservation import bound_header, packager, reader, require_absent
@@ -10,21 +18,21 @@ from verify import home_string, nibbles, require, require_stock_pc, symbol_offse
 
 
 def run_retirement(
-    args,
-    before,
-    active,
-    recovered,
-    root,
-    library,
-    layout,
-    record,
-    slot,
+    args: argparse.Namespace,
+    before: Path,
+    active: Path,
+    recovered: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    record: bytes,
+    slot: int,
     *,
-    transfer,
-    verify_busy_reads,
-    close=False,
-    prepared_states=None,
-):
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    close: bool = False,
+    prepared_states: dict[str, Path] | None = None,
+) -> dict[str, Path]:
     """Bind the probe from the independently reconstructed installer output.
 
     Never populate expected ownership from an arbitrary surviving claim.
@@ -33,7 +41,7 @@ def run_retirement(
     image = "installation-retirement-close" if close else "installation-retirement"
     data = nibbles(record[4:])
 
-    def word(at):
+    def word(at: int) -> int:
         return int(data[at : at + 8][::-1], 16)
 
     journal = word(layout["recovery_binding_nibble"] - 8 + 16)
@@ -160,7 +168,17 @@ def run_retirement(
     return ready_states
 
 
-def run_closed_restart(args, clean, closed, root, name, *, emulator, completed, verify_busy_reads):
+def run_closed_restart(
+    args: argparse.Namespace,
+    clean: Path,
+    closed: Path,
+    root: Path,
+    name: bytes,
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     """Retain the closed claim and original root across two real Stock resets."""
     previous = closed
     for repeat in range(2):
@@ -185,7 +203,17 @@ def run_closed_restart(args, clean, closed, root, name, *, emulator, completed, 
     print("Closed native claim survives repeated reset without Flash writes", flush=True)
 
 
-def run_closure_cuts(args, before, root, name, *, transfer, emulator, completed, verify_busy_reads):
+def run_closure_cuts(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    name: bytes,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, int]:
     """Interrupt the real claim phase write, reset, and retry its trusted closure."""
     image = "installation-retirement-close"
     package = root / "retirement-package"

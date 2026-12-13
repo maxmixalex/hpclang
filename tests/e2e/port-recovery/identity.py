@@ -1,8 +1,16 @@
 """Execute sealed admission from its installed library, including low memory."""
 
+from __future__ import annotations
+
+import argparse
 import json
 import shutil
+import subprocess
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 from installation import (
     AUTHORITY_SLOT,
@@ -12,15 +20,22 @@ from installation import (
     verify_probe,
 )
 from prepare import changed_library_title, prepare
-from reservation import home_string, packager, reader, verify_zero_real_array
-from verify import installed_recovery, nibbles, require, symbol_offsets
+from reservation import packager, reader
+from verify import (
+    home_string,
+    installed_recovery,
+    nibbles,
+    require,
+    symbol_offsets,
+    verify_zero_real_array,
+)
 
 IMAGE = "installation-identity"
 USER_ELEMENTS = 24000
 RESERVE_BYTES = 32768
 
 
-def package_identity(build, output, nm):
+def package_identity(build: Path, output: Path, nm: str | Path) -> bytes:
     """Use owned ELF coordinates, without searching for an identity signature."""
     output.mkdir()
     pack = packager()
@@ -59,11 +74,19 @@ def package_identity(build, output, nm):
     (output / "invoke.hp").write_bytes(
         b"HPHP49-C" + bytes(int(invoke[i : i + 2][::-1], 16) for i in range(0, len(invoke), 2))
     )
-    return library
+    return cast(bytes, library)
 
 
-def run_identity(args, clean, *, transfer, emulator, completed, verify_busy_reads):
-    root = args.output / "identity"
+def run_identity(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
+    root: Path = args.output / "identity"
     root.mkdir()
     build = root / "package"
     library = package_identity(args.build, build, args.nm)
@@ -95,7 +118,7 @@ def run_identity(args, clean, *, transfer, emulator, completed, verify_busy_read
         read=reader(before),
     )
 
-    def probe(source, label, result, *, pressure=False):
+    def probe(source: Path, label: str, result: int, *, pressure: bool = False) -> None:
         phase = root / label
         transfer(
             args,
@@ -126,7 +149,7 @@ def run_identity(args, clean, *, transfer, emulator, completed, verify_busy_read
             )
         print(f"Sealed library admission verified: {label}", flush=True)
 
-    def transaction(source, label):
+    def transaction(source: Path, label: str) -> Path:
         seed = root / (label + "-input")
         prepare(source, seed, JOURNAL_SLOT, TARGET, bound=True)
         flash = bytearray((seed / "flash").read_bytes())

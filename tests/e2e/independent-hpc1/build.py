@@ -1,11 +1,14 @@
 """Build the model-specific HPC1 experiment without library 275 or ROM inputs."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import runpy
 import struct
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 # Repo and installed builders both live three directories below the SDK root.
@@ -29,11 +32,19 @@ INPUTS = (
 OUTPUTS = ("app.hpc", "app.elf", "probe.bin", "probe.elf", "metadata.json", "program.HP")
 
 
-def digest(path):
+def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(source, tool, output, model="hp50g", notebook=None, port0=False, preserve_stack=False):
+def build(
+    source: Path,
+    tool: Path,
+    output: Path,
+    model: str = "hp50g",
+    notebook: Path | None = None,
+    port0: bool = False,
+    preserve_stack: bool = False,
+) -> None:
     if preserve_stack and not notebook:
         raise ValueError("stack-preserving return requires the HP48gII Notebook")
     model_id = {"hp48gii": 4, "hp49gplus": 5, "hp50g": 6}[model]
@@ -54,13 +65,13 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
         "-I" + str(source / "include"),
     ]
 
-    def run(args):
+    def run(args: Sequence[str | Path]) -> None:
         subprocess.run(args, cwd=output, check=True)
 
-    def compile_file(path, name, thumb=False):
+    def compile_file(path: Path, name: str, thumb: bool = False) -> None:
         run([*common, "-mthumb" if thumb else "-marm", "-c", str(path), "-o", name])
 
-    def symbols(name):
+    def symbols(name: str) -> dict[str, int]:
         result = {}
         for line in subprocess.check_output(
             [str(tool / "llvm-nm"), str(output / name)], text=True
@@ -205,9 +216,9 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
         # The header stays beyond the writable arena. Its backwards distance to the
         # code is in Saturn nibbles, so a moved HOME object can execute again.
         pos = 2 * layout["arena"] + 64
-        payload = "".join(f"{b & 15:x}{b >> 4:x}" for b in application[16:])
+        encoded = "".join(f"{b & 15:x}{b >> 4:x}" for b in application[16:])
         trailer = application[:16] + struct.pack("<I", reserve - pos)
-        destination = destination[:pos] + payload + destination[pos + len(payload) :]
+        destination = destination[:pos] + encoded + destination[pos + len(encoded) :]
         destination += "".join(f"{b & 15:x}{b >> 4:x}" for b in trailer)
         reserve = len(destination)
     body = code + packed + destination
@@ -235,7 +246,7 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
     (output / "metadata.json").write_text(json.dumps(metadata) + "\n")
     if any(digest(source / name) != expected for name, expected in inputs.items()):
         raise ValueError("build inputs changed")
-    manifest = {
+    manifest: dict[str, object] = {
         "scope": f"{model} bounded embedded HPC1 experiment; no native-service context",
         "model": model,
         "inputs": inputs,
@@ -259,7 +270,7 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
     print(f"Built {len(blob)}-byte payload in {output}")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

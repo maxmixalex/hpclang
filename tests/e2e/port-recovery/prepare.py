@@ -5,10 +5,13 @@ The source state is preserved. Boot the output with hardware reset before use;
 its saved RAM still describes the original, intact Flash catalog.
 """
 
+from __future__ import annotations
+
 import argparse
 import shutil
 import struct
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 
 
@@ -31,10 +34,10 @@ def changed_library_title(library: bytes) -> bytes:
         raise ValueError("Expected an HP49 library transfer envelope")
     data = [nibble for byte in library[8:] for nibble in (byte & 15, byte >> 4)]
 
-    def word(at, count=5):
+    def word(at: int, count: int = 5) -> int:
         return sum(data[at + i] << (4 * i) for i in range(count))
 
-    def checksum():
+    def checksum() -> int:
         crc = 0
         for nibble in data[5 : span - 4]:
             for bit in range(4):
@@ -57,7 +60,7 @@ def changed_library_title(library: bytes) -> bytes:
     return b"HPHP49-C" + bytes(data[i] | data[i + 1] << 4 for i in range(0, len(data), 2))
 
 
-def configuration_body_sector(flash: bytes, read) -> int:
+def configuration_body_sector(flash: bytes, read: Callable[..., int]) -> int:
     """Locate the Stock 2.15 library 229 callback sector in this fixture.
 
     Unlike the bank-header fault, this leaves the native library allocation and
@@ -76,7 +79,7 @@ def configuration_body_sector(flash: bytes, read) -> int:
     if read(entry + 8) != read(0x26BBB + 8 * 7):
         raise ValueError("Library 229 is not mapped to the first user Flash bank")
 
-    def word(address, size=5):
+    def word(address: int, size: int = 5) -> int:
         if not 0x40000 <= address <= 0x80000 - size:
             raise ValueError("Library field leaves its mapped bank")
         return sum(
@@ -99,7 +102,7 @@ def configuration_body_sector(flash: bytes, read) -> int:
     return sector
 
 
-def free_tail(flash: bytes, bank: int) -> int:
+def free_tail(flash: bytes | bytearray, bank: int) -> int:
     """Find a fixture allocation boundary without interpreting payload as a header."""
     if len(flash) != 0x200000 or not 0x140000 <= bank < 0x200000 or bank % 0x20000:
         raise ValueError("Invalid fixture bank")
@@ -135,7 +138,7 @@ def reserve_bank_tail(source: Path, destination: Path, bank: int) -> None:
     (destination / "flash").write_bytes(flash)
 
 
-def armed_authority(slot, target, record):
+def armed_authority(slot: int, target: int, record: bytes | bytearray) -> bytearray:
     authority_slot = slot + len(record)
     authority = bytearray.fromhex("7e3e0040") + b"HPCAUTH1"
     authority += struct.pack(
@@ -146,7 +149,13 @@ def armed_authority(slot, target, record):
 
 
 def prepare(
-    source: Path, destination: Path, slot: int, target: int, *, bound=False, bank_status=None
+    source: Path,
+    destination: Path,
+    slot: int,
+    target: int,
+    *,
+    bound: bool = False,
+    bank_status: int | None = None,
 ) -> None:
     flash = bytearray((source / "flash").read_bytes())
     if len(flash) != 0x200000:
@@ -191,7 +200,7 @@ def prepare(
     (destination / "flash").write_bytes(flash)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)

@@ -1,12 +1,25 @@
 """Use the public Notebook editor and the calculator's own backup reader."""
 
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable
+from pathlib import Path
+
 from reservation import reader
 from verify import home_string, require, require_stock_pc
 
 SIGNATURE = b"hpclang-notebook/1\n"
 
 
-def install_editor(args, root, baseline, *, resident, transfer):
+def install_editor(
+    args: argparse.Namespace,
+    root: Path,
+    baseline: Path,
+    *,
+    resident: bool,
+    transfer: Callable[..., None],
+) -> Path:
     build = args.build / "notebook"
     name = "notebook_port1" if resident else "notebook"
     require(
@@ -38,7 +51,15 @@ def install_editor(args, root, baseline, *, resident, transfer):
     return state
 
 
-def save_in_editor(args, phase, source, *, resident, replace, transfer):
+def save_in_editor(
+    args: argparse.Namespace,
+    phase: Path,
+    source: Path,
+    *,
+    resident: bool,
+    replace: bool,
+    transfer: Callable[..., None],
+) -> Path:
     # The resident launcher can restore Port 1 and cannot overwrite itself.
     # Its disabled backup button is skipped by keyboard navigation.
     steps = 8 if resident else 9
@@ -76,7 +97,9 @@ def save_in_editor(args, phase, source, *, resident, replace, transfer):
     return state
 
 
-def read_after_restart(args, phase, source, *, transfer):
+def read_after_restart(
+    args: argparse.Namespace, phase: Path, source: Path, *, transfer: Callable[..., None]
+) -> None:
     transfer(
         args,
         phase,

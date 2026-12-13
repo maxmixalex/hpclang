@@ -1,7 +1,12 @@
 """Cancel fixture-owned unpublished records without an original desired image."""
 
+from __future__ import annotations
+
+import argparse
 import shutil
 import struct
+from collections.abc import Callable
+from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, verify_probe
 from publication import reservation_value
@@ -9,7 +14,15 @@ from reservation import reader
 from verify import home_string, require, symbol_offsets
 
 
-def run_cancellation(args, baseline, records, slot, *, transfer, verify_busy_reads):
+def run_cancellation(
+    args: argparse.Namespace,
+    baseline: Path,
+    records: bytes | bytearray,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     root = args.output / "installation" / "cancellation"
     root.mkdir()
     symbols = symbol_offsets(args.build / "installation-cancellation.elf", args.nm)

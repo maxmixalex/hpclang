@@ -1,5 +1,7 @@
 """Build independent copies of the entry fixture and compare release artifacts."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -8,13 +10,20 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 
-def check(toolchain, model="hp50g", hp39_assets=None):
+def check(toolchain: Path, model: str = "hp50g", hp39_assets: Path | None = None) -> dict[str, Any]:
     source = Path(__file__).resolve().parent
     inputs = {name: source / name for name in ("build.py", "entry.S", "probe.c", "link.ld")}
     inputs["bootstrap-sync.S"] = source.parents[2] / "runtime/bootstrap/sync.S"
-    outputs = ("program.HP", "probe.bin", "probe.elf", "metadata.json", "build.json")
+    outputs: tuple[str, ...] = (
+        "program.HP",
+        "probe.bin",
+        "probe.elf",
+        "metadata.json",
+        "build.json",
+    )
     bundle_files = {"HPGCC000.000", "HP39DIR.000", "HP39DIR.CUR", "HPCRESET.000"}
     if hp39_assets is not None:
         outputs += tuple("aplet/" + name for name in sorted(bundle_files))
@@ -83,7 +92,7 @@ def check(toolchain, model="hp50g", hp39_assets=None):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path, required=True)
     parser.add_argument("--model", choices=("hp48gii", "hp49gplus", "hp50g"), default="hp50g")

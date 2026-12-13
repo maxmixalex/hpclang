@@ -1,5 +1,7 @@
 """Compare HP39/40 Notebook relaunch from two installed Stock Aplet library states."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -14,7 +16,7 @@ lcd = runpy.run_path(str(HERE.parent / "notebook/verify.py"))
 SAMPLES = range(5, 305, 5)
 
 
-def sequence():
+def sequence() -> str:
     events = [
         "2500 capture library",
         "5000 tap enter",
@@ -47,7 +49,13 @@ def sequence():
     return "\n".join(events) + "\n"
 
 
-def measure(dist, source, work, model, glyphs):
+def measure(
+    dist: Path,
+    source: Path,
+    work: Path,
+    model: str,
+    glyphs: dict[int, tuple[int, int, int, int, int, int, list[int]]],
+) -> list[int]:
     work.mkdir()
     state = work / "state"
     shutil.copytree(source, state)
@@ -74,7 +82,7 @@ def measure(dist, source, work, model, glyphs):
         )
     run_stock(dist, state, work, [], env, 150)
 
-    def editor(tag, text):
+    def editor(tag: str, text: str) -> bool:
         path = work / f"screen-{tag}.pgm"
         magic, size, maximum, pixels = path.read_bytes().split(b"\n", 3)
         assert (magic, size, maximum) == (b"P5", b"131 64", b"255") and len(pixels) == 131 * 64
@@ -85,8 +93,9 @@ def measure(dist, source, work, model, glyphs):
             return False
         return True
 
-    def timestamp(tag):
-        return json.loads((work / f"res-{tag}.json").read_text())["time_us"]
+    def timestamp(tag: str) -> int:
+        elapsed_us: int = json.loads((work / f"res-{tag}.json").read_text())["time_us"]
+        return elapsed_us
 
     assert not editor("pre", "20") and editor("action", "20")
     assert editor("typed", "2020") and editor("reopened", "2020")
@@ -103,7 +112,7 @@ def measure(dist, source, work, model, glyphs):
     raise ValueError("focused Notebook editor did not appear during the sampled interval")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--model", choices=("hp39gplus", "hp39gs", "hp40gs"), required=True)

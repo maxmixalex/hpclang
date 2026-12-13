@@ -1,11 +1,24 @@
 """Independent oracle for the Stock 2.15 startup inventory witness."""
 
+from __future__ import annotations
+
+import argparse
 import struct
+from collections.abc import Callable
+from pathlib import Path
 
 from verify import native_words, require, require_stock_pc, symbol_offsets
 
 
-def verify_startup(before, after, build, nm, base, *, image="installation"):
+def verify_startup(
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
+    base: int,
+    *,
+    image: str = "installation",
+) -> dict[str, int]:
     flash = (before / "flash").read_bytes()
     original_ram = (before / "sram").read_bytes()
     read = native_words(original_ram, flash)
@@ -36,13 +49,22 @@ def verify_startup(before, after, build, nm, base, *, image="installation"):
                 address, size = extents[bank]
                 storage = flash
 
-            def word(at, n=5, *, address=address, size=size, storage=storage):
+            def bank_word(
+                at: int,
+                n: int = 5,
+                *,
+                address: int = address,
+                size: int = size,
+                storage: bytes | bytearray = storage,
+            ) -> int:
                 require(at >= 0x40000 and at + n <= 0x40000 + size * 2, "Bank read overflow")
                 return sum(
                     ((storage[address + (at + j - 0x40000) // 2] >> (4 * ((at + j) & 1))) & 15)
                     << (4 * j)
                     for j in range(n)
                 )
+
+            word: Callable[..., int] = bank_word
         else:
             word = read
         require(word(header, 3) == number, "Library header identity differs")
@@ -68,7 +90,14 @@ def verify_startup(before, after, build, nm, base, *, image="installation"):
     return {"libraries": len(expected), "callbacks": sum(bool(row[3]) for row in expected)}
 
 
-def run_port1_inventory(args, clean, root, *, transfer, verify_busy_reads):
+def run_port1_inventory(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, int]:
     from installation import verify_placement, verify_preparation, verify_probe
 
     installed = root / "port1-installed"

@@ -1,5 +1,7 @@
 """Transfer an installed SDK's independent Notebook and verify Save on HP39/40 Stock."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -9,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -19,7 +22,7 @@ sys.path.insert(0, str(E2E / "port-recovery"))
 from run import process, wait_for
 
 
-def save_sequence(model, output):
+def save_sequence(model: str, output: Path) -> None:
     sequences = E2E / "sequences"
     lines = []
     for line in (sequences / f"{model}-stock-usb-run.seq").read_text().splitlines():
@@ -36,7 +39,15 @@ def save_sequence(model, output):
     output.write_text("\n".join(lines))
 
 
-def run_stock(dist, state, out, boot, env, timeout, samples):
+def run_stock(
+    dist: Path,
+    state: Path,
+    out: Path,
+    boot: Sequence[str],
+    env: dict[str, str],
+    timeout: int,
+    samples: Path,
+) -> None:
     with (out / "emulator.log").open("w") as trace:
         subprocess.run(
             [
@@ -56,7 +67,15 @@ def run_stock(dist, state, out, boot, env, timeout, samples):
         raise ValueError("Stock Save sequence did not finish")
 
 
-def verify_save(data, state, out, samples, after_reset=False, original_note=None, extra_text=""):
+def verify_save(
+    data: Path,
+    state: Path,
+    out: Path,
+    samples: Path,
+    after_reset: bool = False,
+    original_note: str | None = None,
+    extra_text: str = "",
+) -> None:
     saved = "20" if after_reset else "Seed4220"
     if original_note is not None:
         saved = original_note + "20" + extra_text
@@ -108,7 +127,15 @@ def verify_save(data, state, out, samples, after_reset=False, original_note=None
     (out / "verified.json").write_text(json.dumps(verified, indent=2) + "\n")
 
 
-def replay_save(dist, state, out, env, samples, sequence, extra_text=""):
+def replay_save(
+    dist: Path,
+    state: Path,
+    out: Path,
+    env: dict[str, str],
+    samples: Path,
+    sequence: list[str],
+    extra_text: str = "",
+) -> None:
     out.mkdir()
     suffix = E2E / "sequences/hp39-independent-notebook-save.seq"
     delay = 0
@@ -132,7 +159,7 @@ def replay_save(dist, state, out, env, samples, sequence, extra_text=""):
     run_stock(dist, state, out, [], env, 120 + (delay + 999) // 1000, samples)
 
 
-def main(samples):
+def main(samples: Path) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, choices=("hp39gplus", "hp39gs", "hp40gs"))
     parser.add_argument("--inputs", type=Path, required=True, help="export from tests/sdk/check.py")
@@ -209,7 +236,7 @@ def main(samples):
         env["LD_LIBRARY_PATH"] = os.pathsep.join(
             filter(None, [str(dist / "runtime-lib"), env.get("LD_LIBRARY_PATH")])
         )
-    gate = [sys.executable, ROOT / "tools/wait-hp39-kermit-fetch.py"]
+    gate: list[str | Path] = [sys.executable, ROOT / "tools/wait-hp39-kermit-fetch.py"]
     timeout = int(subprocess.check_output([*gate, "timeout"], text=True))
     with ExitStack() as stack:
         pair = stack.enter_context(

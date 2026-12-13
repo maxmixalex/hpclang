@@ -1,5 +1,7 @@
 """Run independent HP49g+/HP50g recovery from fresh Stock and explicit fault injection."""
 
+from __future__ import annotations
+
 import argparse
 import configparser
 import json
@@ -9,9 +11,11 @@ import signal
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, Never
 
 from prepare import configuration_body_sector, prepare, reserve_bank_tail
 from reservation import run_reservation
@@ -32,7 +36,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 @contextmanager
-def process(command, environment, log):
+def process(
+    command: Sequence[str | Path], environment: Mapping[str, str], log: Path
+) -> Iterator[subprocess.Popen[bytes]]:
     with log.open("w") as output:
         child = subprocess.Popen(command, env=environment, stdout=output, stderr=output)
         try:
@@ -47,7 +53,12 @@ def process(command, environment, log):
                     child.wait()
 
 
-def wait_for(predicate, children, timeout, description):
+def wait_for(
+    predicate: Callable[[], bool],
+    children: Iterable[subprocess.Popen[bytes]],
+    timeout: float,
+    description: str,
+) -> None:
     deadline = time.monotonic() + timeout
     while not predicate():
         if any(child.poll() is not None for child in children):
@@ -58,18 +69,18 @@ def wait_for(predicate, children, timeout, description):
 
 
 def emulator(
-    args,
-    phase,
-    sequence,
-    extra=(),
-    usb=None,
-    power_cut=None,
+    args: argparse.Namespace | SimpleNamespace,
+    phase: Path,
+    sequence: str,
+    extra: Sequence[str | Path] = (),
+    usb: Path | None = None,
+    power_cut: Sequence[int] | None = None,
     *,
-    flash_busy=False,
-    reset_checkpoint=False,
-    resource_prefix=None,
-    native_heap_profile=None,
-):
+    flash_busy: bool = False,
+    reset_checkpoint: bool = False,
+    resource_prefix: Path | None = None,
+    native_heap_profile: dict[str, Any] | None = None,
+) -> AbstractContextManager[subprocess.Popen[bytes]]:
     phase.mkdir(parents=True, exist_ok=True)
     seq = phase / "sequence.seq"
     seq.write_text(sequence)
@@ -117,31 +128,31 @@ def emulator(
     return process(command, env, phase / "emulator.log")
 
 
-def completed(child, timeout):
+def completed(child: subprocess.Popen[bytes], timeout: int) -> None:
     if child.wait(timeout=timeout):
         raise RuntimeError("Emulator failed; inspect phase emulator.log")
 
 
 def transfer(
-    args,
-    recovery,
-    source,
-    build,
-    name,
-    power_cut=None,
+    args: argparse.Namespace | SimpleNamespace,
+    recovery: Path,
+    source: Path,
+    build: Path,
+    name: str,
+    power_cut: Sequence[int] | None = None,
     *,
-    installed=False,
-    execute=True,
-    remote_commands=None,
-    package_name="recovery.hp",
-    consume=False,
-    execution_ms=17000,
-    actions="",
-    extra_files=(),
-    sd_image=None,
-    resource_prefix=None,
-    native_heap_profile=None,
-):
+    installed: bool = False,
+    execute: bool = True,
+    remote_commands: Sequence[str] | None = None,
+    package_name: str = "recovery.hp",
+    consume: bool = False,
+    execution_ms: int = 17000,
+    actions: str = "",
+    extra_files: Sequence[tuple[Path, str]] = (),
+    sd_image: Path | None = None,
+    resource_prefix: Path | None = None,
+    native_heap_profile: dict[str, Any] | None = None,
+) -> None:
     if execution_ms < 2000:
         raise ValueError("Execution budget must allow the final checkpoint")
     if consume and (not execute or remote_commands is not None):
@@ -237,7 +248,7 @@ def transfer(
         verify_busy_reads(args, recovery)
 
 
-def verify_busy_reads(args, phase):
+def verify_busy_reads(args: argparse.Namespace | SimpleNamespace, phase: Path) -> int:
     """Validate saved busy-state evidence and return the observed operation count."""
     if args.flash_busy_reads:
         state = configparser.ConfigParser()
@@ -256,7 +267,7 @@ def verify_busy_reads(args, phase):
     return 0
 
 
-def startup_recovery(args, clean, damaged):
+def startup_recovery(args: argparse.Namespace, clean: Path, damaged: Path) -> None:
     """Exercise Stock's STARTUP hook in a fresh fixture, never an existing user HOME."""
     build = args.retirement_build
     installed = args.output / "startup-installed"
@@ -265,7 +276,7 @@ def startup_recovery(args, clean, damaged):
         raise RuntimeError("STARTUP installation changed Flash before warmstart")
     before = installed / "state"
     for name, operation in (("startup-recovered", "retire"), ("startup-rechecked", "check")):
-        phase = args.output / name
+        phase: Path = args.output / name
         phase.mkdir()
         shutil.copytree(before, phase / "state")
         with emulator(
@@ -296,7 +307,7 @@ def startup_recovery(args, clean, damaged):
     print("Automatic STARTUP replay/retirement and clean second warmstart verified", flush=True)
 
 
-def configuration_recovery(args, clean):
+def configuration_recovery(args: argparse.Namespace, clean: Path) -> None:
     """Prove automatic replay and catalog rebuilding, with retained RAM and RAM loss.
 
     The library number and HOME names belong only to this fresh-firmware fixture.
@@ -336,8 +347,8 @@ def configuration_recovery(args, clean):
     ).read_bytes()[protected]:
         raise RuntimeError("Stock changed the protected fault bank during recovery installation")
 
-    def boot(source, name, *, clear_ram=False, check_home=True):
-        phase = args.output / name
+    def boot(source: Path, name: str, *, clear_ram: bool = False, check_home: bool = True) -> Path:
+        phase: Path = args.output / name
         phase.mkdir()
         shutil.copytree(source, phase / "state")
         sequence = "10000 capture home\n12000 finish-install\n"
@@ -524,7 +535,7 @@ def configuration_recovery(args, clean):
     )
 
 
-def run(args):
+def run(args: argparse.Namespace) -> None:
     # No stale ready captures, host gates, saved RAM or output from another run.
     args.output.mkdir(parents=True)
     firmware = args.dist / "firmware"
@@ -583,7 +594,7 @@ def run(args):
 
         from template import run_creation, run_registration, run_template
 
-        suites = {
+        suites: dict[str, Callable[..., dict[str, Any]]] = {
             "creation": run_creation,
             "template": run_template,
             "registration": run_registration,
@@ -838,8 +849,8 @@ def run(args):
     print("PASS: fresh-firmware independent Stock recovery", flush=True)
 
 
-def main():
-    def terminate(signum, _frame):
+def main() -> None:
+    def terminate(signum: int, _frame: object) -> Never:
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, terminate)

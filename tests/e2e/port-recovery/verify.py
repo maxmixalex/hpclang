@@ -1,5 +1,7 @@
 """Independently verify the HP49g+/HP50g recovery witness from saved native state."""
 
+from __future__ import annotations
+
 import argparse
 import configparser
 import json
@@ -7,15 +9,20 @@ import re
 import struct
 import subprocess
 import zlib
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def verify_tls(image, symbols, physical, diagnostics):
+def verify_tls(
+    image: bytes | bytearray, symbols: dict[str, int], physical: int, diagnostics: Sequence[int]
+) -> None:
     """Check the live TLS cells as well as the witness's recorded observations."""
     require(
         diagnostics[20:22] == (0xFFFFFFFF, 22) and diagnostics[23:25] == (0x12345678, 0x12345679),
@@ -32,7 +39,9 @@ def verify_tls(image, symbols, physical, diagnostics):
         require(struct.unpack_from("<I", image, offset)[0] == expected, f"TLS {name} corrupted")
 
 
-def verify_authority(flash, authority_slot, slot, target, status):
+def verify_authority(
+    flash: bytes | bytearray, authority_slot: int, slot: int, target: int, status: int
+) -> None:
     require(authority_slot == slot + 4124, "Binding is not at the fixture allocation boundary")
     binding = flash[authority_slot : authority_slot + 32]
     require(len(binding) == 32 and binding[0] == status, "Unexpected transaction binding phase")
@@ -52,7 +61,15 @@ def verify_authority(flash, authority_slot, slot, target, status):
     )
 
 
-def verify_flash(before, after, slot, target, *, retire=False, authority_slot=None):
+def verify_flash(
+    before: bytes | bytearray,
+    after: bytes | bytearray,
+    slot: int,
+    target: int,
+    *,
+    retire: bool = False,
+    authority_slot: int | None = None,
+) -> tuple[bytes, bool]:
     require(len(before) == len(after) == 0x200000, "Expected complete 2 MiB Flash images")
     require(0x140000 <= target <= 0x1FF000 and target % 4096 == 0, "Invalid target sector")
     require(0x140000 <= slot <= 0x200000 - 4124, "Invalid journal address")
@@ -90,7 +107,14 @@ def verify_flash(before, after, slot, target, *, retire=False, authority_slot=No
     return bytes(record), already_restored
 
 
-def verify_power_cut(before_path, after_path, log_path, slot, target, cut):
+def verify_power_cut(
+    before_path: Path,
+    after_path: Path,
+    log_path: Path,
+    slot: int,
+    target: int,
+    cut: tuple[int, int, int],
+) -> bool:
     before, after = before_path.read_bytes(), after_path.read_bytes()
     record = before[slot : slot + 4124]
     repaired = bytearray(before)
@@ -137,7 +161,14 @@ def verify_power_cut(before_path, after_path, log_path, slot, target, cut):
     return after[target : target + 4096] == image
 
 
-def verify_retirement_cut(before_path, after_path, log_path, slot, target, cut):
+def verify_retirement_cut(
+    before_path: Path,
+    after_path: Path,
+    log_path: Path,
+    slot: int,
+    target: int,
+    cut: tuple[int, int, int],
+) -> None:
     """Check one torn status-word program after an already verified replay."""
     before, after = before_path.read_bytes(), after_path.read_bytes()
     retired = bytearray(before)
@@ -166,7 +197,14 @@ def verify_retirement_cut(before_path, after_path, log_path, slot, target, cut):
     require(after == expected, "Retirement cut changed unrelated Flash bytes")
 
 
-def verify_retired(before, after, slot, target, *, authority_slot=None):
+def verify_retired(
+    before: bytes | bytearray,
+    after: bytes | bytearray,
+    slot: int,
+    target: int,
+    *,
+    authority_slot: int | None = None,
+) -> bytes:
     """Verify a known retired transaction remains unchanged on a later launch."""
     require(len(before) == len(after) == 0x200000, "Expected complete 2 MiB Flash images")
     require(0 <= slot < len(before) and before[slot] == 0, "Expected a retired journal")
@@ -181,7 +219,14 @@ def verify_retired(before, after, slot, target, *, authority_slot=None):
     return record
 
 
-def installed_recovery(flash, package, library_id, target, *, read):
+def installed_recovery(
+    flash: bytes | bytearray,
+    package: bytes,
+    library_id: int,
+    target: int | None,
+    *,
+    read: Callable[..., int],
+) -> tuple[int, int]:
     """Verify the exact recovery library at a live native allocation boundary.
 
     An installation witness, not transaction-root authorization. In particular,
@@ -192,7 +237,7 @@ def installed_recovery(flash, package, library_id, target, *, read):
     require(package[:8] == b"HPHP49-C", "Invalid recovery library envelope")
     expected = nibbles(package[8:])
 
-    def word(data, at, width=5):
+    def word(data: str, at: int, width: int = 5) -> int:
         require(0 <= at <= len(data) - width, "Library field outside allocation")
         return int(data[at : at + width][::-1], 16)
 
@@ -264,16 +309,18 @@ def installed_recovery(flash, package, library_id, target, *, read):
 
 
 class _NativeWords:
-    def __init__(self, ram, flash, words, table):
+    def __init__(
+        self, ram: bytes | bytearray, flash: bytes | bytearray, words: tuple[int, ...], table: int
+    ) -> None:
         self.ram, self.flash, self.words, self.table = ram, flash, words, table
 
-    def physical(self, address):
+    def physical(self, address: int) -> int:
         require(0 <= address < 0x100000, "Native address outside Saturn memory")
         index = self.table + (address >> 12) - 128
         require(0 <= index < len(self.words), "Native map index outside SRAM")
         return self.words[index] + (address & 4095) // 2
 
-    def __call__(self, address, count=5):
+    def __call__(self, address: int, count: int = 5) -> int:
         result = 0
         for i in range(count):
             at = address + i
@@ -288,7 +335,7 @@ class _NativeWords:
         return result
 
 
-def native_words(ram, flash):
+def native_words(ram: bytes | bytearray, flash: bytes | bytearray) -> _NativeWords:
     require(len(ram) == 0x80000, "Expected hp4950 SRAM")
     words = struct.unpack("<" + "I" * (len(ram) // 4), ram)
     for table, value in enumerate(words[:-128]):
@@ -307,7 +354,7 @@ def native_words(ram, flash):
     raise ValueError("Native Saturn map not found")
 
 
-def home_object(read, name):
+def home_object(read: Callable[..., int], name: bytes) -> int:
     """Locate a named fixture independently of the recovery diagnostics."""
     home = read(0x80711)
     require(0x80000 <= home < 0x100000 and read(home) == 0x2A96, "Invalid HOME directory")
@@ -330,7 +377,7 @@ def home_object(read, name):
     raise ValueError("HOME fixture variable is missing")
 
 
-def home_string(read, name):
+def home_string(read: Callable[..., int], name: bytes) -> bytes:
     """Read an owned fixture string independently of the recovery diagnostics."""
     obj = home_object(read, name)
     require(read(obj) == 0x2A2C, "HOME fixture value is not a string")
@@ -342,7 +389,7 @@ def home_string(read, name):
     return bytes(read(obj + 10 + i, 2) for i in range(0, extent - 5, 2))
 
 
-def verify_zero_real_array(read, name, count):
+def verify_zero_real_array(read: Callable[..., int], name: bytes, count: int) -> None:
     """Check actual DOREAL storage, excluding compact exact-integer containers."""
     obj = home_object(read, name)
     require(0 < count <= (0x100000 - obj - 25) // 16, "Invalid real array extent")
@@ -356,7 +403,7 @@ def verify_zero_real_array(read, name, count):
     )
 
 
-def require_stock_pc(state_directory):
+def require_stock_pc(state_directory: Path) -> None:
     """Reject unfinished ARM entry and CPU exceptions, even inside the ROM range.
 
     This is only a processor-state check; callers must also validate the native
@@ -370,7 +417,7 @@ def require_stock_pc(state_directory):
     require(mode not in (0x17, 0x1B), "Stock return stopped in ARM abort/undefined mode")
 
 
-def symbol_offsets(elf, nm):
+def symbol_offsets(elf: Path, nm: str | Path) -> dict[str, int]:
     symbols = {}
     for line in subprocess.check_output([nm, elf], text=True).splitlines():
         fields = line.split()
@@ -379,7 +426,7 @@ def symbol_offsets(elf, nm):
     return symbols
 
 
-def verify_interruption(args):
+def verify_interruption(args: argparse.Namespace | SimpleNamespace) -> None:
     """Require a complete sector body, unpublished identity and owned failure loop."""
     before = (args.before / "flash").read_bytes()
     after = (args.after / "flash").read_bytes()
@@ -443,7 +490,7 @@ def verify_interruption(args):
     require(int(cpu["cpsr"], 0) & 0xC0 == 0xC0, "Interrupted recovery released IRQ ownership")
 
 
-def verify_restart(clean, repaired, restarted):
+def verify_restart(clean: Path, repaired: Path, restarted: Path) -> int:
     """Check native catalog reconstruction against the original clean boot."""
     require(
         (repaired / "flash").read_bytes() == (restarted / "flash").read_bytes(),
@@ -452,7 +499,7 @@ def verify_restart(clean, repaired, restarted):
     return verify_rebuilt_catalog(clean, restarted)
 
 
-def verify_rebuilt_catalog(clean, restarted):
+def verify_rebuilt_catalog(clean: Path, restarted: Path) -> int:
     """Compare native catalog entries and the empty stack after a reset."""
     catalogs = []
     for directory in (clean, restarted):
@@ -476,11 +523,17 @@ def verify_rebuilt_catalog(clean, restarted):
     return len(catalogs[0])
 
 
-def nibbles(data):
+def nibbles(data: bytes | bytearray) -> str:
     return "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in data)
 
 
-def executed_image(ram, initialized, symbols, *, relocated=False):
+def executed_image(
+    ram: bytes | bytearray,
+    initialized: bytes | bytearray,
+    symbols: dict[str, int],
+    *,
+    relocated: bool = False,
+) -> tuple[bytes, int, int]:
     """Locate a saved image, optionally moved by Saturn GC after ARM return.
 
     GC can move whole CODE objects by an odd nibble. Runtime addresses in the
@@ -516,7 +569,7 @@ def executed_image(ram, initialized, symbols, *, relocated=False):
     return image, start, physical
 
 
-def reset_snapshot(prefix):
+def reset_snapshot(prefix: Path) -> tuple[bytes, dict[str, Any]]:
     metadata = json.loads(prefix.with_suffix(".json").read_text())
     require(
         isinstance(metadata, dict) and set(metadata) == {"version", "pc", "cpsr", "r0", "bytes"},
@@ -542,7 +595,7 @@ def reset_snapshot(prefix):
     return ram, metadata
 
 
-def verify(args):
+def verify(args: argparse.Namespace | SimpleNamespace) -> None:
     before = (args.before / "flash").read_bytes()
     after = (args.after / "flash").read_bytes()
     operation = getattr(args, "operation", "replay")
@@ -664,7 +717,7 @@ def verify(args):
     require_stock_pc(args.after)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--relocated-image",

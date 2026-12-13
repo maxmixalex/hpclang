@@ -1,5 +1,8 @@
 """Native acceptance of guarded recovery storage, not a trusted installer."""
 
+from __future__ import annotations
+
+import argparse
 import importlib.util
 import json
 import shutil
@@ -7,8 +10,11 @@ import struct
 import subprocess
 import sys
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from typing import cast
 
 from prepare import changed_library_title, free_tail, prepare, reserve_bank_tail
 from verify import (
@@ -35,7 +41,14 @@ NAME = b"HPCRES"
 MARKER = b"RCDONE"
 
 
-def bound_header(library, identity_nibble, library_slot, journal, target, flash):
+def bound_header(
+    library: bytes,
+    identity_nibble: int,
+    library_slot: int,
+    journal: int,
+    target: int,
+    flash: bytes | bytearray,
+) -> bytes:
     data = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in library[8:])
     identity = bytes(
         int(data[i : i + 2][::-1], 16) for i in range(identity_nibble, identity_nibble + 96, 2)
@@ -51,15 +64,26 @@ def bound_header(library, identity_nibble, library_slot, journal, target, flash)
     )
 
 
-def packager():
-    path = Path(__file__).resolve().parents[3] / "tools/package-recovery.py"
+PACKAGER_PATH = Path(__file__).resolve().parents[3] / "tools/package-recovery.py"
+
+
+def packager() -> ModuleType:
+    path = PACKAGER_PATH
     spec = importlib.util.spec_from_file_location("recovery_packager", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def observed_library(pack, library, *, identity_nibble=None, library_id=LIBRARY_ID):
+def observed_library(
+    pack: ModuleType,
+    library: bytes,
+    *,
+    identity_nibble: int | None = None,
+    library_id: int = LIBRARY_ID,
+) -> bytes:
     """Append a completion witness without changing any generated guard command.
 
     The unmodified library is tested separately for successful recovery. Negative
@@ -77,7 +101,7 @@ def observed_library(pack, library, *, identity_nibble=None, library_id=LIBRARY_
         placeholder = magic + "0" * 80
         data = data[:identity_nibble] + placeholder + data[identity_nibble + 96 :]
 
-    def word(at, width=5):
+    def word(at: int, width: int = 5) -> int:
         return int(data[at : at + width][::-1], 16)
 
     header = 14 + 2 * word(10, 2)
@@ -105,14 +129,14 @@ def observed_library(pack, library, *, identity_nibble=None, library_id=LIBRARY_
     )
     if identity_nibble is not None:
         observed = pack.seal_recovery_identity(observed, identity_nibble)
-    return observed
+    return cast(bytes, observed)
 
 
-def reader(state):
+def reader(state: Path) -> Callable[..., int]:
     return native_words((state / "sram").read_bytes(), (state / "flash").read_bytes())
 
 
-def require_absent(read, name):
+def require_absent(read: Callable[..., int], name: bytes) -> None:
     try:
         home_object(read, name)
     except ValueError as error:
@@ -122,21 +146,28 @@ def require_absent(read, name):
         raise ValueError("Unexpected retained fixture variable")
 
 
-def require_marker(read):
+def require_marker(read: Callable[..., int]) -> None:
     obj = home_object(read, MARKER)
     if read(obj) != 0x2933 or read(obj + 5, 16) != 0x0100000000000000:
         raise ValueError("Guard configuration did not finish with the expected marker")
 
 
 def run_reservation(
-    args, clean, *, transfer, emulator, completed, verify_busy_reads, library_id=LIBRARY_ID
-):
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    library_id: int = LIBRARY_ID,
+) -> None:
     from creation import creation_record
 
     if type(library_id) is not int or not 769 <= library_id <= 1791:
         raise ValueError("Recovery library ID must be in the user-library range 769..1791")
 
-    root = args.output / "reservation"
+    root: Path = args.output / "reservation"
     root.mkdir()
     build = args.configuration_build
     authority = args.slot + 4124
@@ -163,7 +194,7 @@ def run_reservation(
     subprocess.run(
         [
             sys.executable,
-            str(Path(pack.__file__)),
+            str(PACKAGER_PATH),
             "--elf",
             "--model",
             args.model,
@@ -232,7 +263,7 @@ def run_reservation(
     if library_id in original_ids:
         raise ValueError("Recovery fixture library ID is already occupied")
 
-    def boot(before, label):
+    def boot(before: Path, label: str) -> Path:
         phase = root / label
         phase.mkdir()
         shutil.copytree(before, phase / "state")
@@ -255,7 +286,7 @@ def run_reservation(
             raise ValueError("Guard configuration did not preserve the empty stack")
         return state
 
-    def install(label, artifact):
+    def install(label: str, artifact: str) -> Path:
         installed = root / (label + "-installed")
         # As in configuration_recovery, Stock constructs the fixture without
         # synthetic busy reads. Recovery itself still runs with the requested
@@ -311,7 +342,7 @@ def run_reservation(
         (baseline / "flash").write_bytes(claim_flash)
         return baseline
 
-    def reservation_package(state, library, label):
+    def reservation_package(state: Path, library: bytes, label: str) -> tuple[Path, bytes]:
         flash = (state / "flash").read_bytes()
         slot, _ = installed_recovery(flash, library, library_id, args.target, read=reader(state))
         header = bound_header(
@@ -527,7 +558,7 @@ def run_reservation(
                 wrong_binding, NAME, claim_slot, 0x7E
             )
         (fault / "flash").write_bytes(flash)
-        retained = expected_reservation
+        retained: bytes | bytearray = expected_reservation
         if label in binding_faults:
             ram = bytearray((fault / "sram").read_bytes())
             mapped = native_words(ram, flash)

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build a library-free HP39 Aplet to exercise Stock Start, ENTER and Exit."""
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import runpy
@@ -8,31 +10,31 @@ import struct
 from pathlib import Path
 
 
-def word(value, width=5):
+def word(value: int, width: int = 5) -> str:
     return f"{value:0{width}x}"[::-1]
 
 
-def nibbles(data):
+def nibbles(data: bytes) -> str:
     return "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in data)
 
 
-def pack(text):
+def pack(text: str) -> bytes:
     if len(text) % 2:
         raise ValueError("incomplete Aplet byte")
     return bytes.fromhex("".join(text[i : i + 2][::-1] for i in range(0, len(text), 2)))
 
 
-def independent_template(data):
+def independent_template(data: bytes) -> bytes:
     code = nibbles(data)
     semi, drop = word(0x312B), word(0x3244)
 
-    def replace(before, after, count):
+    def replace(before: str, after: str, count: int) -> None:
         nonlocal code
         if len(before) != len(after) or code.count(before) != count:
             raise ValueError("unsupported HP39 Aplet template")
         code = code.replace(before, after)
 
-    def command(index):
+    def command(index: int) -> str:
         return word(0x2E92) + word(275 + 4096 * index, 6)
 
     # Preserve the original directory links and all six handler offsets.
@@ -50,7 +52,7 @@ def independent_template(data):
     return pack(code)
 
 
-def return_probe():
+def return_probe() -> bytes:
     # Preserve incoming r0, load the marker, write it into the aligned copy,
     # restore r0 and return through lr. The two literal slots follow bx lr.
     return struct.pack(
@@ -66,15 +68,15 @@ def return_probe():
     )
 
 
-def arm_entry(blob):
+def arm_entry(blob: bytes) -> str:
     blob += bytes(-len(blob) % 8)
     code_for = runpy.run_path(str(Path(__file__).with_name("build.py")))["code_for"]
     offset = len(code_for(len(blob), 0, "hp39gplus")) - 13
-    body = code_for(len(blob), offset, "hp39gplus") + nibbles(blob) + "0" * (2 * len(blob) + 7)
+    body: str = code_for(len(blob), offset, "hp39gplus") + nibbles(blob) + "0" * (2 * len(blob) + 7)
     return word(0x2DCC) + word(5 + len(body)) + body
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", required=True, type=Path)
     parser.add_argument(
@@ -121,6 +123,8 @@ def main():
         parser.error("--bitmap-image requires --bitmap-pool")
     path = Path(__file__).resolve().parents[3] / "tools/package-aplet.py"
     spec = importlib.util.spec_from_file_location("package_aplet", path)
+    if spec is None or spec.loader is None:
+        raise ImportError("Could not load " + str(path))
     writer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(writer)
     assets = {
@@ -170,12 +174,12 @@ def main():
         action += word(0x3244) + word(0x2A2C) + word(5 + 2 * len(marker)) + nibbles(marker)
     if len(action) % 2 == 0:
         action += word(0x765C)  # NOP keeps the complete data-list item byte aligned.
-    action = pack(action + word(0x312B))
+    packed_action = pack(action + word(0x312B))
     title = writer.label(args.title, 48, "name")
     note = (
         None if args.initial_note is None else b"hpclang-notebook/1\n" + args.initial_note.encode()
     )
-    output = bytearray(writer.encode_aplet(action, assets, title, b"hpclang", note))
+    output = bytearray(writer.encode_aplet(packed_action, assets, title, b"hpclang", note))
     # Dir_Head packs DORRP (five nibbles) and the attached library (three).
     # Stock stores 0x7ff here for a user-saved copy of Function.
     header = 9 + len(title)

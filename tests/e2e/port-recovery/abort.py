@@ -1,6 +1,11 @@
 """Cancel an invocation-owned unpublished transaction and discard its fresh RAM."""
 
+from __future__ import annotations
+
+import argparse
 import struct
+from collections.abc import Callable
+from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, verify_probe
 from reservation import reader, require_absent
@@ -8,7 +13,15 @@ from staging import staged_flash
 from verify import home_string, require, symbol_offsets
 
 
-def run_abort(args, before, root, slot, *, transfer, verify_busy_reads):
+def run_abort(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     phase = root / "reservation-abort"
     expected = bytearray(staged_flash(before))
     for address, size in ((JOURNAL_SLOT, 4124), (AUTHORITY_SLOT, 32)):

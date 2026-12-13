@@ -1,10 +1,14 @@
 """Check independent-entry results in an emulator snapshot."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import struct
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 ROM_SHA256_BY_MODEL = {
     "hp48gii": "7fce66905036b5b66b9f2bffd17900e7cd6e8f037d30eb944d7ff2fa86b3328b",
@@ -13,16 +17,18 @@ ROM_SHA256_BY_MODEL = {
 }
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def mapping(ram, flash, model="hp50g"):
+def mapping(
+    ram: bytes, flash: bytes, model: str = "hp50g"
+) -> tuple[Callable[[int], int], Callable[..., int]]:
     small = model == "hp48gii"
     size = 0x40000 if small else 0x80000
     require(len(ram) == size, "unexpected SRAM size for " + model)
-    words = struct.unpack(f"<{size // 4}I", ram)
+    words: tuple[int, ...] = struct.unpack(f"<{size // 4}I", ram)
     matches = []
     for table, value in enumerate(words[:-128]):
         if not 0x08000000 <= value < 0x08000000 + len(ram) or value % 2048:
@@ -32,7 +38,7 @@ def mapping(ram, flash, model="hp50g"):
         if any(words[table + j] != value + j * 2048 for j in (1, 2, 3, 16, 64, 127)):
             continue
 
-        def nib(addr, table=table):
+        def nib(addr: int, table: int = table) -> int:
             require(0 <= addr < 0x100000, "Saturn address out of range")
             index = table + (addr >> 12) - 128
             require(0 <= index < len(words), "mapping table out of bounds")
@@ -45,7 +51,7 @@ def mapping(ram, flash, model="hp50g"):
             require(0 <= offset < len(data), "mapped byte out of bounds")
             return (data[offset] >> (4 * (addr & 1))) & 15
 
-        def word(at, count=5, nib=nib):
+        def word(at: int, count: int = 5, nib: Callable[[int], int] = nib) -> int:
             return sum(nib(at + i) << (4 * i) for i in range(count))
 
         try:
@@ -59,7 +65,9 @@ def mapping(ram, flash, model="hp50g"):
     return matches[0][:2]
 
 
-def no_toolbox(ram, flash, model="hp50g"):
+def no_toolbox(
+    ram: bytes, flash: bytes, model: str = "hp50g"
+) -> tuple[Callable[[int], int], Callable[..., int], int]:
     nib, word = mapping(ram, flash, model)
     count = word(0x8611D, 3)
     require(count < 128, "invalid library catalog count")
@@ -70,7 +78,7 @@ def no_toolbox(ram, flash, model="hp50g"):
     return nib, word, count
 
 
-def moving_gc_result(read, stack_cell):
+def moving_gc_result(read: Callable[..., int], stack_cell: int) -> dict[str, int]:
     """Check the tagged temporary and its recorded pre-GC Saturn address."""
     before = read(read(0x8078E) + 100)
     after = read(stack_cell)
@@ -81,7 +89,12 @@ def moving_gc_result(read, stack_cell):
     return {"before": before, "after": after}
 
 
-def check_payload(actual, meta, physical, workspace_check=None):
+def check_payload(
+    actual: bytes,
+    meta: dict[str, Any],
+    physical: int,
+    workspace_check: Callable[[tuple[int, ...]], None] | None = None,
+) -> tuple[int, ...]:
     symbols = meta["symbols"]
     expected = bytes.fromhex(meta["blob"])
     result = struct.unpack_from("<134I", actual, symbols["workspace"])
@@ -124,7 +137,14 @@ def check_payload(actual, meta, physical, workspace_check=None):
     return control
 
 
-def verify(artifact, root, baseline, *, marker_value=0x48504343, workspace_check=None):
+def verify(
+    artifact: Path,
+    root: Path,
+    baseline: Path,
+    *,
+    marker_value: int = 0x48504343,
+    workspace_check: Callable[[tuple[int, ...]], None] | None = None,
+) -> dict[str, Any]:
     manifest = json.loads((artifact / "build.json").read_text())
     model = manifest.get("model", "hp50g")
     require(model in ROM_SHA256_BY_MODEL, "unknown entry model")
@@ -169,7 +189,7 @@ def verify(artifact, root, baseline, *, marker_value=0x48504343, workspace_check
     actual = ram[start : start + meta["size"]]
     control = check_payload(actual, meta, physical, workspace_check)
 
-    def nibbles(data):
+    def nibbles(data: bytes) -> str:
         return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
     program = nibbles((artifact / "program.HP").read_bytes()[8:])
@@ -202,7 +222,7 @@ def verify(artifact, root, baseline, *, marker_value=0x48504343, workspace_check
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)

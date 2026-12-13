@@ -1,11 +1,19 @@
 """Exercise an installed SDK application through the public Port 2 API."""
 
+from __future__ import annotations
+
+import argparse
 import errno
 import json
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import cast
 
 import notebook_ui
 from installation import installed_baseline, verify_user_startup
@@ -38,7 +46,7 @@ PREFIX = 0x105 + len(LIVE)
 SLOT = TARGET + PREFIX
 
 
-def fill_tails(before, full):
+def fill_tails(before: Path, full: Path) -> bytes:
     """Leave no direct placement. Dirty three sectors in the first eligible bank."""
     shutil.copytree(before, full)
     flash = bytearray((full / "flash").read_bytes())
@@ -58,12 +66,18 @@ def fill_tails(before, full):
 
 
 def check_early_configuration(
-    args, prepared, operation, *, transfer, verify_busy_reads, enrolling=False
-):
+    args: argparse.Namespace,
+    prepared: Path,
+    operation: str,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    enrolling: bool = False,
+) -> None:
     """Stock registers a Port 0 library whose CONFIG runs before 1701."""
     pack = packager()
     library = pack._configuration_library(pack.immediate(0x2D9D) + pack.immediate(0x312B), 1024)
-    root = args.output
+    root: Path = args.output
     (root / "early.hp").write_bytes(library)
     phase = root / f"early-{operation}"
     transfer(
@@ -106,7 +120,7 @@ def check_early_configuration(
     print(f"Earlier Port 0 CONFIG blocked {operation}", flush=True)
 
 
-def pin_target(full, destination):
+def pin_target(full: Path, destination: Path) -> bytearray:
     """Retain an encoded DOACPTR into the selected bank in another deleted object."""
     shutil.copytree(full, destination)
     selector = reader(destination)(0x26BBB + 7 * (TARGET // BANK - 2))
@@ -119,7 +133,7 @@ def pin_target(full, destination):
     return data
 
 
-def require_return(state, expected):
+def require_return(state: Path, expected: int) -> None:
     """Use the independent launcher's self-addressed record to rule out a skipped launch."""
     ram = (state / "sram").read_bytes()
     results = []
@@ -131,7 +145,7 @@ def require_return(state, expected):
     require(results == [expected], f"Expected application status {expected}, got {results}")
 
 
-def full_log(full, destination, completed):
+def full_log(full: Path, destination: Path, completed: bytes | bytearray) -> None:
     """Fast-forward the closed history using a real retired descriptor."""
     shutil.copytree(full, destination)
     flash = bytearray((destination / "flash").read_bytes())
@@ -145,7 +159,14 @@ def full_log(full, destination, completed):
     (destination / "flash").write_bytes(flash)
 
 
-def staged_copy(full, completed, *, slot=SLOT, log=LOG, prefix=None):
+def staged_copy(
+    full: bytes | bytearray,
+    completed: bytes | bytearray,
+    *,
+    slot: int = SLOT,
+    log: int = LOG,
+    prefix: bytes | bytearray | None = None,
+) -> tuple[bytearray, int]:
     """Reconstruct the committed log and image before the first target erase."""
     sector = slot & -SECTOR
     end = (slot & -BANK) + BANK
@@ -169,7 +190,9 @@ def staged_copy(full, completed, *, slot=SLOT, log=LOG, prefix=None):
     return staged, operations
 
 
-def verify_replacement(full, saved, old, slot, log):
+def verify_replacement(
+    full: bytes | bytearray, saved: bytes | bytearray, old: int, slot: int, log: int
+) -> tuple[bytearray, int]:
     """Compare the entire chip, allowing the log, prefix, old status and new record."""
     bank = slot & -BANK
     staged, operations = staged_copy(full, saved, slot=slot, log=log)
@@ -184,11 +207,20 @@ def verify_replacement(full, saved, old, slot, log):
 
 
 def check_editor(
-    args, root, baseline, log, *, resident, transfer, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    root: Path,
+    baseline: Path,
+    log: int,
+    *,
+    resident: bool,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     source = notebook_ui.install_editor(args, root, baseline, resident=resident, transfer=transfer)
 
-    def save(state, name, replace):
+    def save(state: Path, name: str, replace: bool) -> Path:
         saved = notebook_ui.save_in_editor(
             args, root / name, state, resident=resident, replace=replace, transfer=transfer
         )
@@ -227,7 +259,14 @@ def check_editor(
     print(f"Notebook recovered space via {'Port 1' if resident else 'ARMToolbox'}", flush=True)
 
 
-def reset_stock(args, phase, *, emulator, completed, cold=False):
+def reset_stock(
+    args: argparse.Namespace,
+    phase: Path,
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    cold: bool = False,
+) -> None:
     state = phase / "state"
     sequence = "22000 capture home\n24000 finish-install\n"
     if cold:
@@ -238,7 +277,7 @@ def reset_stock(args, phase, *, emulator, completed, cold=False):
     require_stock_pc(state)
 
 
-def fill_history(state, output, old, end):
+def fill_history(state: Path, output: Path, old: int, end: int) -> bytes:
     """Leave a live record at each bank end and only obsolete copies before HPCNOTE."""
     from template import retry_backup
 
@@ -259,7 +298,7 @@ def fill_history(state, output, old, end):
     return bytes(flash)
 
 
-def later_library():
+def later_library() -> bytes:
     # Both Stock ROMs compile the same UserRPL CONFIG program for library 1702.
     # « CFGLOG "C" + 'CFGLOG' STO :2:HPCNOTE RCL 'CFGNOTE' STO »
     # Log before RCL so a failed read followed by a second boot is visible.
@@ -268,20 +307,27 @@ def later_library():
         "3937e3cfa20102384e2070840534e4f445541f6e3fe98384e2070346474e4f4455441a8393"
         "7e34d983b2130"
     )
-    return packager()._configuration_library(program, 1702)
+    return cast(bytes, packager()._configuration_library(program, 1702))
 
 
-def verify_consumer(state, log, value):
+def verify_consumer(state: Path, log: bytes, value: bytes) -> None:
     read = reader(state)
     require(home_string(read, b"CFGLOG") == log, "Missing or repeated CONFIG")
     require(home_string(read, b"CFGNOTE") == value, "CONFIG read a stale or torn backup")
 
 
 def check_direct_replacement(
-    args, source, old, *, transfer, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    source: Path,
+    old: int,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     """Power loss between publishing the new value and deleting the old one."""
-    root = args.output
+    root: Path = args.output
     check_early_configuration(
         args, source, "direct", transfer=transfer, verify_busy_reads=verify_busy_reads
     )
@@ -289,7 +335,7 @@ def check_direct_replacement(
     intent = free_tail(original, FIRST)
     (root / "later.hp").write_bytes(later_library())
 
-    def save(phase, cut=None):
+    def save(phase: Path, cut: int | None = None) -> bytes:
         transfer(
             args,
             phase,
@@ -347,8 +393,19 @@ def check_direct_replacement(
 
 
 def check_history(
-    args, root, state, launch, old, end, log, replacement, *, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    root: Path,
+    state: Path,
+    launch: Callable[..., bytes],
+    old: int,
+    end: int,
+    log: int,
+    replacement: bytes,
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     prepared = root / "history/state"
     full = fill_history(state, prepared, old, end)
     reset_stock(args, prepared.parent, emulator=emulator, completed=completed)
@@ -400,11 +457,19 @@ def check_history(
     )
 
 
-def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+def check_ordinary_launcher(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     """ARMToolbox owns its ordinary first-bank slot before service installation."""
     from types import SimpleNamespace
 
-    root = args.output / "ordinary"
+    root: Path = args.output / "ordinary"
     root.mkdir()
     build = args.build
     require(
@@ -441,7 +506,15 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     before = (source / "flash").read_bytes()
     require(slot == 0x1E0105, "Unexpected Stock placement after ARMToolbox")
 
-    def launch(name, source, *, initial=False, recall=False, cut=None, consumer=False):
+    def launch(
+        name: str,
+        source: Path,
+        *,
+        initial: bool = False,
+        recall: bool = False,
+        cut: int | None = None,
+        consumer: bool = False,
+    ) -> bytes:
         phase = root / name
         commands = []
         if consumer:
@@ -619,8 +692,16 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
     )
 
 
-def check_resident_launcher(args, clean, *, transfer, emulator, completed, verify_busy_reads):
-    root = args.output
+def check_resident_launcher(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> tuple[int, int]:
+    root: Path = args.output
     before, slot, size = installed_baseline(
         args,
         clean,
@@ -650,7 +731,14 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
         remote_commands=["-95 CF HOME LEASRC :1:NBLSE STO", "'LEASRC' PURGE"],
     )
 
-    def execute(source, name, cut=None, *, status=0, stop=False):
+    def execute(
+        source: Path,
+        name: str,
+        cut: int | None = None,
+        *,
+        status: int = 0,
+        stop: bool = False,
+    ) -> bytes:
         phase = root / name
         transfer(
             args,
@@ -669,7 +757,7 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
             require_return(phase / "state", status)
         return (phase / "state/flash").read_bytes()
 
-    def restart(source, name, expected, *, cold=False):
+    def restart(source: Path, name: str, expected: bytes | bytearray, *, cold: bool = False) -> int:
         phase = root / name
         state = phase / "state"
         shutil.copytree(source, state)
@@ -680,7 +768,7 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
             verify_user_startup(state, 3)
         return verify_busy_reads(args, phase)
 
-    def recall(source, name, byte):
+    def recall(source: Path, name: str, byte: bytes) -> None:
         phase = root / name
         transfer(
             args,
@@ -804,7 +892,7 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
     recall(root / "warm/state", "old-note", b"A")
     print("Warm and cold boots restored the old value after a torn erase", flush=True)
 
-    def pressure(size):
+    def pressure(size: int) -> Path:
         phase = root / f"filled-{size}"
         transfer(
             args,
@@ -859,18 +947,35 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
     return slot, size
 
 
-def run_application(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+def run_application(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     # Both launchers start from independent copies of the clean ROM. They
     # use separate saved states, USB bridges and output directories.
-    harness = {
-        "transfer": transfer,
-        "emulator": emulator,
-        "completed": completed,
-        "verify_busy_reads": verify_busy_reads,
-    }
     with ThreadPoolExecutor(max_workers=1) as executor:
-        ordinary = executor.submit(check_ordinary_launcher, args, clean, **harness)
-        slot, size = check_resident_launcher(args, clean, **harness)
+        ordinary = executor.submit(
+            check_ordinary_launcher,
+            args,
+            clean,
+            transfer=transfer,
+            emulator=emulator,
+            completed=completed,
+            verify_busy_reads=verify_busy_reads,
+        )
+        slot, size = check_resident_launcher(
+            args,
+            clean,
+            transfer=transfer,
+            emulator=emulator,
+            completed=completed,
+            verify_busy_reads=verify_busy_reads,
+        )
         ordinary.result()
 
     result = {

@@ -1,15 +1,22 @@
 """Verify a durable transaction binding that still forbids replay."""
 
+from __future__ import annotations
+
+import argparse
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
 
 from installation import AUTHORITY_SLOT, JOURNAL_SLOT, TARGET, verify_probe
 from reservation import reader
 from verify import require, require_stock_pc, symbol_offsets
 
 
-def staged_flash(before):
+def staged_flash(before: Path) -> bytearray:
     flash = bytearray((before / "flash").read_bytes())
     journal = bytearray.fromhex("7e362030") + b"HPCSECT1"
     journal += struct.pack("<3I", JOURNAL_SLOT, TARGET, 4096)
@@ -30,7 +37,7 @@ def staged_flash(before):
     return flash
 
 
-def verify_staging(before, after, build, nm, slot):
+def verify_staging(before: Path, after: Path, build: Path, nm: str | Path, slot: int) -> int:
     base = verify_probe(
         before,
         after,
@@ -51,10 +58,20 @@ def verify_staging(before, after, build, nm, slot):
         and result[5:] == (0x7F, 0, slot, JOURNAL_SLOT, AUTHORITY_SLOT, TARGET, 0),
         "Staging enabled replay, rewrote a complete stage, or failed publication",
     )
-    return result[4]
+    return int(result[4])
 
 
-def run_staging(args, before, root, slot, *, transfer, emulator, completed, verify_busy_reads):
+def run_staging(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     phase = root / "unarmed-staging"
     transfer(args, phase, before, args.build, "STAGE", package_name="installation-staging.hp")
     operations = verify_staging(before, phase / "state", args.build, args.nm, slot)

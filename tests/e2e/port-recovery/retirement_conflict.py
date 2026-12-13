@@ -1,13 +1,27 @@
 """Preserve a replacement HOME object while closing a retired native claim."""
 
+from __future__ import annotations
+
+import argparse
 import struct
+from collections.abc import Callable
+from pathlib import Path
 
 from installation import verify_probe
 from reservation import reader
 from verify import home_string, require, symbol_offsets
 
 
-def run_conflict(args, before, package, root, name, *, transfer, verify_busy_reads):
+def run_conflict(
+    args: argparse.Namespace,
+    before: Path,
+    package: Path,
+    root: Path,
+    name: bytes,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     """Use Stock STO to create user data after recovery, then require rejection."""
     root.mkdir(exist_ok=True)
     identifier = name.decode("ascii")

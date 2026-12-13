@@ -1,6 +1,11 @@
 """A staged transaction cannot activate with a mismatched creation receipt."""
 
+from __future__ import annotations
+
+import argparse
 import struct
+from collections.abc import Callable
+from pathlib import Path
 
 from installation import verify_owned_image
 from publication import reservation_value
@@ -12,7 +17,15 @@ from verify import home_string, require, symbol_offsets
 IMAGE = "installation-activation-reject"
 
 
-def run_activation_rejection(args, before, root, slot, *, transfer, verify_busy_reads):
+def run_activation_rejection(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     phase = root / "activation-rejected"
     transfer(
         args,

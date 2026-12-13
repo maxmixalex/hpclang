@@ -3,6 +3,8 @@
 This is an entry/return experiment, not an HPC1 application launcher.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -13,14 +15,14 @@ from pathlib import Path
 HP39_MODELS = ("hp39gplus", "hp39gs", "hp40gs")
 
 
-def bitmap_rows(aplet_writeback):
+def bitmap_rows(aplet_writeback: bool) -> int:
     # 1024 monochrome pixels per row, 32 rows per 4 KiB page.
     # The editor uses 12 code pages, one MMU page and six RW pages.
     # One additional page covers alignment within the Stock bitmap.
     return (12 + 1 + 6 + 1) * 32 if aplet_writeback else 896
 
 
-def bitmap_image_info(path):
+def bitmap_image_info(path: Path) -> tuple[int, int]:
     image = path.read_bytes()
     if len(image) < 16:
         raise ValueError("truncated HPC1 header")
@@ -35,13 +37,13 @@ def bitmap_image_info(path):
     return size, checksum
 
 
-def word(value, width=5):
+def word(value: int, width: int = 5) -> str:
     if not 0 <= value < 1 << width * 4:
         raise ValueError("Saturn immediate overflow")
     return "".join(f"{value >> 4 * i & 15:x}" for i in range(width))
 
 
-def moving_gc_program():
+def moving_gc_program() -> str:
     # Make an unreachable temporary and capture the tagged object's address
     # before the original GARBAGECOL, so actual movement is observable.
     dead = word(0x2A4E) + word(1029) + "0" * 1024
@@ -74,7 +76,7 @@ def moving_gc_program():
     )
 
 
-def code_for(size, offset, model="hp50g"):
+def code_for(size: int, offset: int, model: str = "hp50g") -> str:
     if size < 8 or size % 8 or size > 65536:
         raise ValueError("payload must contain 1..8192 complete eight-byte blocks")
     # Save Stock pointers, capture PC, and copy into program-owned aligned RAM.
@@ -95,7 +97,7 @@ def code_for(size, offset, model="hp50g"):
     return code
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain", type=Path, required=True, help="LLVM bin directory")
     parser.add_argument("--model", choices=(*HP39_MODELS, "hp48gii", "hp49gplus", "hp50g"))

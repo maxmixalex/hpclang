@@ -1,5 +1,7 @@
 """Boot HP48gII Stock from NOR, transfer the independent entry and verify its return."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
@@ -13,11 +15,10 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
 sys.path.insert(0, str(E2E / "port-recovery"))
-from run import completed, emulator, transfer
-from verify import home_string
+from run import completed, emulator, home_string, transfer
 
 
-def check_restored_clock(snapshot, phase):
+def check_restored_clock(snapshot: Path, phase: Path) -> None:
     """Compare x50ng's initial peripheral clock with the saved HP48gII registers."""
     config = ConfigParser(interpolation=None)
     config.read(snapshot / "state")
@@ -39,7 +40,14 @@ def check_restored_clock(snapshot, phase):
         raise ValueError(f"{phase.name} restored PCLK {actual} Hz, expected {expected} Hz")
 
 
-def check_editor(phase, initial, *, repeat_save=False, restore_backup=False, read_only_save=False):
+def check_editor(
+    phase: Path,
+    initial: str,
+    *,
+    repeat_save: bool = False,
+    restore_backup: bool = False,
+    read_only_save: bool = False,
+) -> None:
     ui = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = ui["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     frames = [("editor", initial, True), ("typed", initial + "20", True)]
@@ -95,7 +103,7 @@ def check_editor(phase, initial, *, repeat_save=False, restore_backup=False, rea
         raise ValueError("Stock display did not settle after Notebook exit")
 
 
-def restore_actions(out):
+def restore_actions(out: Path) -> str:
     ui = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = ui["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     # Seek the actual focused control before confirming. An arrow key that
@@ -114,7 +122,7 @@ def restore_actions(out):
     )
 
 
-def check_home_note(state, expected):
+def check_home_note(state: Path, expected: bytes) -> None:
     entry = runpy.run_path(str(HERE / "verify.py"))
     _, read, _ = entry["no_toolbox"](
         (state / "sram").read_bytes(), (state / "flash").read_bytes(), "hp48gii"
@@ -123,7 +131,7 @@ def check_home_note(state, expected):
         raise ValueError("unexpected HOME note after Notebook exit")
 
 
-def check_resume(phase, expected, port0, restore_backup):
+def check_resume(phase: Path, expected: bytes, port0: bool, restore_backup: bool) -> None:
     # Observe HOME and the LCD independently so a failed frame cannot hide
     # the persistence result, and a failed save cannot hide the screen.
     failures = []
@@ -147,11 +155,11 @@ def check_resume(phase, expected, port0, restore_backup):
         raise ValueError("Notebook resume: " + "; ".join(failures))
 
 
-def stock_workspace(samples, out, port0):
+def stock_workspace(samples: Path, out: Path, port0: bool) -> None:
     verifier = runpy.run_path(str(HERE / "verify.py"))
     resources = runpy.run_path(str(E2E / "harness/verify-resource-snapshots.py"))
     flash = (out / "clean/state/flash").read_bytes()
-    gaps = {}
+    gaps: dict[str, dict[str, int]] = {}
     for launch in ("run", "resume"):
         phases = ["deposited", "editor", "typed"]
         if launch == "resume":
@@ -178,7 +186,7 @@ def stock_workspace(samples, out, port0):
     )
 
 
-def main(samples):
+def main(samples: Path) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("nor", "dist", "toolchain", "output"):
         parser.add_argument("--" + name, type=Path, required=True)

@@ -1,8 +1,13 @@
 """Verify a failed RAM creation retains execution instead of resuming Stock."""
 
+from __future__ import annotations
+
+import argparse
 import configparser
 import struct
 import subprocess
+from collections.abc import Callable
+from pathlib import Path
 
 from installation import verify_owned_image
 from verify import require, symbol_offsets
@@ -10,7 +15,7 @@ from verify import require, symbol_offsets
 IMAGE = "installation-reservation-failure"
 
 
-def verify_failure(before, after, build, nm):
+def verify_failure(before: Path, after: Path, build: Path, nm: str | Path) -> None:
     require(
         (before / "flash").read_bytes() == (after / "flash").read_bytes(),
         "Failed reservation creation modified Flash",
@@ -40,7 +45,9 @@ def verify_failure(before, after, build, nm):
     verify_retained_execution(after, build, nm, IMAGE, base)
 
 
-def verify_retained_execution(after, build, nm, image, base):
+def verify_retained_execution(
+    after: Path, build: Path, nm: str | Path, image: str, base: int
+) -> None:
     """Require the owned failure loop with interrupts retained and no exception."""
     state = configparser.ConfigParser()
     state.read(after / "state")
@@ -60,7 +67,14 @@ def verify_retained_execution(after, build, nm, image, base):
     )
 
 
-def run_failure(args, baseline, root, *, transfer, verify_busy_reads):
+def run_failure(
+    args: argparse.Namespace,
+    baseline: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     phase = root / "reservation-write-failure"
     transfer(
         args,

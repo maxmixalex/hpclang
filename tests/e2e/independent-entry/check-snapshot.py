@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("verify", Path(__file__).with_name("verify.py"))
+if spec is None or spec.loader is None:
+    raise ImportError("Could not load the sibling snapshot verifier")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 parser = argparse.ArgumentParser(description="Verify a real snapshot and reject corrupted copies.")

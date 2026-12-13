@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 """Verify ENTER writeback in the named HP39 Aplet directory after Stock exit."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
 import struct
+from collections.abc import Callable
 from pathlib import Path
 
 
-def word(value, width=5):
+def word(value: int, width: int = 5) -> str:
     return f"{value:0{width}x}"[::-1]
 
 
-def nibbles(data):
+def nibbles(data: bytes) -> str:
     return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
 
-def check_library_return(directory, header):
+def check_library_return(directory: Path, header: bytes) -> None:
     library = (directory / "screen-downloaded.pgm").read_bytes()
     if (
         not library.startswith(header)
@@ -40,17 +43,17 @@ def check_library_return(directory, header):
 
 
 def check(
-    aplet,
-    sram,
-    copy_state=None,
-    arm_entry=False,
-    c_probe=None,
-    check_workspace=None,
-    initial_note=None,
-    saved_note=None,
-    original_note=None,
-    title=b"EntryProbe",
-):
+    aplet: bytes,
+    sram: bytes,
+    copy_state: str | None = None,
+    arm_entry: bool = False,
+    c_probe: Path | None = None,
+    check_workspace: Callable[[tuple[int, ...]], None] | None = None,
+    initial_note: str | None = None,
+    saved_note: str | None = None,
+    original_note: str | None = None,
+    title: bytes = b"EntryProbe",
+) -> dict[str, int]:
     header = b"HP39BinB" + bytes([len(title)]) + title
     if not aplet.startswith(header):
         raise ValueError("unexpected transfer title")
@@ -58,7 +61,7 @@ def check(
     if not directory.startswith(word(0x2A96) + word(0x7FF, 3)):
         raise ValueError("unexpected Aplet attachment")
 
-    def note_object(note):
+    def note_object(note: str) -> str:
         value = b"hpclang-notebook/1\n" + note.encode()
         return word(0x2A2C) + word(5 + len(value) * 2) + nibbles(value)
 
@@ -76,7 +79,7 @@ def check(
     marker = b"hpclang-enter"
     saved = word(0x2A2C) + word(5 + len(marker) * 2) + nibbles(marker)
 
-    def with_custom_data(data):
+    def with_custom_data(data: str) -> str:
         growth = len(data) - len(initial)
         result = directory
         for pos in (8, link):
@@ -90,12 +93,12 @@ def check(
 
     original_area = None
 
-    def require_entry(title, body):
+    def require_entry(title: bytes, body: str) -> int:
         nonlocal original_area
         name = b"'" + title
         size = word(len(name), 2)
         prefix = size + nibbles(name) + size
-        variants = [body]
+        variants: list[str] | set[str] = [body]
         if arm_entry:
             # The source retains the seed. Only the aligned execution copy may
             # overwrite it. Stock can move the enclosing directory during Exit.
@@ -116,20 +119,20 @@ def check(
             meta = json.loads((c_probe / "metadata.json").read_text())
             blob = (c_probe / "probe.bin").read_bytes()
             blob += bytes(-len(blob) % 8)
-            source = nibbles(blob)
-            reserve = len(source) + 7
-            if blob.hex() != meta["blob"] or body.count(source + "0" * reserve) != 1:
+            probe_nibbles = nibbles(blob)
+            reserve = len(probe_nibbles) + 7
+            if blob.hex() != meta["blob"] or body.count(probe_nibbles + "0" * reserve) != 1:
                 raise ValueError("C probe does not match the Aplet")
-            pos = body.index(source) + len(source)
+            pos = body.index(probe_nibbles) + len(probe_nibbles)
             start = prefix + body[:pos]
             if memory.count(start) != 1:
                 raise ValueError("missing named C probe directory")
             idx = memory.index(start) + len(start)
             area = memory[idx : idx + reserve]
-            pad = area.find(source[:64])
+            pad = area.find(probe_nibbles[:64])
             if not 0 <= pad <= 7:
                 raise ValueError("missing executed C probe")
-            packed = area[pad : pad + len(source)]
+            packed = area[pad : pad + len(probe_nibbles)]
             actual = bytes(int(packed[i : i + 2][::-1], 16) for i in range(0, len(packed), 2))
             base = None
             if check_workspace is None:
@@ -153,11 +156,17 @@ def check(
             seed = original_area if original_area is not None else "0" * reserve
             previous = [seed]
             if saved_note is not None:
-                previous.extend(seed[:i] + source + seed[i + len(source) :] for i in range(8))
+                previous.extend(
+                    seed[:i] + probe_nibbles + seed[i + len(probe_nibbles) :] for i in range(8)
+                )
             if original_area is None:
                 original_area = area
             variants = {
-                body[:pos] + old[:pad] + packed + old[pad + len(source) :] + body[pos + reserve :]
+                body[:pos]
+                + old[:pad]
+                + packed
+                + old[pad + len(probe_nibbles) :]
+                + body[pos + reserve :]
                 for old in previous
             }
         if sum(memory.count(prefix + variant) for variant in variants) != 1:
@@ -176,7 +185,7 @@ def check(
     return extents
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("aplet", type=Path)
     parser.add_argument("sram", type=Path)
@@ -292,7 +301,7 @@ def main():
             manifest = json.loads((args.bitmap_pool / "build.json").read_text())
             dimensions["rows"] = manifest.get("bitmap_rows", 896)
 
-        def workspace_check(words):
+        def workspace_check(words: tuple[int, ...]) -> None:
             report.update(validate(words, sram, **dimensions))
             if args.bitmap_image:
                 inspect_image = runpy.run_path(str(Path(__file__).with_name("build.py")))[

@@ -1,12 +1,18 @@
 """Generate and verify native installation and transaction witnesses."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 from prepare import (
     armed_authority,
@@ -36,7 +42,9 @@ AUTHORITY_SLOT = JOURNAL_SLOT + 4124
 TARGET = 0x140000
 
 
-def fixture(*, journal_slot=JOURNAL_SLOT, authority_slot=AUTHORITY_SLOT):
+def fixture(
+    *, journal_slot: int = JOURNAL_SLOT, authority_slot: int = AUTHORITY_SLOT
+) -> tuple[bytes, bytes, dict[str, Any]]:
     pack = packager()
     # Empty configuration: installable through Stock without an application callback.
     # Two owned PIC stubs (BX LR), never invoked by the empty configuration.
@@ -68,14 +76,14 @@ def fixture(*, journal_slot=JOURNAL_SLOT, authority_slot=AUTHORITY_SLOT):
     return library, record, layout
 
 
-def fixture_identity():
+def fixture_identity() -> bytes:
     library, _, layout = fixture()
     obj = nibbles(library[8:])
     at = layout["identity_object_nibble"]
     return bytes(int(obj[i : i + 2][::-1], 16) for i in range(at, at + 96, 2))
 
 
-def generate_fixture(output):
+def generate_fixture(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     library, record, layout = fixture()
     (output / "expected-library.hp").write_bytes(library)
@@ -100,16 +108,16 @@ def generate_fixture(output):
 
 
 def verify_placement(
-    before,
-    after,
-    build,
-    nm,
-    base,
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
+    base: int,
     *,
-    existing,
-    make_fixture=fixture,
-    image="installation",
-):
+    existing: bool,
+    make_fixture: Callable[..., tuple[bytes, bytes, dict[str, Any]]] = fixture,
+    image: str = "installation",
+) -> None:
     """Check selection independently from native allocation headers."""
     _, record, _ = make_fixture()
     flash = (before / "flash").read_bytes()
@@ -142,17 +150,17 @@ def verify_placement(
 
 
 def verify_preparation(
-    before,
-    after,
-    build,
-    nm,
-    base,
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
+    base: int,
     *,
-    existing,
-    make_fixture=fixture,
-    image="installation",
-    creation=False,
-):
+    existing: bool,
+    make_fixture: Callable[..., tuple[bytes, bytes, dict[str, Any]]] = fixture,
+    image: str = "installation",
+    creation: bool = False,
+) -> None:
     symbols = symbol_offsets(build / (image + ".elf"), nm)
     ram = (after / "sram").read_bytes()
     result, library, journal, authority = struct.unpack_from(
@@ -205,7 +213,16 @@ def verify_preparation(
         tails[bank] += size
 
 
-def verify_execution(ram, initialized, symbols, package, result, slot, *, fresh_copy=False):
+def verify_execution(
+    ram: bytes,
+    initialized: bytes,
+    symbols: dict[str, int],
+    package: bytes,
+    result: int,
+    slot: int,
+    *,
+    fresh_copy: bool = False,
+) -> int:
     require(len(ram) == 0x80000, "Expected complete hp4950 SRAM")
     matches = []
     position = 0
@@ -232,7 +249,15 @@ def verify_execution(ram, initialized, symbols, package, result, slot, *, fresh_
     return base
 
 
-def verify_owned_image(ram, initialized, symbols, package, base, *, fresh_copy=False):
+def verify_owned_image(
+    ram: bytes,
+    initialized: bytes,
+    symbols: dict[str, int],
+    package: bytes,
+    base: int,
+    *,
+    fresh_copy: bool = False,
+) -> None:
     require(
         len(ram) == 0x80000 and 0 <= base <= len(ram) - symbols["__image_end"],
         "Execution image leaves the captured RAM",
@@ -270,18 +295,18 @@ def verify_owned_image(ram, initialized, symbols, package, base, *, fresh_copy=F
 
 
 def verify_probe(
-    before,
-    after,
-    build,
-    nm,
-    result,
-    slot,
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
+    result: int,
+    slot: int,
     *,
-    image="installation",
-    expected_flash=None,
-    fresh_copy=False,
-    baseline_results=0,
-):
+    image: str = "installation",
+    expected_flash: bytes | bytearray | None = None,
+    fresh_copy: bool = False,
+    baseline_results: int = 0,
+) -> int:
     require_stock_pc(after)
     require(
         ((before / "flash").read_bytes() if expected_flash is None else expected_flash)
@@ -329,18 +354,18 @@ def verify_probe(
 
 
 def installed_baseline(
-    args,
-    clean,
-    root,
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
     *,
-    transfer,
-    emulator,
-    completed,
-    target=TARGET,
-    user_startup=False,
-    library_id=LIBRARY_ID,
-    package="expected-library.hp",
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    target: int | None = TARGET,
+    user_startup: bool = False,
+    library_id: int = LIBRARY_ID,
+    package: str = "expected-library.hp",
+) -> tuple[Path, int, int]:
     build = args.build
     setup = SimpleNamespace(**(vars(args) | {"flash_busy_reads": 0}))
     installed = root / "installed"
@@ -380,7 +405,7 @@ def installed_baseline(
     return before, slot, size
 
 
-def verify_user_startup(state, boots):
+def verify_user_startup(state: Path, boots: int) -> None:
     read = reader(state)
     require(home_string(read, b"HPCKEEP") == b"untouched", "Recovery changed unrelated HOME data")
     require(
@@ -389,7 +414,9 @@ def verify_user_startup(state, boots):
     )
 
 
-def batch_library(model, images, symbols, binding):
+def batch_library(
+    model: str, images: dict[str, bytearray], symbols: dict[str, dict[str, int]], binding: bytes
+) -> bytes:
     """Seal the real replay and staging commands into a native library.
 
     Native configuration dispatches hidden command zero. Command six can
@@ -415,15 +442,18 @@ def batch_library(model, images, symbols, binding):
     identity = symbols[""]["reclaim_identity"]
     coordinates = symbols[""]["reclaim_layout"]
 
-    def build():
-        def command(suffix):
-            return pack._recovery_program(
-                pack.package(
-                    bytes(images[suffix]),
-                    symbols[suffix]["__image_end"],
-                    model=model,
-                    fresh_copy=True,
-                )
+    def build() -> tuple[bytes, dict[str, Any]]:
+        def command(suffix: str) -> str:
+            return cast(
+                str,
+                pack._recovery_program(
+                    pack.package(
+                        bytes(images[suffix]),
+                        symbols[suffix]["__image_end"],
+                        model=model,
+                        fresh_copy=True,
+                    )
+                ),
             )
 
         library = pack._configuration_library(
@@ -462,12 +492,14 @@ def batch_library(model, images, symbols, binding):
     admission[identity : identity + 48] = bytes(
         int(data[i : i + 2][::-1], 16) for i in range(at, at + 96, 2)
     )
-    return library
+    return cast(bytes, library)
 
 
-def bind_batch(args, root, flash, tail, count):
+def bind_batch(
+    args: argparse.Namespace, root: Path, flash: bytes | bytearray, tail: int, count: int
+) -> argparse.Namespace:
     """Bind every command before installation, from the intact original bank layout."""
-    slots = []
+    slots: list[int] = []
     for bank in range(0x140000, 0x200000, 0x20000):
         if bank == tail & ~0x1FFFF:
             continue
@@ -518,14 +550,20 @@ def bind_batch(args, root, flash, tail, count):
             )
         )
         shutil.copyfile(args.build / (image + ".elf"), package / (image + ".elf"))
-    return SimpleNamespace(
+    return argparse.Namespace(
         **(vars(args) | {"build": package, "batch_slot": tail, "journals": slots})
     )
 
 
 def verify_batch_append_restart(
-    args, append, root, transfer, verify_busy_reads, emulator, completed
-):
+    args: argparse.Namespace,
+    append: Path,
+    root: Path,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+) -> Path:
     reopened = root / "batch-append-restart"
     reopened.mkdir()
     shutil.copytree(append / "state", reopened / "state")
@@ -567,7 +605,7 @@ def verify_batch_append_restart(
     return reopened
 
 
-def supply_batch_request(source, record):
+def supply_batch_request(source: Path, record: bytes) -> bytearray:
     from template import retry_record, word
 
     # Supply the caller's bytes in a Port 1 backup containing a native string.
@@ -587,7 +625,15 @@ def supply_batch_request(source, record):
     return ram[0x20000:0x40000]
 
 
-def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulator, completed):
+def verify_batch_append(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+) -> None:
     from template import retry_library
     from verify import home_object
 
@@ -637,7 +683,14 @@ def verify_batch_append(args, before, root, transfer, verify_busy_reads, emulato
     )
 
 
-def verify_batch_rejections(args, source, root, library_slot, transfer, verify_busy_reads):
+def verify_batch_rejections(
+    args: argparse.Namespace,
+    source: Path,
+    root: Path,
+    library_slot: int,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from template import retry_library
 
     for label, result in (("duplicate", -6), ("changed-library", -4)):
@@ -672,10 +725,18 @@ def verify_batch_rejections(args, source, root, library_slot, transfer, verify_b
         require(verify_busy_reads(args, rejected) == 0, f"{label} programmed Flash")
 
 
-def verify_batch_staging(args, clean, root, transfer, verify_busy_reads, emulator, completed):
+def verify_batch_staging(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+) -> tuple[int, int]:
     from template import retry_backup, retry_library
 
-    flash = (clean / "flash").read_bytes()
+    flash: bytes | bytearray = (clean / "flash").read_bytes()
     target = next(
         bank
         for bank in range(0x140000, 0x200000, 0x20000)
@@ -761,7 +822,7 @@ def verify_batch_staging(args, clean, root, transfer, verify_busy_reads, emulato
             (first_writes + 2, args.flash_busy_reads // 2, 0x5555),
             package_name="invoke-batch.hp",
         )
-        torn = (cut / "state/flash").read_bytes()
+        torn: bytes | bytearray = (cut / "state/flash").read_bytes()
         initial = (source / "flash").read_bytes()
         require(torn[:second] == flash[:second], "First journal did not finish before cutoff")
         require(
@@ -911,7 +972,9 @@ def verify_batch_staging(args, clean, root, transfer, verify_busy_reads, emulato
     return operations, total - 3
 
 
-def verify_reclaim_plan(args, before, root, slot, transfer):
+def verify_reclaim_plan(
+    args: argparse.Namespace, before: Path, root: Path, slot: int, transfer: Callable[..., None]
+) -> int:
     # Model a logically removed 40-byte allocation in the first sector of bank 12.
     target = 0x1C0000
     source = root / "deleted-suffix"
@@ -964,10 +1027,18 @@ def verify_reclaim_plan(args, before, root, slot, transfer):
     verify_flash(flash, after, JOURNAL_SLOT, target, retire=True, authority_slot=AUTHORITY_SLOT)
     require(free_tail(after, target) == target + 0x105, "Deleted slot did not become free")
     require_stock_pc(recovered / "state")
-    return struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0]
+    return int(struct.unpack_from("<I", ram, base + symbols["storage_result"] + 4)[0])
 
 
-def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+def run_installation(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from abort import run_abort
     from creation import run_creation_abort, run_creation_publication, run_creation_visibility
     from staging import run_staging
@@ -1126,7 +1197,15 @@ def run_installation(args, clean, *, transfer, emulator, completed, verify_busy_
     )
 
 
-def run_publication_suite(args, clean, *, transfer, emulator, completed, verify_busy_reads):
+def run_publication_suite(
+    args: argparse.Namespace,
+    clean: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from publication import run_publication
 
     root = args.output / "installation"

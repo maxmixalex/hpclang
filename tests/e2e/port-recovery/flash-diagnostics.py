@@ -1,12 +1,15 @@
 """Summarize failed Stock Flash snapshots without uploading complete firmware images."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 
-def summarize(root):
+def summarize(root: Path) -> dict[str, Any]:
     baseline = root / "clean" / "state" / "flash"
     original = baseline.read_bytes() if baseline.is_file() else b""
     snapshots = {}

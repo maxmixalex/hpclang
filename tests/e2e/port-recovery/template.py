@@ -1,26 +1,39 @@
 """Build witness constants and an independent oracle for the real recovery library."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import struct
+import subprocess
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from reservation import packager, reader
 from verify import home_object, home_string, nibbles, require, symbol_offsets
 
 
-def fixture(library, layout, *, journal_slot=None, authority_slot=None, claim_slot=None):
+def fixture(
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    journal_slot: int | None = None,
+    authority_slot: int | None = None,
+    claim_slot: int | None = None,
+) -> tuple[bytes, bytes, dict[str, Any]]:
     """Rebind through the host packager, independently of the ARM implementation."""
     data = list(nibbles(library[8:]))
     span = 5 + int("".join(data[5:10])[::-1], 16)
 
-    def put(at, value):
+    def put(at: int, value: bytes) -> None:
         data[at : at + len(value) * 2] = nibbles(value)
 
     require((journal_slot is None) == (authority_slot is None), "Incomplete binding")
     require(claim_slot is None or journal_slot is not None, "Claim requires transaction binding")
-    if journal_slot is not None:
+    if journal_slot is not None and authority_slot is not None:
         for name in ("recovery_binding_nibble", "admission_binding_nibble"):
             at = layout[name] - 8
             put(at + 16, journal_slot.to_bytes(4, "little"))
@@ -45,7 +58,7 @@ def fixture(library, layout, *, journal_slot=None, authority_slot=None, claim_sl
     return library, record, layout
 
 
-def generate(library_path, layout_path, output):
+def generate(library_path: Path, layout_path: Path, output: Path) -> None:
     library = library_path.read_bytes()
     layout = json.loads(layout_path.read_text())
     _, record, _ = fixture(library, layout)
@@ -77,7 +90,7 @@ def generate(library_path, layout_path, output):
     )
 
 
-def verify_source(state, library):
+def verify_source(state: Path, library: bytes) -> None:
     read = reader(state)
     obj = home_object(read, b"HPCTEMPLATE")
     data = nibbles(library[8:])
@@ -89,8 +102,16 @@ def verify_source(state, library):
 
 
 def run_installed_recovery(
-    args, before, root, library, layout, *, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     """Exercise the actually installed/rebound root with an injected transaction.
 
     The fixture constructs authority; this does not establish production
@@ -110,7 +131,7 @@ def run_installed_recovery(
     fault = root / "transaction-fault"
     prepare(before, fault, journal, target, bound=True)
 
-    def boot(source, label):
+    def boot(source: Path, label: str) -> Path:
         phase = root / label
         phase.mkdir()
         shutil.copytree(source, phase / "state")
@@ -155,7 +176,14 @@ def run_installed_recovery(
     return {"journal": journal, "authority": authority, "operations": operations}
 
 
-def run_creation_template(args, clean, root, *, transfer, verify_busy_reads):
+def run_creation_template(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> tuple[Path, bytes, dict[str, Any]]:
     root = root / "creation-template"
     root.mkdir()
     build = args.build
@@ -183,7 +211,15 @@ def run_creation_template(args, clean, root, *, transfer, verify_busy_reads):
     return before, library, layout
 
 
-def verify_creation_template(args, before, prepared, library, layout, *, verify_busy_reads):
+def verify_creation_template(
+    args: argparse.Namespace,
+    before: Path,
+    prepared: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from installation import verify_placement, verify_preparation, verify_probe
     from startup import verify_startup
 
@@ -213,8 +249,15 @@ def verify_creation_template(args, before, prepared, library, layout, *, verify_
 
 
 def run_creation_name_collision(
-    args, before, root, library, layout, *, transfer, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     name = layout["reservation"]["name"]
     require(name.isascii() and name.isidentifier(), "Collision fixture requires an identifier")
     phase = root / "creation-name-collision"
@@ -236,7 +279,15 @@ def run_creation_name_collision(
     )
 
 
-def verify_creation_name_collision(args, before, phase, library, layout, *, verify_busy_reads):
+def verify_creation_name_collision(
+    args: argparse.Namespace,
+    before: Path,
+    phase: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     verify_creation_rejection(args, before, phase, library, -6, verify_busy_reads=verify_busy_reads)
     require(
         home_string(reader(phase / "state"), layout["reservation"]["name"].encode("ascii"))
@@ -246,7 +297,15 @@ def verify_creation_name_collision(args, before, phase, library, layout, *, veri
     print("Real installation rejects a pre-existing resource name before Flash writes", flush=True)
 
 
-def verify_creation_rejection(args, before, phase, library, result, *, verify_busy_reads):
+def verify_creation_rejection(
+    args: argparse.Namespace,
+    before: Path,
+    phase: Path,
+    library: bytes,
+    result: int,
+    *,
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from installation import verify_probe
     from prepare import free_tail
 
@@ -274,8 +333,17 @@ def verify_creation_rejection(args, before, phase, library, result, *, verify_bu
 
 
 def run_creation_storage(
-    args, before, root, library, layout, *, transfer, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     from store import restart_storage, verify_storage
 
     verify_source(before, library)
@@ -322,7 +390,10 @@ def run_creation_storage(
     restart = root / "restart"
     body = nibbles(rebound[8:])
     binding = layout["recovery_binding_nibble"] - 8
-    pair = tuple(int(body[at : at + 8][::-1], 16) for at in (binding + 16, binding + 24))
+    pair = (
+        int(body[binding + 16 : binding + 24][::-1], 16),
+        int(body[binding + 24 : binding + 32][::-1], 16),
+    )
     restart_storage(
         args,
         stored,
@@ -345,17 +416,17 @@ def run_creation_storage(
 
 
 def run_creation_cleanup(
-    args,
-    before,
-    root,
-    library,
-    layout,
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
     *,
-    transfer,
-    emulator,
-    completed,
-    verify_busy_reads,
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     from reservation import require_absent
     from store import restart_storage, verify_storage
 
@@ -411,18 +482,18 @@ def run_creation_cleanup(
 
 
 def run_creation_registration(
-    args,
-    before,
-    root,
-    library,
-    layout,
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
     *,
-    transfer,
-    emulator,
-    completed,
-    verify_busy_reads,
-    reclaim_bank=None,
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    reclaim_bank: int | None = None,
+) -> dict[str, Any]:
     """Register the inert claim-bound root before creating transaction resources."""
     from installation import TARGET
     from prepare import free_tail
@@ -495,7 +566,16 @@ def run_creation_registration(
     return {"slot": slot, "operations": operations}
 
 
-def run_registered_reuse(args, before, root, library, layout, *, transfer, verify_busy_reads):
+def run_registered_reuse(
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    *,
+    transfer: Callable[..., None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     from installation import verify_probe
     from reservation import require_absent
 
@@ -527,8 +607,18 @@ def run_registered_reuse(args, before, root, library, layout, *, transfer, verif
 
 
 def run_registered_creation(
-    args, before, root, library, layout, slot, *, transfer, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    slot: int,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     from reservation import require_absent
     from store import restart_storage, verify_storage
 
@@ -595,21 +685,21 @@ def run_registered_creation(
 
 
 def run_activation_cuts(
-    args,
-    before,
-    reference,
-    root,
-    library,
-    layout,
-    journal,
-    authority,
-    operations,
+    args: argparse.Namespace,
+    before: Path,
+    reference: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    journal: int,
+    authority: int,
+    operations: int,
     *,
-    transfer,
-    emulator,
-    completed,
-    verify_busy_reads,
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, int]:
     """Cut the actual activation write before/after its sole changing bit lands."""
     import re
     import shutil
@@ -713,8 +803,18 @@ def run_activation_cuts(
 
 
 def run_activation_ram_loss(
-    args, before, fault, root, layout, journal, authority, *, emulator, completed, verify_busy_reads
-):
+    args: argparse.Namespace,
+    before: Path,
+    fault: Path,
+    root: Path,
+    layout: dict[str, Any],
+    journal: int,
+    authority: int,
+    *,
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> int:
     """Recover the native-created Flash transaction with no installation RAM."""
     import shutil
 
@@ -770,11 +870,11 @@ def run_activation_ram_loss(
 RETRY_BYTES = 60000
 
 
-def word(value, digits=5):
+def word(value: int, digits: int = 5) -> str:
     return f"{value:0{digits}x}"[::-1]
 
 
-def retry_record(prologue, content, size):
+def retry_record(prologue: int, content: str, size: int) -> bytes:
     crc = 0
     for digit in content:
         crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
@@ -785,7 +885,7 @@ def retry_record(prologue, content, size):
     return record
 
 
-def retry_library(number, size):
+def retry_library(number: int, size: int) -> bytes:
     # One native message array with a single string. FF payload bytes keep
     # the Flash operation count small while exercising the full allocation.
     extra = 2 * (size - 4) - 3 - 73 if size > 28 else 0
@@ -797,7 +897,7 @@ def retry_library(number, size):
     return retry_record(0x2B40, content, size)
 
 
-def retry_backup(size, name=b"NB"):
+def retry_backup(size: int, name: bytes = b"NB") -> bytes:
     # DOBAK around one native string. Two length fields surround the name.
     fields = word(len(name), 2) + "".join(word(byte, 2) for byte in name) + word(len(name), 2)
     count = size - 4 - (20 + len(fields) + 10) // 2
@@ -806,7 +906,7 @@ def retry_backup(size, name=b"NB"):
     return retry_record(0x2B62, content, size)
 
 
-def prepare_retry_banks(before, dest, bank, request):
+def prepare_retry_banks(before: Path, dest: Path, bank: int, request: bytes) -> None:
     import shutil
 
     from prepare import free_tail
@@ -835,20 +935,20 @@ def prepare_retry_banks(before, dest, bank, request):
 
 
 def run_registered_activation(
-    args,
-    before,
-    root,
-    library,
-    layout,
-    slot,
+    args: argparse.Namespace,
+    before: Path,
+    root: Path,
+    library: bytes,
+    layout: dict[str, Any],
+    slot: int,
     *,
-    transfer,
-    emulator,
-    completed,
-    verify_busy_reads,
-    retire_claim=False,
-    reclaim=False,
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    retire_claim: bool = False,
+    reclaim: bool = False,
+) -> dict[str, Any]:
     """Arm a freshly created transaction and reboot into its installed recovery guard.
 
     The reclaim case starts from a deleted allocation. The repair case injects
@@ -872,7 +972,7 @@ def run_registered_activation(
 
         image = "installation-template-creation-reclaim-store"
         bank = 0x1C0000 if args.model == "hp50g" else 0x1A0000
-        flash = (before / "flash").read_bytes()
+        flash: bytes | bytearray = (before / "flash").read_bytes()
         tail = free_tail(flash, bank) - 40
         target = tail & ~4095
         require(
@@ -919,7 +1019,7 @@ def run_registered_activation(
         flash[target : target + 4096] = b"\xff" * 4096
         (fault / "flash").write_bytes(flash)
 
-    def boot(source, label):
+    def boot(source: Path, label: str) -> Path:
         phase = root / label
         phase.mkdir()
         shutil.copytree(source, phase / "state")
@@ -1135,17 +1235,17 @@ def run_registered_activation(
 
 
 def run_registration(
-    args,
-    clean,
-    root,
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
     *,
-    transfer,
-    emulator,
-    completed,
-    verify_busy_reads,
-    retire_claim=False,
-    reclaim=False,
-):
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+    retire_claim: bool = False,
+    reclaim: bool = False,
+) -> dict[str, Any]:
     claim_before, claim_library, claim_layout = run_creation_template(
         args, clean, root, transfer=transfer, verify_busy_reads=verify_busy_reads
     )
@@ -1205,7 +1305,16 @@ def run_registration(
     return result
 
 
-def run_creation(args, clean, root, *, transfer, emulator, completed, verify_busy_reads):
+def run_creation(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     claim_before, claim_library, claim_layout = run_creation_template(
         args, clean, root, transfer=transfer, verify_busy_reads=verify_busy_reads
     )
@@ -1238,7 +1347,16 @@ def run_creation(args, clean, root, *, transfer, emulator, completed, verify_bus
     }
 
 
-def run_template(args, clean, root, *, transfer, emulator, completed, verify_busy_reads):
+def run_template(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> dict[str, Any]:
     from installation import verify_placement, verify_preparation, verify_probe
     from startup import verify_startup
     from store import restart_storage, verify_storage

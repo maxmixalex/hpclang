@@ -1,8 +1,16 @@
 """Verify fresh selected-slot library storage and Stock restart discovery."""
 
+from __future__ import annotations
+
+import argparse
 import shutil
 import struct
+import subprocess
 import zlib
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any
 
 from installation import LIBRARY_ID, TARGET, fixture, verify_probe
 from reservation import reader
@@ -15,7 +23,14 @@ from verify import (
 )
 
 
-def staged_records(flash, journal, authority, *, target=TARGET, sector=None):
+def staged_records(
+    flash: bytes,
+    journal: int,
+    authority: int,
+    *,
+    target: int = TARGET,
+    sector: bytes | bytearray | None = None,
+) -> dict[int, bytearray]:
     capsule = bytearray.fromhex("7e362030") + b"HPCSECT1"
     capsule += struct.pack("<3I", journal, target, 4096)
     capsule += flash[target : target + 4096] if sector is None else sector
@@ -28,21 +43,21 @@ def staged_records(flash, journal, authority, *, target=TARGET, sector=None):
 
 
 def verify_storage(
-    before,
-    after,
-    build,
-    nm,
+    before: Path,
+    after: Path,
+    build: Path,
+    nm: str | Path,
     *,
-    make_fixture=fixture,
-    image="installation-store",
-    staged=False,
-    closed=False,
-    existing_slot=None,
-    active=False,
-    target=TARGET,
-    sector=None,
-    reclaim_bank=None,
-):
+    make_fixture: Callable[..., tuple[bytes, bytes, dict[str, Any]]] = fixture,
+    image: str = "installation-store",
+    staged: bool = False,
+    closed: bool = False,
+    existing_slot: int | None = None,
+    active: bool = False,
+    target: int = TARGET,
+    sector: bytes | bytearray | None = None,
+    reclaim_bank: int | None = None,
+) -> tuple[int, bytes, int]:
     require(not closed or staged, "Closed installation requires staged records")
     require(not active or (staged and not closed), "Activation requires an open staged transaction")
     require(existing_slot is None or staged, "Existing root requires a transaction witness")
@@ -74,7 +89,7 @@ def verify_storage(
     )
     record = actual[slot : slot + len(original)]
 
-    def word(at):
+    def word(at: int) -> int:
         return sum(
             ((record[(at + i) // 2] >> (4 * ((at + i) & 1))) & 15) << (4 * i) for i in range(8)
         )
@@ -217,7 +232,16 @@ def verify_storage(
     return slot, library, operations
 
 
-def run_storage(args, clean, root, *, transfer, emulator, completed, verify_busy_reads):
+def run_storage(
+    args: argparse.Namespace,
+    clean: Path,
+    root: Path,
+    *,
+    transfer: Callable[..., None],
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    verify_busy_reads: Callable[[argparse.Namespace, Path], int],
+) -> None:
     stored = root / "selected-storage"
     transfer(
         args,
@@ -294,17 +318,17 @@ def run_storage(args, clean, root, *, transfer, emulator, completed, verify_busy
 
 
 def restart_storage(
-    args,
-    stored,
-    restart,
-    library,
-    slot,
+    args: argparse.Namespace,
+    stored: Path,
+    restart: Path,
+    library: bytes,
+    slot: int,
     *,
-    emulator,
-    completed,
-    library_id=LIBRARY_ID,
-    staged_pair=None,
-):
+    emulator: Callable[..., AbstractContextManager[subprocess.Popen[bytes]]],
+    completed: Callable[[subprocess.Popen[bytes], int], None],
+    library_id: int = LIBRARY_ID,
+    staged_pair: tuple[int, int] | None = None,
+) -> None:
     restart.mkdir()
     shutil.copytree(stored / "state", restart / "state")
     with emulator(
@@ -315,7 +339,14 @@ def restart_storage(
     verify_storage_restart(stored / "state", state, library, slot, library_id, staged_pair)
 
 
-def verify_storage_restart(before, state, library, slot, library_id, staged_pair=None):
+def verify_storage_restart(
+    before: Path,
+    state: Path,
+    library: bytes,
+    slot: int,
+    library_id: int,
+    staged_pair: tuple[int, int] | None = None,
+) -> None:
     require_stock_pc(state)
     flash = (state / "flash").read_bytes()
     require(
@@ -343,7 +374,7 @@ def verify_storage_restart(before, state, library, slot, library_id, staged_pair
     require(found == slot, "Stock restart did not discover the exact stored library")
 
 
-def verify_cleanup(before, after, build, nm, slot):
+def verify_cleanup(before: Path, after: Path, build: Path, nm: str | Path, slot: int) -> int:
     prior = (before / "flash").read_bytes()
     status, metadata = prior[slot], prior[slot + 3]
     require(status != 0x53, "Cleanup fixture must never abandon a live library")
@@ -371,4 +402,4 @@ def verify_cleanup(before, after, build, nm, slot):
         result == 0 and operations == needed,
         "Cleanup did not follow bounded header transition",
     )
-    return operations
+    return int(operations)
