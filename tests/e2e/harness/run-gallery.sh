@@ -7,6 +7,7 @@ if [[ $# != 2 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 APP_DIR="$(realpath "$2")"
 export TARGET
@@ -31,7 +32,7 @@ else
 fi
 unset HPCLANG_X50NG_UART0 || true
 
-X50="$ROOT/build/x50ng/dist/x50ng"
+X50="$DIST/x50ng"
 STATE="$ROOT/build/$TARGET-state"
 FRAMES="$ROOT/build/$TARGET-font-gallery-frames"
 rm -rf "$STATE" "$FRAMES"
@@ -54,7 +55,7 @@ X50_ARGS=(
 
 case "$HPCLANG_E2E_FAMILY" in
     hp39)
-        X50_ARGS+=(--style="$ROOT/build/x50ng/dist/style-40g.css")
+        X50_ARGS+=(--style="$DIST/style-40g.css")
         if [[ -n "${HPCLANG_E2E_NOR_PATH:-}" ]]; then
             python3 "$ROOT/tools/prepare-nor-fixture.py" \
                 "$ROOT/$HPCLANG_E2E_NOR_PATH" "$STATE" \
@@ -74,7 +75,7 @@ case "$HPCLANG_E2E_FAMILY" in
                 > "$ROOT/build/$TARGET-firmware.bin"
             X50_ARGS+=(
                 --flash-full
-                --bootloader="$ROOT/build/x50ng/dist/firmware/boot-50g.bin"
+                --bootloader="$DIST/firmware/boot-50g.bin"
                 --firmware="$ROOT/build/$TARGET-firmware.bin"
             )
         fi
@@ -93,7 +94,7 @@ case "$HPCLANG_E2E_FAMILY" in
             sha256sum -c -
         python3 "$ROOT/tools/prepare-hp48gii-nor.py" "$nor" "$STATE"
         X50_ARGS+=(
-            --style="$ROOT/build/x50ng/dist/style-40g.css"
+            --style="$DIST/style-40g.css"
         )
         ;;
     hp4950)
@@ -101,11 +102,11 @@ case "$HPCLANG_E2E_FAMILY" in
         rm -rf "$SD"
         mkdir -p "$SD"
         X50_ARGS+=(
-            --style="$ROOT/build/x50ng/dist/style-50g.css"
+            --style="$DIST/style-50g.css"
             --sd-dir="$SD"
             --flash
-            --bootloader="$ROOT/build/x50ng/dist/firmware/$HPCLANG_E2E_BOOTLOADER"
-            --firmware="$ROOT/build/x50ng/dist/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
+            --bootloader="$DIST/firmware/$HPCLANG_E2E_BOOTLOADER"
+            --firmware="$DIST/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
         )
         ;;
     *)

@@ -7,6 +7,7 @@ if [[ $# != 3 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 APP_DIR="$(realpath "$2")"
 ASSETS_DIR="$(realpath "$3")"
@@ -146,7 +147,7 @@ mkdir -p "$STATE"
 X50_ARGS=(
     --datadir="$STATE"
     --overwrite-config
-    --style="$ROOT/build/x50ng/dist/style-40g.css"
+    --style="$DIST/style-40g.css"
 )
 
 if [[ -n "${HPCLANG_E2E_NOR_PATH:-}" ]]; then
@@ -171,7 +172,7 @@ else
         > "$FIRMWARE"
     X50_ARGS+=(
         --flash-full
-        --bootloader="$ROOT/build/x50ng/dist/firmware/boot-50g.bin"
+        --bootloader="$DIST/firmware/boot-50g.bin"
         --firmware="$FIRMWARE"
     )
 fi
@@ -187,7 +188,7 @@ python3 "$ROOT/tools/wait-hp39-kermit-fetch.py" wait \
     > "$ROOT/build/$TARGET-kermit-gate.log" 2>&1 &
 GATE_PID=$!
 
-timeout "${X50_TIMEOUT}s" "$ROOT/build/x50ng/dist/x50ng" "${X50_ARGS[@]}"
+timeout "${X50_TIMEOUT}s" "$DIST/x50ng" "${X50_ARGS[@]}"
 
 wait "$GATE_PID"
 GATE_PID=

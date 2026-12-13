@@ -309,6 +309,11 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             )
         if name == "e2e-direct":
             command.add_argument("suite", help="Direct suite in tests/e2e/runtime-suites.json")
+            command.add_argument(
+                "--dist",
+                type=Path,
+                help="portable x50ng bundle (default: HPCLANG_X50NG_DIST or build/x50ng/dist)",
+            )
             command.add_argument("--family", required=True, choices=("hp39", "hp48", "hp4950"))
             command.add_argument(
                 "--model", default="", help="limit execution to a model in the family"
@@ -410,7 +415,7 @@ def dispatch(args: argparse.Namespace) -> None:
     elif task == "e2e-direct":
         from e2e import direct
 
-        direct.run(args.suite, args.family, args.model, args.input)
+        direct.run(args.suite, args.family, args.model, args.input, args.dist)
     elif task == "e2e-matrix":
         from e2e.matrix import load_matrix
 

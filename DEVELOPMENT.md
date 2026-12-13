@@ -58,7 +58,7 @@ Use `poetry run poe TASK --help` for the options.
 | `sdk` | Install the source SDK under `build/installed`. Override with `--prefix PATH`. |
 | `package` | Build twice, compare the results and verify external clients before writing `dist/hpclang-sdk.zip`. |
 | `e2e runtime` | Cross-compile the runtime test application for the emulator. |
-| `e2e-direct runtime --family hp39` | Run the built Direct suite with x50ng. Use `--model hp39gs` to limit it to one device. |
+| `e2e-direct runtime --family hp39` | Run the built Direct suite with x50ng. Use `--model hp39gs` to select one device or `--dist /path/to/dist` for a shared emulator. |
 | `e2e-matrix runtime` or `e2e-matrix objects` | Preview CI jobs. Use `--build` to compile them or `--stock-assets` to prepare their Stock transfers. |
 | `recovery-build` | Build the four independent Port 2 recovery fixtures used by Core CI. |
 | `fonts check` | Regenerate in a temporary directory, compare files and audit every glyph. See the [font guide](runtime/fonts/README.md). |

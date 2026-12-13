@@ -27,10 +27,26 @@ to one build. A failed rebuild restores the previous application.
 
 ## Run a Direct test
 
-Use the portable x50ng bundle in `build/x50ng/dist`. The harness uses
-the firmware listed in the [fixture guide](fixtures.md) and can download
-missing images. It replaces state and screenshots under `build/` for
-the selected calculators. Keep any saved experiments elsewhere.
+Get the `x50ng-universal` artifact from the
+[E2E / Runtime workflow](https://github.com/maxmixalex/hpclang/actions/workflows/e2e-runtime.yml)
+for the revision you are testing. Extract the download to get
+`x50ng-universal.tar.gz`. Use a fresh directory for each version. An older
+bundle can lack observations required by newer tests, such as the restored
+clock on HP 48gII.
+
+```sh
+mkdir -p build/x50ng
+tar -xzf x50ng-universal.tar.gz -C build/x50ng
+```
+
+The default location is `build/x50ng/dist`. To share an extracted bundle,
+set `HPCLANG_X50NG_DIST` to its absolute `dist` path. A Direct run can
+override that setting with `--dist /path/to/dist`. Keep the binary, libraries,
+tools and firmware together.
+
+The harness uses the firmware listed in the [fixture guide](fixtures.md)
+and can download missing images. It replaces state and screenshots under
+`build/` for the selected calculators. Keep saved experiments elsewhere.
 
 ```sh
 poetry run poe e2e-direct runtime --family hp39 --model hp39gs
@@ -38,12 +54,14 @@ poetry run poe e2e ui --family hp4950
 poetry run poe e2e-direct ui --family hp4950
 ```
 
-The first command uses the universal build from the previous section.
+The first Direct command uses the universal build from the previous section.
 The runner reads the same registry as CI, checks that each selected launcher
 exists and runs the suite verifier after emulator success. Runtime exercises
 the keyboard and UI records stack usage. Use `--input build/e2e/ui` for
 a matrix build or supply the directory you passed to `e2e --output`.
 Stock-only suites require the original-OS procedure.
+
+## Test layout
 
 The [target profiles](#target-profiles), [sequence files](#sequence-files)
 and [CI stages](#ci-build-stages) describe execution. The separate

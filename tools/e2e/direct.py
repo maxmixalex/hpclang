@@ -12,7 +12,9 @@ from e2e.runtime_plan import load_plan
 from e2e.target_matrix import targets
 
 
-def run(suite: str, family: str, model: str, application: Path | None) -> None:
+def run(
+    suite: str, family: str, model: str, application: Path | None, dist: Path | None = None
+) -> None:
     jobs = [
         job
         for job in load_plan()["direct"]
@@ -40,6 +42,8 @@ def run(suite: str, family: str, model: str, application: Path | None) -> None:
         "HPCLANG_E2E_REQUIRE_KEYBOARD": "1" if spec["keyboard"] else "0",
         "HPCLANG_E2E_CAPTURE_STACK_POINTER": "1" if capture else "0",
     }
+    if dist is not None:
+        env["HPCLANG_X50NG_DIST"] = str(dist.resolve())
     harness = E2E / "harness"
     subprocess.run(
         [

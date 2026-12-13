@@ -7,6 +7,7 @@ if [[ $# != 3 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 APP_DIR="$(realpath "$2")"
 ASSETS_DIR="$(realpath "$3")"
@@ -48,10 +49,10 @@ export HPCLANG_X50NG_SD_DIR="$SD"
 COMMON_ARGS=(
     --datadir="$STATE"
     --overwrite-config
-    --style="$ROOT/build/x50ng/dist/style-50g.css"
+    --style="$DIST/style-50g.css"
     --sd-dir="$SD"
-    --bootloader="$ROOT/build/x50ng/dist/firmware/$HPCLANG_E2E_BOOTLOADER"
-    --firmware="$ROOT/build/x50ng/dist/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
+    --bootloader="$DIST/firmware/$HPCLANG_E2E_BOOTLOADER"
+    --firmware="$DIST/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
 )
 
 export HPCLANG_STOCK_MODE=install
@@ -59,7 +60,7 @@ export HPCLANG_E2E_SEQUENCE="$ROOT/tests/e2e/sequences/hp50g-stock-install.seq"
 export HPCLANG_STOCK_PREFIX="$ROOT/build/$TARGET-install"
 export HPCLANG_STOCK_JSON="$ROOT/build/$TARGET-install.json"
 
-timeout 45s "$ROOT/build/x50ng/dist/x50ng" \
+timeout 45s "$DIST/x50ng" \
     "${COMMON_ARGS[@]}" \
     --flash
 
@@ -100,7 +101,7 @@ export HPCLANG_STOCK_PREFIX="$ROOT/build/$TARGET-run"
 export HPCLANG_STOCK_JSON="$ROOT/build/$TARGET-run.json"
 
 source "$ROOT/tests/e2e/harness/native-heap-env.sh" "$STATE/flash"
-timeout 45s "$ROOT/build/x50ng/dist/x50ng" \
+timeout 45s "$DIST/x50ng" \
     "${COMMON_ARGS[@]}"
 if [[ "$STORAGE_WITNESS" == 1 ]]; then
     verify_storage_media

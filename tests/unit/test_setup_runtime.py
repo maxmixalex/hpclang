@@ -61,6 +61,20 @@ class SetupRuntimeTests(unittest.TestCase):
             [str(self.dist / "tools/kermit"), f"{self.dist}/runtime-lib:/prior/lib", literal],
         )
 
+    def test_external_bundle_is_exported_to_the_harness(self) -> None:
+        external = self.root / "shared emulator"
+        self.dist.rename(external)
+        self.dist.parent.rmdir()
+        self.dist.parent.parent.rmdir()
+        self.env["HPCLANG_X50NG_DIST"] = os.path.relpath(external)
+        env_file = self.root / "github-env"
+        self.env["GITHUB_ENV"] = str(env_file)
+        result = self.run_setup("direct", "hp39", "--", "bash", "-c", 'echo "$HPCLANG_X50NG_DIST"')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], str(external.resolve()))
+        self.assertTrue((self.root / "build/x50ng-runtime.ldd").is_file())
+        self.assertIn(f"HPCLANG_X50NG_DIST={external.resolve()}\n", env_file.read_text())
+
     def test_existing_ci_export_contract(self) -> None:
         env_file, path_file = self.root / "github-env", self.root / "github-path"
         self.env.update(GITHUB_ENV=str(env_file), GITHUB_PATH=str(path_file))

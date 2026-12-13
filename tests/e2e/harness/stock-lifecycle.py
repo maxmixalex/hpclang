@@ -85,6 +85,7 @@ def main() -> None:
     parser.add_argument("--has-family", choices=("hp39", "hp48", "hp4950"))
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
+    dist = Path(os.environ.get("HPCLANG_X50NG_DIST") or root / "build/x50ng/dist")
     sequences = root / "tests/e2e/sequences"
     contracts = load_contract(args.contract, sequences)
     if args.has_family:
@@ -131,10 +132,10 @@ def main() -> None:
         # Reuse Stock's saved state; never reinstall or reset the Aplet here.
         # The sequence's 90s monitor has 30s of startup/shutdown headroom.
         command = [
-            str(root / "build/x50ng/dist/x50ng"),
+            str(dist / "x50ng"),
             f"--datadir={state}",
             "--overwrite-config",
-            f"--style={root / 'build/x50ng/dist' / ('style-50g.css' if family == 'hp4950' else 'style-40g.css')}",
+            f"--style={dist / ('style-50g.css' if family == 'hp4950' else 'style-40g.css')}",
         ]
         if env.get("HPCLANG_STOCK_MEDIA_IMAGE"):
             command.append(f"--sd-dir={env['HPCLANG_STOCK_MEDIA_IMAGE']}")

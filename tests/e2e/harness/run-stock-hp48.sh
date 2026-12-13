@@ -7,6 +7,7 @@ if [[ $# != 3 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 APP_DIR="$(realpath "$2")"
 ASSETS_DIR="$(realpath "$3")"
@@ -120,10 +121,10 @@ export HPCLANG_STOCK_RESULT_ADDR
 # The UI sequence is no longer paced by an assumed transfer duration. x50ng
 # stops at host-gate until the Kermit process below completes successfully.
 # This outer ceiling includes bounded UI setup and payload/return observation.
-timeout "${EMULATOR_TIMEOUT}s" "$ROOT/build/x50ng/dist/x50ng" \
+timeout "${EMULATOR_TIMEOUT}s" "$DIST/x50ng" \
     --datadir="$STATE" \
     --overwrite-config \
-    --style="$ROOT/build/x50ng/dist/style-40g.css" &
+    --style="$DIST/style-40g.css" &
 X50_PID=$!
 
 # Wait for the emulator's server milestone, not elapsed host time. Early USB

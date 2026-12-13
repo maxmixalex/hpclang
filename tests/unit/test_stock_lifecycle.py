@@ -76,15 +76,24 @@ class StockLifecycleTests(unittest.TestCase):
                     "HPCLANG_X50NG_E2E_JSON": str(initial),
                     "HPCLANG_E2E_FRAME_PREFIX": str(build / "model-frame"),
                 }
+                dist = build / "x50ng/dist"
+                if family != "hp39":
+                    dist = root / "shared bundle"
+                    env["HPCLANG_X50NG_DIST"] = str(dist)
                 with (
                     mock.patch.dict(os.environ, env, clear=True),
                     mock.patch.object(
                         lifecycle, "__file__", str(root / "tests/e2e/harness/stock-lifecycle.py")
                     ),
                     mock.patch.object(sys, "argv", ["stock-lifecycle.py", str(contract)]),
-                    mock.patch.object(lifecycle.subprocess, "run", side_effect=launch),
+                    mock.patch.object(lifecycle.subprocess, "run", side_effect=launch) as emulator,
                 ):
                     lifecycle.main()
+                style = "style-50g.css" if family == "hp4950" else "style-40g.css"
+                for invocation in emulator.call_args_list:
+                    command = invocation.args[0]
+                    self.assertEqual(command[0], str(dist / "x50ng"))
+                    self.assertIn(f"--style={dist / style}", command)
                 self.assertEqual(checkpoint.read_text(), "initial measurement")
                 self.assertEqual(
                     observed,

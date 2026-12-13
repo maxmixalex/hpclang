@@ -7,6 +7,7 @@ if [[ $# != 2 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 export HPCLANG_E2E_FRAME_PREFIX="$ROOT/build/$TARGET-frame"
 rm -f "$HPCLANG_E2E_FRAME_PREFIX"-*.pgm "$HPCLANG_E2E_FRAME_PREFIX"-*.lcd \
@@ -44,7 +45,7 @@ else
 fi
 unset HPCLANG_X50NG_UART0 || true
 
-X50="$ROOT/build/x50ng/dist/x50ng"
+X50="$DIST/x50ng"
 STATE="$ROOT/build/$TARGET-state"
 rm -rf "$STATE"
 mkdir -p "$STATE"
@@ -56,7 +57,7 @@ X50_ARGS=(
 
 case "$HPCLANG_E2E_FAMILY" in
     hp39)
-        X50_ARGS+=(--style="$ROOT/build/x50ng/dist/style-40g.css")
+        X50_ARGS+=(--style="$DIST/style-40g.css")
         if [[ -n "${HPCLANG_E2E_NOR_PATH:-}" ]]; then
             python3 "$ROOT/tools/prepare-nor-fixture.py" \
                 "$ROOT/$HPCLANG_E2E_NOR_PATH" "$STATE" \
@@ -74,7 +75,7 @@ case "$HPCLANG_E2E_FAMILY" in
                 > "$ROOT/build/$TARGET-firmware.bin"
             X50_ARGS+=(
                 --flash-full
-                --bootloader="$ROOT/build/x50ng/dist/firmware/boot-50g.bin"
+                --bootloader="$DIST/firmware/boot-50g.bin"
                 --firmware="$ROOT/build/$TARGET-firmware.bin"
             )
         fi
@@ -90,7 +91,7 @@ case "$HPCLANG_E2E_FAMILY" in
         python3 "$ROOT/tools/prepare-hp48gii-nor.py" \
             "$ROOT/build/hp48gii-nor.bin" "$STATE"
         X50_ARGS+=(
-            --style="$ROOT/build/x50ng/dist/style-40g.css"
+            --style="$DIST/style-40g.css"
         )
         ;;
     hp4950)
@@ -106,11 +107,11 @@ case "$HPCLANG_E2E_FAMILY" in
             prepare_storage_media "$SD"
         fi
         X50_ARGS+=(
-            --style="$ROOT/build/x50ng/dist/style-50g.css"
+            --style="$DIST/style-50g.css"
             --sd-dir="$SD"
             --flash
-            --bootloader="$ROOT/build/x50ng/dist/firmware/$HPCLANG_E2E_BOOTLOADER"
-            --firmware="$ROOT/build/x50ng/dist/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
+            --bootloader="$DIST/firmware/$HPCLANG_E2E_BOOTLOADER"
+            --firmware="$DIST/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
         )
         ;;
     *)

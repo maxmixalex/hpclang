@@ -18,6 +18,8 @@ esac
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
+# Keep child harnesses on the same binary, firmware and libraries we validate.
+DIST="$(realpath -m -- "$DIST")"
 LIBDIR="$DIST/runtime-lib"
 TOOLDIR="$DIST/tools"
 
@@ -34,6 +36,7 @@ TOOLDIR="$DIST/tools"
     exit 1
 }
 
+mkdir -p "$ROOT/build"
 RUNTIME_LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 if env LD_LIBRARY_PATH="$RUNTIME_LD_LIBRARY_PATH" ldd "$DIST/x50ng" | tee "$ROOT/build/x50ng-runtime.ldd" | grep -q 'not found'; then
     echo "unresolved universal x50ng runtime dependency" >&2
@@ -59,6 +62,9 @@ fi
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
     printf 'LD_LIBRARY_PATH=%s\n' "$RUNTIME_LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+    if [[ -n "${HPCLANG_X50NG_DIST:-}" ]]; then
+        printf 'HPCLANG_X50NG_DIST=%s\n' "$DIST" >> "$GITHUB_ENV"
+    fi
 fi
 if [[ -n "${GITHUB_PATH:-}" && -d "$TOOLDIR" ]]; then
     printf '%s\n' "$TOOLDIR" >> "$GITHUB_PATH"
@@ -70,6 +76,7 @@ printf 'portable x50ng ready: mode=%s family=%s\n' "$MODE" "$FAMILY"
 # execute their harness here so they use the same portable tools/libraries as CI.
 if (( $# > 2 )); then
     shift 3
+    export HPCLANG_X50NG_DIST="$DIST"
     export LD_LIBRARY_PATH="$RUNTIME_LD_LIBRARY_PATH"
     if [[ -d "$TOOLDIR" ]]; then
         export PATH="$TOOLDIR:$PATH"

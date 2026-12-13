@@ -7,6 +7,7 @@ if [[ $# != 3 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+DIST="${HPCLANG_X50NG_DIST:-$ROOT/build/x50ng/dist}"
 TARGET="$1"
 APP_DIR="$(realpath "$2")"
 ASSETS_DIR="$(realpath "$3")"
@@ -96,9 +97,9 @@ export HPCLANG_STOCK_RESULT_ADDR
 COMMON_ARGS=(
     --datadir="$STATE"
     --overwrite-config
-    --style="$ROOT/build/x50ng/dist/style-50g.css"
-    --bootloader="$ROOT/build/x50ng/dist/firmware/$HPCLANG_E2E_BOOTLOADER"
-    --firmware="$ROOT/build/x50ng/dist/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
+    --style="$DIST/style-50g.css"
+    --bootloader="$DIST/firmware/$HPCLANG_E2E_BOOTLOADER"
+    --firmware="$DIST/firmware/hp4950v215/2MB_FIX/2MB_215f.bin"
     --flash
 )
 unset HPCLANG_STOCK_MEDIA_IMAGE || true
@@ -110,8 +111,8 @@ if [[ -f "$APP_DIR/e2e.stock-media.json" ]]; then
 fi
 
 source "$ROOT/tests/e2e/harness/native-heap-env.sh" \
-    "$ROOT/build/x50ng/dist/firmware/hp4950v215/2MB_FIX/2MB_215f.bin" --update-image
-timeout "${EMULATOR_TIMEOUT}s" "$ROOT/build/x50ng/dist/x50ng"     "${COMMON_ARGS[@]}" &
+    "$DIST/firmware/hp4950v215/2MB_FIX/2MB_215f.bin" --update-image
+timeout "${EMULATOR_TIMEOUT}s" "$DIST/x50ng"     "${COMMON_ARGS[@]}" &
 X50_PID=$!
 
 # Do not put protocol bytes into EP3 before Stock has entered its Kermit

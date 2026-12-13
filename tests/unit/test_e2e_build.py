@@ -95,11 +95,13 @@ class DirectTests(unittest.TestCase):
 
     def test_ui_records_and_checks_the_stack_for_the_selected_target(self) -> None:
         with patch("subprocess.run") as run:
-            direct.run("ui", "hp4950", "hp50g", self.app)
+            bundle = self.app / "shared x50ng"
+            direct.run("ui", "hp4950", "hp50g", self.app, bundle)
         harness, verify = run.call_args_list
         self.assertEqual(harness.args[0][-3:], ["direct", "hp4950", self.app.resolve()])
         self.assertIn("--", harness.args[0])
         self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_TARGET"], "hp50g")
+        self.assertEqual(harness.kwargs["env"]["HPCLANG_X50NG_DIST"], str(bundle.resolve()))
         self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_REQUIRE_KEYBOARD"], "0")
         self.assertEqual(harness.kwargs["env"]["HPCLANG_E2E_CAPTURE_STACK_POINTER"], "1")
         self.assertEqual(

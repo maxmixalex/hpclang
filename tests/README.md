@@ -58,9 +58,10 @@ poetry run poe e2e-matrix objects --build
 poetry run poe e2e-matrix objects --stock-assets --suite object-mutation
 ```
 
-With the portable x50ng bundle under `build/x50ng/dist`, run a Direct
-suite from the [runtime registry](e2e/runtime-suites.json). Run one family
-or select an individual calculator. The harness can download missing
+[Prepare the portable x50ng bundle](../docs/development/e2e.md#run-a-direct-test)
+under `build/x50ng/dist` or pass `--dist /path/to/dist` to share a copy.
+Choose a Direct suite from the [runtime registry](e2e/runtime-suites.json).
+Run one family or select an individual calculator. The harness can download missing
 firmware and replaces the selected models' state and screenshots under
 `build/`. Save any state you need before starting it.
 

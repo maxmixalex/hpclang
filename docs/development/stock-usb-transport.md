@@ -137,9 +137,12 @@ directory cannot supply an old server-ready image or stale evidence.
 
 ## Reproduction
 
-Use the pinned x50ng and Arm toolchain from the repository CI setup actions,
-build the canonical payload with `poetry run poe e2e runtime`, prepare the
-shared Stock assets, then run:
+Use the pinned [x50ng bundle](e2e.md#run-a-direct-test) and Arm toolchain
+from the CI setup actions. For a shared bundle, set `HPCLANG_X50NG_DIST` to
+the extracted `dist` directory. The launch and relaunch steps use that
+directory for the emulator, firmware and runtime libraries. Build with
+`poetry run poe e2e runtime` and prepare the shared Stock assets before running
+the following commands.
 
 ```sh
 mkdir -p build/local-temp
