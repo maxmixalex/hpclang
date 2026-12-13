@@ -9,38 +9,22 @@ import runpy
 import shlex
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 UNIT = BUILD / "unit"
+RECOVERY_CLIENT = Path("tests/e2e/port-recovery/application")
 NATIVE = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"}
 EXCLUDED = ("third_party/", "runtime/fonts/generated/", "build/", "dist/", "site/", "research/")
-TASKS = {
-    "check": "Run Python, shell, native and documentation checks",
-    "static-check": "Check Python style, types and shell scripts",
-    "lint-check": "Run Ruff and ShellCheck",
-    "format-check": "Check Python and native formatting",
-    "format": "Format Python and native sources",
-    "type-check": "Run strict mypy on all maintained Python files",
-    "python-test": "Run Python unit tests",
-    "python-check": "Run static checks and Python tests",
-    "cpp-configure": "Configure the host test build",
-    "cpp-build": "Build the host tests",
-    "cpp-test": "Build and run the host test suite, including Python",
-    "cpp-format": "Format C and C++ sources",
-    "cpp-format-check": "Check C and C++ formatting",
-    "cpp-tidy": "Run clang-tidy against host and ARM compile commands",
-    "analyze": "Run the ATfE Clang static analyzer",
-    "cpp-check": "Check native formatting and analysis, then run the host suite",
-    "fonts": "Inspect, regenerate, audit or preview font assets",
-    "docs": "Check documentation and build the site in strict mode",
-    "sdk": "Install a relocatable source SDK",
-    "package": "Build and test the SDK archive before publishing it locally",
-    "e2e": "Build an emulator test application",
-    "e2e-matrix": "List or build the runtime and object test matrices",
-}
+
+
+def task_descriptions() -> dict[str, str]:
+    """Read the command names and help shared by Poe and the direct CLI."""
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return {name: entry["help"] for name, entry in config["tool"]["poe"]["tasks"].items()}
 
 
 def run(*args: str | Path, env: dict[str, str] | None = None) -> None:
@@ -103,7 +87,7 @@ def format_files(files: Sequence[str], *, check: bool, native: bool, python: boo
         for group in batches(p for p in files if Path(p).suffix in NATIVE):
             run("clang-format", *flags, "--", *group)
     if python:
-        for group in batches(p for p in files if p.endswith(".py")):
+        for group in batches(p for p in files if p.endswith((".py", ".md"))):
             run("ruff", "format", *(["--check"] if check else []), "--", *group)
 
 
@@ -180,11 +164,7 @@ def arm_projects() -> Iterable[tuple[Path, str, tuple[str, ...]]]:
         ):
             continue
         relative = project.parent
-        options = (
-            ("-DHPCLANG_BUILD_MODEL=hp50g",)
-            if relative == Path("tests/e2e/port-recovery/application")
-            else ()
-        )
+        options = ("-DHPCLANG_BUILD_MODEL=hp50g",) if relative == RECOVERY_CLIENT else ()
         yield relative, "", options
     app = Path("tests/e2e")
     yield app, "-storage", ("-DHPCLANG_E2E_STORAGE=ON",)
@@ -202,7 +182,7 @@ def arm_projects() -> Iterable[tuple[Path, str, tuple[str, ...]]]:
     )
 
 
-def databases() -> list[str]:
+def databases(jobs: int) -> list[str]:
     arm = toolchain()
     configure_host()
     arguments = ["--host-build", str(UNIT), "--arm-build", str(launcher_database(arm))]
@@ -222,13 +202,24 @@ def databases() -> list[str]:
             *options,
             env=env,
         )
+        if source == RECOVERY_CLIENT:
+            run(
+                "cmake",
+                "--build",
+                build,
+                "--target",
+                "analysis_headers",
+                "--parallel",
+                str(jobs),
+                env=env,
+            )
         arguments.extend(["--arm-build", str(build)])
     return arguments
 
 
 def native_analysis(task: str, jobs: int) -> None:
     base = [sys.executable, "tools/analyze.py", "--require-coverage", "--jobs", str(jobs)]
-    db = databases()
+    db = databases(jobs)
     if task != "analyze":
         run(*base, "clang-tidy", "--tidy", *db)
     if task != "cpp-tidy":
@@ -249,18 +240,29 @@ def docs() -> None:
     run(sys.executable, "-m", "unittest", "discover", "-s", "tests/docs")
     run(sys.executable, "tools/check_docs.py")
     run("zensical", "build", "--clean", "--strict")
+    run(sys.executable, "tools/check_docs.py", "--rendered")
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="task", required=True)
-    for name, description in TASKS.items():
+    for name, description in task_descriptions().items():
         command = sub.add_parser(name, help=description, description=description)
         if name in {"check", "analyze", "cpp-build", "cpp-test", "cpp-tidy", "cpp-check"}:
-            command.add_argument("-j", "--jobs", type=int, default=min(os.cpu_count() or 2, 4))
+            command.add_argument(
+                "-j",
+                "--jobs",
+                type=int,
+                default=min(os.cpu_count() or 2, 4),
+                help="parallel jobs (default: %(default)s)",
+            )
         if "format" in name:
             if not name.endswith("-check"):
-                command.add_argument("--check", action="store_true")
+                command.add_argument(
+                    "--check",
+                    action="store_true",
+                    help="report differences without modifying files",
+                )
             command.add_argument(
                 "paths", nargs="*", help="files or directories relative to the caller"
             )
@@ -268,17 +270,43 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             command.add_argument("operation", choices=("source", "regenerate", "audit", "report"))
             command.add_argument("options", nargs=argparse.REMAINDER)
         if name == "sdk":
-            command.add_argument("--prefix", type=Path, default=BUILD / "installed")
+            command.add_argument(
+                "--prefix",
+                type=Path,
+                default=BUILD / "installed",
+                help="SDK destination (default: build/installed)",
+            )
         if name == "package":
             command.add_argument(
-                "--output-archive", type=Path, default=ROOT / "dist/hpclang-sdk.zip"
+                "--output-archive",
+                type=Path,
+                default=ROOT / "dist/hpclang-sdk.zip",
+                help="write the verified archive here (default: dist/hpclang-sdk.zip)",
             )
-            command.add_argument("--compare-source", type=Path)
-            command.add_argument("--aplet-assets", type=Path)
-            command.add_argument("--aplet-tool", type=Path)
-            command.add_argument("--independent-notebooks", type=Path)
+            command.add_argument(
+                "--compare-source",
+                type=Path,
+                help="build the second archive from a different checkout",
+            )
+            command.add_argument(
+                "--aplet-assets",
+                type=Path,
+                help="prepared HP39 data directory (requires --aplet-tool)",
+            )
+            command.add_argument(
+                "--aplet-tool",
+                type=Path,
+                help="path to hp2aplet for HP39 checks (requires --aplet-assets)",
+            )
+            command.add_argument(
+                "--independent-notebooks",
+                type=Path,
+                help="export six verified Notebook builds to a new directory (requires HP39 resources)",
+            )
         if name in {"e2e", "e2e-matrix"}:
-            command.add_argument("-j", "--jobs", type=int, default=2)
+            command.add_argument(
+                "-j", "--jobs", type=int, default=2, help="parallel jobs (default: %(default)s)"
+            )
         if name == "e2e-matrix":
             command.add_argument("group", choices=("runtime", "objects"))
             actions = command.add_mutually_exclusive_group()

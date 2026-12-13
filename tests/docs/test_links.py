@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from check_docs import check
+from check_docs import check, check_site
 
 
 class LinkTests(unittest.TestCase):
@@ -38,6 +38,32 @@ class LinkTests(unittest.TestCase):
             "`[code](missing)`\n\n```sh\n# comment\n[also](missing)\n```\n"
         )
         self.assertEqual(check(self.root, iter(self.files)), [])
+
+    def test_rendered_paths_match_site_prefix_and_actual_heading_ids(self) -> None:
+        site = self.root / "site"
+        (site / "guide").mkdir(parents=True)
+        (site / "index.html").write_text(
+            '<h1 id="start">Home</h1><a href="guide/#first-steps">Read</a>'
+            '<a href="https://example.org/sdk/guide/#%E6%B5%8B%E8%AF%95">Chinese</a>'
+            '<a href="https://elsewhere.example/">External</a>'
+        )
+        (site / "guide/index.html").write_text(
+            '<h1 id="first-steps">Read</h1><a href="../#start">Home</a>'
+            '<a id="测试"></a><img src="../chart%201.png">',
+            encoding="utf-8",
+        )
+        (site / "chart 1.png").touch()
+        self.assertEqual(check_site(self.root), [])
+        (site / "guide/index.html").write_text('<h1 id="other">Read</h1><img src="../missing.png">')
+        problems = check_site(self.root)
+        self.assertEqual(len(problems), 3)
+        self.assertTrue(any("missing.png" in line for line in problems))
+        self.assertTrue(any("guide/#first-steps" in line for line in problems))
+
+    def test_missing_site_does_not_pass_as_an_empty_build(self) -> None:
+        errors = check_site(self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("Missing rendered page for guide.md", errors)
 
     def test_rejects_missing_targets_and_sections(self) -> None:
         self.readme.write_text(

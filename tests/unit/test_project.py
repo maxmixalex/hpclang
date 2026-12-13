@@ -23,7 +23,19 @@ class ProjectTests(unittest.TestCase):
     def test_poe_tasks_match_direct_cli(self) -> None:
         config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         tasks = config["tool"]["poe"]["tasks"]
-        self.assertEqual(tasks, {name: f"python tools/project.py {name}" for name in PROJECT.TASKS})
+        descriptions = PROJECT.task_descriptions()
+        self.assertEqual(set(tasks), set(descriptions))
+        self.assertTrue(
+            {"check", "static-check", "cpp-check", "docs", "sdk", "package", "e2e"} <= set(tasks)
+        )
+        for name, entry in tasks.items():
+            with self.subTest(name=name):
+                self.assertEqual(entry["cmd"], f"python tools/project.py {name}")
+                self.assertTrue(descriptions[name].strip())
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout), self.assertRaisesRegex(SystemExit, "0"):
+                    PROJECT.parse_args([name, "--help"])
+                self.assertIn(descriptions[name], " ".join(stdout.getvalue().split()))
 
     def test_inventory_handles_partial_edits_new_files_and_ignored_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -69,7 +81,7 @@ class ProjectTests(unittest.TestCase):
                 run.call_args_list,
                 [
                     call("clang-format", "--dry-run", "--Werror", "--", "front end.cpp", "main.h"),
-                    call("ruff", "format", "--check", "--", "worker.py"),
+                    call("ruff", "format", "--check", "--", "worker.py", "example.md"),
                 ],
             )
         with patch.object(PROJECT, "run") as run:
@@ -138,6 +150,27 @@ class ProjectTests(unittest.TestCase):
             <= settings
         )
 
+    def test_analysis_builds_recovery_headers_before_using_generated_database(self) -> None:
+        plans = [
+            (Path("examples/hello"), "", ()),
+            (PROJECT.RECOVERY_CLIENT, "", ("-DHPCLANG_BUILD_MODEL=hp50g",)),
+        ]
+        with (
+            patch.object(PROJECT, "arm_projects", return_value=plans),
+            patch.object(PROJECT, "toolchain", return_value=ROOT / "arm"),
+            patch.object(PROJECT, "launcher_database", return_value=ROOT / "launchers"),
+            patch.object(PROJECT, "run") as run,
+        ):
+            db = PROJECT.databases(3)
+            builds = [op.args for op in run.call_args_list if "--build" in op.args]
+            expected = PROJECT.BUILD / "analysis-arm" / PROJECT.RECOVERY_CLIENT
+            self.assertEqual(
+                builds,
+                [("cmake", "--build", expected, "--target", "analysis_headers", "--parallel", "3")],
+            )
+            self.assertEqual(db[-2:], ["--arm-build", str(expected)])
+            self.assertEqual(run.call_args_list[-1].args, builds[0])
+
     def test_separate_harnesses_keep_distinct_import_contexts(self) -> None:
         with patch.object(PROJECT, "run") as run:
             PROJECT.type_check(["one/run.py", "one/verify.py", "two/verify.py", "two/app.c"])
@@ -169,7 +202,7 @@ class ProjectTests(unittest.TestCase):
             patch.object(PROJECT, "run") as run,
         ):
             self.assertEqual(PROJECT.main(["check", "--jobs", "3"]), 0)
-            databases.assert_called_once_with()
+            databases.assert_called_once_with(3)
             configure.assert_not_called()
             cpp = [c.args for c in run.call_args_list if "tools/analyze.py" in c.args]
             self.assertEqual(len(cpp), 2)

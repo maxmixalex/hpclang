@@ -82,8 +82,11 @@ report = json.loads(Path("build/my_application-launchers/memory.json").read_text
 print("Required application RW:", report["application"]["required_rw_bytes"])
 print("Application RW ceiling:", report["application"]["rw_ceiling_bytes"])
 for model, layout in report["models"].items():
-    print(model, "minimum Stock pool bytes:",
-          layout["minimum_stock_pool_pages"] * report["page_bytes"])
+    print(
+        model,
+        "minimum Stock pool bytes:",
+        layout["minimum_stock_pool_pages"] * report["page_bytes"],
+    )
 ```
 
 `required_rw_bytes` is null when no explicit minimum is configured. Compare

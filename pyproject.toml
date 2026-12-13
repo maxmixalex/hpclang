@@ -21,28 +21,28 @@ dev = [
 ]
 
 [tool.poe.tasks]
-check = "python tools/project.py check"
-static-check = "python tools/project.py static-check"
-lint-check = "python tools/project.py lint-check"
-format-check = "python tools/project.py format-check"
-type-check = "python tools/project.py type-check"
-python-test = "python tools/project.py python-test"
-python-check = "python tools/project.py python-check"
-cpp-configure = "python tools/project.py cpp-configure"
-cpp-build = "python tools/project.py cpp-build"
-cpp-test = "python tools/project.py cpp-test"
-cpp-format = "python tools/project.py cpp-format"
-cpp-format-check = "python tools/project.py cpp-format-check"
-cpp-tidy = "python tools/project.py cpp-tidy"
-cpp-check = "python tools/project.py cpp-check"
-analyze = "python tools/project.py analyze"
-format = "python tools/project.py format"
-docs = "python tools/project.py docs"
-fonts = "python tools/project.py fonts"
-sdk = "python tools/project.py sdk"
-package = "python tools/project.py package"
-e2e = "python tools/project.py e2e"
-e2e-matrix = "python tools/project.py e2e-matrix"
+check = { cmd = "python tools/project.py check", help = "Run Python, shell, native and documentation checks" }
+static-check = { cmd = "python tools/project.py static-check", help = "Check Python style, types and shell scripts" }
+lint-check = { cmd = "python tools/project.py lint-check", help = "Run Ruff and ShellCheck" }
+format-check = { cmd = "python tools/project.py format-check", help = "Check Python and native formatting" }
+format = { cmd = "python tools/project.py format", help = "Format Python and native sources" }
+type-check = { cmd = "python tools/project.py type-check", help = "Run strict mypy on all maintained Python files" }
+python-test = { cmd = "python tools/project.py python-test", help = "Run Python unit tests" }
+python-check = { cmd = "python tools/project.py python-check", help = "Run static checks and Python tests" }
+cpp-configure = { cmd = "python tools/project.py cpp-configure", help = "Configure the host test build" }
+cpp-build = { cmd = "python tools/project.py cpp-build", help = "Build the host tests" }
+cpp-test = { cmd = "python tools/project.py cpp-test", help = "Build and run the host test suite, including Python" }
+cpp-format = { cmd = "python tools/project.py cpp-format", help = "Format C and C++ sources" }
+cpp-format-check = { cmd = "python tools/project.py cpp-format-check", help = "Check C and C++ formatting" }
+cpp-tidy = { cmd = "python tools/project.py cpp-tidy", help = "Run clang-tidy against host and ARM compile commands" }
+analyze = { cmd = "python tools/project.py analyze", help = "Run the ATfE Clang static analyzer" }
+cpp-check = { cmd = "python tools/project.py cpp-check", help = "Check native formatting and analysis, then run the host suite" }
+fonts = { cmd = "python tools/project.py fonts", help = "Inspect, regenerate, audit or preview font assets" }
+docs = { cmd = "python tools/project.py docs", help = "Check documentation and build the site in strict mode" }
+sdk = { cmd = "python tools/project.py sdk", help = "Install a relocatable source SDK" }
+package = { cmd = "python tools/project.py package", help = "Build and test the SDK archive before publishing it locally" }
+e2e = { cmd = "python tools/project.py e2e", help = "Build an emulator test application" }
+e2e-matrix = { cmd = "python tools/project.py e2e-matrix", help = "List or build the runtime and object test matrices" }
 
 [tool.ruff]
 target-version = "py312"

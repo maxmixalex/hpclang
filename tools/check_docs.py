@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 import tomllib
 from collections.abc import Iterable, Iterator
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from markdown import Markdown
 from markdown.extensions.toc import slugify_unicode
@@ -16,16 +17,18 @@ from markdown.extensions.toc import slugify_unicode
 class Page(HTMLParser):
     """Read links and actual heading IDs after Markdown has handled code and escapes."""
 
-    def __init__(self, source: str) -> None:
+    def __init__(self, source: str, *, rendered: bool = False) -> None:
         super().__init__()
         self.links: list[str] = []
         self.anchors: set[str] = set()
         self.titles = 0
-        renderer = Markdown(
-            extensions=["fenced_code", "tables", "attr_list", "toc"],
-            extension_configs={"toc": {"slugify": slugify_unicode}},
-        )
-        self.feed(renderer.convert(source))
+        if not rendered:
+            renderer = Markdown(
+                extensions=["fenced_code", "tables", "attr_list", "toc"],
+                extension_configs={"toc": {"slugify": slugify_unicode}},
+            )
+            source = renderer.convert(source)
+        self.feed(source)
         self.close()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -109,10 +112,54 @@ def check(root: Path, files: Iterable[str]) -> list[str]:
     return errors
 
 
+def check_site(root: Path) -> list[str]:
+    """Check the URLs and anchor IDs produced by the site renderer."""
+    config = tomllib.loads((root / "zensical.toml").read_text(encoding="utf-8"))["project"]
+    base = str(config["site_url"]).rstrip("/") + "/"
+    site = (root / config.get("site_dir", "site")).resolve()
+    pages = {
+        path: Page(path.read_text(encoding="utf-8"), rendered=True)
+        for path in sorted(site.rglob("index.html"))
+    }
+    errors: list[str] = []
+    for source in nav_files(config["nav"]):
+        path = Path(source)
+        folder = path.parent if path.name == "index.md" else path.with_suffix("")
+        if site / folder / "index.html" not in pages:
+            errors.append(f"Missing rendered page for {source}")
+    for path, page in pages.items():
+        relative = path.relative_to(site).as_posix()
+        page_url = urljoin(base, relative.removesuffix("index.html"))
+        for link in sorted(set(page.links)):
+            address = urljoin(page_url, link)
+            if not address.startswith(base):
+                continue
+            url = urlsplit(address.removeprefix(base))
+            target = (site / unquote(url.path)).resolve()
+            if target.is_dir():
+                target /= "index.html"
+            if not target.is_relative_to(site) or not target.is_file():
+                errors.append(f"{relative} has a broken rendered link to {link!r}")
+            elif (
+                url.fragment
+                and target in pages
+                and unquote(url.fragment) not in pages[target].anchors
+            ):
+                errors.append(f"{relative} has a missing rendered section in {link!r}")
+    links = sum(len(set(p.links)) for p in pages.values())
+    print(f"Checked {len(pages)} rendered pages and {links} links")
+    return errors
+
+
 def main() -> int:
     from project import ROOT, sources
 
-    errors = check(ROOT, sources())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--rendered", action="store_true", help="check the built Zensical site instead of Markdown"
+    )
+    args = parser.parse_args()
+    errors = check_site(ROOT) if args.rendered else check(ROOT, sources())
     for problem in errors:
         print(problem, file=sys.stderr)
     return int(bool(errors))

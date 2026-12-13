@@ -28,3 +28,9 @@ add_custom_target(transfer ALL DEPENDS "${out}/USER.HP" "${out}/DATA.HP" "${out}
 set(HPCLANG_NOTEBOOK_RECOVERY_ID 1701 CACHE STRING "Same recovery library as autosave")
 add_subdirectory("${HPCLANG_ROOT}/examples/notebook" notebook)
 add_dependencies(transfer notebook_launchers notebook_independent_program)
+
+# Clang needs each application's real service binding before it can inspect
+# stock-flash.c. Generating the headers does not require a Stock transfer.
+add_custom_target(analysis_headers)
+add_dependencies(analysis_headers autosave_recovery ordinary_recovery
+    notebook_recovery notebook_port1_recovery)
