@@ -18,6 +18,7 @@ nav = [
     { "Models and capabilities" = "development/platforms.md" },
     { "Public API" = "development/api-reference.md" },
     { "HPGCC compatibility" = "development/hpgcc-compat.md" },
+    { "HPGCC console and system services" = "development/hpgcc-services.md" },
     { "Saturn adapters" = "development/hpgcc-saturn-adapter.md" },
   ] },
   { "Implementation" = [
@@ -46,6 +47,9 @@ nav = [
     { "Retired experiments" = "development/experiments.md" },
     { "Milestone criteria" = "development/roadmap-history.md" },
     { "Earlier validation" = "history/validation.md" },
+    { "HPGCC application tests" = "history/hpgcc-programs.md" },
+    { "HPGCC window adapters" = "history/hpgcc-windows.md" },
+    { "Native port experiments" = "history/native-ports.md" },
     { "M8 development records" = "development/m8-validation-history.md" },
   ] },
 ]

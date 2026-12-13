@@ -449,7 +449,7 @@ for otherwise unbound streams. It uses calculator bytes and fixed HPG cells,
 shares HPG display ownership and preserves neighbouring graphics. Explicit
 bindings override the complete default, including any missing application
 callbacks; unbind resumes it. Header registration itself acquires no hardware.
-See [historical console output](hpgcc-compat.md#historical-console-output) for
+See [historical console output](hpgcc-services.md#historical-console-output) for
 cursor/clear/tab calls, model-native blocking character input and remaining
 line-editor limitations.
 
@@ -470,7 +470,7 @@ The HPGCC 2.0 `_scanf`, `_sscanf` and `_vsscanf` entry points are also
 available from `hpstdio.h`. String scanning delegates to standard `vsscanf`;
 `_scanf` edits one bounded line (at most 1023 calculator bytes) before parsing.
 Use explicit conversion widths for destination arrays. Standard C scanning
-names remain unchanged; see the [formatted-input contract](hpgcc-compat.md#historical-formatted-input-entry-points)
+names remain unchanged; see the [formatted-input contract](hpgcc-services.md#historical-formatted-input-entry-points)
 for cancellation, input errors and compatibility limits.
 
 `hpclang/hpgcc-format.h` supplies decimal digit/separator settings and eight

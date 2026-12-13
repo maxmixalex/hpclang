@@ -4704,8 +4704,8 @@ below are retained.
   `examples/win/simple.c` pass relocated-SDK ARM compilation and six-model
   packaging. The maintained extraction gates retain original/adapted hashes
   and explicit migration diffs; the window gate also checks exact reversal of
-  its documented edits. See the [filesystem source gate](hpgcc-compat.md#original-hpgcc-20-filesystem-programs)
-  and [window source gate](hpgcc-compat.md#original-window-application-gate).
+  its documented edits. See the [filesystem source gate](../history/hpgcc-programs.md#original-hpgcc-20-filesystem-programs)
+  and [window source gate](../history/hpgcc-programs.md#original-window-application-gate).
   This closes the representative-source compilation criterion only; model
   capability limits, runtime acceptance and broader adapter coverage remain
   separate requirements.
@@ -4717,7 +4717,7 @@ below are retained.
   existing blocking tone service alone does not satisfy this adapter group.
   Accepted in PR #25 at `752b8999`, merged as `3c484673`: all 54
   normal/exit/_Exit Runtime jobs across the two accepted runs pass.
-  The [sound acceptance record](hpgcc-compat.md#historical-tones-and-packed-bcd)
+  The [sound acceptance record](hpgcc-services.md#historical-tones-and-packed-bcd)
   documents mode flags, autonomous completion, cancellation and pre-launcher
   cleanup checks. The chronological investigation below preserves intermediate
   failures and former open states; it does not reopen this accepted tone subset.
@@ -5024,7 +5024,7 @@ below are retained.
   The 2026-10-24 first source review covers HPGCC 1.1/39g's actual window
   implementation: synchronous snapshot dispatch, priority/tie order, idle-driven
   timer catch-up/delay, separate widget removal/destruction and stateful control
-  behavior. The [compatibility review](hpgcc-compat.md#historical-window-adapter-feasibility)
+  behavior. The [compatibility review](../history/hpgcc-windows.md#historical-window-adapter-feasibility)
   maps each family onto the accepted UI and records source hashes, gaps and
   concrete acceptance cases. An owned state/event bridge is needed; no family
   is silently omitted or declared compatible. The subsequent four-archive audit
