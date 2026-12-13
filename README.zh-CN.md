@@ -16,7 +16,7 @@
 解开浏览器下载的外层压缩包，取出 `hpclang-sdk.zip`。
 [安装指南](docs/sdk/getting-started.md#distribute-or-unpack-the-sdk)介绍了如何核对校验值和从源码安装 SDK。
 
-准备 CMake 3.20 或更新版本、Make 或 Ninja、Python 3 和 Arm Toolchain for Embedded
+准备 CMake 3.20 或更新版本、Make 或 Ninja、Python 3（已验证 3.12）和 Arm Toolchain for Embedded
 （ATfE，已验证 22.1.0）。把 ZIP 放在一个空目录里，进入该目录，使用 Bash 等兼容 POSIX
 的终端执行下面的命令。将第一行改成你解压工具链的位置。
 

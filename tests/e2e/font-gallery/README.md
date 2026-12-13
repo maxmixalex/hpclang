@@ -1,6 +1,23 @@
 # Font Gallery E2E
 
-Font Gallery is the calculator-side visual regression gate for hpclang fonts.
+Font Gallery renders fonts on the simulated calculator and checks the result.
+For the source archive, regeneration and glyph comparison, see the
+[font maintenance guide](../../../runtime/fonts/README.md#repository-maintenance).
+
+## Build the gallery
+
+Run these commands from the repository root with the [development tools](../../../DEVELOPMENT.md)
+installed and `ATFE` set. The first command builds the full Direct gallery and
+the second builds the smaller Stock example.
+
+```sh
+poetry run poe e2e font-gallery
+poetry run poe e2e font-gallery-stock
+```
+
+Check `build/e2e-font-gallery/e2e.gallery-shards.txt` for the shard index,
+image size and result address. Shard launchers are under `launchers/`.
+The [calculator test guide](../../../docs/development/e2e.md) covers execution.
 
 - The **full** profile covers every generated face in `runtime/fonts/generated` plus the concrete ROM fonts exposed by the active target and is exercised by Direct E2E on the hp39, hp48, and hp4950 families.
 - The **stock-smoke** profile links one generated face plus the target's concrete ROM fonts and validates the real calculator UI → ARMToolbox → HPC1 launch path on HP39gs, HP40gs, HP48gII, and HP50g.
@@ -36,7 +53,7 @@ The final CJK curation adds three visually reviewed families without restoring o
 
 The source bundle carries license/provenance sidecars for these additions. Those files are metadata rather than font faces. Normal application builds and normal font regeneration still consume only BDF, FON strikes, and newRPL BMP+mapping bitmap assets; no TTF importer or outline rasterizer is part of the maintained font path.
 
-`tools/project.py fonts audit` checks canonical-source ↔ generated semantic parity. `tools/project.py fonts report` produces the wide human-review page. The current audit reports zero exact-duplicate sets, quick-overflow, glyph-collapse, blank-heavy, and Powerline-variant failures. ASCII-gap and loose-spacing counts remain review signals rather than automatic deletion rules.
+`poetry run poe fonts audit` checks canonical-source ↔ generated semantic parity. `poetry run poe fonts report` produces the wide human-review page. The current audit reports zero exact-duplicate sets, quick-overflow, glyph-collapse, blank-heavy, and Powerline-variant failures. ASCII-gap and loose-spacing counts remain review signals rather than automatic deletion rules.
 
 The review page deliberately uses repertoire/design-sensitive specimens instead of one generic phrase: uppercase/lowercase Latin, digits and punctuation, ambiguous-width strings such as `Il1| / 0OQ / rn / AV / To`, diacritics, mathematical/symbol characters, pangrams, kana/CJK/Hangul where present, and common locale-sensitive Han characters. Ark Pixel and Fusion Pixel locale variants are therefore judged from real glyph differences rather than their family names alone.
 

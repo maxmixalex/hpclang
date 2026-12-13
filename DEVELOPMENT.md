@@ -40,7 +40,7 @@ poetry run poe check
 
 [tools/project.py](tools/project.py) implements the tasks. `poetry run poe cpp-test`
 and `poetry run python tools/project.py cpp-test` invoke the same code.
-Use `poetry run python tools/project.py TASK --help` for the options.
+Use `poetry run poe TASK --help` for the options.
 
 | Run after `poetry run poe` | What happens |
 | --- | --- |
@@ -53,7 +53,7 @@ Use `poetry run python tools/project.py TASK --help` for the options.
 | `cpp-format` or `cpp-format-check` | Format or check C and C++ only. |
 | `cpp-tidy` or `analyze` | Run clang-tidy or the ATfE static analyzer with host and ARM compilation databases. |
 | `cpp-check` | Check native formatting, run both analyzers and execute host tests. |
-| `docs` | Check Markdown links and build the Zensical site in strict mode under `site/`. |
+| `docs` | Check Markdown, build the site in strict mode, then verify the rendered links in `site/`. |
 | `check` | Run `static-check`, `cpp-check` and `docs`. Emulator and package tests have separate inputs. |
 | `sdk` | Install the source SDK under `build/installed`. Override with `--prefix PATH`. |
 | `package` | Build twice, compare the results and verify external clients before writing `dist/hpclang-sdk.zip`. |

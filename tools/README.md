@@ -14,7 +14,7 @@ Run `poetry run python tools/project.py --help` to see the available commands.
 | [fonts](fonts/) | Read font sources, regenerate assets and audit glyphs. See the [font maintenance guide](../runtime/fonts/README.md). |
 | [package-sdk.py](package-sdk.py) | Package an installed prefix. The `package` task also runs the [SDK acceptance tests](../tests/sdk/check.py). |
 | [e2e](e2e/) | Resolve target profiles, prepare the CI matrices and build calculator test applications. The [test guide](../tests/README.md) describes execution. |
-| [check_docs.py](check_docs.py) | Check repository Markdown, section links and the published site navigation. |
+| [check_docs.py](check_docs.py) | Check Markdown, site navigation and the links and sections in the rendered HTML. |
 
 The [E2E builder](e2e/build.py) compiles the application and launchers in a
 dedicated output directory. It restores an existing build if a later attempt

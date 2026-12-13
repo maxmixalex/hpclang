@@ -1,17 +1,18 @@
-# Font source package
+# Bitmap fonts
 
-`fonts.zip` is the canonical custom-font source bundle for hpclang. It is tracked with Git LFS and kept as the auditable source archive rather than being repacked into a build-specific format.
+An application selects a font with `hpclang_target_font()` in CMake. The
+compiler and linker use the checked-in assets under `runtime/fonts/generated/`.
+Font selection and compilation use CMake, Clang and LLD. Packaging the
+application as HPC1 uses the Python standard library.
 
-The archive is **not** consumed by normal application builds. Font-related Python code under `tools/` is repository-maintenance tooling: maintainers use it to inspect bitmap sources or regenerate checked-in assets. Font compilation needs no Python, Pillow or fontTools. The SDK's separate HPC1 executable-packaging step uses Python's standard library.
+The [source archive](fonts.zip) is tracked with Git LFS. It contains the
+original bitmap data, licenses and provenance. The repository's maintenance
+tools use it to regenerate and verify the catalog. Large Unicode faces are
+split into assembly files while retaining one logical descriptor per face.
 
-The pipeline is:
-
-1. `runtime/fonts/fonts.zip` — canonical `fonts/…` source tree stored with Git LFS;
-2. `tools/hpclang-font.py` — bitmap source-format parsers plus raw-package inspection/explicit compilation tooling;
-3. `tools/regenerate-font-assets.py` — indexes the raw bundle and batch-generates section-GC-friendly `.S` files plus the CMake catalog under `runtime/fonts/generated/`; large Unicode faces are split into bounded assembly chunks while keeping one logical font descriptor;
-4. normal C/C++ build — consumes only the checked-in generated assets through CMake/clang/lld; no source-font parser runs here.
-
-The current generated catalog contains **245 faces / 1,639,485 glyph mappings / 3,472 assembly sources**. `Maintenance / Font assets` run **34792808485 / #24** regenerates the same catalog with **245/245 source-to-generated semantic parity** and no generated drift.
+The current catalog contains **245 faces**, **1,639,485 glyph mappings** and
+**3,472 assembly sources**. The `Maintenance / Font assets` workflow
+confirmed semantic parity for all 245 faces in run `34792808485`.
 
 ## Bitmap-only source contract
 
@@ -86,25 +87,37 @@ hpclang_target_font(app
 
 The static modes synthesize a descriptor that references only the selected glyphs. Every generated glyph and bitmap lives in its own ELF section, so normal `--gc-sections` removes the rest from the final HPC1 image. `FULL` binds the generated complete-face descriptor instead.
 
-`tools/hpclang-font.py compile` is intentionally narrower: it supports `STATIC_EXPLICIT` and `FULL`. `STATIC_AUTO` belongs to `hpclang_target_font()` because it must inspect the actual CMake target's marked source literals.
+For a standalone font, `poetry run poe fonts source compile` supports
+`STATIC_EXPLICIT` and `FULL` in a source checkout. Use `hpclang_target_font()`
+for `STATIC_AUTO` so CMake can scan the target's marked source literals.
 
 ## Repository maintenance
 
-Verify or inspect the raw canonical package directly:
+Run the following commands at the root of the hpclang source repository,
+after installing the development dependencies and running `git lfs pull`.
+The standalone SDK already contains the assets needed to build an application.
 
-```bash
-python3 tools/hpclang-font.py --package runtime/fonts/fonts.zip verify
-python3 tools/hpclang-font.py --package runtime/fonts/fonts.zip catalog
-python3 tools/hpclang-font.py --package runtime/fonts/fonts.zip inspect @normal
+```sh
+poetry run poe fonts source verify
+poetry run poe fonts source catalog
+poetry run poe fonts source inspect @normal
 ```
 
-Regenerate the checked-in catalog only when the source bundle or bitmap-source generator changes:
+To test the generator without replacing checked-in files, write to `build/`.
+The audit compares each glyph to its source and creates a JSON report. The
+last command uses that report to render a Chinese review page.
 
-```bash
-python3 tools/regenerate-font-assets.py \
-  --package runtime/fonts/fonts.zip \
-  --output-dir runtime/fonts/generated \
-  --chunk-glyphs 512
+```sh
+poetry run poe fonts regenerate --output-dir build/font-audit/generated --chunk-glyphs 512
+poetry run poe fonts audit --generated-dir build/font-audit/generated \
+  --json build/font-audit/all-fonts.json --html build/font-audit/visual-report.html
+poetry run poe fonts report --generated-dir build/font-audit/generated \
+  --audit-json build/font-audit/all-fonts.json --html build/font-audit/font-review-cn.html
 ```
 
-The `Maintenance / Font assets` workflow checks out the Git LFS source bundle, regenerates the catalog, applies repository-size/diff checks, audits semantic parity and visual signals, and commits generated changes if any. The checked-in catalog is derived build material; `fonts.zip` remains the single source bundle and license/provenance reference.
+Run `poetry run poe fonts regenerate` with the default output directory only
+when updating `runtime/fonts/generated/`. The `Maintenance / Font assets`
+workflow regenerates the catalog, checks repository size and differences,
+audits the results and commits any generated updates. The original
+`tools/hpclang-font.py` and `tools/regenerate-font-assets.py` commands remain
+available in the source repository.

@@ -17,7 +17,7 @@ Download **verified-sdk** from a [successful Core build on main](https://github.
 Unpack the browser download to get `hpclang-sdk.zip`. The [installation guide](docs/sdk/getting-started.md#distribute-or-unpack-the-sdk)
 covers checksum verification and building the SDK from source.
 
-Use CMake 3.20 or newer, Make or Ninja, Python 3 and Arm Toolchain for Embedded
+Use CMake 3.20 or newer, Make or Ninja, Python 3 (tested with 3.12) and Arm Toolchain for Embedded
 (ATfE, tested with 22.1.0). In an empty working directory containing the ZIP,
 set `ATFE` to your extracted toolchain and run these commands in a POSIX shell.
 

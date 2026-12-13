@@ -37,7 +37,7 @@ poetry run poe check
 
 [tools/project.py](tools/project.py) 统一实现这些任务。`poetry run poe cpp-test`
 和 `poetry run python tools/project.py cpp-test` 调用同一份代码。
-使用 `poetry run python tools/project.py 任务名 --help` 查看参数。
+使用 `poetry run poe 任务名 --help` 查看参数。
 
 | 接在 `poetry run poe` 后面的命令 | 用途 |
 | --- | --- |
@@ -50,7 +50,7 @@ poetry run poe check
 | `cpp-format`、`cpp-format-check` | 只格式化或检查 C 和 C++。 |
 | `cpp-tidy`、`analyze` | 读取主机和 ARM 的实际编译参数，分别运行 clang-tidy 和 ATfE 静态分析器。 |
 | `cpp-check` | 检查 C/C++ 格式、运行两种分析和主机测试。 |
-| `docs` | 检查 Markdown 链接，使用 Zensical 严格构建网站，输出到 `site/`。 |
+| `docs` | 检查 Markdown，严格构建网站，再核对 `site/` 里的链接和标题锚点。 |
 | `check` | 运行 `static-check`、`cpp-check` 和 `docs`。模拟器和打包测试另有输入要求。 |
 | `sdk` | 默认安装源码 SDK 到 `build/installed`，可用 `--prefix 路径` 指定位置。 |
 | `package` | 两次构建并比对结果，验证外部应用后生成 `dist/hpclang-sdk.zip`。 |

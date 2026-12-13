@@ -19,7 +19,7 @@ versioned structures and C/C++ resource lifetimes before combining services.
 
 - CMake 3.20 or later and a supported build tool, such as Make or Ninja.
 - Arm Toolchain for Embedded (ATfE); the verified version is 22.1.0.
-- Python 3 for the HPC1 packer; no third-party Python modules are required.
+- Python 3 for the HPC1 packer and launchers. The SDK tools use the standard library and are tested with Python 3.12.
 
 Use the ATfE compiler and its matching libraries. A generic desktop Clang alone
 does not supply the required embedded C/C++ runtime. Add the ATfE `bin` directory
