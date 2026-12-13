@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Read-only lexical migration hints; not a compiler or compatibility certificate."""
 
+from __future__ import annotations
+
 import argparse
 import bisect
 import codecs
@@ -9,7 +11,9 @@ import os
 import re
 import stat
 import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx"}
 SKIP = {".git", "build", ".cache", "third_party"}
@@ -95,11 +99,11 @@ RULES = (
 )
 
 
-def scan(source, path):
+def scan(source: str, path: str | Path) -> list[dict[str, Any]]:
     # C line splicing precedes comment recognition. Keep an offset map so
     # diagnostics still point to the original physical source line/column.
     positions = []
-    logical = []
+    characters = []
     index = 0
     while index < len(source):
         splice = re.match(r"\\\r?\n", source[index:]) if source[index] == "\\" else None
@@ -107,22 +111,22 @@ def scan(source, path):
             index += len(splice[0])
             continue
         positions.append(index)
-        logical.append(source[index])
+        characters.append(source[index])
         index += 1
-    logical = "".join(logical)
-    comments = list(logical)
-    code = list(logical)
+    logical = "".join(characters)
+    comment_chars = list(logical)
+    code_chars = list(logical)
     for match in TOKENS.finditer(logical):
         for at in range(match.start(), match.end()):
             if logical[at] != "\n":
-                code[at] = " "
+                code_chars[at] = " "
                 if match[0].startswith(("//", "/*")):
-                    comments[at] = " "
-    code, comments = "".join(code), "".join(comments)
+                    comment_chars[at] = " "
+    code, comments = "".join(code_chars), "".join(comment_chars)
     lines = [-1] + [i for i, value in enumerate(source) if value == "\n"]
     findings = []
 
-    def emit(at, rule, message):
+    def emit(at: int, rule: str, message: str) -> None:
         original = positions[at]
         line = bisect.bisect_left(lines, original)
         findings.append(
@@ -143,7 +147,7 @@ def scan(source, path):
     ):
         # The directive itself must be code, not a line inside a raw string.
         at = comments.index("#", match.start(), match.end())
-        if code[at] == "#":
+        if code_chars[at] == "#":
             emit(
                 at,
                 "HP006",
@@ -152,7 +156,7 @@ def scan(source, path):
     return sorted(findings, key=lambda item: (item["line"], item["column"], item["rule"]))
 
 
-def source_encoding(value):
+def source_encoding(value: str) -> str:
     try:
         # Reject unknown and non-text codecs at argument parsing, including
         # transformations such as base64 that str.decode cannot consume.
@@ -163,7 +167,7 @@ def source_encoding(value):
     return value
 
 
-def source_files(directory, errors):
+def source_files(directory: Path, errors: list[str]) -> Iterator[Path]:
     # Prune before descent: build trees can be much larger than application
     # sources. os.walk reports unreadable directories through onerror instead
     # of silently presenting an incomplete scan as a clean project.
@@ -185,7 +189,7 @@ def source_files(directory, errors):
                 errors.append(f"{path}: {error}")
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="+", type=Path, help="C/C++ files or source directories")
     parser.add_argument("--json", action="store_true", help="emit a versioned JSON report")
@@ -197,7 +201,9 @@ def main(argv=None):
         help="source text encoding (default: UTF-8 with optional BOM); never rewrites files",
     )
     args = parser.parse_args(argv)
-    files, errors, findings = set(), [], []
+    files: set[Path] = set()
+    errors: list[str] = []
+    findings: list[dict[str, Any]] = []
     for path in args.paths:
         if path.is_file():
             files.add(path.resolve())
@@ -222,8 +228,8 @@ def main(argv=None):
     else:
         for finding in findings:
             print("{path}:{line}:{column}: {rule}: {message}".format(**finding))
-        for error in errors:
-            print(error, file=sys.stderr)
+        for problem in errors:
+            print(problem, file=sys.stderr)
         print(f"Scanned {len(files)} files; {len(findings)} review findings. {report['scope']}")
     return 2 if errors else 1 if args.check and findings else 0
 

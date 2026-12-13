@@ -5,8 +5,10 @@ import argparse
 import runpy
 from pathlib import Path
 
+Glyphs = dict[int, tuple[int, int, int, int, int, int, list[int]]]
 
-def font_rows(source: Path) -> dict:
+
+def font_rows(source: Path) -> Glyphs:
     glyphs = {}
     for line in source.read_text().splitlines():
         if not line.startswith("G "):
@@ -16,7 +18,7 @@ def font_rows(source: Path) -> dict:
     return glyphs
 
 
-def line_pixels(glyphs: dict, text: str, *, focused: bool = False) -> bytearray:
+def line_pixels(glyphs: Glyphs, text: str, *, focused: bool = False) -> bytearray:
     expected = bytearray([255] * (131 * 6))
     if focused:
         # The third launch initially focuses the editor. Its six-row content
@@ -43,7 +45,7 @@ def line_pixels(glyphs: dict, text: str, *, focused: bool = False) -> bytearray:
 
 
 def check_line(
-    pixels: bytes, glyphs: dict, top: int, text: str, path: Path, *, focused: bool = False
+    pixels: bytes, glyphs: Glyphs, top: int, text: str, path: Path, *, focused: bool = False
 ) -> None:
     expected = line_pixels(glyphs, text, focused=focused)
     actual = bytes(

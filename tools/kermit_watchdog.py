@@ -20,8 +20,8 @@ class Progress:
 
     def __init__(self) -> None:
         self.pending = ""
-        self.window = None
-        self.last_nak = None
+        self.window: int | None = None
+        self.last_nak: int | None = None
         self.naks = 0
         self.resends = 0
 

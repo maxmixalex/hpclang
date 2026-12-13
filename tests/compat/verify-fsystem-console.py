@@ -1,17 +1,20 @@
 """Verify original filesystem console frames against ROM or packaged font glyphs."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 from report import read_pgm
 
 
-def load_glyphs(path):
+def load_glyphs(path: Path) -> tuple[dict[str, bytes], dict[str, Any]]:
     packed = path.read_bytes()
     nibbles = bytes(value for byte in packed for value in (byte & 15, byte >> 4))
     # Independently reviewed 4x6 ASCII shapes, low bit at the left edge.
@@ -44,7 +47,7 @@ def load_glyphs(path):
     return glyphs, {"rom_sha256": hashlib.sha256(packed).hexdigest(), "atlas_nibble": base}
 
 
-def load_packaged_glyphs(path):
+def load_packaged_glyphs(path: Path) -> tuple[dict[str, bytes], dict[str, Any]]:
     source = path.read_bytes()
     glyphs = {}
     for line in source.decode("utf-8").splitlines():
@@ -67,7 +70,7 @@ def load_packaged_glyphs(path):
     return glyphs, {"font_sha256": hashlib.sha256(source).hexdigest()}
 
 
-def line_pixels(text, glyphs):
+def line_pixels(text: str, glyphs: dict[str, bytes]) -> bytes:
     if len(text) > 32:
         raise ValueError("Expected console line exceeds 32 cells")
     return bytes(
@@ -78,7 +81,14 @@ def line_pixels(text, glyphs):
     )
 
 
-def verify(directory, model, rom=None, *, mode="stock", font=None):
+def verify(
+    directory: Path,
+    model: str,
+    rom: Path | None = None,
+    *,
+    mode: str = "stock",
+    font: Path | None = None,
+) -> dict[str, Any]:
     if mode == "stock":
         if rom is None:
             raise ValueError("Stock verification requires --rom")
@@ -182,10 +192,9 @@ def verify(directory, model, rom=None, *, mode="stock", font=None):
                     raster = bytes(
                         actual[y * 128 + cell * 4 + x] for y in range(6) for x in range(4)
                     )
-                    matches = [
+                    matches = {
                         char for char in "Size: Kb,kBfre.0123456789" if glyphs[char] == raster
-                    ]
-                    matches = set(matches)
+                    }
                     if len(matches) != 1:
                         raise ValueError(f"{path}: undecodable capacity cell {cell}")
                     decoded += matches.pop()
@@ -210,7 +219,7 @@ def verify(directory, model, rom=None, *, mode="stock", font=None):
     return report
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--model", choices=("hp49gplus", "hp50g"), required=True)

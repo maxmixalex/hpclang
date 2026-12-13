@@ -1,5 +1,7 @@
 """Link every original window function through an installed SDK in C and C++."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -8,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--sdk", type=Path, required=True)

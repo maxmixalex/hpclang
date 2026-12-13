@@ -18,17 +18,15 @@ def load_commands(path: Path, family: str | None = None) -> list[str]:
             validate_commands(commands)
         if family not in value["families"]:
             raise ValueError("Stock setup requires an explicit supported family")
-        return value["families"][family]
+        return validate_commands(value["families"][family])
     if not isinstance(value, dict) or set(value) != {"version", "commands"}:
         raise ValueError("invalid Stock setup fields")
     if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("unsupported Stock setup version")
-    commands = value["commands"]
-    validate_commands(commands)
-    return commands
+    return validate_commands(value["commands"])
 
 
-def validate_commands(commands: list[str]) -> None:
+def validate_commands(commands: object) -> list[str]:
     if not isinstance(commands, list) or not 1 <= len(commands) <= 32:
         raise ValueError("Stock setup requires 1..32 commands")
     for command in commands:
@@ -39,6 +37,7 @@ def validate_commands(commands: list[str]) -> None:
             or any(ord(char) < 32 or ord(char) > 126 or char == "," for char in command)
         ):
             raise ValueError("Stock setup requires printable comma-free ASCII commands")
+    return commands
 
 
 if __name__ == "__main__":

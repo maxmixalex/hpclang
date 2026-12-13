@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Operate the standalone C device manager with Stock key events."""
 
+from __future__ import annotations
+
 import runpy
 import sys
 from pathlib import Path
@@ -34,19 +36,19 @@ OFFLINE = """3200 capture offline
 """
 
 
-def check_frames(phase):
+def check_frames(phase: Path) -> int:
     labels = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = labels["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     waveform = runpy.run_path(str(E2E / "ui/verify.py"))["waveform"]
 
-    def frame(name):
+    def frame(name: str) -> bytes:
         path = phase / f"stock-{name}.pgm"
         data = path.read_bytes()
         header = b"P5\n131 80\n255\n"
         require(data.startswith(header) and len(data) == len(header) + 131 * 80, f"Bad LCD: {path}")
         return data[len(header) :]
 
-    def caption(pixels, title, x, y):
+    def caption(pixels: bytes, title: str, x: int, y: int) -> None:
         expected = labels["line_pixels"](font, title)
         width = sum(font[ord(ch)][4] for ch in title)
         for row in range(6):

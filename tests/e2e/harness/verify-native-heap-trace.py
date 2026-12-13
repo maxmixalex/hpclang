@@ -1,23 +1,26 @@
 """Validate qualified allocator observations; not whole-system peak acceptance."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
 from pathlib import Path
+from typing import Any
 
 PROFILES = runpy.run_path(str(Path(__file__).with_name("verify-resource-snapshots.py")))
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def counter(value):
+def counter(value: object) -> bool:
     return type(value) is int and 0 <= value <= 0xFFFFFFFFFFFFFFFF
 
 
-def capacity(heaps, available, version):
+def capacity(heaps: list[dict[str, int]], available: int, version: int) -> int:
     require(
         isinstance(heaps, list) and len(heaps) == (2 if version == 1 else 1),
         "unexpected native heap count",
@@ -37,7 +40,9 @@ def capacity(heaps, available, version):
     return sum(heap["usable"] for heap in heaps)
 
 
-def verify(trace, profile, status):
+def verify(
+    trace: dict[str, Any], profile: dict[str, Any], status: dict[str, Any]
+) -> dict[str, Any]:
     require(status.get("status") == "pass", "Stock run did not pass")
     require(
         all(status.get(key) is True for key in ("saw_pass", "returned", "return_settled")),
@@ -51,7 +56,7 @@ def verify(trace, profile, status):
     return report
 
 
-def verify_observations(trace, profile):
+def verify_observations(trace: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     require(
         type(trace.get("version")) is int and trace["version"] in (1, 2),
         "unsupported trace version",
@@ -68,7 +73,8 @@ def verify_observations(trace, profile):
         )
     require(counter(trace.get("ignored_before_first_phase")), "missing pre-phase event count")
     phases = trace.get("phases")
-    require(isinstance(phases, list) and 1 <= len(phases) <= 64, "invalid phase count")
+    if not isinstance(phases, list) or not 1 <= len(phases) <= 64:
+        raise ValueError("invalid phase count")
     require(all(isinstance(phase, dict) for phase in phases), "invalid phase record")
     names = [phase.get("phase") for phase in phases]
     require(
@@ -142,7 +148,7 @@ def verify_observations(trace, profile):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--model", choices=PROFILES["MODELS"], required=True)

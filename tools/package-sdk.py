@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Create a deterministic distribution ZIP from an installed source SDK."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -12,7 +14,7 @@ from pathlib import Path
 MANIFEST = "hpclang-sdk-manifest.json"
 
 
-def package(prefix, output):
+def package(prefix: Path, output: Path) -> dict[str, int | str]:
     prefix, output = Path(prefix).resolve(), Path(output).resolve()
     source = prefix / "share/hpclang"
     if output.is_relative_to(source):
@@ -20,7 +22,7 @@ def package(prefix, output):
     for required in ("LICENSE", "cmake/hpclangConfig.cmake", "include/hpclang/abi.h"):
         if not (source / required).is_file():
             raise ValueError("incomplete installed SDK: " + required)
-    files = []
+    files: list[str] = []
     for directory, directories, names in os.walk(source, followlinks=False):
         for name in directories + names:
             path = Path(directory) / name
@@ -38,7 +40,7 @@ def package(prefix, output):
         # The font source/license archive is already compressed.
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
 
-            def write(name, data, mode):
+            def write(name: str, data: bytes, mode: int) -> None:
                 info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
                 info.create_system = 3
                 info.external_attr = (0o100000 | mode) << 16
@@ -59,8 +61,8 @@ def package(prefix, output):
             manifest = json.dumps({"version": 1, "files": entries}, sort_keys=True, indent=2) + "\n"
             write(MANIFEST, manifest.encode("utf-8"), 0o644)
         digest = hashlib.sha256()
-        with temporary.open("rb") as archive:
-            for block in iter(lambda: archive.read(1024 * 1024), b""):
+        with temporary.open("rb") as packaged:
+            for block in iter(lambda: packaged.read(1024 * 1024), b""):
                 digest.update(block)
         temporary.replace(output)
     finally:
@@ -69,7 +71,7 @@ def package(prefix, output):
     return {"files": len(entries), "sha256": digest.hexdigest()}
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

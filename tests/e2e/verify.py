@@ -41,10 +41,10 @@ def main() -> int:
             failures.append(f"missing log: {path}")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        for expected in entry.get("contains", []):
-            expected = expand(str(expected))
-            if expected not in text:
-                failures.append(f"{path}: missing text: {expected}")
+        for value in entry.get("contains", []):
+            expected_text = expand(str(value))
+            if expected_text not in text:
+                failures.append(f"{path}: missing text: {expected_text}")
 
     if failures:
         for failure in failures:

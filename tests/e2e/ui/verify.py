@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Verify the device-manager LCD checkpoints independently of guest assertions."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import itertools
 import json
 import struct
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 # Processing ceilings for the maintained device-manager workload, not a
 # hardware key-to-pixel latency guarantee. Keep common limits across models.
@@ -25,7 +29,9 @@ def read_frame(path: Path, height: int) -> bytes:
     return pixels
 
 
-def waveform(pixels: bytes, top: int, prefix: Path, *, stride=132, revision=2) -> None:
+def waveform(
+    pixels: bytes, top: int, prefix: Path, *, stride: int = 132, revision: int = 2
+) -> None:
     for i in range(32):
         phase = (i + 3 * revision) % 32
         sample = min(phase, 31 - phase) * 64
@@ -54,7 +60,7 @@ def verify_memory(prefix: Path) -> tuple[int, int, int, int]:
     return final_peak, stack_limit, heap_peak, heap_limit
 
 
-def verify_stack_pointer(prefix: Path, artifact: Path | None = None) -> dict:
+def verify_stack_pointer(prefix: Path, artifact: Path | None = None) -> dict[str, Any]:
     """Check the shared User/System SP bank against the application stack arena."""
     output = Path(f"{prefix}-stack-pointer-budget.json")
     output.unlink(missing_ok=True)
@@ -268,7 +274,7 @@ def verify_pool(prefix: Path, model: int) -> int:
         assert report["model"] == model and report["rw_bytes"] == 36864
         workspace = 2 if model <= 3 else 0
         assert report["native_workspace_pages"] == workspace
-        count = report["stage_pool_pages"] + workspace
+        count: int = report["stage_pool_pages"] + workspace
         assert report["stage_pool_pages"] > 0 and count <= 256
         pages = report["physical_pages"]
         assert isinstance(pages, list) and len(pages) == count
@@ -335,13 +341,15 @@ def verify_allocation(prefix: Path, model: int) -> int:
             assert report["unmapped_usable_bytes"] == usable - mapped * 4096
         reports.append(report)
     assert reports[0] == reports[1], f"{prefix}: allocation changed across cleanup"
-    total = pool_pages * 4096 + reports[0]["unmapped_usable_bytes"] + reports[0]["metadata_bytes"]
+    total: int = (
+        pool_pages * 4096 + reports[0]["unmapped_usable_bytes"] + reports[0]["metadata_bytes"]
+    )
     print(f"PASS: {prefix}: pool/block union {total} bytes (other native allocations excluded)")
     return total
 
 
 def free_list_covers(
-    read32, head: int, begin: int, end: int, heap: int, low: int, high: int
+    read32: Callable[[int], int], head: int, begin: int, end: int, heap: int, low: int, high: int
 ) -> bool:
     """Require a valid complete free list, including a block covering the released extent."""
     assert begin <= low < high <= end and heap in (0x100, 0x200)
@@ -403,14 +411,14 @@ def verify_native_release(prefix: Path, model: int, state: Path, proof: Path | N
     assert literal <= len(rom) - 4
     roots = struct.unpack_from("<I", rom, literal)[0]
 
-    def read32(address):
+    def read32(address: int) -> int:
         assert address % 4 == 0 and begin <= address <= end - 4
-        return struct.unpack_from("<I", ram, address - begin)[0]
+        return int(struct.unpack_from("<I", ram, address - begin)[0])
 
     heap = report["flags"] & 0x300
     assert heap == 0x100
     head = read32(roots)
-    released = report["usable_bytes"] + 20
+    released: int = report["usable_bytes"] + 20
     assert free_list_covers(
         read32, head, begin, end, heap, pointer - 16, pointer + released - 16
     ), f"{prefix}: native allocation not covered by the post-return free list"
@@ -437,7 +445,7 @@ def verify_native_release(prefix: Path, model: int, state: Path, proof: Path | N
     return released
 
 
-def verify_budget(prefix: Path, model: str, artifact: Path) -> dict:
+def verify_budget(prefix: Path, model: str, artifact: Path) -> dict[str, Any]:
     """Reconcile the observed pool and RW watermarks with this linked image."""
     output = Path(f"{prefix}-budget.json")
     output.unlink(missing_ok=True)
@@ -491,7 +499,7 @@ def verify_budget(prefix: Path, model: str, artifact: Path) -> dict:
     return report
 
 
-def verify_stage_stack(prefix: Path, model: str, artifact: Path) -> dict:
+def verify_stage_stack(prefix: Path, model: str, artifact: Path) -> dict[str, Any]:
     """Check observed launcher SP assignments against the actual Stock pool."""
     output = Path(f"{prefix}-stage-stack-budget.json")
     output.unlink(missing_ok=True)

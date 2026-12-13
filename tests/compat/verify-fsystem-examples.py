@@ -1,11 +1,13 @@
 """Independently inspect an original-filesystem-example Stock FAT card with mtools."""
 
+from __future__ import annotations
+
 import argparse
 import subprocess
 from pathlib import Path
 
 
-def verify(image):
+def verify(image: Path) -> None:
     expected = {
         "KEEP.TXT": b"RETAINED\n",
         "RESULT.TXT": b"ORIGINAL-FSYSTEM-PASS\n",

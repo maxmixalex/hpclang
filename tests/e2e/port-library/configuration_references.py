@@ -5,6 +5,8 @@ ordinary CI test or proof of complete reachability, relocation or startup safety
 Partial visitor output must be discarded whenever traversal fails.
 """
 
+from __future__ import annotations
+
 import argparse
 import ctypes as c
 import hashlib
@@ -12,6 +14,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from verify import native_words
@@ -70,7 +73,7 @@ class Edge(c.Structure):
 Visit = c.CFUNCTYPE(c.c_int, c.c_void_p, c.POINTER(Edge))
 fn = c.CDLL(str(out / "reference.so")).hpclang_rpl_reference_visit
 fn.argtypes = [c.POINTER(Reader), c.c_uint32, c.c_uint32, c.c_uint32, Visit, c.c_void_p]
-rows = []
+rows: list[dict[str, object]] = []
 
 
 def verify_report(report: Path) -> None:
@@ -95,25 +98,24 @@ def verify_report(report: Path) -> None:
                 expected.append((7, field, target, 0, word(rec, 3)))
             else:
                 zero.append(field)
-    edges = []
-    reads = []
+    edges: list[tuple[int, int, int, int, int]] = []
+    reads: list[int] = []
     failure = None
 
-    @Read
-    def read(_, at, value):
+    def read_nibble(_: int | None, at: int, value: Any) -> int:
         if at == failure:
             return 0
         reads.append(at)
         value[0] = word(at, 1)
         return 1
 
-    @Visit
-    def visit(_, p):
+    def visit_edge(_: int | None, p: Any) -> int:
         e = p.contents
         edges.append((e.kind, e.field, e.target, e.extent, e.auxiliary))
         return 0
 
-    reader = Reader(read, None)
+    reader = Reader(Read(read_nibble), None)
+    visit = Visit(visit_edge)
     result = fn(c.byref(reader), home, 0x100000 - home, 0, visit, None)
     assert result == 0, (report.name, result)
     assert [e for e in edges if e[0] == 7] == expected

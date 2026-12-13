@@ -1,5 +1,7 @@
 """Check the SDK and six public Notebook downloads from a completed Core runtime run."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import io
@@ -8,14 +10,16 @@ import re
 import subprocess
 import tempfile
 import zipfile
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
 # GitHub timed out serving 100 jobs with step details after a Runtime rerun.
 PAGE_SIZE = 50
 
 
-def pages(repo, endpoint, key):
+def pages(repo: str, endpoint: str, key: str) -> Iterator[dict[str, Any]]:
     page = 1
     while True:
         batch = json.loads(api(repo, f"{endpoint}?per_page={PAGE_SIZE}&page={page}"))[key]
@@ -25,11 +29,11 @@ def pages(repo, endpoint, key):
         page += 1
 
 
-def api(repo, endpoint):
+def api(repo: str, endpoint: str) -> bytes:
     return subprocess.check_output(["gh", "api", f"repos/{repo}/{endpoint}"])
 
 
-def workflow_jobs(repo, run):
+def workflow_jobs(repo: str, run: dict[str, Any]) -> dict[str, dict[str, Any]]:
     jobs = {}
     for job in pages(repo, f"actions/runs/{run['id']}/jobs", "jobs"):
         if job["head_sha"] != run["head_sha"]:
@@ -38,7 +42,7 @@ def workflow_jobs(repo, run):
     return jobs
 
 
-def companion_jobs(repo, core, workflow):
+def companion_jobs(repo: str, core: dict[str, Any], workflow: str) -> dict[str, dict[str, Any]]:
     """Use the same branch, event and commit as Core, even for a PR build."""
     endpoint = f"actions/workflows/{workflow}/runs"
     query = f"head_sha={core['head_sha']}&event={core['event']}"
@@ -57,7 +61,7 @@ def companion_jobs(repo, core, workflow):
     return workflow_jobs(repo, run)
 
 
-def require_job(jobs, name, steps=()):
+def require_job(jobs: dict[str, dict[str, Any]], name: str, steps: Sequence[str] = ()) -> None:
     job = jobs.get(name)
     if not job or job["conclusion"] != "success":
         raise ValueError(f"{name}: required job did not pass")
@@ -66,7 +70,7 @@ def require_job(jobs, name, steps=()):
             raise ValueError(f"{name}: required step did not pass: {step}")
 
 
-def verify_stock_notebook(jobs):
+def verify_stock_notebook(jobs: dict[str, dict[str, Any]]) -> None:
     suites = {
         "notebook": MODELS,
         "notebook-entry": MODELS,
@@ -98,7 +102,11 @@ RAM_STEPS = (
 )
 
 
-def verify_native_ports(core, runtime, objects):
+def verify_native_ports(
+    core: dict[str, dict[str, Any]],
+    runtime: dict[str, dict[str, Any]],
+    objects: dict[str, dict[str, Any]],
+) -> None:
     for model in MODELS:
         require_job(objects, f"Stock object-mutation / {model}")
     require_job(runtime, "Stock / port-library / hp48gii")
@@ -117,7 +125,7 @@ def verify_native_ports(core, runtime, objects):
     print("Stock Port 0/1/2 regressions passed on the supported models")
 
 
-def download(repo, artifacts, name):
+def download(repo: str, artifacts: list[dict[str, Any]], name: str) -> dict[str, bytes]:
     matches = [item for item in artifacts if item["name"] == name and not item["expired"]]
     if len(matches) != 1:
         raise ValueError(f"{name}: expected one available artifact, found {len(matches)}")
@@ -138,7 +146,7 @@ def download(repo, artifacts, name):
             return {info.filename: archive.read(info) for info in files}
 
 
-def verify_transfers(model, files, manifest, source):
+def verify_transfers(model: str, files: dict[str, bytes], manifest: bytes, source: str) -> None:
     lines = manifest.decode("ascii").splitlines()
     for name, data in files.items():
         digest = hashlib.sha256(data).hexdigest()
@@ -149,8 +157,15 @@ def verify_transfers(model, files, manifest, source):
 
 
 def verify(
-    repo, run_id, commit, expected_sdk, *, final=False, local_notebooks=None, native_ports=False
-):
+    repo: str,
+    run_id: int,
+    commit: str,
+    expected_sdk: str | None,
+    *,
+    final: bool = False,
+    local_notebooks: Path | None = None,
+    native_ports: bool = False,
+) -> tuple[bytes, dict[str, dict[str, bytes]]]:
     if final and (not expected_sdk or local_notebooks is None):
         raise ValueError(
             "--final requires both --sdk-sha256 and --local-notebooks from the matching local build"
@@ -220,7 +235,7 @@ def verify(
     return sdk["hpclang-sdk.zip"], transfers
 
 
-def save_downloads(destination, sdk, transfers):
+def save_downloads(destination: Path, sdk: bytes, transfers: dict[str, dict[str, bytes]]) -> None:
     # Publish the directory only after every verified file has been written.
     with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
         release = Path(temporary) / "release"
@@ -236,7 +251,7 @@ def save_downloads(destination, sdk, transfers):
         release.rename(destination)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=int, help="CI / Core runtime run ID")
     parser.add_argument("--commit", required=True, help="expected full GitHub run head SHA")

@@ -1,5 +1,7 @@
 """Build pinned original HPGCC 2.0 filesystem examples through an installed SDK."""
 
+from __future__ import annotations
+
 import argparse
 import difflib
 import hashlib
@@ -8,7 +10,9 @@ import os
 import shutil
 import subprocess
 import tarfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 MEMBERS = {
     "example2": "5a8f551f5dff28fc76997379139e8099370743696fc424e459591d968082a630",
@@ -17,17 +21,20 @@ MEMBERS = {
 MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
 
 
-def replace_once(source, old, new):
+def replace_once(source: str, old: str, new: str) -> str:
     if source.count(old) != 1:
         raise ValueError(f"Expected exactly one migration site: {old}")
     return source.replace(old, new)
 
 
-def extract(archive):
+def extract(archive: Path) -> Iterator[tuple[str, str, str, str]]:
     with tarfile.open(archive) as release:
         for name, expected in MEMBERS.items():
             member = f"hpgcc_20/sources/fsystem/examples/{name}.c"
-            with release.extractfile(member) as stream:
+            stream = release.extractfile(member)
+            if stream is None:
+                raise ValueError("Expected a regular source file in the reference archive")
+            with stream:
                 data = stream.read()
             actual = hashlib.sha256(data).hexdigest()
             if actual != expected:
@@ -49,7 +56,7 @@ def extract(archive):
             yield name, member, original, source
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sdk", type=Path, required=True)
@@ -66,7 +73,7 @@ def main():
     work.mkdir(parents=True, exist_ok=False)
     app = work / "application"
     app.mkdir()
-    report = {
+    report: dict[str, Any] = {
         "passed": False,
         "archive_sha256": hashlib.sha256(args.archive.read_bytes()).hexdigest(),
         "sdk": str(sdk),

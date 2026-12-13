@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Check both export launches after independent raw-card verification."""
 
+from __future__ import annotations
+
 import argparse
 import runpy
 from pathlib import Path
 
 
-def verify(build, target, root):
+def verify(build: Path, target: str, root: Path) -> None:
     resources = runpy.run_path(str(root / "tests/e2e/notebook-entry/verify.py"))["verify_resources"]
     lifecycle = runpy.run_path(str(root / "tests/e2e/harness/stock-lifecycle.py"))["verify_result"]
     pixels = runpy.run_path(str(root / "tests/e2e/notebook/verify.py"))
@@ -24,7 +26,7 @@ def verify(build, target, root):
     print(f"PASS: {target}: export resources, viewport and settled return across two launches")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("stock",))
     parser.add_argument("family", choices=("hp4950",))

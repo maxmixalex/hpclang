@@ -1,5 +1,7 @@
 """Check pinned filesystem declarations and optional C/C++ source signatures."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -7,6 +9,7 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path
+from typing import Any
 
 RELEASES = {
     "2.0": (
@@ -23,16 +26,18 @@ RELEASES = {
 INTERNAL = {"FSSleep", "FSWakeUp"}
 
 
-def clean(source):
+def clean(source: str) -> str:
     source = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
     return re.sub(r"//[^\n]*|^[ \t]*#[^\n]*", "", source, flags=re.MULTILINE)
 
 
-def names(source, ending):
+def names(source: str, ending: str) -> set[str]:
     return set(re.findall(r"\b(FS[A-Za-z0-9_]+)\s*\([^;{}]*\)\s*" + ending, clean(source)))
 
 
-def check_signatures(original, required, root, cc, cxx):
+def check_signatures(
+    original: str, required: set[str], root: Path, cc: str, cxx: str
+) -> dict[str, Any]:
     declarations = {}
     pattern = r"\b(?:extern\s+)?(?:int|void|char\s*\*)\s*(FS[A-Za-z0-9_]+)\s*\([^;{}]*\)\s*;"
     for match in re.finditer(pattern, clean(original)):
@@ -73,10 +78,15 @@ def check_signatures(original, required, root, cc, cxx):
     }
 
 
-def audit(release, archive, root, cc=None, cxx=None):
+def audit(
+    release: str, archive: Path, root: Path, cc: str | None = None, cxx: str | None = None
+) -> dict[str, Any]:
     member, expected, count = RELEASES[release]
     with tarfile.open(archive) as package:
-        with package.extractfile(member) as stream:
+        stream = package.extractfile(member)
+        if stream is None:
+            raise ValueError("Expected a regular source file in the reference archive")
+        with stream:
             original = stream.read()
     if hashlib.sha256(original).hexdigest() != expected:
         raise ValueError("unreviewed original header hash")
@@ -104,7 +114,7 @@ def audit(release, archive, root, cc=None, cxx=None):
     }
     if bool(cc) != bool(cxx):
         raise ValueError("provide both --cc and --cxx for declaration checks")
-    if cc:
+    if cc and cxx:
         result["signatures"] = check_signatures(original.decode("latin1"), required, root, cc, cxx)
         result["scope"] = (
             "Declaration/definition inventory and C/C++ source signature compatibility; not ABI, semantics or hardware acceptance."
@@ -112,7 +122,7 @@ def audit(release, archive, root, cc=None, cxx=None):
     return result
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", choices=RELEASES, required=True)
     parser.add_argument("--archive", type=Path, required=True)

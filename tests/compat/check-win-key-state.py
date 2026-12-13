@@ -1,12 +1,14 @@
 """Compare typed-key/modifier traces with caller-supplied HPGCC releases."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
+
+from reference_archive import open_reference
 
 RELEASES = (
     ("hpgcc1.1-with-39g-support-windows.zip", "sources/win/"),
@@ -14,7 +16,7 @@ RELEASES = (
 )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--compiler", default="cc")
@@ -46,13 +48,9 @@ def main():
             reference = work / name
             reference.mkdir()
             path = args.archives / name
-            with zipfile.ZipFile(path) if name.endswith(".zip") else tarfile.open(path) as archive:
+            with open_reference(path) as read:
                 for member in ("common/_win_default_key_handler.c", "winkeys.h"):
-                    if name.endswith(".zip"):
-                        data = archive.read(prefix + member)
-                    else:
-                        with archive.extractfile(prefix + member) as stream:
-                            data = stream.read()
+                    data = read(prefix + member)
                     source = data.decode().replace("\r\n", "\n")
                     if member.endswith(".c"):
                         declaration = "extern void *alloca(int size);"

@@ -1,12 +1,14 @@
 """Compare original progress controls over the same production window foundation."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
+
+from reference_archive import open_reference
 
 RELEASES = (
     ("hpgcc1.1-with-39g-support-windows.zip", "sources/win/progress/"),
@@ -39,7 +41,7 @@ FOUNDATION = (
 )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--compiler", default="cc")
@@ -88,13 +90,9 @@ def main():
                 "#include <winprogress.h>\n"
             )
             path = args.archives / name
-            with zipfile.ZipFile(path) if name.endswith(".zip") else tarfile.open(path) as archive:
+            with open_reference(path) as read:
                 for filename in (*FILES, "progresspriv.h"):
-                    if name.endswith(".zip"):
-                        data = archive.read(prefix + filename)
-                    else:
-                        with archive.extractfile(prefix + filename) as source:
-                            data = source.read()
+                    data = read(prefix + filename)
                     (reference / filename).write_bytes(data)
             executable = reference / "reference"
             # Put host libc shims before the installed historical aliases.

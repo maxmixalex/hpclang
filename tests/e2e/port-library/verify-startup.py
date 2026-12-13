@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run three native library configuration programs during Stock startup."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import shutil
@@ -24,7 +26,7 @@ IDS = (1024, 1025, 1026)
 NAMES = (b"READY0", b"READY1", b"READY2")
 
 
-def fixtures():
+def fixtures() -> list[bytes]:
     # Stock-compiled « "done" 'READY0' STO 1024. ATTACH » on each port.
     # Only the final variable character and the units digit differ. The
     # envelope builder supplies the relative CONFIG offset and library CRC.
@@ -42,8 +44,8 @@ def fixtures():
     return images
 
 
-def execute(args, source, *, active):
-    phase = args.output / ("check" if active else "store")
+def execute(args: argparse.Namespace, source: Path, *, active: bool) -> Path:
+    phase: Path = args.output / ("check" if active else "store")
     commands = ['-95 CF HOME CLEAR "CallerA" "CallerB"']
     if not active:
         commands.extend(f""""wait" '{name.decode()}' STO""" for name in NAMES)
@@ -62,7 +64,7 @@ def execute(args, source, *, active):
     return phase / "state"
 
 
-def check(args):
+def check(args: argparse.Namespace) -> None:
     args.profile = json.loads((E2E / f"targets/{args.model}.json").read_text())
     args.flash_busy_reads = 0
     args.output.mkdir(parents=True)
@@ -82,8 +84,8 @@ def check(args):
 
     # Stock also rediscovers pre-existing RAM libraries at reset. Establish
     # their real bindings on a separate boot without running the application.
-    def restart(source, name):
-        phase = args.output / name
+    def restart(source: Path, name: str) -> Path:
+        phase: Path = args.output / name
         shutil.copytree(source, phase / "state")
         reset_stock(args, phase, emulator=emulator, completed=completed)
         return phase / "state"
@@ -101,7 +103,7 @@ def check(args):
     allocation = retry_record(0x2B40, objects[2][5:-4], size)
     expected_flash = flash[:slot] + allocation + flash[slot + len(allocation) :]
 
-    def verify(state, status, *, configured, caller):
+    def verify(state: Path, status: bytes, *, configured: bool, caller: bool) -> None:
         read, bank = snapshot(state, expected_flash)
         if caller:
             verify_stack(read)

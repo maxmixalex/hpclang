@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the real C++ counter on Stock and verify the next UserRPL command."""
 
+from __future__ import annotations
+
 import runpy
 import sys
 from pathlib import Path
@@ -37,7 +39,7 @@ FRAMES = {
 }
 
 
-def check_frames(phase):
+def check_frames(phase: Path) -> int:
     labels = runpy.run_path(str(E2E / "notebook/verify.py"))
     font = labels["font_rows"](E2E.parents[1] / "runtime/fonts/generated/newrpl_6a.S")
     for frame, (count, focus) in FRAMES.items():

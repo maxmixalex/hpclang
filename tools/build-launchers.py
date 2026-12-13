@@ -9,6 +9,7 @@ import subprocess
 import sys
 import zlib
 from pathlib import Path
+from typing import TypedDict
 
 # Stable model numbers from the public hpclang target ABI.
 MODELS = {"hp39gplus": 1, "hp39gs": 2, "hp40gs": 3, "hp48gii": 4, "hp49gplus": 5, "hp50g": 6}
@@ -50,6 +51,34 @@ def run(*args: str | Path) -> str:
     return result.stdout
 
 
+class ModelBudget(TypedDict):
+    stock_native_workspace_pages: int
+    minimum_direct_pool_pages: int
+    minimum_stock_pool_pages: int
+    direct_pool_pages_for_rw_ceiling: int | None
+    stock_pool_pages_for_rw_ceiling: int | None
+
+
+class SerializedSizes(TypedDict):
+    hpc1_file_bytes: int
+    embedded_payload_bytes: int
+    models: dict[str, dict[str, int | None]]
+
+
+class PoolBudget(TypedDict):
+    version: int
+    page_bytes: int
+    pool_capacity_pages: int
+    application: dict[str, int | None]
+    launcher: dict[str, int]
+    models: dict[str, ModelBudget]
+    excludes: list[str]
+
+
+class MemoryReport(PoolBudget, total=False):
+    serialized: SerializedSizes
+
+
 def memory_report(
     payload: bytes,
     stage_size: int,
@@ -57,7 +86,7 @@ def memory_report(
     models: list[str],
     limit: int | None,
     minimum: int | None = None,
-) -> dict:
+) -> MemoryReport:
     """Account for pool pages without claiming to size the native allocation."""
     validate_rw_bounds(payload, minimum, limit)
     if type(stage_size) is not int or stage_size <= 0:

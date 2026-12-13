@@ -56,7 +56,7 @@ def unquote(data: bytes) -> bytes:
 
 
 class Peer:
-    def __init__(self, descriptor: int):
+    def __init__(self, descriptor: int) -> None:
         self.descriptor = descriptor
         self.buffer = bytearray()
         self.acknowledged_data: bytes | None = None

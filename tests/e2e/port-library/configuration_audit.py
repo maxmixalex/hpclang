@@ -5,18 +5,21 @@ record; the child directory's three-nibble field is not its library number.
 Upload may add a program to the child, so its whole body need not be identical.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
 from verify import home_object, home_string, native_words, require_stock_pc
 
 
-def snapshot(path):
+def snapshot(path: Path) -> dict[str, Any]:
     require_stock_pc(path)
     ram = (path / "sram").read_bytes()
     flash = (path / "flash").read_bytes()
@@ -47,7 +50,7 @@ def snapshot(path):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", type=Path, required=True)
     parser.add_argument("--after", type=Path, required=True)

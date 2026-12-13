@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Exercise the HPGCC window example, its timer and real key events on Stock."""
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "port-recovery"))
-from stock_caller import verify_example
-from verify import require
+from stock_caller import require, verify_example
 
 
-def actions(keys):
+def actions(keys: bool) -> str:
     sequence = ["1170 capture first"]
     if keys:
         sequence.append("1250 tap two")
@@ -22,7 +23,7 @@ def actions(keys):
     return "\n".join(sequence) + "\n"
 
 
-def rectangle(path, top):
+def rectangle(path: Path, top: int) -> int:
     header = b"P5\n131 80\n255\n"
     data = path.read_bytes()
     # The timer phase can vary by a frame. Check every pixel at the observed
@@ -37,7 +38,7 @@ def rectangle(path, top):
     return left
 
 
-def check_frames(phase):
+def check_frames(phase: Path) -> int:
     keys = phase.name == "on"
     top = 18 if keys else 12
     first = rectangle(phase / "stock-first.pgm", 12)

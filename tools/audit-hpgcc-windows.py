@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Compare window APIs in four caller-supplied HPGCC source distributions."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import re
 import tarfile
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 ARCHIVES = (
     "hpgcc-1.0.3-beta-Linux.tar.bz2",
@@ -18,7 +22,7 @@ ARCHIVES = (
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp"}
 
 
-def sources(path):
+def sources(path: Path) -> Iterator[tuple[str, bytes]]:
     """Read source members without extracting archive paths onto the filesystem."""
     if path.suffix == ".zip":
         with zipfile.ZipFile(path) as archive:
@@ -26,14 +30,17 @@ def sources(path):
                 if not member.is_dir() and PurePosixPath(member.filename).suffix in SOURCE_SUFFIXES:
                     yield member.filename, archive.read(member)
     else:
-        with tarfile.open(path) as archive:
-            for member in archive:
-                if member.isfile() and PurePosixPath(member.name).suffix in SOURCE_SUFFIXES:
-                    with archive.extractfile(member) as source:
-                        yield member.name, source.read()
+        with tarfile.open(path) as tar:
+            for entry in tar:
+                if entry.isfile() and PurePosixPath(entry.name).suffix in SOURCE_SUFFIXES:
+                    source = tar.extractfile(entry)
+                    if source is None:
+                        raise ValueError(f"Cannot read {entry.name} from {path}")
+                    with source:
+                        yield entry.name, source.read()
 
 
-def compare(left, right):
+def compare(left: dict[str, bytes], right: dict[str, bytes]) -> dict[str, Any]:
     shared = left.keys() & right.keys()
     return {
         "shared_files": len(shared),
@@ -45,15 +52,15 @@ def compare(left, right):
     }
 
 
-def window_functions(tree, headers):
+def window_functions(tree: dict[str, bytes], headers: dict[str, bytes]) -> dict[str, Any]:
     """Inventory ordinary C declarations/definitions in the historical sources.
 
     This is a lexical inventory, not preprocessing, type checking or ABI proof.
     Keep paths so header typos and duplicate definitions remain visible.
     """
 
-    def scan(files, suffix, terminator):
-        found = {}
+    def scan(files: dict[str, bytes], suffix: str, terminator: str) -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
         pattern = re.compile(r"(?m)^[A-Za-z_][\w\s*]*?\b(win_\w+)\s*\([^;{}]*\)\s*" + terminator)
         for name, data in sorted(files.items()):
             if not name.endswith(suffix):
@@ -79,7 +86,7 @@ def window_functions(tree, headers):
     }
 
 
-def audit(directory):
+def audit(directory: Path) -> dict[str, Any]:
     releases = {}
     trees = {}
     headers = {}
@@ -125,7 +132,7 @@ def audit(directory):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "archives", type=Path, help="directory containing the four original archives"

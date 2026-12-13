@@ -1,5 +1,7 @@
 """Check migrated original application geometry; native-font glyphs are excluded."""
 
+from __future__ import annotations
+
 import argparse
 import sys
 from pathlib import Path
@@ -8,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 from report import read_pgm
 
 
-def layout(path, selected):
+def layout(path: Path, selected: bool) -> None:
     width, height, pixels = read_pgm(path)
     assert width in (131, 132) and height in (64, 80), f"{path}: geometry"
     bars = (
@@ -49,7 +51,7 @@ def layout(path, selected):
     )
 
 
-def verify(prefix, final):
+def verify(prefix: Path, final: Path) -> None:
     for frame in range(2100, 2115):
         path = Path(f"{prefix}-{frame}.pgm")
         width, height, _ = read_pgm(path)

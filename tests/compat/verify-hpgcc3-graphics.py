@@ -1,5 +1,7 @@
 """Check original HPGCC3 geometry/colors; font glyph identity is not asserted."""
 
+from __future__ import annotations
+
 import argparse
 import sys
 from pathlib import Path
@@ -8,11 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 from report import read_pgm
 
 
-def verify(path, program):
+def verify(path: Path, program: str) -> None:
     width, height, pixels = read_pgm(path)
     assert width == 132 and height in (64, 80), f"{path}: geometry"
 
-    def pixel(x, y, value):
+    def pixel(x: int, y: int, value: int) -> None:
         assert pixels[y * width + x] == value, f"{path}: pixel {x},{y}"
 
     if program in ("hello", "gray"):

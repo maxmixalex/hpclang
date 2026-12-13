@@ -1,5 +1,7 @@
 """Build the mixed C/C++ legacy-format native probe using an existing installed SDK."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -9,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)

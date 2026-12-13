@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify payload-defined phases across independent Stock emulator launches."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -8,9 +10,10 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 
-def load_contract(path: Path, sequences: Path) -> dict:
+def load_contract(path: Path, sequences: Path) -> dict[str, Any]:
     contract = json.loads(path.read_text(encoding="utf-8"))
     if (
         isinstance(contract, dict)
@@ -38,13 +41,13 @@ def load_contract(path: Path, sequences: Path) -> dict:
     return {contract["family"]: profile}
 
 
-def validate_profile(family: str, contract: dict, sequences: Path) -> None:
+def validate_profile(family: str, contract: dict[str, Any], sequences: Path) -> None:
     if family not in ("hp39", "hp48", "hp4950"):
         raise ValueError("unsupported Stock lifecycle family")
     if not isinstance(contract, dict) or set(contract) != {"initial_phase", "relaunches"}:
         raise ValueError("invalid Stock lifecycle profile fields")
 
-    def phase(value):
+    def phase(value: object) -> None:
         if not isinstance(value, str) or not re.fullmatch(r"0x4f53[0-9a-f]{4}", value):
             raise ValueError("lifecycle phase must be an object-service phase word")
 

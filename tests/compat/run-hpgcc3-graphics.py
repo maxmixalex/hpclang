@@ -1,5 +1,7 @@
 """Run original HPGCC3 native artifacts through the Linux E2E harness serially."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -13,11 +15,11 @@ MODELS = ("hp50g", "hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus")
 PROGRAMS = ("hello", "gray", "shapes")
 
 
-def digest(path):
+def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "artifacts", type=Path, help="check-hpgcc3-graphics.py --native work directory"
@@ -60,10 +62,10 @@ def main():
         "cases": [],
     }
 
-    def save():
+    def save() -> None:
         (work / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    def run(command, log):
+    def run(command: list[str | Path], log: Path) -> int:
         with log.open("w", encoding="utf-8") as stream:
             return subprocess.run(
                 command, cwd=root, env=env, stdout=stream, stderr=subprocess.STDOUT, check=False

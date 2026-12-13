@@ -1,13 +1,15 @@
 """Compare dispatch traces with caller-supplied HPGCC 1.1/2.0 sources on a POSIX host."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import shutil
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
+
+from reference_archive import open_reference
 
 FILES = ("win_add_event_handler.c", "win_remove_event_handler.c", "win_post_event.c")
 TIMER_FILES = (
@@ -25,7 +27,7 @@ RELEASES = (
 )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--compiler", default="cc")
@@ -84,14 +86,10 @@ def main():
                 "void sys_updateTimer(sys_timer_t *);\n#endif\n"
             )
             path = args.archives / name
-            with zipfile.ZipFile(path) if name.endswith(".zip") else tarfile.open(path) as archive:
+            with open_reference(path) as read:
                 for filename in (*FILES, *TIMER_FILES):
                     member = prefix + filename
-                    if name.endswith(".zip"):
-                        data = archive.read(member)
-                    else:
-                        with archive.extractfile(member) as source:
-                            data = source.read()
+                    data = read(member)
                     text = data.decode().replace("\r\n", "\n")
                     if filename == "win_post_event.c":
                         declaration = "extern void *alloca(int size);"

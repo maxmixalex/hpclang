@@ -8,7 +8,9 @@ import json
 from pathlib import Path
 
 
-def targets(profiles: Path, mode: str, family: str | None = None, target: str | None = None):
+def targets(
+    profiles: Path, mode: str, family: str | None = None, target: str | None = None
+) -> list[dict[str, str]]:
     result = []
     for path in sorted(profiles.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -26,7 +28,7 @@ def targets(profiles: Path, mode: str, family: str | None = None, target: str | 
     return result
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("direct", "stock"))
     parser.add_argument("--family")

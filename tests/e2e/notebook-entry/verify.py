@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Verify the actual Notebook editor before ON and settled Stock return."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
 from pathlib import Path
 
 
-def verify_resources(build, target):
+def verify_resources(build: Path, target: str) -> list[int]:
     path = build / f"{target}-frame-memory-1.json"
     report = json.loads(path.read_text())
     assert set(report) == {"version", "id", "words"}
@@ -26,7 +28,7 @@ def verify_resources(build, target):
     return words
 
 
-def verify(build, target, height, root):
+def verify(build: Path, target: str, height: int, root: Path) -> None:
     helpers = runpy.run_path(str(root / "tests/e2e/notebook/verify.py"))
     glyphs = helpers["font_rows"](root / "runtime/fonts/generated/newrpl_6a.S")
     frame = build / f"{target}-frame-1.pgm"
@@ -45,7 +47,7 @@ def verify(build, target, height, root):
     print(f"PASS: {target}: real focused editor, ON exit and settled Stock return")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("stock",))
     parser.add_argument("family", choices=("hp39", "hp48", "hp4950"))

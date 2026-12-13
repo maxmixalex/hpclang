@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Reconcile ROM stack initializers with observations; do not infer reservations."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import struct
 from pathlib import Path
+from typing import Any
 
 ANCHORS = {
     "hp39gplus": 158004,
@@ -36,14 +39,14 @@ for _model in ("hp39gs", "hp40gs", "hp48gii", "hp50g"):
     BOOT_LAYOUTS[_model] = (0xC8, (0x08006450, 0x080064A0, 0x080065AC, 0x0800662C, 0x08006400))
 
 
-def boot_initializers(model, flash):
+def boot_initializers(model: str, flash: bytes) -> dict[str, Any]:
     """Decode the reviewed boot sequence without asserting dynamic coverage."""
     anchor, tops = BOOT_LAYOUTS[model]
 
-    def word(address):
+    def word(address: int) -> int:
         if address < 0 or address % 4 or address + 4 > len(flash):
             raise ValueError("boot instruction/literal outside image")
-        return struct.unpack_from("<I", flash, address)[0]
+        return int(struct.unpack_from("<I", flash, address)[0])
 
     result = []
     for (mode, offset, flags, _), expected in zip(INITIALIZERS, tops, strict=False):
@@ -66,11 +69,11 @@ def boot_initializers(model, flash):
     }
 
 
-def verify(model, flash, trace):
-    def word(address):
+def verify(model: str, flash: bytes, trace: bytes) -> dict[str, Any]:
+    def word(address: int) -> int:
         if address < 0 or address % 4 or address + 4 > len(flash):
             raise ValueError("ROM instruction/literal outside image")
-        return struct.unpack_from("<I", flash, address)[0]
+        return int(struct.unpack_from("<I", flash, address)[0])
 
     rows = {}
     for line in trace.splitlines():
@@ -161,7 +164,7 @@ def verify(model, flash, trace):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=ANCHORS, required=True)
     parser.add_argument("--flash", type=Path, required=True)

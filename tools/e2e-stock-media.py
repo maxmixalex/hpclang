@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prepare and independently verify a fixture's raw 16 MiB FAT16 card."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -8,9 +10,17 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 
-def manifest(path):
+class Media(TypedDict):
+    version: int
+    initial_files: dict[str, str]
+    expected_files: dict[str, str]
+    free_clusters: NotRequired[int]
+
+
+def manifest(path: Path) -> Media:
     data = json.loads(path.read_text(encoding="utf-8"))
     required = {"version", "initial_files", "expected_files"}
     if not isinstance(data, dict) or set(data) - {"free_clusters"} != required:
@@ -33,10 +43,10 @@ def manifest(path):
             raise ValueError("free_clusters must be a nonnegative integer")
         if "FILLER.BIN" in data["initial_files"] or "FILLER.BIN" in data["expected_files"]:
             raise ValueError("FILLER.BIN is reserved when limiting free space")
-    return data
+    return cast(Media, data)
 
 
-def prepare(data, image):
+def prepare(data: Media, image: Path) -> None:
     with image.open("wb") as output:
         output.truncate(16 * 1024 * 1024)
     subprocess.run(["mkfs.fat", "-F", "16", str(image)], check=True, capture_output=True)
@@ -68,7 +78,7 @@ def prepare(data, image):
             subprocess.run(["mcopy", "-i", str(image), str(filler), "::/FILLER.BIN"], check=True)
 
 
-def verify(data, image):
+def verify(data: Media, image: Path) -> None:
     for name, text in (data["initial_files"] | data["expected_files"]).items():
         actual = subprocess.check_output(["mtype", "-i", str(image), f"::/{name}"])
         if actual != text.encode("utf-8"):
@@ -76,7 +86,7 @@ def verify(data, image):
     print("PASS: raw FAT card output and retained fixture files")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("prepare", "verify"))
     parser.add_argument("manifest", type=Path)

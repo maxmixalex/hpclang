@@ -1,13 +1,15 @@
 """Compare custom-widget traces with caller-supplied HPGCC 1.1/2.0 archives."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import shutil
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
+
+from reference_archive import open_reference
 
 RELEASES = (
     ("hpgcc1.1-with-39g-support-windows.zip", "sources/win/common/"),
@@ -38,7 +40,7 @@ FILES = (
 )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--compiler", default="cc")
@@ -75,14 +77,10 @@ def main():
             shutil.copyfile(root / "tests/compat/win-widget-reference.h", reference / "winpriv.h")
             (reference / "hpstdlib.h").write_text("#include <stdlib.h>\n#include <string.h>\n")
             path = args.archives / name
-            with zipfile.ZipFile(path) if name.endswith(".zip") else tarfile.open(path) as archive:
+            with open_reference(path) as read:
                 for filename in FILES:
                     member = prefix + filename
-                    if name.endswith(".zip"):
-                        data = archive.read(member)
-                    else:
-                        with archive.extractfile(member) as source:
-                            data = source.read()
+                    data = read(member)
                     (reference / filename).write_bytes(data)
             executable = reference / "reference"
             subprocess.run(

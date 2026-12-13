@@ -14,7 +14,9 @@ import hashlib
 import json
 import subprocess
 import tempfile
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
 MAX_NIBBLES = 0xFFFFF
 # This entry converts Saturn addresses through the Stock main-RAM window
@@ -133,7 +135,9 @@ def _recovery_program(program: bytes) -> str:
     return code[: end + 5]
 
 
-def _configuration_library(configuration: str, library_id: int, commands=()) -> bytes:
+def _configuration_library(
+    configuration: str, library_id: int, commands: Sequence[str] = ()
+) -> bytes:
     if type(library_id) is not int or not 769 <= library_id <= 1791:
         raise ValueError("recovery library ID must be in the user-library range 769..1791")
     title = b"HPCRecovery"
@@ -237,16 +241,16 @@ def guarded_configuration_library(
         "home": 0x39405,
     }
 
-    def op(name):
+    def op(name: str) -> str:
         return immediate(entries[name])
 
-    def sequence(*parts):
+    def sequence(*parts: str) -> str:
         return immediate(0x2D9D) + "".join(parts) + immediate(0x312B)
 
-    def user(*parts):
+    def user(*parts: str) -> str:
         return sequence(op("begin"), *parts, op("end"))
 
-    def real(value):
+    def real(value: int) -> str:
         constants = {-1: 0x2FA09, 0: 0x2F937, 1: 0x2F94C, 2: 0x2F961}
         if value in constants:
             return immediate(constants[value])
@@ -259,17 +263,17 @@ def guarded_configuration_library(
             + "0"
         )
 
-    def text(data):
+    def text(data: bytes) -> str:
         return "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in data)
 
-    def call(index):
+    def call(index: int) -> str:
         return immediate(0x2E92) + immediate(library_id, 3) + immediate(index, 3)
 
     recover, check_type, check_size, check_header, release, present = range(6)
     variable = op("quote") + immediate(0x2E48) + immediate(len(encoded_name), 2)
     variable += text(encoded_name) + op("endquote")
     header = immediate(0x2A2C) + immediate(5 + len(prefix) * 2) + text(prefix)
-    commands = (
+    commands: tuple[str, ...] = (
         code,
         user(
             op("if"),
@@ -389,7 +393,9 @@ def bind_reservation(initialized: bytes, offset: int, reservation: tuple[str, in
     return initialized[:offset] + descriptor + initialized[offset + size :]
 
 
-def bind_creation_slot(initialized, offset, slot, binding):
+def bind_creation_slot(
+    initialized: bytes, offset: int, slot: int | None, binding: tuple[int, int] | None
+) -> bytes:
     """Bind only an owned placeholder; geometry does not prove allocation ownership."""
     if type(offset) is not int or offset < 0 or offset % 4 or offset + 4 > len(initialized):
         raise ValueError("Creation claim slot is outside initialized aligned storage")
@@ -422,14 +428,14 @@ def elf_symbols(elf: Path, nm: str) -> dict[str, int]:
 
 
 def recovery_layout(
-    library,
-    images,
+    library: bytes,
+    images: Iterable[tuple[str, int, bytes, int, bool]],
     *,
-    identity_offset=None,
-    creation_offset=None,
-    reservation_offset=None,
-    service=False,
-):
+    identity_offset: int | None = None,
+    creation_offset: int | None = None,
+    reservation_offset: int | None = None,
+    service: bool = False,
+) -> dict[str, Any]:
     """Locate owned ELF descriptors through generated command links, never signatures.
 
     Nibble offsets include the native allocation's four-byte envelope. Consumers
@@ -441,14 +447,14 @@ def recovery_layout(
         raise ValueError("Creation claim requires a sealed admission identity")
     data = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in library[8:])
 
-    def word(at, width=5):
+    def word(at: int, width: int = 5) -> int:
         return int(data[at : at + width][::-1], 16)
 
     fields = 17 + 2 * word(10, 2)
     links = fields + 10 + word(fields + 10)
     if word(links) != 0x2A4E or word(links + 5) != (10 if service else 40):
         raise ValueError("Unexpected recovery command table")
-    layout = {
+    layout: dict[str, Any] = {
         "version": 1,
         "library_id": word(fields - 3, 3),
         "record_bytes": ((5 + word(5) + 15) & ~7) // 2,
@@ -549,10 +555,10 @@ def seal_recovery_identity(library: bytes, identity_nibble: int) -> bytes:
         raise ValueError("Recovery identity requires a generated HP49 library")
     data = [nibble for byte in library[8:] for nibble in (byte & 15, byte >> 4)]
 
-    def word(at, count=5):
+    def word(at: int, count: int = 5) -> int:
         return sum(data[at + i] << (4 * i) for i in range(count))
 
-    def packed(values):
+    def packed(values: list[int]) -> bytes:
         values = list(values)
         if len(values) % 2:
             values.append(0)
@@ -637,8 +643,9 @@ def package_elf(
         raise ValueError("Recovery ELF has no installation binding descriptor")
     if offset is not None:
         if binding is None:
-            binding = tuple(
-                int.from_bytes(initialized[offset + i : offset + i + 4], "little") for i in (8, 12)
+            binding = (
+                int.from_bytes(initialized[offset + 8 : offset + 12], "little"),
+                int.from_bytes(initialized[offset + 12 : offset + 16], "little"),
             )
         initialized = bind_image(initialized, offset, *binding)
     library_offset = symbols.get("hpclang_recovery_library_id")
@@ -655,7 +662,9 @@ def package_elf(
     return package(initialized, end, model=model, fresh_copy=fresh_copy), initialized
 
 
-def service_library(program, initialized, symbols, library_id):
+def service_library(
+    program: bytes, initialized: bytes, symbols: dict[str, int], library_id: int
+) -> tuple[bytes, str]:
     """Pair an immutable one-command recovery library with its application header."""
     offset = symbols.get("hpclang_recovery_identity")
     number = symbols.get("hpclang_recovery_library_id")

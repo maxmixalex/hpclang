@@ -1,5 +1,7 @@
 """Build original HPGCC3 graphics documentation programs with an installed SDK."""
 
+from __future__ import annotations
+
 import argparse
 import difflib
 import hashlib
@@ -9,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+from collections.abc import Iterator
 from pathlib import Path
 
 MEMBER = "libs_workspace/headers/hpgraphics.h"
@@ -17,9 +20,12 @@ MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
 PROGRAMS = ("hello", "gray", "shapes")
 
 
-def extract(archive):
+def extract(archive: Path) -> Iterator[tuple[str, str, str]]:
     with tarfile.open(archive) as release:
-        with release.extractfile(MEMBER) as stream:
+        stream = release.extractfile(MEMBER)
+        if stream is None:
+            raise ValueError("Expected a regular source file in the reference archive")
+        with stream:
             data = stream.read()
     digest = hashlib.sha256(data).hexdigest()
     if digest != MEMBER_SHA256:
@@ -36,7 +42,7 @@ def extract(archive):
         yield name, source, source.replace(old, "#include <hpkeyb49.h>")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, help="Caller-supplied HPGCC3 R004.revA archive")
     parser.add_argument("--sdk", required=True, type=Path, help="Existing installed SDK prefix")

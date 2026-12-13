@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Verify the Port 1 installers, removal and library conflicts on Stock."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code-relocation"))
@@ -24,11 +28,12 @@ LIBRARY = (
 PROGRAM = r"""\{171} "HPCP1" 0. IF 'XYZP1' RCL PrRUN THEN 1 STO 1023. ATTACH ELSE DROP END \{187}"""
 
 
-def other_bindings(read):
-    return attachment_bindings(read, exclude=(1023,))
+def other_bindings(read: Callable[..., int]) -> list[tuple[int, int, int]]:
+    bindings: list[tuple[int, int, int]] = attachment_bindings(read, exclude=(1023,))
+    return bindings
 
 
-def install_commands(step, native):
+def install_commands(step: str, native: bool) -> list[str]:
     if native:
         program = r"""\{171} 'XYZP1' RCL PrRUN 'STATUS' STO \{187}"""
         if step == "reattach":
@@ -43,7 +48,7 @@ def install_commands(step, native):
     ]
 
 
-def other_copy(source, destination, original):
+def other_copy(source: Path, destination: Path, original: str) -> str:
     """Change the installed message without changing the ID, layout or bindings."""
     shutil.copytree(source, destination)
     body = LIBRARY[5:-4].replace(nibbles(b"hpclang"), nibbles(b"Another"))
@@ -51,7 +56,7 @@ def other_copy(source, destination, original):
     crc = 0
     for digit in body:
         crc = (crc >> 4) ^ (((crc ^ int(digit, 16)) & 15) * 0x1081)
-    copy = LIBRARY[:5] + body + nibbles(crc.to_bytes(2, "little"))
+    copy: str = LIBRARY[:5] + body + nibbles(crc.to_bytes(2, "little"))
     ram = bytearray((destination / "sram").read_bytes())
     for i, digit in enumerate(copy, len(original)):
         offset, shift = 0x20000 + i // 2, 4 * (i % 2)
@@ -60,14 +65,14 @@ def other_copy(source, destination, original):
     return original + copy
 
 
-def verify_cache(expected, read):
+def verify_cache(expected: Callable[..., int], read: Callable[..., int]) -> None:
     # Stock keeps the two live display GROBs inside this arena. The command
     # and its result redraw pixels. Keep the roots, headers and all other
     # cache bytes in the comparison, including any cached bank pointers.
     start = expected(0x8611D, 3) * 16 + 0x86120
     end = expected(0x806E9)
     require(read(0x806E9) == end, "Stock cache size changed")
-    pixels = set()
+    pixels: set[int] = set()
     for root, data, rows, size in ((0x806D0, 0x80695, 8, 544), (0x806D5, 0x8068D, 80, 2720)):
         obj = expected(root)
         require(
@@ -87,7 +92,13 @@ def verify_cache(expected, read):
     )
 
 
-def verify_removal(args, installed, before, original, flash):
+def verify_removal(
+    args: argparse.Namespace,
+    installed: Path,
+    before: Callable[..., int],
+    original: str,
+    flash: bytes,
+) -> None:
     """Exercise the separate native remover on occupied Port 1, including a conflict."""
     other = args.output / "other-copy"
     conflict = other_copy(installed, other, original)
@@ -131,7 +142,7 @@ def verify_removal(args, installed, before, original, flash):
         verify_port0(before, read)
 
 
-def verify_port0(before, read):
+def verify_port0(before: Callable[..., int], read: Callable[..., int]) -> None:
     port0 = before(0x80716)
     require(
         read(0x80716) == port0 and all(read(i, 1) == before(i, 1) for i in range(port0, 0x100000)),
@@ -139,7 +150,9 @@ def verify_port0(before, read):
     )
 
 
-def run_installer(args, source, *, guarded=False):
+def run_installer(
+    args: argparse.Namespace, source: Path, *, guarded: bool = False
+) -> dict[str, Any] | int:
     flash = (source / "flash").read_bytes()
     before, eram = snapshot(source, flash)
     original = occupied(eram)
@@ -150,7 +163,9 @@ def run_installer(args, source, *, guarded=False):
     require(all(row[0] != 1023 for row in records), "Library 1023 already registered")
     selector = before(0x26C39)
     installed_rows = None
-    steps = ("install", "retry", "reattach") if args.native else ("install", "retry")
+    steps: tuple[str, ...] = (
+        ("install", "retry", "reattach") if args.native else ("install", "retry")
+    )
     if guarded:
         # The last lifecycle phase intentionally retains unresolved pointers.
         # It must allow the append but refuse a catalog shift.
@@ -233,13 +248,15 @@ def run_installer(args, source, *, guarded=False):
     }
 
 
-def verify(args):
+def verify(args: argparse.Namespace) -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     args.profile = json.loads((E2E / "targets" / f"{args.model}.json").read_text())
     args.flash_busy_reads = 0
     result = run_installer(args, args.state)
+    assert isinstance(result, dict)
     if args.guarded_state:
         guard_size = run_installer(args, args.guarded_state, guarded=True)
+        assert isinstance(guard_size, int)
         require(0 < result["preserved_port1_nibbles"] < guard_size, "Missing occupied Port 1 cases")
         result["refused_shift_port1_nibbles"] = guard_size
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")

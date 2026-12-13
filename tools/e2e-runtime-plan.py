@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Validate Runtime suites and expand their build and execution matrices."""
 
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 
-def plan(suites, profiles):
+def plan(
+    suites: list[dict[str, Any]], profiles: list[dict[str, Any]]
+) -> dict[str, list[dict[str, Any]]]:
     if not isinstance(suites, list) or not suites:
         raise ValueError("Expected a nonempty Runtime suite list")
     families = {profile["family"] for profile in profiles}
-    result = {"builds": [], "direct": [], "stock": []}
+    result: dict[str, list[dict[str, Any]]] = {"builds": [], "direct": [], "stock": []}
     modes = set()
     for suite in suites:
         if not isinstance(suite, dict) or set(suite) - {
@@ -95,7 +100,7 @@ def plan(suites, profiles):
     return result
 
 
-def main():
+def main() -> None:
     root = Path(__file__).resolve().parents[1]
     suites = json.loads((root / "tests/e2e/runtime-suites.json").read_text())
     profiles = [

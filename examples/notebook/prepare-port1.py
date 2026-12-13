@@ -1,11 +1,14 @@
 """Adjust a downloaded HP49g+/HP50g Notebook DATA.HP for an occupied Port 1."""
 
+from __future__ import annotations
+
 import argparse
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 
-def prepare(data, offset):
+def prepare(data: bytes, offset: int) -> bytes:
     signature = b"HPHP49-C"
     header_end = len(signature) + 5
     if not data.startswith(signature) or len(data) < header_end:
@@ -35,7 +38,7 @@ def prepare(data, offset):
     return signature + header.to_bytes(5, "little") + bytes(pad // 2) + image
 
 
-def measured_offset(backups):
+def measured_offset(backups: Iterable[tuple[str, str]]) -> int:
     offset = 0
     names = set()
     for name, reading in backups:
@@ -56,7 +59,7 @@ def measured_offset(backups):
     return offset
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="DATA.HP from the matching empty-Port-1 download")
     parser.add_argument("output", type=Path, help="new transfer file to create")

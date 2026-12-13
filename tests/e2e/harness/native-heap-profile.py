@@ -1,12 +1,14 @@
 """Emit a fingerprint-checked native allocator observation profile for a ROM."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import runpy
 from pathlib import Path
 
 
-def rom_image(data, update_image=False):
+def rom_image(data: bytes, update_image: bool = False) -> bytes:
     if not update_image:
         return data
     # x50ng loads a Kinpo update image at NOR offset 0x4000, including
@@ -22,7 +24,7 @@ def rom_image(data, update_image=False):
     return bytes(0x4000) + data
 
 
-def main():
+def main() -> None:
     verifier = runpy.run_path(str(Path(__file__).with_name("verify-resource-snapshots.py")))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)

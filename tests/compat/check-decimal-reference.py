@@ -1,15 +1,17 @@
 """Probe pinned caller-supplied HPGCC decimal formatters with documented host shims."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
+
+from reference_archive import open_reference
 
 FILES = ("stdio/vsprintf.c", "strings/dtoa.c", "math/dround.c")
 RELEASES = (
@@ -74,7 +76,7 @@ CORRECTIONS = {
 }
 
 
-def candidate_expectation(trace, sweep):
+def candidate_expectation(trace: str, sweep: bool) -> tuple[str, int]:
     lines, corrected = [], 0
     for line in trace.splitlines():
         fields = line.split("|")
@@ -100,7 +102,7 @@ def candidate_expectation(trace, sweep):
     return "\n".join(lines) + "\n", corrected
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--compiler", default="cc")
@@ -121,7 +123,7 @@ def main():
     if (args.candidate_parser or args.candidate_formatter) and not args.candidate:
         parser.error("Candidate source overrides require --candidate")
     root = Path(__file__).resolve().parent
-    results = []
+    results: list[dict[str, object]] = []
     reference_trace = None
     sweep_flags = ["-DHPCLANG_DECIMAL_SWEEP"] if args.sweep else []
     with tempfile.TemporaryDirectory(prefix="hpclang-decimal-reference-") as temporary:
@@ -132,13 +134,9 @@ def main():
             for header in ("hpstdio.h", "hpstring.h", "hpstdlib.h", "hpmath.h", "hpgcc49.h"):
                 (work / header).write_text('#include "decimal-reference.h"\n')
             path = args.archives / name
-            with zipfile.ZipFile(path) if name.endswith(".zip") else tarfile.open(path) as archive:
+            with open_reference(path) as read:
                 for member, digest in zip(FILES, hashes, strict=True):
-                    if name.endswith(".zip"):
-                        data = archive.read(prefix + member)
-                    else:
-                        with archive.extractfile(prefix + member) as source:
-                            data = source.read()
+                    data = read(prefix + member)
                     if hashlib.sha256(data).hexdigest() != digest:
                         raise AssertionError(f"Historical source changed: {name}/{member}")
                     (work / Path(member).name).write_bytes(data)
@@ -205,6 +203,8 @@ def main():
                 check=True,
             )
             trace = subprocess.check_output([str(executable)], text=True)
+            if reference_trace is None:
+                raise AssertionError("No reference trace to compare")
             expected, corrected = candidate_expectation(reference_trace, args.sweep)
             if trace != expected:
                 differences = [

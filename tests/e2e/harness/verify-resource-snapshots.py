@@ -1,5 +1,7 @@
 """Validate Stock lifecycle SRAM snapshots; report sampled native free capacity, not peaks."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import itertools
@@ -7,6 +9,7 @@ import json
 import re
 import struct
 from pathlib import Path
+from typing import Any
 
 MODELS = {
     name: i + 1
@@ -15,12 +18,12 @@ MODELS = {
 FIELDS = {"version", "phase", "model", "time_us", "pc", "cpsr", "base", "bytes"}
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def allocator_profile(rom, model):
+def allocator_profile(rom: bytes, model: int) -> dict[str, Any]:
     require(type(model) is int and model in MODELS.values(), "invalid allocator model")
     signature = struct.pack("<3I", 0xE2810003, 0xE3C05003, 0xE2854014)
     require(rom.count(signature) == 1, "unrecognized allocator signature")
@@ -66,20 +69,20 @@ def allocator_profile(rom, model):
     }
 
 
-def allocator_root(rom, model):
+def allocator_root(rom: bytes, model: int) -> tuple[int, str]:
     profile = allocator_profile(rom, model)
     return profile["free_list_roots"], profile["allocator_code_sha256"]
 
 
-def free_capacity(ram, roots):
+def free_capacity(ram: bytes, roots: int) -> list[dict[str, int]]:
     begin, end = 0x08000000, 0x08000000 + len(ram)
 
-    def word(address):
+    def word(address: int) -> int:
         require(
             address % 4 == 0 and begin <= address <= end - 4,
             "unaligned/out-of-range allocator address",
         )
-        return struct.unpack_from("<I", ram, address - begin)[0]
+        return int(struct.unpack_from("<I", ram, address - begin)[0])
 
     spans = []
     head, previous, seen, sizes = word(roots), 0, set(), []
@@ -111,7 +114,7 @@ def free_capacity(ram, roots):
     ]
 
 
-def metadata(data, model, phase, size):
+def metadata(data: dict[str, Any], model: int, phase: str, size: int) -> None:
     require(type(data) is dict and set(data) == FIELDS, "invalid snapshot schema")
     require(
         all(type(data[key]) is int and data[key] >= 0 for key in FIELDS - {"phase"}),
@@ -135,7 +138,7 @@ def metadata(data, model, phase, size):
     )
 
 
-def ui_return_capacity(phases, model):
+def ui_return_capacity(phases: dict[str, dict[str, Any]], model: str) -> dict[str, Any]:
     """Check the scripted UI's native heaps, not all Stock memory ownership."""
     baseline = "fetch-complete" if MODELS[model] <= 3 else "armtoolbox"
     require(baseline in phases, "missing UI pre-entry capacity snapshot")
@@ -160,7 +163,9 @@ def ui_return_capacity(phases, model):
     }
 
 
-def verify(directory, model, rom_path=None, ui_return=False):
+def verify(
+    directory: Path, model: str, rom_path: Path | None = None, ui_return: bool = False
+) -> dict[str, Any]:
     model_id = MODELS[model]
     status_path = directory / f"{model}-stock.json"
     status = json.loads(status_path.read_text())
@@ -215,7 +220,7 @@ def verify(directory, model, rom_path=None, ui_return=False):
     return report
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--model", choices=MODELS, required=True)

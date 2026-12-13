@@ -1,5 +1,7 @@
 """Exercise the original 1.1 window application and build it with a relocated SDK."""
 
+from __future__ import annotations
+
 import argparse
 import difflib
 import hashlib
@@ -29,7 +31,7 @@ FOUNDATION = (
 MODELS = ("hp39gplus", "hp39gs", "hp40gs", "hp48gii", "hp49gplus", "hp50g")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--work", required=True, type=Path)
@@ -45,7 +47,7 @@ def main():
     env = dict(os.environ)
     env["PATH"] = str(Path(env["ATFE"]) / "bin") + os.pathsep + env["PATH"]
 
-    def run(*command):
+    def run(*command: str | Path) -> None:
         subprocess.run(command, check=True, env=env, timeout=600)
 
     archive = args.archives / "hpgcc1.1-with-39g-support-windows.zip"

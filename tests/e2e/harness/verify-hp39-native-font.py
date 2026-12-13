@@ -141,10 +141,10 @@ def verify_ascii_anchors(nor: bytes, bases: FontBases) -> None:
         actual = tuple(saturn_byte(nor, record + row * 2) for row in range(8))
         if actual != expected:
             raise ValueError(f"HP39 main font is not the reviewed ASCII atlas: {char!r}")
-    for char, expected in MINI_ANCHORS.items():
+    for char, mini_expected in MINI_ANCHORS.items():
         record = bases.mini + ord(char) * MINI_RECORD_NIBBLES
         actual = tuple(saturn_byte(nor, record + 1 + row * 2) for row in range(5))
-        if actual != expected or nibble(nor, record) != 4:
+        if actual != mini_expected or nibble(nor, record) != 4:
             raise ValueError(f"HP39 mini font is not the reviewed ASCII atlas: {char!r}")
     print("PASS HP39 main/mini ROM ASCII anchors: A/P/5/1")
 
@@ -253,8 +253,8 @@ def verify_kind(
                 )
                 return
 
-    mismatch, path, y = best
-    where = f"{path} at ({CONTENT_LEFT},{y})" if path is not None else "no frame"
+    mismatch, best_path, best_y = best
+    where = f"{best_path} at ({CONTENT_LEFT},{best_y})" if best_path is not None else "no frame"
     raise SystemExit(
         f"HP39 native {kind} ROM pixel mismatch: best candidate {where} "
         f"still differs at {mismatch} pixel(s)"

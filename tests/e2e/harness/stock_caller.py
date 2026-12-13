@@ -1,30 +1,44 @@
 """Inspect the suspended Stock caller around an HP49g+ or HP50g application."""
 
+from __future__ import annotations
+
 import argparse
 import json
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from call_roots import attachment_records, catalog_records, port1_word
 from run import transfer
 from verify import home_string, native_words, require, require_stock_pc
 
+__all__ = [
+    "attachment_bindings",
+    "occupied",
+    "require",
+    "snapshot",
+    "verify_example",
+    "verify_stack",
+]
 
-def snapshot(state, flash):
+
+def snapshot(state: Path, flash: bytes) -> tuple[Callable[..., int], bytes]:
     require_stock_pc(state)
     require((state / "flash").read_bytes() == flash, "Application changed Flash")
     ram = (state / "sram").read_bytes()
     return native_words(ram, flash), ram[0x20000:0x40000]
 
 
-def attachment_bindings(read, exclude=()):
+def attachment_bindings(
+    read: Callable[..., int], exclude: Collection[int] = ()
+) -> list[tuple[int, int, int]]:
     # Growing the catalog can move RAM wrappers. Compare their contents.
-    def table(field):
+    def table(field: int) -> int:
         return read(field, 15) if field >= 0x80000 else field
 
     return [(n, table(a), table(b)) for n, a, b in attachment_records(read) if n not in exclude]
 
 
-def occupied(bank):
+def occupied(bank: bytes) -> str:
     # The launcher can use free ERAM. Compare only native records, up to the terminator.
     at = 0x40000
     while prologue := port1_word(bank, at):
@@ -35,7 +49,7 @@ def occupied(bank):
     return "".join(f"{port1_word(bank, i, 1):x}" for i in range(0x40000, at))
 
 
-def verify_stack(read):
+def verify_stack(read: Callable[..., int]) -> None:
     top = read(0x806F8)
     require(read(0x806FD) == top + 15 and not read(top + 10), "Unexpected caller stack depth")
     for slot, text in ((top, b"CallerB"), (top + 5, b"CallerA")):
@@ -45,7 +59,13 @@ def verify_stack(read):
         require(value == text, "Caller stack changed")
 
 
-def verify_example(description, symbol, scenarios, execution_ms, check_frames):
+def verify_example(
+    description: str | None,
+    symbol: str,
+    scenarios: dict[str, str],
+    execution_ms: int,
+    check_frames: Callable[[Path], int],
+) -> None:
     """Launch an SDK example twice on the same Stock image and check each return."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--target", dest="model", choices=("hp49gplus", "hp50g"), required=True)
