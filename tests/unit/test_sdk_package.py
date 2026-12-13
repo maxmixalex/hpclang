@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -26,6 +27,84 @@ class SdkPackageTests(unittest.TestCase):
             path.write_bytes((name + "\n").encode())
         (self.sdk / "example.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
         self.output = self.root / "sdk.zip"
+
+    def test_install_skips_development_directories_and_cache_files(self) -> None:
+        # Run the repository install rules without copying the font catalog or
+        # any of the developer's build directories into this fixture.
+        checkout = self.root / "checkout"
+        for folder in (
+            "include/hpclang",
+            "runtime/fonts",
+            "platform",
+            "cmake/profiles",
+            "cmake/toolchains",
+            "third_party/fatfs",
+            "third_party/tinf",
+            "examples/hello",
+        ):
+            (checkout / folder).mkdir(parents=True, exist_ok=True)
+        for pattern in (
+            "CMakeLists.txt",
+            "LICENSE",
+            "cmake/*.cmake",
+            "tools/*.py",
+            "tests/e2e/independent-*/*",
+            "docs/sdk/*.md",
+            "docs/development/licensing.md",
+        ):
+            for source in ROOT.glob(pattern):
+                if source.is_file() and source.suffix in {
+                    "",
+                    ".cmake",
+                    ".txt",
+                    ".md",
+                    ".c",
+                    ".h",
+                    ".py",
+                    ".S",
+                    ".ld",
+                }:
+                    dest = checkout / source.relative_to(ROOT)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, dest)
+        (checkout / "runtime/fonts/fonts.zip").write_bytes(b"PK")
+        (checkout / "include/hpclang/abi.h").touch()
+        (checkout / "examples/hello/main.c").touch()
+        ignored = (
+            "runtime/.cache/data",
+            "platform/.ruff_cache/input",
+            "cmake/profiles/.mypy_cache/db",
+            "examples/.venv/pyvenv.cfg",
+            "examples/hello/build/output.elf",
+            "examples/hello/CMakeCache.txt",
+            "examples/hello/CMakeFiles/index",
+            "examples/__pycache__/prepare-port1.pyc",
+            "examples/temporary.pyc",
+            "include/dist/old.h",
+            "third_party/tinf/site/index.html",
+        )
+        for name in ignored:
+            file = checkout / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        build = self.root / "installer"
+        prefix = self.root / "clean prefix"
+        subprocess.run(
+            ["cmake", "-S", checkout, "-B", build], check=True, stdout=subprocess.DEVNULL
+        )
+        subprocess.run(
+            ["cmake", "--install", build, "--prefix", prefix], check=True, stdout=subprocess.DEVNULL
+        )
+        installed = prefix / "share/hpclang"
+        self.assertTrue((installed / "examples/hello/main.c").is_file())
+        self.assertTrue((installed / "runtime/fonts/fonts.zip").is_file())
+        for name in ignored:
+            self.assertFalse((installed / name).exists(), name)
+        PACK.package(prefix, self.output)
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertIn("share/hpclang/examples/hello/main.c", archive.namelist())
+            for name in ignored:
+                self.assertNotIn("share/hpclang/" + name, archive.namelist())
 
     def test_reproducible_after_copy_timestamp_and_mode_changes(self) -> None:
         first = PACK.package(self.prefix, self.output)
