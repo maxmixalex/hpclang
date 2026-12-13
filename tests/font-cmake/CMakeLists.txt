@@ -38,6 +38,16 @@ hpclang_target_font(font_mode_probe
     FONT @large
     MODE FULL)
 
+# A second target may export the same C symbol with a different repertoire.
+add_executable(font_sibling EXCLUDE_FROM_ALL auto.c)
+target_include_directories(font_sibling PRIVATE "${HPCLANG_ROOT}/include")
+hpclang_target_font(font_sibling
+    NAME auto_font
+    FONT @normal
+    MODE STATIC_EXPLICIT
+    CODEPOINTS 80
+    FALLBACK NONE)
+
 function(require_contains path needle)
     file(READ "${path}" contents)
     string(FIND "${contents}" "${needle}" found)
@@ -54,7 +64,11 @@ function(require_not_contains path needle)
     endif()
 endfunction()
 
-set(generated "${CMAKE_CURRENT_BINARY_DIR}/hpclang-fonts")
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/hpclang-fonts/font_mode_probe")
+set(sibling "${CMAKE_CURRENT_BINARY_DIR}/hpclang-fonts/font_sibling/auto_font.c")
+require_contains("${sibling}" "hpclang_font_newrpl_8c_cp80")
+require_not_contains("${sibling}" "hpclang_font_newrpl_8c_cp65")
+require_not_contains("${generated}/auto_font.c" "hpclang_font_newrpl_8c_cp80")
 
 # STATIC_AUTO sees only the explicit marker. The unmarked Z, marker spelling
 # inside a string, and markers in comments must not affect the repertoire.

@@ -111,7 +111,8 @@ function(hpclang_target_font target)
     include("${${codepoints_file_var}}")
     set(available "${${codepoints_var}}")
 
-    set(out_dir "${CMAKE_CURRENT_BINARY_DIR}/hpclang-fonts")
+    # Separate executables can use the same C symbol for different font subsets.
+    set(out_dir "${CMAKE_CURRENT_BINARY_DIR}/hpclang-fonts/${target}")
     file(MAKE_DIRECTORY "${out_dir}")
     set(out_c "${out_dir}/${HF_NAME}.c")
 

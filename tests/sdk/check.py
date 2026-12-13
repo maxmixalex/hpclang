@@ -39,6 +39,23 @@ def run(*args: str | Path, env: dict[str, str]) -> None:
         raise RuntimeError(f"{args!r}\n{result.stdout}\n{result.stderr}")
 
 
+def check_hello_glyphs(build: Path, c_greeting: str, env: dict[str, str]) -> None:
+    """Both Hello apps name their font hello_font but select different glyphs."""
+    for target, greeting in (("hello_c", c_greeting), ("hello_cpp", "Hello C++")):
+        symbols = subprocess.check_output(
+            ["llvm-nm", "--defined-only", str(build / f"{target}.elf")], text=True, env=env
+        )
+        actual = {
+            int(cp) for cp in re.findall(r"\bhpclang_font_\w+_cp(\d+)$", symbols, re.MULTILINE)
+        }
+        expected = set(map(ord, greeting))
+        if actual != expected:
+            raise AssertionError(
+                f"{target} font for {greeting!r}: missing {sorted(expected - actual)}, "
+                f"unexpected {sorted(actual - expected)}"
+            )
+
+
 def check_notebook_port1_data(directory: Path, append_nibbles: int) -> None:
     """Decode the transfer object at its configured Stock installation address."""
     data = (directory / "notebook-independent/DATA.HP").read_bytes()
@@ -780,6 +797,21 @@ endforeach()
             if (build / relative).read_bytes() != (repeated_build / relative).read_bytes():
                 raise AssertionError(f"Nonreproducible installed SDK output: {relative}")
         print(f"Installed SDK: {len(reproducible_outputs)} release outputs byte-identical PASS")
+        # Follow the first-app tutorial in the copy after comparing clean builds.
+        check_hello_glyphs(repeated_build, "Hello C", env)
+        greeting = repeated_source / "main.c"
+        greeting.write_text(
+            greeting.read_text(encoding="utf-8").replace('"Hello C"', '"Hello HP"'),
+            encoding="utf-8",
+        )
+        run("cmake", "--build", repeated_build, "--target", "hello_c", "hello_cpp", env=env)
+        check_hello_glyphs(repeated_build, "Hello HP", env)
+        if (build / "hello_cpp.hpc").read_bytes() != (
+            repeated_build / "hello_cpp.hpc"
+        ).read_bytes():
+            raise AssertionError("Changing the C greeting changed the C++ application")
+        print("Installed SDK: independent Hello fonts after editing the C greeting PASS")
+
         # A missing declared output must be regenerated without touching source.
         missing = [
             build / "hello_c-launchers/hp50g.hp",
