@@ -197,6 +197,7 @@ class Build:
                 cmake,
                 f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/toolchains/hpclang-armv4t.cmake'}",
                 f"-DHPCLANG_ROOT={ROOT}",
+                "-DCMAKE_POLICY_DEFAULT_CMP0144=NEW",
                 "-DCMAKE_BUILD_TYPE=MinSizeRel",
                 f"-DHPCLANG_BUILD_MODEL={self.model}",
                 *app.flags,

@@ -197,6 +197,18 @@ class ProjectTests(unittest.TestCase):
             patch.object(project, "run") as run,
         ):
             db = project.databases(3)
+            configurations = [
+                op for op in run.call_args_list if "-S" in op.args and "env" in op.kwargs
+            ]
+            self.assertEqual(len(configurations), len(plans))
+            for op in configurations:
+                self.assertEqual(op.kwargs["env"]["hpclang_DIR"], str(ROOT / "cmake"))
+                self.assertFalse(
+                    any(
+                        str(arg).startswith(("-DHPCLANG_ROOT=", "-Dhpclang_DIR="))
+                        for arg in op.args
+                    )
+                )
             builds = [op.args for op in run.call_args_list if "--build" in op.args]
             expected = project.BUILD / "analysis-arm" / project.RECOVERY_CLIENT
             self.assertEqual(

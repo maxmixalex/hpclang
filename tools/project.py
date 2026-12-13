@@ -178,7 +178,13 @@ def databases(jobs: int) -> list[str]:
     arm = toolchain()
     configure_host()
     arguments = ["--host-build", str(UNIT), "--arm-build", str(launcher_database(arm))]
-    env = {**os.environ, "PATH": str(arm / "bin") + os.pathsep + os.environ["PATH"]}
+    # Only find_package clients need this hint. Standalone fixtures locate
+    # the runtime relative to their own source directory.
+    env = {
+        **os.environ,
+        "PATH": str(arm / "bin") + os.pathsep + os.environ["PATH"],
+        "hpclang_DIR": str(ROOT / "cmake"),
+    }
     for source, suffix, options in arm_projects():
         build = BUILD / "analysis-arm" / (str(source) + suffix)
         run(
@@ -188,9 +194,12 @@ def databases(jobs: int) -> list[str]:
             "-B",
             build,
             f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/toolchains/hpclang-armv4t.cmake'}",
-            f"-DHPCLANG_ROOT={ROOT}",
-            f"-Dhpclang_DIR={ROOT / 'cmake'}",
             "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            # Clear cached paths from earlier runs and let nested SDK
+            # clients use HPCLANG_ROOT with CMake 3.27 and later.
+            "-UHPCLANG_ROOT",
+            "-Uhpclang_DIR",
+            "-DCMAKE_POLICY_DEFAULT_CMP0144=NEW",
             *options,
             env=env,
         )
