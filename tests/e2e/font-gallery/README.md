@@ -16,9 +16,9 @@ Two independent size limits are therefore enforced instead of weakening the spec
 - the public HPC1 code image starts at `0x01220000` inside the `0x01200000..0x012fffff` coarse-table section, leaving **224 × 4 KiB = 917,504 bytes** for the initialized code image;
 - the x50ng Direct Gallery fixture maps 224 synthetic injection pages and reserves three around the stage0 image, so a raw Direct launcher must not exceed **221 × 4 KiB = 905,216 bytes**.
 
-`tools/hpclang-pack.py` rejects an HPC1 image that exceeds the first limit. `tools/build-e2e.sh` also rejects an individual Direct Gallery launcher that exceeds the second limit.
+`tools/hpclang-pack.py` rejects an HPC1 image that exceeds the first limit. [The Gallery builder](../../../tools/e2e/build.py) also rejects an individual Direct Gallery launcher that exceeds the second limit.
 
-By default `tools/build-e2e.sh font-gallery` builds **20 deterministic round-robin shards**. The shard count is configurable with `HPCLANG_GALLERY_SHARD_COUNT`; it is a packaging parameter, not a repertoire parameter. Every generated face still receives the same repertoire-sensitive specimen it would receive in an unsharded build. CMake assigns a sorted catalog entry to shard `index % shard_count`, so catalog growth does not require a hard-coded face count.
+By default `poetry run poe e2e font-gallery` builds **20 deterministic round-robin shards**. The shard count is configurable with `HPCLANG_GALLERY_SHARD_COUNT`; it is a packaging parameter, not a repertoire parameter. Every generated face still receives the same repertoire-sensitive specimen it would receive in an unsharded build. CMake assigns a sorted catalog entry to shard `index % shard_count`, so catalog growth does not require a hard-coded face count.
 
 The build exports all shard-specific raw launchers through the existing `launchers/*.bin` artifact interface. `run-gallery-shards.sh` executes every shard for a target and continues collecting diagnostics after an individual shard failure. The target's concrete native prefix is repeated in every shard so each launch validates the same runtime contract: three entries (mini/main/EditLine) on HP39gs/40gs and two (minifont/bigfont) on HP48/49/50. Aggregate evidence counts that repeated prefix only once.
 
@@ -36,7 +36,7 @@ The final CJK curation adds three visually reviewed families without restoring o
 
 The source bundle carries license/provenance sidecars for these additions. Those files are metadata rather than font faces. Normal application builds and normal font regeneration still consume only BDF, FON strikes, and newRPL BMP+mapping bitmap assets; no TTF importer or outline rasterizer is part of the maintained font path.
 
-`tools/audit-font-assets.py` checks canonical-source ↔ generated semantic parity. `tools/render-font-audit-cn.py` produces the wide human-review page. The current audit reports zero exact-duplicate sets, quick-overflow, glyph-collapse, blank-heavy, and Powerline-variant failures. ASCII-gap and loose-spacing counts remain review signals rather than automatic deletion rules.
+`tools/project.py fonts audit` checks canonical-source ↔ generated semantic parity. `tools/project.py fonts report` produces the wide human-review page. The current audit reports zero exact-duplicate sets, quick-overflow, glyph-collapse, blank-heavy, and Powerline-variant failures. ASCII-gap and loose-spacing counts remain review signals rather than automatic deletion rules.
 
 The review page deliberately uses repertoire/design-sensitive specimens instead of one generic phrase: uppercase/lowercase Latin, digits and punctuation, ambiguous-width strings such as `Il1| / 0OQ / rn / AV / To`, diacritics, mathematical/symbol characters, pangrams, kana/CJK/Hangul where present, and common locale-sensitive Han characters. Ark Pixel and Fusion Pixel locale variants are therefore judged from real glyph differences rather than their family names alone.
 

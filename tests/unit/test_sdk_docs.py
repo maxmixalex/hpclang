@@ -15,6 +15,11 @@ class SdkDocsTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.package = Path(self.temp.name) / "sdk"
         shutil.copytree(ROOT / "docs/sdk", self.package / "docs")
+        shutil.copytree(
+            ROOT / "examples",
+            self.package / "examples",
+            ignore=shutil.ignore_patterns("build", "__pycache__"),
+        )
         shutil.copyfile(ROOT / "docs/development/licensing.md", self.package / "docs/licensing.md")
 
     def test_public_guides_work_without_development_tree(self) -> None:
@@ -34,10 +39,25 @@ class SdkDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "missing a public guide"):
             CHECK.check_public_docs(self.package)
 
+    def test_missing_example_or_catalog_rejects(self) -> None:
+        examples = self.package / "examples"
+        (examples / "hello/main.cpp").unlink()
+        with self.assertRaisesRegex(AssertionError, "Broken installed documentation link"):
+            CHECK.check_public_docs(self.package)
+        (examples / "README.md").unlink()
+        with self.assertRaisesRegex(AssertionError, "missing the examples catalog"):
+            CHECK.check_public_docs(self.package)
+
+    def test_example_directory_must_stay_in_package(self) -> None:
+        catalog = self.package / "examples/README.md"
+        with catalog.open("a", encoding="utf-8") as file:
+            file.write("[outside](../../)\n")
+        with self.assertRaisesRegex(AssertionError, "Broken installed documentation link"):
+            CHECK.check_public_docs(self.package)
+
     def test_checklist_is_one_complete_c_example(self) -> None:
         page = self.package / "docs/declarative-ui.md"
         example = self.package / "examples/checklist"
-        shutil.copytree(ROOT / "examples/checklist", example)
         view = CHECK.ui_guide_example(self.package)
         (example / "view.h").write_text("/* out of date */\n")
         with self.assertRaisesRegex(AssertionError, "differs from the installed checklist"):

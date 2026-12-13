@@ -248,7 +248,7 @@ inside it:
 Validation progressed from Core #396 (first adapter slice) through Core #399
 (exact ZINT), Core #400 (the bundled HPGCC `stack.c` flow), and Core #402/#404
 (REAL, failure-safe `stdargs`, and the focused calculator witness). Storage
-#125/#126 then kept the normal Stock storage/return gate green while the shared
+\#125/#126 then kept the normal Stock storage/return gate green while the shared
 stage-alias teardown race was made baseline-aware.
 
 The final M7.3e read/adapter closure gate is **E2E / Runtime #338

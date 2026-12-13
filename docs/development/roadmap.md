@@ -13,7 +13,7 @@ Main [`663d7b11`](https://github.com/maxmixalex/hpclang/commit/663d7b1148ccad676
 
 ## Scope and retained requirements
 
-M8 aims for practical HPGCC application parity and extends it with one
+M8 combines HPGCC application compatibility with one
 LLVM-native SDK and ABI, owned services, modern C++, declarative C UI and
 cross-family validation. M0–M7 remain the accepted foundation.
 
@@ -86,7 +86,7 @@ The stage covers the API/compatibility inventory (M7.0), device/display/input/fo
 catalog services (M7.3), common system services (M7.4), and display/runtime parity
 (M7.5). Hardware and family capability boundaries remain explicit.
 
-Native Port 0/1/2 implementation goals continue in M8. Whole-calculator reset
+M8 adds the native Port 0/1/2 services listed below. Whole-calculator reset
 and reliable hardware serial-number discovery remain approved follow-ups;
 M7 acceptance does not imply those capabilities are implemented.
 [Criteria, substage checklists and evidence](roadmap-history.md#m7-application-facing-calculator-services).
@@ -110,14 +110,13 @@ redraws when its revision changes.
 
 ## Approved resource scope — 2026-11-14
 
-The user approved deferring comprehensive Stock exception-stack capacity and
-whole-system worst-case transient-memory research. These are follow-up research,
-not blockers for M8.2/M8.3 or application/release acceptance. Acceptance still
-requires budgets and isolation for supported hpclang launch/run/return flows,
-allocation-failure handling, low-memory recovery and correction of observed
-faults. Measurements remain bounded-workload evidence, not universal bounds.
-Avoid expanding marginal cases while ordinary supported flows need work.
-This decision does not defer Port2 recovery/reclamation or change other M8 goals.
+Supported launch, execution and return paths require documented budgets,
+allocation-failure handling, isolation and low-memory recovery. Measuring every
+Stock exception stack and proving a whole-system transient memory bound remain
+deferred research. These measurements cover the tested workloads. Observed
+failures still require correction. Port 2 recovery and space reclamation remain
+part of the accepted scope.
+
 The subsequent acceptance audit confirms M8.2/M8.3 complete on main 2a65079f:
 29 UI source/header/example/test paths match accepted 236e792b; all six Direct
 and six Stock UI cases pass in Runtime 43130132986. Identity/layout/input/effects,
@@ -152,28 +151,28 @@ passed with unchanged inputs.
 
 ## Delivery and evidence policy
 
-Before each push, inspect the preceding push's exact-head CI and investigate
-failures. Do not poll newly pushed CI in the same turn or merge incomplete gates.
+Before pushing, review the preceding revision’s CI and investigate failures.
+Review a new run in the next work cycle and merge only after the required checks pass.
 Private saved-state/ROM interpreter checks supplement full Stock tests; they do
 not establish hardware behavior or complete milestone acceptance.
 
-Keep M0–M7 summaries and their acceptance links on this page. Keep this page concise. Put reproducible checks in tests and link their reports
-from the relevant PR. Preserve requirements and concise accepted conclusions in the
-frozen archive; discard superseded reproducible build/test artifacts instead of
-archiving them. Do not append per-turn experiment narration to the roadmap or board. Record only
-current decisions, meaningful state changes, blockers and next acceptance gates.
+Keep M0–M7 summaries and their acceptance links here. Record current decisions,
+blockers and acceptance changes on the roadmap and board. Keep reproducible
+checks in tests and link reports from the relevant pull request. Historical
+criteria and earlier validation are in the [roadmap archive](roadmap-history.md)
+and [validation archive](../history/validation.md). Discard superseded local
+build artifacts once the relevant findings have been recorded.
 
 ## Deferred research — HP39gs / HP40gs ROM storage
 
 Retain investigation of ROM-write capability inspired by
 [HP39GS-Explorer](https://github.com/Yanye0xFF/HP39GS-Explorer), with user-provided
 ROM dumps as research input. HP39g+ is excluded by its hardware limitation.
-This is a deferred idea, not authorization to flash hardware now.
+The research remains deferred. No hardware flashing is authorized.
 
 ## Preserved approval boundaries
 
-Port2 compromises may affect sequencing, but automatic recovery/reclamation stay
-inside M8. The chosen HPGCC numeric-format behavior is explicit opt-in through
+M8 includes automatic Port 2 recovery and space reclamation. The chosen HPGCC numeric-format behavior is explicit opt-in through
 `HPCLANG_HPGCC_LEGACY_FORMAT=1`; standard C behavior remains the default.
-Any actual scope reduction requires the user's agreement. No repeated approval
-is needed for an already authorized implementation or a proven status update.
+Scope reductions require explicit approval. Updates backed by completed validation
+can be recorded directly.

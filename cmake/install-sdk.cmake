@@ -27,9 +27,12 @@ install(FILES tests/e2e/independent-notebook/build.py tests/e2e/independent-note
     tests/e2e/independent-notebook/loader.h DESTINATION "${sdk_root}/tools/experimental/independent-notebook")
 install(FILES LICENSE DESTINATION "${sdk_root}")
 install(DIRECTORY examples DESTINATION "${sdk_root}")
-install(FILES docs/sdk/getting-started.md DESTINATION "${sdk_root}/docs")
-install(FILES docs/sdk/declarative-ui.md DESTINATION "${sdk_root}/docs")
-install(FILES docs/sdk/migration.md DESTINATION "${sdk_root}/docs")
-install(FILES docs/sdk/api-conventions.md DESTINATION "${sdk_root}/docs")
-install(FILES docs/sdk/memory.md DESTINATION "${sdk_root}/docs")
-install(FILES docs/development/licensing.md DESTINATION "${sdk_root}/docs")
+install(FILES
+    docs/sdk/getting-started.md
+    docs/sdk/api-conventions.md
+    docs/sdk/declarative-ui.md
+    docs/sdk/memory.md
+    docs/sdk/migration.md
+    docs/sdk/ports.md
+    docs/development/licensing.md
+    DESTINATION "${sdk_root}/docs")

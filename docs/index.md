@@ -1,46 +1,49 @@
-# hpclang development
+# hpclang
 
-hpclang is an LLVM-native SDK for the ARM-based HP graphing calculators. The project keeps one application ABI and one common ARMv4T runtime, while calculator-specific launch, packaging, and hardware integration are isolated in three platform families.
+Build C and C++ applications for six HP graphing calculators. The SDK combines
+an LLVM toolchain, a shared runtime and launchers for the original calculator OS.
 
-[Build your first C or C++ application](sdk/getting-started.md) with the installed SDK.
-Try the [C checklist](sdk/declarative-ui.md#a-checklist-with-stable-keys)
-or the [C++ counter](sdk/declarative-ui.md#c-declaration-guards). Use the
-[migration guide](sdk/migration.md) for HPGCC projects. The
-[roadmap](development/roadmap.md) tracks the current release and the
-[validation guide](development/validation.md) explains how to reproduce the checks.
+## Start building
 
-## Current status
+1. [Install the SDK and build Hello](sdk/getting-started.md). The first project includes both C and C++.
+2. Choose the [Aplet transfer procedure](sdk/getting-started.md#package-an-hp39-aplet) or [ARMToolbox launcher](sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g) for your model.
+3. Try a [tone](sdk/getting-started.md#play-a-calculator-tone), a [checklist](sdk/declarative-ui.md#a-checklist-with-stable-keys) or the [Notebook application](sdk/getting-started.md#run-notebook-without-library-275).
 
-| Model | Platform | Direct runtime | Original-system launch |
-| --- | --- | --- | --- |
-| HP 39g+ | `hp39` | PASS, verified D1.55 fixture | PASS over USB |
-| HP 39gs | `hp39` | PASS, including real hardware | PASS, including real hardware return |
-| HP 40gs | `hp39` | PASS | PASS |
-| HP 48gII | `hp48` | PASS | PASS |
-| HP 49g+ | `hp4950` | PASS | PASS |
-| HP 50g | `hp4950` | PASS | PASS |
+## Choose a guide
 
-The table covers launch and return. Most checks use original ROMs in emulation.
-[Available services](sdk/getting-started.md#choose-services-at-runtime) depend
-on the model and launcher. In particular, automatic Port 2 recovery requires
-a paired application and library on HP49g+ or HP50g. Physical Flash timing and
-endurance remain unverified.
+| I want to… | Read |
+| --- | --- |
+| Build a keyboard-driven interface | [Declarative UI](sdk/declarative-ui.md) |
+| Handle errors and release resources | [Results and ownership](sdk/api-conventions.md) |
+| Fit an application into available RAM | [Memory budgets](sdk/memory.md) |
+| Save backups or work with installed libraries | [Native storage](sdk/ports.md) |
+| Bring over an existing program | [Migration guide](sdk/migration.md) and [HPGCC compatibility](development/hpgcc-compat.md) |
+| Check a model or service | [Platforms](development/platforms.md) and [API reference](development/api-reference.md) |
 
-See [Stock USB transport](development/stock-usb-transport.md) for the transfer
-tests. Font Gallery also exercises UART and SD, and Storage exercises SD.
+## Calculator support
 
-## Development reference
+| Models | Family | Standard launch path |
+| --- | --- | --- |
+| HP 39g+, 39gs, 40gs | `hp39` | Aplet and ARMToolbox39 |
+| HP 48gII | `hp48` | ARMToolbox48 and PrRUN |
+| HP 49g+, 50g | `hp4950` | ARMToolbox and PrRUN |
 
-- [Architecture](development/architecture.md) — supported build model, runtime responsibilities, platform responsibilities, and rejected legacy execution models.
-- [Application ABI](development/abi.md) — the stable HPC1 execution format and boot record.
-- [Platforms](development/platforms.md) — model identities, family grouping, and model-specific differences.
-- [Validation](development/validation.md) — what the continuous gates prove and what constitutes PASS.
-- [API reference and parity](development/api-reference.md) — current APIs, validation state, and version-by-version HPGCC progress.
-- [E2E internals](development/e2e.md) — target profiles, sequence files, x50ng integration, and stock transfer mechanisms.
-- [Fixture provenance](development/fixtures.md) — where firmware/full-NOR inputs come from and how they are verified.
-- [Roadmap](development/roadmap.md) — M0–M8 milestones and remaining work.
-- [Calculator object service](development/object-service.md) — M7.3 owned-object, Saturn/RPL stack, and named-store ownership contract.
-- [HPGCC Saturn adapter map](development/hpgcc-saturn-adapter.md) — M7.3e source-compatibility boundary for high-level `satdir.h` / `saturn.h`, including implemented adapters and raw-address APIs intentionally kept Migration/Internal.
-- [History](development/history.md) — HPGCC lineage and compatibility facts retained by hpclang.
-- [Licensing](development/licensing.md) — historical source, firmware, and independent-reimplementation rules.
-- [Retired experiments](development/experiments.md) — conclusions preserved from removed bring-up and compiler experiments.
+All six models have passed Direct execution and original-OS launch and return
+over USB in emulation. HP 39gs has also passed a physical runtime and return
+check. The [service matrix](sdk/getting-started.md#choose-services-at-runtime)
+depends on both the device and launch path. Port 2 space reclamation requires
+a paired recovery library on HP 49g+ or 50g. Flash timing and endurance remain
+unverified on hardware.
+
+## Work on the SDK
+
+Start with the [development guide](https://github.com/maxmixalex/hpclang/blob/main/DEVELOPMENT.md)
+or [简体中文开发指南](https://github.com/maxmixalex/hpclang/blob/main/DEVELOPMENT.zh-CN.md).
+The [architecture](development/architecture.md) and [application ABI](development/abi.md)
+describe how a program starts and returns. For details, read
+[launcher measurements](development/launchers.md), the
+[Port 2 recovery design](development/recovery.md) or
+[catalog relocation](development/relocation.md).
+See the [roadmap](development/roadmap.md)
+for accepted scope and [validation](development/validation.md) for release
+criteria and test commands.

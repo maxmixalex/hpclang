@@ -1,5 +1,8 @@
 # M8 validation history
 
+These dated results record intermediate builds. For the accepted scope and final
+release checks, see the [roadmap](roadmap.md) and [validation](validation.md#m8-final-acceptance).
+
 ## Independent allocation follow-up and CI — 2026-11-14
 
 Local `6992505a` adds a paused main-RPL page borrow. HP50g original Stock
@@ -381,7 +384,7 @@ Next actions, in order:
 
 ## Retained development board — 2026-10-28
 
-# hpclang development board
+## hpclang development board
 
 M8 is incomplete. Only M8.1 (SDK) is accepted complete. Accepted main: `f806b299` (physical span qualification #23, return-root coverage and M0–M7 overview #22, SD Reset #15 and opt-in legacy formatting #17 accepted). Docker/WSL is restored.
 
@@ -511,7 +514,7 @@ and a paired RPL4-aware runtime.
   passed. rpl-stock-memory.c initially reported three existing fixed MMU-address
   accesses; with only core.FixedAddressDereference disabled for that hardware
   backend, remaining analysis passed. No unqualified analyzer-clean claim.
-- #26 exact head 8c2bb27f: 105 successful, 12 running, 237 queued; no observed
+- \#26 exact head 8c2bb27f: 105 successful, 12 running, 237 queued; no observed
   failures. Follow-up remains local; no new push this turn.
 
 ### 2026-10-29 — UI CI logs complete; fresh Stock integration underway
@@ -536,7 +539,7 @@ Runner: `research/oct29-native-launch-e2e.py`; root output directory:
 `/work/oct29-native-launch-e2e`. Final source/artifact hash manifests are written
 only after all cases pass. Current source remains unchanged during execution.
 
-#26 head 8c2bb27f audit: 120 successful, nine running, 225 queued jobs,
+\#26 head 8c2bb27f audit: 120 successful, nine running, 225 queued jobs,
 no observed failures. No new push this turn.
 
 ### 2026-10-29 — Masked-root deletion guards and delivery dependencies
@@ -551,7 +554,7 @@ Only the test source changed; running Stock integration sources are unchanged.
 Both existing Stock processes have passed native, native-new-message and
 native-missing-message; the remaining cases are still live, not accepted.
 
-#21 is explicitly stacked on #20 (m8-resource-observer), not main. #20 exact
+\#21 is explicitly stacked on #20 (m8-resource-observer), not main. #20 exact
 head 41e35a36 has 369 successful jobs, one failure, two skipped publishers and
 two cancelled publishers across its runs. Job 121190803963 / run 40194091672
 fails HP50g Direct/system-services-exit with 0x46417b03; HP49g+ passes. Its
@@ -2073,7 +2076,7 @@ full tracked-source formatting/Ruff/ShellCheck pass. Production execution-edge
 integration and full execution-state qualification remain open.
 
 The preceding remote heads remain pending with no failed job in this audit:
-#26 b5891517 has seven queued/three running workflows and 12 successful/three
+\#26 b5891517 has seven queued/three running workflows and 12 successful/three
 running/104 queued jobs; #20 4f2ce605 has seven successful/five queued workflow
 records and 297 successful/17 running/75 queued/one skipped jobs. Workflow/job
 snapshots are reported independently; neither head is fully accepted.
@@ -2431,8 +2434,8 @@ This documentation/header-comment change adds no runtime behavior; the prior
 
 CI audit: #26 `6a582958` has 228 successful/twenty running/129 queued/one skipped
 and one failed job (the previously investigated HP39g+ runtime transfer).
-#27 and #29 each have ten queued workflows/sixteen materialized queued jobs;
-#28 has eight queued workflows/twelve materialized queued jobs. No new failure
+\#27 and #29 each have ten queued workflows/sixteen materialized queued jobs;
+\#28 has eight queued workflows/twelve materialized queued jobs. No new failure
 was found and no branch was accepted.
 
 M8.5 delivery: guide follow-up `5d5195dc` pushed to existing PR #27 after the
@@ -2818,7 +2821,7 @@ saved-evidence/negative-test validation; it does not constitute CI acceptance.
 
 Historical UI branch roadmap replaced by the shared compact status. These are superseded observations, not current acceptance.
 
-# hpclang roadmap
+## hpclang roadmap
 
 Current checkpoint: 2026-10-30. **M8 is incomplete; only M8.1 is accepted complete.**
 Docker/WSL is restored. Earlier ID1701 two-model reservation retests pass guarded
@@ -2967,7 +2970,7 @@ one cancelled workflow: only its Gallery evidence publisher was cancelled by
 a higher-priority waiting publisher. That job was rerun; attempt 2 is pending.
 Neither branch is accepted.
 `97d5ba74` (PR #13). Both await new-head CI acceptance: #13 has twelve queued workflows and
-#14 has ten. No completed new-head acceptance is claimed.
+\#14 has ten. No completed new-head acceptance is claimed.
 All six Direct/six Stock Object Basics runs pass; live Port owners are exercised
 on classic Stock models and other contexts require ENOSYS. All six Stock UI
 budget/allocation/release/lifecycle gates also pass. Independent replay checks
@@ -3166,7 +3169,7 @@ passes. CI acceptance and complete graph/execution policy remain open.
 | #20 / `4f2ce605` | **Accepted and merged as `3b77453a`.** All twelve workflows pass: 390 successful jobs and two conditional publisher skips. Resource snapshot delivery does not complete M8.2/M8.3. |
 
 Accepted deliveries: #25 merged as `3c484673` (355 successful jobs, one conditional publisher skip); #24 merged as `fee4e4b9` (390 successful jobs, two conditional publisher skips); #22 merged as `038b0f41` (354 successful jobs, two skipped),
-#23 as `f806b299` (373 successful jobs, one skipped). The earlier #24 head
+\#23 as `f806b299` (373 successful jobs, one skipped). The earlier #24 head
 `0e68b3b1` failed eight jobs: four insufficient Stock-growth reservations and
 four oversized test snapshots. All eight saved states were investigated; the
 current submitted head contains both fixes. A separate publisher cancellation
@@ -3609,8 +3612,8 @@ This documentation/header-comment change adds no runtime behavior; the prior
 
 CI audit: #26 `6a582958` has 228 successful/twenty running/129 queued/one skipped
 and one failed job (the previously investigated HP39g+ runtime transfer).
-#27 and #29 each have ten queued workflows/sixteen materialized queued jobs;
-#28 has eight queued workflows/twelve materialized queued jobs. No new failure
+\#27 and #29 each have ten queued workflows/sixteen materialized queued jobs;
+\#28 has eight queued workflows/twelve materialized queued jobs. No new failure
 was found and no branch was accepted.
 
 M8.5 delivery: guide follow-up `5d5195dc` pushed to existing PR #27 after the
@@ -4276,7 +4279,7 @@ compatibility is independent.
 M8.5 Port C++ `3b06b8c0` is submitted in PR #14 on allocation parent
 `97d5ba74` (PR #13). Both await new-head CI acceptance: the latest #13 audit has two successful,
 two running and eight queued workflows (70 jobs pass, fourteen run, 304 queue).
-#14 retains ten queued workflows at its last audit. Neither branch is accepted.
+\#14 retains ten queued workflows at its last audit. Neither branch is accepted.
 All six Direct/six Stock Object Basics runs pass; live Port owners are exercised
 on classic Stock models and other contexts require ENOSYS. All six Stock UI
 budget/allocation/release/lifecycle gates also pass. Independent replay checks
@@ -4442,7 +4445,7 @@ passes. CI acceptance and complete graph/execution policy remain open.
 | #20 / `4f2ce605` | **Accepted and merged as `3b77453a`.** All twelve workflows pass: 390 successful jobs and two conditional publisher skips. Resource snapshot delivery does not complete M8.2/M8.3. |
 
 Accepted deliveries: #25 merged as `3c484673` (355 successful jobs, one conditional publisher skip); #24 merged as `fee4e4b9` (390 successful jobs, two conditional publisher skips); #22 merged as `038b0f41` (354 successful jobs, two skipped),
-#23 as `f806b299` (373 successful jobs, one skipped). The earlier #24 head
+\#23 as `f806b299` (373 successful jobs, one skipped). The earlier #24 head
 `0e68b3b1` failed eight jobs: four insufficient Stock-growth reservations and
 four oversized test snapshots. All eight saved states were investigated; the
 current submitted head contains both fixes. A separate publisher cancellation
@@ -5913,7 +5916,7 @@ The bounded trace now has one unknown-origin use, generated return 0x88996.
 Generated-PC semantics, remaining continuation, mapping/state qualification and
 complete public mutation planning remain open. M8.0 is incomplete.
 
-#19 Core runtime 42023596098 completed with only the two investigated setup-atfe
+\#19 Core runtime 42023596098 completed with only the two investigated setup-atfe
 HTTP 504 failures. A failed-jobs-only rerun was accepted; no retry result was
 polled this turn. Original failures remain in history and acceptance is pending.
 Request record: research/nov05-toolchain-retry.json.
@@ -5957,7 +5960,7 @@ state. Evidence: /work/nov05-generated-repair/writeback.json; reproducer:
 research/nov05-generated-writeback.{c,py}. Remaining continuation, complete
 all-use mutation integration and public library/Port1 acceptance stay open.
 
-#18 has eleven successful workflows and one pending ci-evidence publisher
+\#18 has eleven successful workflows and one pending ci-evidence publisher
 (job 127325531362); no acceptance/merge yet. #19's investigated HTTP 504 retry
 is queued, not passed. Historical failures remain retained.
 
@@ -5973,12 +5976,12 @@ Evidence: /work/nov06-continuation-arm/{hp49gplus,hp50g}.json and
 /work/nov06-continuation-check/collected-execution.json. Snapshot/ROM hashes are
 checked against the original entry; prior sealed reports are preserved.
 
-#19 afc9e70f passes all seven workflows and 197 jobs, including both previously
+\#19 afc9e70f passes all seven workflows and 197 jobs, including both previously
 failed toolchain-download jobs, and is merged as 89fe4a44. Installed-SDK and
 independent four-case console/FAT/return evidence were rechecked before merge.
-#13 e8ad129f and #18 1b24a09f each pass all twelve workflows, 390 jobs and two
+\#13 e8ad129f and #18 1b24a09f each pass all twelve workflows, 390 jobs and two
 intentional skips; neither is merged yet following the main update.
-#14 384ae39d has 400 passing jobs, two skips and two failed Stock jobs:
+\#14 384ae39d has 400 passing jobs, two skips and two failed Stock jobs:
 127337979669 (hp39gs system-services) and 127337980238 (hp39gplus display).
 Both logs show USB host-gate failure before application entry. Root causes
 remain unresolved; no rerun requested. #31 98094351 has two failed Quality jobs
@@ -6025,7 +6028,7 @@ conflicts with 89fe4a44, preserving both histories. Four actual unittest cases,
 Ruff, ShellCheck and strict docs pass; runtime entry and regression source blobs
 are identical to green 1b24a09f. Integration still needs submission/new CI;
 neither branch was merged.
-#14 retains two diagnosed pre-entry host-gate transfer failures, unresolved.
+\#14 retains two diagnosed pre-entry host-gate transfer failures, unresolved.
 M8.0 and M8 overall remain incomplete.
 
 ## 2026-11-06 — Two-operand source repair constraints
@@ -6114,7 +6117,7 @@ All six launchers pass independent payload/decompression/prefix audit. ARM
 analysis has zero diagnostics; own frames are data evaluator 1416, derived
 execution step 1720 and legacy wrappers 32/24 bytes, not total call-chain bounds.
 Formatting, Ruff and strict documentation checks pass. Current CI for #31,
-#13 and #18 is queued/running; no acceptance or merge is inferred. #14's known
+\#13 and #18 is queued/running; no acceptance or merge is inferred. #14's known
 pre-entry USB failures remain unresolved. Full M8.0/M8 completion remains open.
 
 ## 2026-11-06 — All consumed sources in one catalog movement
@@ -7573,7 +7576,7 @@ transient memory or native exception-stack reservations.
 
 Evidence: `/work/nov14-notebook-export-native/independent-audit.json` and
 `verified.json`. This is local native acceptance of the exporter change;
-#43 CI/main integration and broader M8.6 acceptance remain pending.
+\#43 CI/main integration and broader M8.6 acceptance remain pending.
 
 
 ## 2026-11-14 — Installed C++ header/profile acceptance

@@ -1,5 +1,7 @@
 """Build external examples after relocating an installed SDK."""
 
+from __future__ import annotations
+
 import argparse
 import filecmp
 import hashlib
@@ -13,6 +15,7 @@ import sys
 import tempfile
 import zipfile
 import zlib
+from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -30,13 +33,13 @@ APLET_NAMES = {
 }
 
 
-def run(*args, env):
+def run(*args: str | Path, env: dict[str, str]) -> None:
     result = subprocess.run(args, env=env, capture_output=True, text=True, check=False)
     if result.returncode:
         raise RuntimeError(f"{args!r}\n{result.stdout}\n{result.stderr}")
 
 
-def check_notebook_port1_data(directory, append_nibbles):
+def check_notebook_port1_data(directory: Path, append_nibbles: int) -> None:
     """Decode the transfer object at its configured Stock installation address."""
     data = (directory / "notebook-independent/DATA.HP").read_bytes()
     image = (directory / "notebook_port1.hpc").read_bytes()[16:]
@@ -62,10 +65,10 @@ def check_notebook_port1_data(directory, append_nibbles):
         raise AssertionError(f"Notebook payload mispacked for Port 1 offset {append_nibbles}")
 
 
-def ui_guide_example(package):
+def ui_guide_example(package: Path) -> str:
     """Use the same view that readers copy from the installed guide."""
     guide = (package / "docs/declarative-ui.md").read_text(encoding="utf-8")
-    examples = [
+    examples: list[str] = [
         code
         for code in re.findall(r"^```c\n(.*?)^```$", guide, re.MULTILINE | re.DOTALL)
         if "int checklist_view(" in code
@@ -78,7 +81,7 @@ def ui_guide_example(package):
     return examples[0]
 
 
-def check_public_headers(package, work, env):
+def check_public_headers(package: Path, work: Path, env: dict[str, str]) -> None:
     """Compile public headers in isolated C and C++ translation units, plus the C view."""
     source = work / "public header client"
     source.mkdir()
@@ -137,7 +140,9 @@ def check_public_headers(package, work, env):
     print(f"Installed SDK: {len(cpp_headers)} standalone C++ headers/profile PASS")
 
 
-def check_sdk_archive(sources, prefixes, sdk, work, env):
+def check_sdk_archive(
+    sources: Sequence[Path], prefixes: Sequence[Path], sdk: Path, work: Path, env: dict[str, str]
+) -> Path:
     archives = [work / "sdk-first.zip", work / "sdk-second.zip"]
     for index, (source, location) in enumerate(zip(sources, prefixes, strict=True)):
         installer = work / f"installer-{index}"
@@ -160,7 +165,7 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
         )
         shutil.rmtree(location)
         shutil.rmtree(installer)
-    if not filecmp.cmp(*archives, shallow=False):
+    if not filecmp.cmp(archives[0], archives[1], shallow=False):
         manifests = []
         for path in archives:
             with zipfile.ZipFile(path) as archive:
@@ -199,7 +204,7 @@ def check_sdk_archive(sources, prefixes, sdk, work, env):
     return archives[0]
 
 
-def check_public_docs(package):
+def check_public_docs(package: Path) -> None:
     """Check the inline local links used by the installed Markdown guides."""
     docs = package / "docs"
     required = {
@@ -208,12 +213,16 @@ def check_public_docs(package):
         "migration.md",
         "declarative-ui.md",
         "memory.md",
+        "ports.md",
         "licensing.md",
     }
     if not all((docs / name).is_file() for name in required):
         raise AssertionError("SDK is missing a public guide or licensing document")
+    examples = package / "examples"
+    if not (examples / "README.md").is_file():
+        raise AssertionError("SDK is missing the examples catalog")
     checked = 0
-    for page in sorted(docs.glob("*.md")):
+    for page in sorted([*docs.glob("*.md"), *examples.rglob("*.md")]):
         source = page.read_text(encoding="utf-8")
         # Examples contain C++ subscripts/lambdas, not Markdown hyperlinks.
         source = re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", source)
@@ -223,15 +232,16 @@ def check_public_docs(package):
             if url.scheme or url.netloc or not url.path:
                 continue
             path = (page.parent / unquote(url.path)).resolve()
-            if not path.is_relative_to(package.resolve()) or not path.is_file():
+            exists = path.is_dir() if url.path.endswith("/") else path.is_file()
+            if not path.is_relative_to(package.resolve()) or not exists:
                 raise AssertionError(
-                    f"Broken installed documentation link: {page.name} -> {target}"
+                    f"Broken installed documentation link: {page.relative_to(package)} -> {target}"
                 )
             checked += 1
     print(f"Installed SDK: public guides and {checked} local documentation links PASS")
 
 
-def check_migration_tool(package, work, env):
+def check_migration_tool(package: Path, work: Path, env: dict[str, str]) -> None:
     source = work / "migration input.cpp"
     original = (
         "#include <hpgcc49.h>\n"
@@ -368,7 +378,7 @@ def check_migration_tool(package, work, env):
     print("Installed SDK: standalone migration checker PASS")
 
 
-def check_interworking(package, work, env):
+def check_interworking(package: Path, work: Path, env: dict[str, str]) -> None:
     """Check emitted ARMv4T returns, which newer CPU emulators may accept wrongly."""
     sources = {
         "runtime/bootstrap/sync.S": (
@@ -406,7 +416,7 @@ def check_interworking(package, work, env):
     print("Installed SDK: ARMv4T public assembly return checks PASS")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output-archive", type=Path, help="save the verified SDK ZIP after all checks pass"
@@ -430,8 +440,8 @@ def main():
     verify_aplet = runpy.run_path(str(root / "tools/verify-hp39-aplet.py"))["verify"]
     toolchain = Path(os.environ["ATFE"])
     env = dict(os.environ, PATH=str(toolchain / "bin") + os.pathsep + os.environ["PATH"])
-    with tempfile.TemporaryDirectory(prefix="hpclang sdk ") as directory, ExitStack() as cleanup:
-        work = Path(directory)
+    with tempfile.TemporaryDirectory(prefix="hpclang sdk ") as temporary, ExitStack() as cleanup:
+        work = Path(temporary)
         if args.independent_notebooks:
             export_dir = args.independent_notebooks.resolve()
             if export_dir.exists():
@@ -529,7 +539,7 @@ foreach(application IN ITEMS numeric_input formatted_input_c formatted_input_cpp
     endforeach()
 endforeach()
 """)
-            for directory, target in (
+            for example_dir, target in (
                 ("objects", "object_cpp"),
                 ("storage", "storage_cpp"),
                 ("timer", "hpgcc_timer"),
@@ -537,7 +547,7 @@ endforeach()
                 ("console", "hpgcc_console"),
                 ("notebook", "notebook"),
             ):
-                with (application / directory / "CMakeLists.txt").open("a") as source:
+                with (application / example_dir / "CMakeLists.txt").open("a") as source:
                     source.write(
                         """
 foreach(model IN ITEMS hp39gplus hp39gs hp40gs)
@@ -695,9 +705,9 @@ endforeach()
                     )
                     aplet = (bundle / "HPGCC000.000").read_bytes()
                     title = APLET_NAMES.get(name, b"SDK example")
-                    header = b"HP39BinB" + bytes([len(title)]) + title
+                    aplet_header = b"HP39BinB" + bytes([len(title)]) + title
                     verify_aplet(wrapped, aplet)
-                    if not aplet.startswith(header):
+                    if not aplet.startswith(aplet_header):
                         raise AssertionError(f"{name}/{model}: invalid installable Aplet")
                     for asset in (
                         "HPCRESET.000",
@@ -846,7 +856,7 @@ endforeach()
                 Path("notebook-launchers") / f"{model}.hp",
                 Path("notebook-launchers/memory.json"),
             }
-            transfers = ()
+            transfers: tuple[Path, ...] = ()
             if model == "hp48gii":
                 for directory in (selected, repeated):
                     run(
@@ -897,7 +907,7 @@ endforeach()
                         env=env,
                     )
                 independent = Path("independent-aplet")
-                files = {"HPGCC000.000", "HP39DIR.000", "HP39DIR.CUR", "HPCRESET.000"}
+                independent_files = {"HPGCC000.000", "HP39DIR.000", "HP39DIR.CUR", "HPCRESET.000"}
                 # Recover a missing companion before comparing the two transfer sets.
                 (selected / independent / "HPCRESET.000").unlink()
                 run(
@@ -909,20 +919,20 @@ endforeach()
                     env=env,
                 )
                 for directory in (selected, repeated):
-                    if {p.name for p in (directory / independent).iterdir()} != files:
+                    if {p.name for p in (directory / independent).iterdir()} != independent_files:
                         raise AssertionError("unexpected independent Notebook transfer set")
-                transfers = tuple(independent / name for name in sorted(files))
+                transfers = tuple(independent / name for name in sorted(independent_files))
                 entry = Path("CMakeFiles/notebook-independent/entry")
                 outputs.add(entry / "probe.bin")
                 bundle = Path("notebook-aplet") / model
-                files = (
+                aplet_files = (
                     "HPGCC000.000",
                     "HPCRESET.000",
                     "LIB275L.000",
                     "HP39DIR.000",
                     "HP39DIR.CUR",
                 )
-                outputs.update(bundle / name for name in (*files, "footprint.json"))
+                outputs.update(bundle / name for name in (*aplet_files, "footprint.json"))
                 reference = work / f"historical-aplet-{model}"
                 run(
                     sys.executable,
@@ -937,7 +947,7 @@ endforeach()
                     "SDK example",
                     env=env,
                 )
-                for name in (*files, "footprint.json"):
+                for name in (*aplet_files, "footprint.json"):
                     if (selected / bundle / name).read_bytes() != (reference / name).read_bytes():
                         raise AssertionError(f"{model}: historical Aplet mismatch in {name}")
                 for directory in (selected, repeated):
@@ -948,7 +958,9 @@ endforeach()
                         raise AssertionError(
                             f"{model}: specialized Aplet launcher identity mismatch"
                         )
-                    sizes = {name: (directory / bundle / name).stat().st_size for name in files}
+                    sizes = {
+                        name: (directory / bundle / name).stat().st_size for name in aplet_files
+                    }
                     footprint = json.loads((directory / bundle / "footprint.json").read_text())
                     if (
                         not all(sizes.values())

@@ -138,7 +138,7 @@ directory cannot supply an old server-ready image or stale evidence.
 ## Reproduction
 
 Use the pinned x50ng and Arm toolchain from the repository CI setup actions,
-build the canonical payload with `tools/build-e2e.sh runtime`, prepare the
+build the canonical payload with `poetry run poe e2e runtime`, prepare the
 shared Stock assets, then run:
 
 ```sh

@@ -1,41 +1,59 @@
-# Tests
+# Testing hpclang
 
-hpclang has two source-test layers.
+Use the smallest test that demonstrates the change, then run the broader
+checks in the [development guide](../DEVELOPMENT.md).
 
-## Unit tests
+| Area | What it verifies | Starting point |
+| --- | --- | --- |
+| [Documentation](docs/) | Markdown link parsing, headings and site navigation | `poetry run poe docs` |
+| [Host tests](unit/) | C and C++ behavior, allocation failures, API contracts and Python tools | `poetry run poe cpp-test` |
+| [Compatibility](compat/) | Observable behavior of historical applications and migrated sources | [Compatibility inventory](../docs/development/hpgcc-compat.md) |
+| [Installed SDK](sdk/) | Reproducible archives, public headers, moved installations, examples and release downloads | `poetry run poe package` |
+| [Font CMake tests](font-cmake/) | Selection of fonts and text at configuration and build time | [Font guide](../runtime/fonts/README.md) |
+| [Calculator tests](e2e/) | Device behavior, transfer, launch, return, display and storage | `poetry run poe e2e runtime` |
 
-`unit/` contains host-side tests named `test_*.c`. Each test covers one
-pure or hardware-independent implementation unit and is run through CTest.
+## Host tests
 
-Unit tests must not depend on calculator firmware, x50ng or Stock UI navigation.
-Bounded memory/I/O seams may isolate the implementation under test; Stock E2E
-must execute real runtime/platform behavior.
+Register native tests in [unit/CMakeLists.txt](unit/CMakeLists.txt). Python
+files matching `unit/test_*.py` are discovered automatically. Run the Python
+subset with `poetry run poe python-test`. To repeat one native test after a
+build, use `ctest --test-dir build/unit -R '^rpl_port$' --output-on-failure`.
 
-## End-to-end tests
+Keep these tests independent of a running emulator and Stock UI navigation.
+Use a small fixture for hardware-independent behavior. Some tests read
+checked-in reference data and compile probes with the host compiler.
 
-`e2e/` contains calculator-side HPC1 applications plus the shared harness data
-used to launch them through supported calculator paths.
+## Calculator tests
 
-The canonical runtime application owns ABI/runtime/device/time/display/keyboard/
-storage regression coverage and is built once for the Direct and Stock launch
-tiers. Focused applications may be separate executables when their lifecycle or
-evidence would make the canonical runtime gate less deterministic. Font Gallery
-is the first explicit example: it is a separate visual/sample application rather
-than extra pages inside the canonical runtime payload.
+The runtime suite covers the common ABI, boot, clock, display, keyboard and
+storage. Direct tests launch the application through the bootstrap. Stock
+tests drive the original calculator OS, including transfer and the return to
+an interactive screen. The build command only produces the payload. Execution
+requires x50ng and the [matching firmware](../docs/development/fixtures.md).
 
-Target profiles, stock UI sequences, E2E specifications, and emulator
-integration are shared harness data rather than separate platform test suites:
+Preview a CI matrix or build one application before starting x50ng.
 
-- `e2e/targets/`: target/model facts used by the harness;
-- `e2e/sequences/`: original-system UI sequences;
-- `e2e/specs/`: machine-readable behavioral/evidence expectations;
-- `e2e/harness/`: x50ng host frontends and family runners;
-- `e2e/font-gallery/`: focused all-face font visual/sample application;
-- the `storage` build mode of `e2e/`: focused file/SD lifecycle and restoration checks;
-- `e2e/object-mutation/`: focused object/variable mutation and restoration checks.
+```sh
+poetry run poe e2e-matrix runtime
+poetry run poe e2e-matrix objects
+poetry run poe e2e runtime --family hp4950 --model hp50g --output build/test-50g
+```
 
-When a new public SDK capability belongs naturally in the canonical runtime
-contract, add it there. Visual/demo-heavy or independently scoped behavior may
-use a focused E2E application, but it should reuse the common target and harness
-infrastructure rather than create another emulator framework. Add a unit test
-separately when the implementation has pure logic worth testing in isolation.
+Check the generated `e2e.hpc`, `e2e.elf`, `e2e.result-address` and
+`launchers/` in `build/test-50g`. Keep notes and other inputs outside that
+directory. To compile a full matrix under `build/e2e`, append `--build`
+to the corresponding matrix command.
+
+- [Target profiles](e2e/targets/) select model and family capabilities.
+- [Runtime suites](e2e/runtime-suites.json) describe the CI build and execution combinations.
+- [Sequences](e2e/sequences/) provide calculator UI input. [Specifications](e2e/specs/) record expected observations.
+- [Harness](e2e/harness/) contains x50ng integration, transports and shared verifiers.
+- [Font Gallery](e2e/font-gallery/README.md) and [object mutation](e2e/object-mutation/) have focused payloads. The storage build mode exercises SD and file lifecycles.
+
+Keep shared runtime behavior in the canonical application. Add a focused
+payload for a distinct lifecycle or visual test, and reuse the existing
+profiles and harness. See the [launcher and relocation tests](../docs/development/relocation-tests.md)
+for offline probes that need a specific original-OS snapshot.
+See [running calculator tests](../docs/development/e2e.md) and the
+[acceptance criteria](../docs/development/validation.md) for the required
+evidence and the difference between emulator and hardware coverage.

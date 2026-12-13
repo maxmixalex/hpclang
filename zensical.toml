@@ -1,28 +1,52 @@
 [project]
-site_name = "hpclang Development"
+site_name = "hpclang"
 site_url = "https://maxmixalex.github.io/hpclang/"
 repo_url = "https://github.com/maxmixalex/hpclang"
 repo_name = "maxmixalex/hpclang"
+
 nav = [
-  { "SDK" = ["sdk/getting-started.md", "sdk/api-conventions.md", "sdk/declarative-ui.md", "sdk/memory.md", "sdk/migration.md"] },
-  { "Development" = [
-    "index.md",
+  { "Home" = "index.md" },
+  { "Build applications" = [
+    { "Get started" = "sdk/getting-started.md" },
+    { "Declarative UI" = "sdk/declarative-ui.md" },
+    { "Results and ownership" = "sdk/api-conventions.md" },
+    { "Memory budgets" = "sdk/memory.md" },
+    { "Native storage" = "sdk/ports.md" },
+    { "Migrate HPGCC code" = "sdk/migration.md" },
+  ] },
+  { "Reference" = [
+    { "Models and capabilities" = "development/platforms.md" },
+    { "Public API" = "development/api-reference.md" },
+    { "HPGCC compatibility" = "development/hpgcc-compat.md" },
+    { "Saturn adapters" = "development/hpgcc-saturn-adapter.md" },
+  ] },
+  { "Implementation" = [
     "development/architecture.md",
     "development/abi.md",
-    "development/platforms.md",
-    "development/validation.md",
     "development/sdk-design.md",
-    "development/api-reference.md",
-    "development/hpgcc-compat.md",
-    "development/e2e.md",
-    "development/sd-media-check.md",
-    "development/fixtures.md",
-    "development/roadmap.md",
+    { "Launchers and memory" = "development/launchers.md" },
+    { "Port 2 recovery" = "development/recovery.md" },
+    { "Catalog relocation" = "development/relocation.md" },
     "development/object-service.md",
-    "development/hpgcc-saturn-adapter.md",
-    "development/history.md",
-    "development/licensing.md",
-    "development/experiments.md",
+  ] },
+  { "Testing" = [
+    { "Checks and acceptance" = "development/validation.md" },
+    { "Running calculator tests" = "development/e2e.md" },
+    { "Launcher and relocation tests" = "development/relocation-tests.md" },
+    "development/stock-usb-transport.md",
+    "development/fixtures.md",
+    "development/sd-media-check.md",
+  ] },
+  { "Project" = [
+    { "Roadmap" = "development/roadmap.md" },
+    { "Licensing and attribution" = "development/licensing.md" },
+  ] },
+  { "History" = [
+    { "HPGCC lineage" = "development/history.md" },
+    { "Retired experiments" = "development/experiments.md" },
+    { "Milestone criteria" = "development/roadmap-history.md" },
+    { "Earlier validation" = "history/validation.md" },
+    { "M8 development records" = "development/m8-validation-history.md" },
   ] },
 ]
 

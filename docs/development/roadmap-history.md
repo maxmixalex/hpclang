@@ -4,7 +4,7 @@ Historical statuses are not current acceptance claims. Both sides of the roadmap
 merge are preserved below. All original completion conditions remain in force;
 use [the current roadmap](roadmap.md) for status. Do not append turn logs here.
 
-# hpclang roadmap
+## hpclang roadmap
 
 Live short-term work is tracked in [issue #1](https://github.com/maxmixalex/hpclang/issues/1). This page records durable milestones, completed evidence, and completion criteria.
 
@@ -35,7 +35,7 @@ saved result identity and settled return; clang-format 22 passes. Evidence:
 decimal-format code are unchanged. This validates the diagnostic/deadline
 fixture correction locally, not remote acceptance or every old CI root cause.
 Previous-push #19 has two queued checks; #18 has two running/18 queued;
-#13/#14/#15 remain incomplete. The four existing #17 failed jobs/logs remain
+\#13/#14/#15 remain incomplete. The four existing #17 failed jobs/logs remain
 retained. Review: research/oct26-next-delivery-ci-review.json. Submit this
 follow-up without polling its newly triggered CI; M8 remains open.
 
@@ -77,7 +77,7 @@ resolves only competing roadmap additions, retaining both histories. The three
 SD reset runtime/regression files remain byte-identical to the CI-passed head;
 all other implementation changes come from already accepted main. This merge
 head still requires its own CI acceptance before merging PR #15. Previous-push
-#17 at 743e36a8 has 15 queued checks; no new failures. Review:
+\#17 at 743e36a8 has 15 queued checks; no new failures. Review:
 research/oct26-resource-preflight-ci.json. M8 remains open.
 
 SD reset boundary repair (local 575fcdd2 / regression 20906c69): the ordinary

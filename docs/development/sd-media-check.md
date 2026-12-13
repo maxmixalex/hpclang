@@ -16,7 +16,7 @@ and run that installer first and follow its installation prompts.
 To reproduce the package with the repository's pinned Arm toolchain:
 
 ```sh
-bash tools/build-e2e.sh sd-media-manual build/sd-media-manual hp4950
+poetry run poe e2e sd-media-manual --output build/sd-media-manual --family hp4950
 ```
 
 ## Procedure
