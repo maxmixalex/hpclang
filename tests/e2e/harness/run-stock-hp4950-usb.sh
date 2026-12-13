@@ -104,7 +104,7 @@ COMMON_ARGS=(
 unset HPCLANG_STOCK_MEDIA_IMAGE || true
 if [[ -f "$APP_DIR/e2e.stock-media.json" ]]; then
     export HPCLANG_STOCK_MEDIA_IMAGE="$ROOT/build/$TARGET-stock-media.img"
-    python3 "$ROOT/tools/e2e-stock-media.py" prepare \
+    python3 "$ROOT/tools/e2e/stock_media.py" prepare \
         "$APP_DIR/e2e.stock-media.json" "$HPCLANG_STOCK_MEDIA_IMAGE"
     COMMON_ARGS+=(--sd-dir="$HPCLANG_STOCK_MEDIA_IMAGE")
 fi
@@ -153,6 +153,6 @@ if [[ -f "$LIFECYCLE" ]]; then
     python3 "$ROOT/tests/e2e/harness/stock-lifecycle.py" "$LIFECYCLE"
 fi
 if [[ -n "${HPCLANG_STOCK_MEDIA_IMAGE:-}" ]]; then
-    python3 "$ROOT/tools/e2e-stock-media.py" verify \
+    python3 "$ROOT/tools/e2e/stock_media.py" verify \
         "$APP_DIR/e2e.stock-media.json" "$HPCLANG_STOCK_MEDIA_IMAGE"
 fi

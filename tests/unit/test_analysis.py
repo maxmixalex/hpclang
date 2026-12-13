@@ -11,6 +11,7 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 compile_key = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
     "compile_key"
@@ -18,6 +19,42 @@ compile_key = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/an
 
 
 class AnalysisCommands(unittest.TestCase):
+    def test_tidy_discovers_target_headers_and_caches_each_language(self) -> None:
+        tool = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))
+        include = tool["tidy_includes"]
+        with tempfile.TemporaryDirectory(prefix="target headers ") as folder:
+            root = Path(folder)
+            cxx = root / "c++"
+            cxx.mkdir()
+            flags = ["--target=arm-none-eabi", "-march=armv4t", "-mthumb", "--sysroot=" + folder]
+            args = ["clang", "-Werror", *flags, "-DTEST", "-c", "client.cpp"]
+            start = "#include <...> search starts here:\n"
+            end = "End of search list.\n"
+            with patch("subprocess.run") as run:
+                run.return_value.stderr = f"{start} {cxx}\n {root}\n{end}"
+                expected = ["-nostdinc", "-isystem", str(cxx), "-isystem", str(root)]
+                self.assertEqual(include(args, ".cpp"), expected)
+                self.assertEqual(include([*args, "-O2"], ".cpp"), expected)
+                run.assert_called_once_with(
+                    ["clang", *flags, "-E", "-x", "c++", "-v", "-"],
+                    input="",
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                run.return_value.stderr = f"{start} {root}\n{end}"
+                self.assertEqual(include(args, ".c"), ["-nostdinc", "-isystem", str(root)])
+                self.assertEqual(run.call_count, 2)
+                self.assertEqual(run.call_args.args[0][-3], "c")
+
+    def test_tidy_rejects_missing_or_incomplete_target_headers(self) -> None:
+        tool = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))
+        with patch("subprocess.run") as run:
+            for listing in ("", " .\n", "End of search list.\n", " missing\nEnd of search list.\n"):
+                run.return_value.stderr = "#include <...> search starts here:\n" + listing
+                with self.assertRaisesRegex(RuntimeError, "Could not read c include paths"):
+                    tool["tidy_includes"](["clang"], ".c")
+
     def test_move_contract_exception_is_limited_to_timer_fixtures(self) -> None:
         arguments = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/analyze.py"))[
             "contract_test_analyzer_args"

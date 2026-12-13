@@ -32,14 +32,18 @@ on:
       - "!tests/e2e/specs/object-composite.json"
       - "!tests/e2e/specs/object-catalog.json"
       - "tools/build-e2e.sh"
+      - "tools/e2e/matrix.py"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
-      - "tools/e2e-runtime-plan.py"
-      - "tools/e2e-stock-media.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/runtime_plan.py"
+      - "tools/e2e/stock_media.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-hp48gii-nor.py"
       - "tools/prepare-nor-fixture.py"
@@ -55,7 +59,7 @@ on:
       - "tools/bootstrap-hp39-aplet.sh"
       - "tools/prepare-hp39-aplet.py"
       - "tools/pgm-to-png.py"
-      - "tools/publish-ci-evidence.sh"
+      - "tools/ci/publish-evidence.sh"
       - ".github/actions/setup-atfe/**"
       - ".github/actions/setup-x50ng/**"
       - ".github/workflows/e2e-runtime.yml"
@@ -85,14 +89,18 @@ on:
       - "!tests/e2e/specs/object-composite.json"
       - "!tests/e2e/specs/object-catalog.json"
       - "tools/build-e2e.sh"
+      - "tools/e2e/matrix.py"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
-      - "tools/e2e-runtime-plan.py"
-      - "tools/e2e-stock-media.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/runtime_plan.py"
+      - "tools/e2e/stock_media.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-hp48gii-nor.py"
       - "tools/prepare-nor-fixture.py"
@@ -108,7 +116,7 @@ on:
       - "tools/bootstrap-hp39-aplet.sh"
       - "tools/prepare-hp39-aplet.py"
       - "tools/pgm-to-png.py"
-      - "tools/publish-ci-evidence.sh"
+      - "tools/ci/publish-evidence.sh"
       - ".github/actions/setup-atfe/**"
       - ".github/actions/setup-x50ng/**"
       - ".github/workflows/e2e-runtime.yml"
@@ -134,22 +142,7 @@ jobs:
       - name: Build suite payloads and launchers
         id: build
         shell: bash
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import subprocess
-
-          plan = json.loads(subprocess.check_output(
-              ["python3", "tools/e2e-runtime-plan.py"], text=True))
-          for build in plan["builds"]:
-              subprocess.run(["bash", "tools/build-e2e.sh", build["mode"],
-                              f"build/e2e/{build['artifact']}", build["family"],
-                              build["model"]], check=True)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              for context in ("direct", "stock"):
-                  output.write(context + "=" + json.dumps(plan[context]) + "\n")
-          PY
+        run: python3 tools/project.py e2e-matrix runtime --build --github-output "$GITHUB_OUTPUT"
 
       - name: Build the SDK examples and startup probe for HP49g+ and HP50g
         run: |
@@ -249,25 +242,12 @@ jobs:
         run: |
           if [[ ! -f .cache/hp39-aplet/sdk/.hpclang-prepared ]] && \
              ! command -v innoextract >/dev/null 2>&1; then
-            bash tools/install-ci-packages.sh innoextract
+            bash tools/ci/install-packages.sh innoextract
           fi
 
       - name: Prepare suite Stock assets
         shell: bash
-        run: |
-          python3 - <<'PY'
-          import json
-          import subprocess
-
-          plan = json.loads(subprocess.check_output(
-              ["python3", "tools/e2e-runtime-plan.py"], text=True))
-          for build in plan["builds"]:
-              if not build["stock"]:
-                  continue
-              artifact = build["artifact"]
-              subprocess.run(["bash", "tests/e2e/harness/prepare-stock-assets.sh",
-                              f"build/e2e/{artifact}", f"build/assets/{artifact}"], check=True)
-          PY
+        run: python3 tools/project.py e2e-matrix runtime --stock-assets
 
       - name: Upload suite Stock assets
         uses: actions/upload-artifact@v7
@@ -440,7 +420,7 @@ jobs:
             rm -f "$HPCLANG_X50NG_STACK_REGIONS" "$HPCLANG_X50NG_STACK_BANKS" "$PWD/build/$HPCLANG_E2E_TARGET-frame-stage-stack-budget.json"
           fi
           if [[ -f "build/e2e/$APPLICATION/e2e.stock-media.json" ]]; then
-            bash tools/install-ci-packages.sh dosfstools mtools
+            bash tools/ci/install-packages.sh dosfstools mtools
           fi
           bash tests/e2e/harness/run-family.sh stock "$FAMILY" "build/e2e/$APPLICATION" "build/assets/$APPLICATION"
           if [[ "$SUITE" == ui ]]; then
@@ -498,7 +478,7 @@ jobs:
       - name: Verify execution references against original interpreter
         if: matrix.suite.mode == 'code-relocation'
         run: |
-          bash tools/install-ci-packages.sh gcc python3-venv
+          bash tools/ci/install-packages.sh gcc python3-venv
           python3 -m venv build/relocation-venv
           build/relocation-venv/bin/pip install --disable-pip-version-check \
             -r tests/e2e/code-relocation/requirements.txt
@@ -711,5 +691,5 @@ jobs:
       - name: Publish suite evidence in one commit
         continue-on-error: true
         run: |
-          chmod +x tools/publish-ci-evidence.sh
-          tools/publish-ci-evidence.sh build/ci-evidence
+          chmod +x tools/ci/publish-evidence.sh
+          tools/ci/publish-evidence.sh build/ci-evidence

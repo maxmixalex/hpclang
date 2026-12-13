@@ -12,7 +12,7 @@ from pathlib import Path
 from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-matrix = load_module("matrix", ROOT / "tools/e2e-target-matrix.py")
+matrix = load_module("matrix", ROOT / "tools/e2e/target_matrix.py")
 
 
 class MatrixTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class MatrixTests(unittest.TestCase):
             data = {"target": "probe", "family": "hp39", "model": 2, "lcd_height": 64}
             pattern = directory / "dialog.pgm"
             pattern.write_bytes(b"P5\n1 1\n255\n\xff")
-            command = [sys.executable, str(ROOT / "tools/e2e-target-env.py"), str(profile)]
+            command = [sys.executable, str(ROOT / "tools/e2e/target_env.py"), str(profile)]
             for value, expected_status in (("dialog.pgm", 0), ("missing.pgm", 2), ("bad\npath", 2)):
                 profile.write_text(json.dumps({**data, "boot_dialog": value}))
                 result = subprocess.run(

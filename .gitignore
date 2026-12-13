@@ -1,4 +1,7 @@
 .cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
 build/
 dist/
 site/

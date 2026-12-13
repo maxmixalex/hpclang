@@ -16,9 +16,13 @@ on:
       - "**/CMakeLists.txt"
       - "cmake/**"
       - ".clang-format"
+      - ".clang-tidy"
+      - ".gitattributes"
+      - ".gitignore"
       - "pyproject.toml"
-      - "tools/requirements-quality.txt"
+      - "poetry.lock"
       - ".github/actions/setup-atfe/**"
+      - ".github/actions/setup-project/**"
       - ".github/workflows/quality.yml"
   pull_request:
     paths:
@@ -33,33 +37,52 @@ on:
       - "**/CMakeLists.txt"
       - "cmake/**"
       - ".clang-format"
+      - ".clang-tidy"
+      - ".gitattributes"
+      - ".gitignore"
       - "pyproject.toml"
-      - "tools/requirements-quality.txt"
+      - "poetry.lock"
       - ".github/actions/setup-atfe/**"
+      - ".github/actions/setup-project/**"
       - ".github/workflows/quality.yml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Lint, format, and Clang analysis
+  static:
+    name: Python, shell and source formatting
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-project
+      - name: Install ShellCheck
+        run: bash tools/ci/install-packages.sh shellcheck
+      - name: Check Python, typing and shell scripts
+        run: poetry run poe static-check
+      - name: Check C and C++ formatting
+        run: poetry run poe cpp-format-check
+
+  analysis:
+    name: ${{ matrix.name }} on host and ARM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clang-tidy
+            task: cpp-tidy
+          - name: Clang static analyzer
+            task: analyze
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-project
       - uses: ./.github/actions/setup-atfe
-      - name: Install quality tools
-        run: |
-          bash tools/install-ci-packages.sh python3-venv shellcheck
-          python3 -m venv build/quality-venv
-          build/quality-venv/bin/pip install --disable-pip-version-check -r tools/requirements-quality.txt
-          echo "$GITHUB_WORKSPACE/build/quality-venv/bin" >> "$GITHUB_PATH"
-          echo "$ATFE/bin" >> "$GITHUB_PATH"
-      - name: Lint Python and shell
-        run: bash tools/lint.sh
-      - name: Check source formatting
-        run: bash tools/format.sh --check
-      - name: Analyze host and ARM C/C++
-        run: bash tools/analyze.sh
+      - name: Analyze compilation databases
+        run: poetry run poe ${{ matrix.task }} --jobs 4

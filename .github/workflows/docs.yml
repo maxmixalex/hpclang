@@ -4,13 +4,25 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "docs/**"
+      - "**/*.md"
+      - "pyproject.toml"
+      - "poetry.lock"
+      - "tools/project.py"
+      - "tools/check_docs.py"
+      - "tests/docs/**"
+      - ".github/actions/setup-project/**"
       - "zensical.toml"
       - ".github/workflows/docs.yml"
   push:
     branches: [main]
     paths:
-      - "docs/**"
+      - "**/*.md"
+      - "pyproject.toml"
+      - "poetry.lock"
+      - "tools/project.py"
+      - "tools/check_docs.py"
+      - "tests/docs/**"
+      - ".github/actions/setup-project/**"
       - "zensical.toml"
       - ".github/workflows/docs.yml"
 
@@ -28,11 +40,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: 3.x
-      - run: python -m pip install zensical
-      - run: zensical build --clean --strict
+      - uses: ./.github/actions/setup-project
+      - name: Check Markdown links, navigation and site build
+        run: poetry run poe docs
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:

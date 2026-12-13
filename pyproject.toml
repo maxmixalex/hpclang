@@ -1,18 +1,83 @@
+[project]
+name = "hpclang-dev"
+description = "Development commands and checks for the hpclang SDK"
+requires-python = ">=3.12,<3.15"
+
+[tool.poetry]
+package-mode = false
+
+[dependency-groups]
+dev = [
+    "clang-format==22.1.8",
+    "clang-tidy==22.1.8",
+    "markdown>=3.10.3,<4",
+    "mypy==2.4.1",
+    "pillow>=12,<14",
+    "poethepoet==0.49.0",
+    "ruff==0.17.7",
+    "types-Markdown>=3.10,<4",
+    "unicorn==2.1.4",
+    "zensical==0.1.6",
+]
+
+[tool.poe.tasks]
+check = "python tools/project.py check"
+static-check = "python tools/project.py static-check"
+lint-check = "python tools/project.py lint-check"
+format-check = "python tools/project.py format-check"
+type-check = "python tools/project.py type-check"
+python-test = "python tools/project.py python-test"
+python-check = "python tools/project.py python-check"
+cpp-configure = "python tools/project.py cpp-configure"
+cpp-build = "python tools/project.py cpp-build"
+cpp-test = "python tools/project.py cpp-test"
+cpp-format = "python tools/project.py cpp-format"
+cpp-format-check = "python tools/project.py cpp-format-check"
+cpp-tidy = "python tools/project.py cpp-tidy"
+cpp-check = "python tools/project.py cpp-check"
+analyze = "python tools/project.py analyze"
+format = "python tools/project.py format"
+docs = "python tools/project.py docs"
+fonts = "python tools/project.py fonts"
+sdk = "python tools/project.py sdk"
+package = "python tools/project.py package"
+e2e = "python tools/project.py e2e"
+e2e-matrix = "python tools/project.py e2e-matrix"
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-extend-exclude = [
-    ".cache",
-    "build",
-    "runtime/fonts/generated",
-    "third_party",
-]
+output-format = "grouped"
+extend-exclude = [".cache", "build", "dist", "research", "runtime/fonts/generated", "site", "third_party"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
-ignore = ["E501"]
+extend-select = ["I", "UP", "A", "N", "SIM", "RET", "PTH", "C4", "B", "RUF", "TID252"]
+ignore = ["B008", "E501", "UP045", "UP046", "SIM117", "RET504", "RUF001", "RUF002", "RUF003", "A002"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
 line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+show_error_codes = true
+explicit_package_bases = true
+# These directories supply the import roots used by the standalone test scripts.
+mypy_path = [
+    "tools",
+    "tests/unit",
+    "tests/compat",
+    "tests/e2e",
+    "tests/e2e/harness",
+    "tests/e2e/code-relocation",
+    "tests/e2e/port-recovery",
+]
+exclude = '(^|/)(\.cache|\.venv|build|dist|research|site|third_party|runtime/fonts/generated)/'

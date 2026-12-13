@@ -1,0 +1,171 @@
+"""Exercise task selection and command lines using throwaway checkouts."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest.mock import call, patch
+
+from test_support import load_module
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = load_module("project_commands", ROOT / "tools/project.py")
+
+
+class ProjectTests(unittest.TestCase):
+    def test_poe_tasks_match_direct_cli(self) -> None:
+        config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        tasks = config["tool"]["poe"]["tasks"]
+        self.assertEqual(tasks, {name: f"python tools/project.py {name}" for name in PROJECT.TASKS})
+
+    def test_inventory_handles_partial_edits_new_files_and_ignored_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / ".gitignore").write_text("ignored/\n")
+            names = [
+                "owned/a.c",
+                "owned/deleted.py",
+                "owned/new file.py",
+                "ignored/test.c",
+                "third_party/sample.c",
+                "runtime/fonts/generated/table.c",
+                "build/new.c",
+            ]
+            for name in names:
+                path = root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.touch()
+            subprocess.run(
+                ["git", "add", "--", "owned/a.c", "owned/deleted.py", "third_party/sample.c"],
+                cwd=root,
+                check=True,
+            )
+            (root / "owned/deleted.py").unlink()
+            if sys.platform != "win32":
+                (root / "owned/link.c").symlink_to(root / "ignored/test.c")
+            with patch.object(PROJECT, "ROOT", root):
+                expected = ["owned/a.c", "owned/new file.py"]
+                self.assertEqual(PROJECT.sources(), [".gitignore", *expected])
+                self.assertEqual(
+                    PROJECT.sources([str(root / "owned"), str(root / "owned/a.c")]), expected
+                )
+                for path in (root.parent, root / "ignored", root / "third_party", root / "missing"):
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        PROJECT.sources([str(path)])
+
+    def test_check_mode_never_rewrites_sources(self) -> None:
+        files = ["front end.cpp", "main.h", "worker.py", "example.md", "run.sh"]
+        with patch.object(PROJECT, "run") as run:
+            PROJECT.format_files(files, check=True, native=True, python=True)
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    call("clang-format", "--dry-run", "--Werror", "--", "front end.cpp", "main.h"),
+                    call("ruff", "format", "--check", "--", "worker.py"),
+                ],
+            )
+        with patch.object(PROJECT, "run") as run:
+            PROJECT.lint(files)
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    call("ruff", "check", "--", "worker.py"),
+                    call("shellcheck", "-S", "warning", "--", "run.sh"),
+                ],
+            )
+
+    def test_batches_preserve_order_and_limit_command_length(self) -> None:
+        names = [f"path with space/{i:05}.c" for i in range(1600)]
+        batches = list(PROJECT.batches(iter(names)))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([n for batch in batches for n in batch], names)
+        for group in batches:
+            self.assertLessEqual(len(subprocess.list2cmdline(group)), 12000)
+
+    def test_separate_harnesses_keep_distinct_import_contexts(self) -> None:
+        with patch.object(PROJECT, "run") as run:
+            PROJECT.type_check(["one/run.py", "one/verify.py", "two/verify.py", "two/app.c"])
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].args[-2:], ("one/run.py", "one/verify.py"))
+            self.assertEqual(run.call_args_list[1].args[-1], "two/verify.py")
+            self.assertNotIn("one/verify.py", run.call_args_list[1].args)
+
+    def test_failing_tool_status_reaches_the_caller(self) -> None:
+        with patch.object(
+            PROJECT, "dispatch", side_effect=subprocess.CalledProcessError(7, ["ruff"])
+        ):
+            self.assertEqual(PROJECT.main(["static-check"]), 7)
+        with (
+            patch.object(PROJECT, "dispatch", side_effect=FileNotFoundError("missing command")),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(PROJECT.main(["static-check"]), 2)
+            self.assertIn("missing command", stderr.getvalue())
+
+    def test_check_reuses_host_configuration_and_runs_both_analyzers(self) -> None:
+        with (
+            patch.object(PROJECT, "sources", return_value=[]),
+            patch.object(PROJECT, "toolchain", return_value=ROOT / "arm"),
+            patch.object(
+                PROJECT, "databases", return_value=["--host-build", "host", "--arm-build", "arm"]
+            ) as databases,
+            patch.object(PROJECT, "configure_host") as configure,
+            patch.object(PROJECT, "run") as run,
+        ):
+            self.assertEqual(PROJECT.main(["check", "--jobs", "3"]), 0)
+            databases.assert_called_once_with()
+            configure.assert_not_called()
+            cpp = [c.args for c in run.call_args_list if "tools/analyze.py" in c.args]
+            self.assertEqual(len(cpp), 2)
+            self.assertIn("--tidy", cpp[0])
+            self.assertIn(ROOT / "arm/bin/clang-check", cpp[1])
+            for command in cpp:
+                self.assertEqual(command[-4:], ("--host-build", "host", "--arm-build", "arm"))
+            self.assertIn("ctest", [c.args[0] for c in run.call_args_list])
+
+    def test_rejects_nonpositive_jobs_before_execution(self) -> None:
+        with (
+            patch.object(PROJECT, "dispatch") as dispatch,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            with self.assertRaisesRegex(SystemExit, "2"):
+                PROJECT.main(["cpp-test", "-j0"])
+            dispatch.assert_not_called()
+
+    def test_package_forwards_all_selected_paths(self) -> None:
+        options = [
+            "--output-archive",
+            "--compare-source",
+            "--aplet-assets",
+            "--aplet-tool",
+            "--independent-notebooks",
+        ]
+        args = [v for flag in options for v in (flag, "some directory/" + flag[2:])]
+        with patch.object(PROJECT, "toolchain"), patch.object(PROJECT, "run") as run:
+            self.assertEqual(PROJECT.main(["package", *args]), 0)
+            run.assert_called_once_with(
+                sys.executable,
+                "tests/sdk/check.py",
+                *[
+                    v
+                    for flag in options
+                    for v in (flag, str((Path("some directory") / flag[2:]).resolve()))
+                ],
+            )
+
+    def test_sdk_install_does_not_require_a_cross_compiler(self) -> None:
+        dest = (Path.cwd() / "custom sdk").resolve()
+        with patch.object(PROJECT, "toolchain") as toolchain, patch.object(PROJECT, "run") as run:
+            self.assertEqual(PROJECT.main(["sdk", "--prefix", str(dest)]), 0)
+            toolchain.assert_not_called()
+            self.assertEqual(
+                run.call_args_list[-1],
+                call("cmake", "--install", PROJECT.BUILD / "sdk", "--prefix", dest),
+            )

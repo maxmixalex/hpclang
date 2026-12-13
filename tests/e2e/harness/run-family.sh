@@ -51,7 +51,7 @@ target_args=("$MODE" --family "$FAMILY" --names)
 if [[ -n "${HPCLANG_E2E_TARGET:-}" ]]; then
     target_args+=(--target "$HPCLANG_E2E_TARGET")
 fi
-mapfile -t TARGETS < <(python3 "$ROOT/tools/e2e-target-matrix.py" "${target_args[@]}")
+mapfile -t TARGETS < <(python3 "$ROOT/tools/e2e/target_matrix.py" "${target_args[@]}")
 
 if (( ${#TARGETS[@]} == 0 )); then
     echo "no automated E2E targets for family: $FAMILY" >&2

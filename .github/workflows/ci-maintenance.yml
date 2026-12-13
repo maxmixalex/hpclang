@@ -9,8 +9,8 @@ on:
       - main
     paths:
       - ".github/workflows/ci-maintenance.yml"
-      - "tools/prune-ci-runs.py"
-      - "tools/prune-ci-evidence.sh"
+      - "tools/ci/prune-runs.py"
+      - "tools/ci/prune-evidence.sh"
 
 permissions:
   actions: write
@@ -40,7 +40,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           KEEP_RUNS_PER_WORKFLOW: "10"
           KEEP_INACTIVE_RUNS: "2"
-        run: python3 tools/prune-ci-runs.py
+        run: python3 tools/ci/prune-runs.py
 
       - name: Checkout CI evidence
         uses: actions/checkout@v7
@@ -54,4 +54,4 @@ jobs:
         working-directory: evidence
         env:
           KEEP_EVIDENCE_RUNS: "20"
-        run: bash ../tools/prune-ci-evidence.sh
+        run: bash ../tools/ci/prune-evidence.sh

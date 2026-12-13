@@ -101,7 +101,7 @@ def plan(
 
 
 def main() -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     suites = json.loads((root / "tests/e2e/runtime-suites.json").read_text())
     profiles = [
         json.loads(path.read_text()) for path in sorted((root / "tests/e2e/targets").glob("*.json"))

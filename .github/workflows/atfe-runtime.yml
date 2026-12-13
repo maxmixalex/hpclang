@@ -17,6 +17,7 @@ on:
       - "docs/sdk/**"
       - "docs/development/licensing.md"
       - "tools/check-migration.py"
+      - "tools/project.py"
       - "include/**"
       - "cmake/**"
       - "tests/unit/**"
@@ -37,9 +38,12 @@ on:
       - "tests/e2e/cpp.cpp"
       - "tests/e2e/targets/**"
       - "tools/build-e2e.sh"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
-      - "tools/e2e-stock-media.py"
+      - "tools/ci/install-packages.sh"
+      - "tools/e2e/stock_media.py"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
       - "tools/prepare-hp39-aplet.py"
@@ -83,6 +87,7 @@ on:
       - "docs/sdk/**"
       - "docs/development/licensing.md"
       - "tools/check-migration.py"
+      - "tools/project.py"
       - "include/**"
       - "cmake/**"
       - "tests/unit/**"
@@ -103,9 +108,12 @@ on:
       - "tests/e2e/cpp.cpp"
       - "tests/e2e/targets/**"
       - "tools/build-e2e.sh"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
-      - "tools/e2e-stock-media.py"
+      - "tools/ci/install-packages.sh"
+      - "tools/e2e/stock_media.py"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
       - "tools/prepare-hp39-aplet.py"
@@ -341,7 +349,7 @@ jobs:
       - uses: ./.github/actions/setup-atfe
       - uses: ./.github/actions/setup-x50ng
       - name: Install FAT image tools
-        run: bash tools/install-ci-packages.sh dosfstools mtools
+        run: bash tools/ci/install-packages.sh dosfstools mtools
       - uses: actions/download-artifact@v7
         with:
           name: verified-sdk
@@ -424,10 +432,7 @@ jobs:
           lfs: true
 
       - name: Run unit tests
-        run: |
-          cmake -S tests/unit -B build/unit
-          cmake --build build/unit -j2
-          ctest --test-dir build/unit --output-on-failure
+        run: python3 tools/project.py cpp-test --jobs 2
 
       - name: Setup Arm Toolchain for Embedded
         uses: ./.github/actions/setup-atfe
@@ -488,7 +493,7 @@ jobs:
             dependencies+=(innoextract)
           fi
           if (( ${#dependencies[@]} )); then
-            bash tools/install-ci-packages.sh "${dependencies[@]}"
+            bash tools/ci/install-packages.sh "${dependencies[@]}"
           fi
           bash tools/bootstrap-hp39-aplet.sh
           host_tool="$(mktemp -d)"
@@ -516,7 +521,7 @@ jobs:
               raise SystemExit("Missing a verified LF/CRLF pair in the SDK comparison checkouts")
           PY
           clang -O2 .cache/hp39-aplet/sdk/src/hp2aplet.c -o "$host_tool/hp2aplet"
-          python3 tests/sdk/check.py --compare-source "$checkout" --aplet-tool "$host_tool/hp2aplet" \
+          python3 tools/project.py package --compare-source "$checkout" --aplet-tool "$host_tool/hp2aplet" \
             --aplet-assets .cache/hp39-aplet/sdk/data \
             --output-archive build/release/hpclang-sdk.zip \
             --independent-notebooks build/independent-notebook-inputs
@@ -565,8 +570,7 @@ jobs:
 
       - name: Build hardware-validation E2E
         run: |
-          chmod +x tools/build-e2e.sh
-          tools/build-e2e.sh hardware "$GITHUB_WORKSPACE/build/e2e"
+          python3 tools/project.py e2e hardware --output build/e2e
 
       - name: Upload hardware-validation build
         uses: actions/upload-artifact@v7
@@ -714,7 +718,7 @@ jobs:
         run: |
           if [[ ! -f .cache/hp39-aplet/sdk/.hpclang-prepared ]] && \
              ! command -v innoextract >/dev/null 2>&1; then
-            bash tools/install-ci-packages.sh innoextract
+            bash tools/ci/install-packages.sh innoextract
           fi
 
       - name: Prepare hardware-validation packages

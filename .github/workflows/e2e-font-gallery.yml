@@ -17,6 +17,10 @@ on:
       - "include/hpclang/bootstrap.h"
       - "cmake/toolchains/**"
       - "tools/build-e2e.sh"
+      - "tools/project.py"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
@@ -70,7 +74,7 @@ on:
       - "tools/prepare-hp39-aplet.py"
       - "tools/prepare-hp48gii-nor.py"
       - "tools/prepare-nor-fixture.py"
-      - "tools/e2e-target-env.py"
+      - "tools/e2e/target_env.py"
       - "tools/merge-pgm-grid.py"
       - ".github/actions/setup-x50ng/**"
       - ".github/workflows/e2e-font-gallery.yml"
@@ -85,6 +89,10 @@ on:
       - "include/hpclang/bootstrap.h"
       - "cmake/toolchains/**"
       - "tools/build-e2e.sh"
+      - "tools/project.py"
+      - "tools/e2e/target_matrix.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
@@ -138,7 +146,7 @@ on:
       - "tools/prepare-hp39-aplet.py"
       - "tools/prepare-hp48gii-nor.py"
       - "tools/prepare-nor-fixture.py"
-      - "tools/e2e-target-env.py"
+      - "tools/e2e/target_env.py"
       - "tools/merge-pgm-grid.py"
       - ".github/actions/setup-x50ng/**"
       - ".github/workflows/e2e-font-gallery.yml"
@@ -161,10 +169,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          chmod +x tools/build-e2e.sh
           {
-            tools/build-e2e.sh font-gallery "$GITHUB_WORKSPACE/build/e2e-font-gallery-full"
-            tools/build-e2e.sh font-gallery-stock "$GITHUB_WORKSPACE/build/e2e-font-gallery-stock"
+            python3 tools/project.py e2e font-gallery --output build/e2e-font-gallery-full
+            python3 tools/project.py e2e font-gallery-stock --output build/e2e-font-gallery-stock
           } 2>&1 | tee build/e2e-font-gallery-build.log
 
       - name: Record Font Gallery sizes
@@ -396,7 +403,7 @@ jobs:
         run: |
           if [[ ! -f .cache/hp39-aplet/sdk/.hpclang-prepared ]] && \
              ! command -v innoextract >/dev/null 2>&1; then
-            bash tools/install-ci-packages.sh innoextract
+            bash tools/ci/install-packages.sh innoextract
           fi
 
       - name: Prepare ARMToolbox48 library
@@ -558,5 +565,5 @@ jobs:
       - name: Publish Gallery ci-evidence in one commit
         continue-on-error: true
         run: |
-          chmod +x tools/publish-ci-evidence.sh
-          tools/publish-ci-evidence.sh build/ci-evidence
+          chmod +x tools/ci/publish-evidence.sh
+          tools/ci/publish-evidence.sh build/ci-evidence

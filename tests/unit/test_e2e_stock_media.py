@@ -13,7 +13,7 @@ from unittest.mock import patch
 from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULE = load_module("stock_media", ROOT / "tools/e2e-stock-media.py")
+MODULE = load_module("stock_media", ROOT / "tools/e2e/stock_media.py")
 
 
 class MediaTests(unittest.TestCase):

@@ -50,12 +50,15 @@ on:
       - "tests/e2e/report.py"
       - "tools/pgm-to-png.py"
       - "tools/build-e2e.sh"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-nor-fixture.py"
       - "tools/fetch-x50ng.sh"
@@ -106,12 +109,15 @@ on:
       - "tests/e2e/report.py"
       - "tools/pgm-to-png.py"
       - "tools/build-e2e.sh"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-nor-fixture.py"
       - "tools/fetch-x50ng.sh"
@@ -133,8 +139,7 @@ jobs:
         uses: ./.github/actions/setup-atfe
       - name: Build storage payload and launchers
         run: |
-          chmod +x tools/build-e2e.sh
-          tools/build-e2e.sh storage "$GITHUB_WORKSPACE/build/e2e-storage"
+          python3 tools/project.py e2e storage --output build/e2e-storage
       - name: Upload storage build
         uses: actions/upload-artifact@v7
         with:
@@ -148,7 +153,7 @@ jobs:
           if-no-files-found: error
 
       - name: Build manual SD-card check
-        run: bash tools/build-e2e.sh sd-media-manual build/sd-media-manual hp4950
+        run: python3 tools/project.py e2e sd-media-manual --output build/sd-media-manual --family hp4950
       - name: Upload manual SD-card check
         uses: actions/upload-artifact@v7
         with:
@@ -257,7 +262,7 @@ jobs:
       - name: Prepare platform runtime
         run: |
           if [[ "$FAMILY" == hp4950 ]]; then
-            bash tools/install-ci-packages.sh dosfstools mtools
+            bash tools/ci/install-packages.sh dosfstools mtools
           fi
           bash tests/e2e/harness/setup-runtime.sh direct "$FAMILY"
       - name: Execute Direct storage family
@@ -323,7 +328,7 @@ jobs:
           path: build/assets
       - name: Prepare platform runtime
         run: |
-          bash tools/install-ci-packages.sh dosfstools mtools
+          bash tools/ci/install-packages.sh dosfstools mtools
           bash tests/e2e/harness/setup-runtime.sh stock "$FAMILY"
       - name: Execute Stock storage family
         run: bash tests/e2e/harness/run-family.sh stock "$FAMILY" build/e2e build/assets

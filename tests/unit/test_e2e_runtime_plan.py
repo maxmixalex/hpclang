@@ -8,7 +8,7 @@ from pathlib import Path
 from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULE = load_module("runtime_plan", ROOT / "tools/e2e-runtime-plan.py")
+MODULE = load_module("runtime_plan", ROOT / "tools/e2e/runtime_plan.py")
 PROFILES = [json.loads(path.read_text()) for path in (ROOT / "tests/e2e/targets").glob("*.json")]
 
 

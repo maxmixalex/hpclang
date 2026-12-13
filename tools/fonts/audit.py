@@ -1,11 +1,9 @@
-#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
 import base64
 import hashlib
 import html
-import importlib.util
 import io
 import json
 import re
@@ -14,6 +12,9 @@ import struct
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
+
+from fonts import hpclang_font as hf
 
 LOCALES = (
     "ja",
@@ -44,18 +45,7 @@ ASCII_TEST = "AaBbCc 0123456789 %#"
 LCD_WIDTH = 131
 
 
-def load_font_tool():
-    path = Path(__file__).with_name("hpclang-font.py")
-    spec = importlib.util.spec_from_file_location("hpclang_font_tool", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-hf = load_font_tool()
+GlyphData = tuple[int, int, int, int, int, int, bytes]
 
 
 def codepoint_hash(codepoints: list[int]) -> str:
@@ -65,7 +55,7 @@ def codepoint_hash(codepoints: list[int]) -> str:
     return h.hexdigest()
 
 
-def semantic_hash(metrics: tuple[int, int, int, int], glyphs: dict[int, tuple]) -> str:
+def semantic_hash(metrics: tuple[int, int, int, int], glyphs: dict[int, GlyphData]) -> str:
     h = hashlib.sha256()
     h.update(struct.pack("<iiii", *metrics))
     for cp in sorted(glyphs):
@@ -87,7 +77,7 @@ def semantic_hash(metrics: tuple[int, int, int, int], glyphs: dict[int, tuple]) 
     return h.hexdigest()
 
 
-def source_semantics(font):
+def source_semantics(font: hf.Font) -> tuple[tuple[int, int, int, int], dict[int, GlyphData]]:
     glyphs = {
         cp: (
             glyph.x_offset,
@@ -109,8 +99,10 @@ def parse_generated_codepoints(path: Path) -> list[int]:
     return [int(match.group(1)) for match in re.finditer(r"(?m)^\s+(\d+)\s*$", text)]
 
 
-def parse_generated_glyphs(row: dict, generated_dir: Path):
-    glyphs: dict[int, tuple] = {}
+def parse_generated_glyphs(
+    row: dict[str, Any], generated_dir: Path
+) -> tuple[dict[int, GlyphData], list[str]]:
+    glyphs: dict[int, GlyphData] = {}
     issues: list[str] = []
     descriptor_only = f"{row['id']}_full.S" if len(row["sources"]) > 1 else None
     for source in row["sources"]:
@@ -153,7 +145,9 @@ def parse_generated_glyphs(row: dict, generated_dir: Path):
     return glyphs, issues
 
 
-def mismatch_summary(source: dict[int, tuple], generated: dict[int, tuple], limit: int = 20):
+def mismatch_summary(
+    source: dict[int, GlyphData], generated: dict[int, GlyphData], limit: int = 20
+) -> dict[str, Any]:
     source_cps = set(source)
     generated_cps = set(generated)
     missing = sorted(source_cps - generated_cps)
@@ -169,7 +163,7 @@ def mismatch_summary(source: dict[int, tuple], generated: dict[int, tuple], limi
     }
 
 
-def locale_group(selector: str):
+def locale_group(selector: str) -> tuple[str | None, str | None]:
     path = Path(selector)
     match = LOCALE_RE.match(path.name)
     if not match:
@@ -178,7 +172,7 @@ def locale_group(selector: str):
     return str(path.with_name(key_name)).replace("\\", "/"), match.group("locale")
 
 
-def grouped_hashes(faces: list[dict], key: str):
+def grouped_hashes(faces: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
     groups = defaultdict(list)
     for face in faces:
         groups[face[key]].append(face["selector"])
@@ -189,12 +183,12 @@ def grouped_hashes(faces: list[dict], key: str):
     ]
 
 
-def bitmap_blank(glyph: tuple) -> bool:
+def bitmap_blank(glyph: GlyphData) -> bool:
     _xoff, _yoff, width, height, _advance, _stride, bitmap = glyph
     return width <= 0 or height <= 0 or not bitmap or not any(bitmap)
 
 
-def glyph_visual_signature(glyph: tuple) -> tuple:
+def glyph_visual_signature(glyph: GlyphData) -> tuple[int, int, int, bytes]:
     _xoff, _yoff, width, height, _advance, stride, bitmap = glyph
     return (width, height, stride, bitmap)
 
@@ -213,7 +207,7 @@ def percentile(values: list[int], fraction: float) -> float:
 
 
 def repertoire_counts(codepoints: list[int]) -> dict[str, int]:
-    def count_ranges(*ranges):
+    def count_ranges(*ranges: tuple[int, int]) -> int:
         return sum(any(lo <= cp <= hi for lo, hi in ranges) for cp in codepoints)
 
     return {
@@ -245,7 +239,7 @@ def choose_spread(codepoints: list[int], limit: int) -> list[int]:
     return result
 
 
-def feature_codepoints(glyphs: dict[int, tuple], limit: int = 24) -> list[int]:
+def feature_codepoints(glyphs: dict[int, GlyphData], limit: int = 24) -> list[int]:
     cps = sorted(glyphs)
     buckets = [
         [cp for cp in cps if 0xE000 <= cp <= 0xF8FF],
@@ -272,7 +266,9 @@ def feature_codepoints(glyphs: dict[int, tuple], limit: int = 24) -> list[int]:
     return out
 
 
-def analyze_face(source_glyphs: dict[int, tuple], selector: str, family: str | None):
+def analyze_face(
+    source_glyphs: dict[int, GlyphData], selector: str, family: str | None
+) -> dict[str, Any]:
     printable = list(range(0x20, 0x7F))
     present = [cp for cp in printable if cp in source_glyphs]
     missing = [cp for cp in printable if cp not in source_glyphs]
@@ -343,7 +339,7 @@ def analyze_face(source_glyphs: dict[int, tuple], selector: str, family: str | N
     }
 
 
-def glyph_changed_across(members: list[dict], cp: int) -> bool:
+def glyph_changed_across(members: list[dict[str, Any]], cp: int) -> bool:
     payloads = []
     for face in members:
         glyphs = face["_source_glyphs"]
@@ -351,7 +347,7 @@ def glyph_changed_across(members: list[dict], cp: int) -> bool:
     return any(payload != payloads[0] for payload in payloads[1:])
 
 
-def enrich_locale_groups(faces: list[dict]):
+def enrich_locale_groups(faces: list[dict[str, Any]]) -> list[dict[str, Any]]:
     buckets = defaultdict(list)
     for face in faces:
         if face["locale_group"]:
@@ -409,13 +405,12 @@ def bitmap_pixel(bitmap: bytes, stride: int, x: int, y: int) -> bool:
     return offset < len(bitmap) and (bitmap[offset] & (0x80 >> (x & 7))) != 0
 
 
-def render_strip(glyphs: dict[int, tuple], cps: list[int], advances: bool = True) -> str | None:
+def render_strip(glyphs: dict[int, GlyphData], cps: list[int], advances: bool = True) -> str | None:
     if not cps:
         return None
     from PIL import Image
 
-    selected = [(cp, glyphs.get(cp)) for cp in cps]
-    selected = [(cp, glyph) for cp, glyph in selected if glyph is not None]
+    selected = [(cp, glyphs[cp]) for cp in cps if cp in glyphs]
     if not selected:
         return None
     height = max(max(1, glyph[3]) for _cp, glyph in selected) + 6
@@ -444,12 +439,12 @@ def render_strip(glyphs: dict[int, tuple], cps: list[int], advances: bool = True
     return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
 
 
-def text_codepoints(text: str, glyphs: dict[int, tuple]) -> list[int]:
+def text_codepoints(text: str, glyphs: dict[int, GlyphData]) -> list[int]:
     return [ord(ch) for ch in text if ord(ch) in glyphs]
 
 
-def html_report(report: dict, faces: list[dict], output: Path) -> None:
-    exact_by_selector = {}
+def html_report(report: dict[str, Any], faces: list[dict[str, Any]], output: Path) -> None:
+    exact_by_selector: dict[str, list[int]] = {}
     for number, group in enumerate(report["exact_duplicate_groups"], 1):
         for selector in group["selectors"]:
             exact_by_selector.setdefault(selector, []).append(number)
@@ -514,10 +509,10 @@ def html_report(report: dict, faces: list[dict], output: Path) -> None:
     for face in review:
         va = face["visual_audit"]
         glyphs = face["_source_glyphs"]
-        signals = " ".join(badge(signal) for signal in face["_signals"])
+        badges = " ".join(badge(signal) for signal in face["_signals"])
         exact = exact_by_selector.get(face["selector"], [])
         if exact:
-            signals += "<div class='small'>duplicate group " + ", ".join(map(str, exact)) + "</div>"
+            badges += "<div class='small'>duplicate group " + ", ".join(map(str, exact)) + "</div>"
         quick = render_strip(glyphs, text_codepoints(ASCII_TEST, glyphs))
         feature_cps = va["feature_codepoints"]
         feature = render_strip(glyphs, feature_cps, advances=False)
@@ -545,7 +540,7 @@ def html_report(report: dict, faces: list[dict], output: Path) -> None:
         out.append(
             f"<td><b>{html.escape(str(face.get('family') or ''))}</b><br>{html.escape(face['selector'].split('/')[-1])}</td>"
         )
-        out.append(f"<td>{signals}{metrics}</td>")
+        out.append(f"<td>{badges}{metrics}</td>")
         out.append(
             f"<td>{f'<img class=shot src="{quick}">' if quick else '—'}<div class='small mono'>{html.escape(ASCII_TEST)}</div></td>"
         )
@@ -562,11 +557,11 @@ def html_report(report: dict, faces: list[dict], output: Path) -> None:
     output.write_text("".join(out), encoding="utf-8")
 
 
-def public_face(face: dict) -> dict:
+def public_face(face: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in face.items() if not key.startswith("_")}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Audit canonical font faces and checked-in generated assembly semantically."
     )
@@ -577,7 +572,7 @@ def main() -> int:
     parser.add_argument(
         "--html", dest="html_path", default=None, help="write self-contained visual review report"
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     package = hf.Package(args.package)
     generated_dir = Path(args.generated_dir)
@@ -591,7 +586,7 @@ def main() -> int:
     if not rows:
         raise SystemExit(f"no generated faces matched family={args.family!r}")
 
-    faces: list[dict] = []
+    faces: list[dict[str, Any]] = []
     failures = 0
     for row in rows:
         selector = row["selector"]
@@ -624,13 +619,13 @@ def main() -> int:
         if not parity:
             failures += 1
 
-        group, locale = locale_group(selector)
+        locale_key, locale = locale_group(selector)
         faces.append(
             {
                 "id": row["id"],
                 "selector": selector,
                 "family": row.get("family"),
-                "locale_group": group,
+                "locale_group": locale_key,
                 "locale": locale,
                 "glyph_count": len(source_cps),
                 "metrics": {
@@ -685,9 +680,7 @@ def main() -> int:
         "faces": [public_face(face) for face in faces],
     }
 
-    counts = defaultdict(int)
-    for group in locale_groups:
-        counts[group["classification"]] += 1
+    counts = Counter(group["classification"] for group in locale_groups)
     print(
         f"faces={len(faces)} generated_parity={len(faces) - failures}/{len(faces)} "
         f"exact_duplicate_sets={len(exact_duplicates)} locale_groups={len(locale_groups)}"
@@ -729,7 +722,3 @@ def main() -> int:
         print(f"FAIL: {failures} generated face(s) differ from canonical source", file=sys.stderr)
         return 1
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

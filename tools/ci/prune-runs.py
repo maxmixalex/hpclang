@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any
 
 api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 repo = os.environ["GITHUB_REPOSITORY"]
@@ -19,7 +20,7 @@ keep = int(os.environ.get("KEEP_RUNS_PER_WORKFLOW", "20"))
 inactive_keep = int(os.environ.get("KEEP_INACTIVE_RUNS", "2"))
 
 
-def request(url: str, method: str = "GET") -> dict | list | None:
+def request(url: str, method: str = "GET") -> dict[str, Any] | list[dict[str, Any]] | None:
     req = urllib.request.Request(
         url,
         method=method,
@@ -35,7 +36,7 @@ def request(url: str, method: str = "GET") -> dict | list | None:
     return json.loads(data) if data else None
 
 
-runs: list[dict] = []
+runs: list[dict[str, Any]] = []
 for page in range(1, 101):
     data = request(f"{api}/repos/{repo}/actions/runs?per_page=100&page={page}")
     assert isinstance(data, dict)
@@ -70,12 +71,12 @@ for branch in branch_names:
 
 print(f"found {len(current_paths)} workflow path(s) across {len(branch_names)} live branch(es)")
 
-by_workflow: dict[int, list[dict]] = defaultdict(list)
+by_workflow: dict[int, list[dict[str, Any]]] = defaultdict(list)
 for run in runs:
     if run["status"] == "completed" and run["id"] != current_run:
         by_workflow[run["workflow_id"]].append(run)
 
-victims: list[dict] = []
+victims: list[dict[str, Any]] = []
 for _workflow_id, items in sorted(by_workflow.items()):
     items.sort(
         key=lambda run: (run["created_at"], run["run_number"], run["id"]),
@@ -86,7 +87,7 @@ for _workflow_id, items in sorted(by_workflow.items()):
     victims.extend(items[limit:])
 
 
-def delete_run(run: dict) -> int:
+def delete_run(run: dict[str, Any]) -> int:
     try:
         request(f"{api}/repos/{repo}/actions/runs/{run['id']}", method="DELETE")
     except urllib.error.HTTPError as error:

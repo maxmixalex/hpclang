@@ -14,7 +14,8 @@ def targets(
     result = []
     for path in sorted(profiles.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not data.get("automated_e2e", True):
+        # Universal builds also carry launchers for manual-only profiles.
+        if mode != "build" and not data.get("automated_e2e", True):
             continue
         if mode == "stock" and not data.get("automated_stock_e2e", True):
             continue
@@ -35,7 +36,7 @@ def main() -> None:
     parser.add_argument("--target")
     parser.add_argument("--names", action="store_true")
     args = parser.parse_args()
-    profiles = Path(__file__).resolve().parents[1] / "tests/e2e/targets"
+    profiles = Path(__file__).resolve().parents[2] / "tests/e2e/targets"
     selected = targets(profiles, args.mode, args.family, args.target)
     if args.names:
         print("\n".join(item["target"] for item in selected))

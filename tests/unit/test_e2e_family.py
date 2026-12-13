@@ -23,9 +23,9 @@ class FamilyTests(unittest.TestCase):
                 targets = root / "tests/e2e/targets"
                 harness.mkdir(parents=True)
                 targets.mkdir()
-                (root / "tools").mkdir()
-                (root / "tools/e2e-target-matrix.py").write_text(
-                    (ROOT / "tools/e2e-target-matrix.py").read_text()
+                (root / "tools/e2e").mkdir(parents=True)
+                (root / "tools/e2e/target_matrix.py").write_text(
+                    (ROOT / "tools/e2e/target_matrix.py").read_text()
                 )
                 app = root / "app with spaces"
                 app.mkdir()

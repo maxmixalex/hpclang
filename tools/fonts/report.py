@@ -1,17 +1,16 @@
-#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
 import base64
 import html
-import importlib.util
 import io
 import json
 import re
-import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
+from fonts import hpclang_font as hf
 from PIL import Image
 
 LOCALE_LABELS = {
@@ -57,21 +56,7 @@ ASCII_LOWER = "abcdefghijklmnopqrstuvwxyz"
 DIGITS_PUNCT = "0123456789 !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
 
-def load_font_tool():
-    path = Path(__file__).with_name("hpclang-font.py")
-    spec = importlib.util.spec_from_file_location("hpclang_font_tool_cn_report", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-hf = load_font_tool()
-
-
-def glyph_tuple(glyph):
+def glyph_tuple(glyph: hf.Glyph) -> tuple[int, int, int, int, int, int, bytes]:
     return (
         glyph.x_offset,
         glyph.y_offset,
@@ -83,7 +68,7 @@ def glyph_tuple(glyph):
     )
 
 
-def glyph_signature(glyph):
+def glyph_signature(glyph: hf.Glyph) -> tuple[int, int, int, int, int, int, bytes]:
     return glyph_tuple(glyph)
 
 
@@ -98,7 +83,14 @@ def data_uri(image: Image.Image) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def render_cps(font, cps, *, scale=3, cell_mode=False, max_cps=None):
+def render_cps(
+    font: hf.Font,
+    cps: list[int],
+    *,
+    scale: int = 3,
+    cell_mode: bool = False,
+    max_cps: int | None = None,
+) -> str | None:
     if max_cps is not None:
         cps = cps[:max_cps]
     items = [(cp, font.glyphs.get(cp)) for cp in cps]
@@ -145,11 +137,11 @@ def render_cps(font, cps, *, scale=3, cell_mode=False, max_cps=None):
     return data_uri(img)
 
 
-def available_text_cps(font, text):
+def available_text_cps(font: hf.Font, text: str) -> list[int]:
     return [ord(ch) for ch in text if ord(ch) in font.glyphs]
 
 
-def spread(values, limit):
+def spread(values: list[int], limit: int) -> list[int]:
     values = sorted(set(values))
     if len(values) <= limit:
         return values
@@ -164,7 +156,9 @@ def spread(values, limit):
     return result
 
 
-def priority_sample(values, preferred_text, limit, *, fallback_limit=24):
+def priority_sample(
+    values: list[int], preferred_text: str, limit: int, *, fallback_limit: int = 24
+) -> list[int]:
     value_set = set(values)
     result = []
     for ch in preferred_text:
@@ -178,7 +172,7 @@ def priority_sample(values, preferred_text, limit, *, fallback_limit=24):
     return spread(values, min(limit, fallback_limit))
 
 
-def feature_groups(font):
+def feature_groups(font: hf.Font) -> list[tuple[str, list[int], int]]:
     cps = sorted(font.glyphs)
     groups = [
         ("拉丁扩展", [cp for cp in cps if 0x80 <= cp <= 0x024F], ACCENT_TEXT, 72),
@@ -197,13 +191,13 @@ def feature_groups(font):
     ]
 
 
-def face_title(row):
+def face_title(row: dict[str, Any]) -> str:
     name = Path(row["selector"]).stem.replace("_", " ").replace("-", " ")
     family = (row.get("family") or "").replace("-", " ")
     return f"{family} · {name}" if family else name
 
 
-def ark_meta(row):
+def ark_meta(row: dict[str, Any]) -> dict[str, str] | None:
     match = ARK_RE.match(Path(row["selector"]).name)
     if not match:
         return None
@@ -214,7 +208,7 @@ def ark_meta(row):
     return d
 
 
-def changed_codepoints(group):
+def changed_codepoints(group: list[tuple[dict[str, Any], hf.Font, dict[str, str]]]) -> list[int]:
     all_cps = sorted(set().union(*(set(font.glyphs) for _row, font, _meta in group)))
     changed = []
     for cp in all_cps:
@@ -227,7 +221,7 @@ def changed_codepoints(group):
     return changed
 
 
-def common_diff_sample(changed, limit=42):
+def common_diff_sample(changed: list[int], limit: int = 42) -> list[int]:
     changed_set = set(changed)
     priority = []
     for ch in COMMON_DIFF_TEXT:
@@ -237,13 +231,13 @@ def common_diff_sample(changed, limit=42):
     return priority[:limit]
 
 
-def img_tag(uri, alt):
+def img_tag(uri: str | None, alt: str) -> str:
     if not uri:
         return "<div class='empty'>这一组没有可显示字符</div>"
     return f"<img class='shot' src='{uri}' alt='{html.escape(alt)}'>"
 
 
-def render_text_sample(font, title, text, *, wide=True):
+def render_text_sample(font: hf.Font, title: str, text: str, *, wide: bool = True) -> str:
     cps = available_text_cps(font, text)
     if not cps:
         return ""
@@ -256,7 +250,7 @@ def render_text_sample(font, title, text, *, wide=True):
     )
 
 
-def render_specimens(font):
+def render_specimens(font: hf.Font) -> tuple[str, str]:
     parts = []
     for title, text in [
         ("大写字母", ASCII_UPPER),
@@ -292,7 +286,7 @@ def render_specimens(font):
     return "".join(parts), "".join(feature_html)
 
 
-def main():
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Render a human-oriented Chinese hpclang font review report."
     )
@@ -300,7 +294,7 @@ def main():
     ap.add_argument("--generated-dir", default="runtime/fonts/generated")
     ap.add_argument("--audit-json", default="build/font-audit/all-fonts.json")
     ap.add_argument("--html", default="build/font-audit/字体人工审阅报告.html")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     package = hf.Package(args.package)
     catalog = json.loads((Path(args.generated_dir) / "catalog.json").read_text(encoding="utf-8"))
@@ -451,7 +445,4 @@ summary{cursor:pointer;font-weight:700}.locale-grid{display:grid;grid-template-c
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("".join(out), encoding="utf-8")
     print(f"cn_visual_report={target}")
-
-
-if __name__ == "__main__":
-    main()
+    return 0

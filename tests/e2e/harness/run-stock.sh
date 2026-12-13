@@ -20,7 +20,7 @@ while IFS= read -r line; do
     env_value="${line#*=}"
     printf -v "$env_name" '%s' "$env_value"
     export "${env_name?}"
-done < <(python3 "$ROOT/tools/e2e-target-env.py" "$ROOT/tests/e2e/targets/$TARGET.json")
+done < <(python3 "$ROOT/tools/e2e/target_env.py" "$ROOT/tests/e2e/targets/$TARGET.json")
 
 if [[ -n "${HPCLANG_E2E_STOCK_TRANSPORT_OVERRIDE:-}" ]]; then
     HPCLANG_E2E_STOCK_TRANSPORT="$HPCLANG_E2E_STOCK_TRANSPORT_OVERRIDE"

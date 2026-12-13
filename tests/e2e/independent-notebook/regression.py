@@ -741,7 +741,7 @@ def main() -> None:
         (dest / "report.json").write_text(json.dumps(hashes, indent=2) + "\n")
         return
     card = dest / "notebook.img"
-    media = runpy.run_path(str(ROOT / "tools/e2e-stock-media.py"))
+    media = runpy.run_path(str(ROOT / "tools/e2e/stock_media.py"))
     files = {
         "initial_files": {"KEEP.TXT": "Retained card content\n"},
         "expected_files": {"HPCNOTE.TXT": "202\n"},

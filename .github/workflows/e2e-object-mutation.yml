@@ -16,12 +16,17 @@ on:
       - "cmake/**"
       - "tests/e2e/**"
       - "tools/build-e2e.sh"
+      - "tools/e2e/runtime_plan.py"
+      - "tools/e2e/matrix.py"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-nor-fixture.py"
       - "tools/prepare-hp48gii-nor.py"
@@ -50,12 +55,17 @@ on:
       - "cmake/**"
       - "tests/e2e/**"
       - "tools/build-e2e.sh"
+      - "tools/e2e/runtime_plan.py"
+      - "tools/e2e/matrix.py"
+      - "tools/project.py"
+      - "tools/e2e/build.py"
+      - "tools/e2e/__init__.py"
       - "tools/build-launchers.py"
-      - "tools/install-ci-packages.sh"
+      - "tools/ci/install-packages.sh"
       - "tools/hpclang-pack.py"
       - "tools/armtoolbox-wrap.py"
-      - "tools/e2e-target-env.py"
-      - "tools/e2e-target-matrix.py"
+      - "tools/e2e/target_env.py"
+      - "tools/e2e/target_matrix.py"
       - "tools/prepare-x50ng.py"
       - "tools/prepare-nor-fixture.py"
       - "tools/prepare-hp48gii-nor.py"
@@ -92,46 +102,7 @@ jobs:
         uses: ./.github/actions/setup-atfe
       - name: Build object payload and launchers
         id: build
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-
-          suites = json.loads(Path("tests/e2e/object-suites.json").read_text())
-          profiles = [json.loads(path.read_text())
-                      for path in Path("tests/e2e/targets").glob("*.json")]
-          families = sorted({p["family"] for p in profiles
-                             if p.get("automated_e2e", True)
-                             and p.get("automated_stock_e2e", True)})
-          names = [s["name"] for s in suites]
-          if not names or len(names) != len(set(names)):
-              raise ValueError("Object suite names must be nonempty and unique")
-          for suite in suites:
-              if (set(suite) != {"name", "families", "modes"} or not suite["families"]
-                      or set(suite["families"]) - set(families)
-                      or not suite["modes"] or set(suite["modes"]) - {"direct", "stock"}
-                      or len(suite["modes"]) != len(set(suite["modes"]))):
-                  raise ValueError(f"Invalid object suite: {suite}")
-          matrix = {"include": [{"suite": suite["name"], "family": family}
-                                for suite in suites for family in families
-                                if family in suite["families"]]}
-          for item in matrix["include"]:
-              subprocess.run(["bash", "tools/build-e2e.sh", item["suite"],
-                              f"build/e2e/{item['suite']}/{item['family']}",
-                              item["family"]], check=True)
-          targets = {mode: json.loads(subprocess.check_output(
-              ["python3", "tools/e2e-target-matrix.py", mode], text=True))
-              for mode in {mode for suite in suites for mode in suite["modes"]}}
-          matrix = {"include": [{"suite": suite["name"], "mode": mode, **target}
-                                for suite in suites for mode in suite["modes"]
-                                for target in targets[mode]
-                                if target["family"] in suite["families"]]}
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write("suites=" + json.dumps(names) + "\n")
-              output.write("matrix=" + json.dumps(matrix) + "\n")
-          PY
+        run: python3 tools/project.py e2e-matrix objects --build --github-output "$GITHUB_OUTPUT"
       - name: Upload object build
         uses: actions/upload-artifact@v7
         with:
@@ -198,7 +169,7 @@ jobs:
         run: |
           if [[ ! -f .cache/hp39-aplet/sdk/.hpclang-prepared ]] && \
              ! command -v innoextract >/dev/null 2>&1; then
-            bash tools/install-ci-packages.sh innoextract
+            bash tools/ci/install-packages.sh innoextract
           fi
       - name: Prepare Stock assets
         run: bash tests/e2e/harness/prepare-stock-assets.sh "build/e2e/$OBJECT_SUITE/hp39" build/assets
