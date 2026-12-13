@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 CACHE = ("CACHEDIR.TAG", b"Signature: 8a477f597d28d172789f06886806bc55")
@@ -43,14 +44,8 @@ def inspect_output(path: Path, marker: tuple[str, bytes] | None) -> int:
     return size
 
 
-def clean(root: Path, sources: list[str], *, apply: bool) -> None:
-    """Only consider ignored output locations inside this checkout."""
-    candidates: dict[Path, tuple[str, bytes] | None] = {
-        Path(name): marker for name, marker in OUTPUTS.items()
-    }
-    for name in sources:
-        if name.endswith(".py"):
-            candidates[Path(name).parent / "__pycache__"] = None
+def protected_outputs(root: Path, candidates: Iterable[Path]) -> set[Path]:
+    """Locate output directories containing tracked or non-ignored files."""
     protected = subprocess.check_output(
         [
             "git",
@@ -65,9 +60,20 @@ def clean(root: Path, sources: list[str], *, apply: bool) -> None:
         ],
         cwd=root,
     )
-    keep = {
+    return {
         parent for name in protected.decode().split("\0") if name for parent in Path(name).parents
     }
+
+
+def clean(root: Path, sources: list[str], *, apply: bool) -> None:
+    """Only consider ignored output locations inside this checkout."""
+    candidates: dict[Path, tuple[str, bytes] | None] = {
+        Path(name): marker for name, marker in OUTPUTS.items()
+    }
+    for name in sources:
+        if name.endswith(".py"):
+            candidates[Path(name).parent / "__pycache__"] = None
+    keep = protected_outputs(root, candidates)
     total = 0
     verb = "Removed" if apply else "Would remove"
     for relative, marker in sorted(candidates.items()):

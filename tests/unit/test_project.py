@@ -104,7 +104,9 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(
                 run.call_args_list[0], call("ruff", "format", "--check", "--", "example.md")
             )
-            self.assertIn(call("zensical", "build", "--clean", "--strict"), run.call_args_list)
+            self.assertEqual(
+                run.call_args_list[-1], call(sys.executable, "tools/check_docs.py", "--build")
+            )
 
     def test_batches_preserve_order_and_limit_command_length(self) -> None:
         names = [f"path with space/{i:05}.c" for i in range(1600)]

@@ -84,6 +84,11 @@ and `poetry run mypy .`. Tracked and new non-ignored source files are included. 
 files and generated font assets are maintained separately. For history across
 a mechanical style change, use `git blame --ignore-revs-file .git-blame-ignore-revs PATH`.
 
+`poetry run poe docs` builds the website in a temporary directory and replaces
+`site/` only after the rendered links pass. Use this task for clean builds.
+Running `zensical build --clean` at the repository root clears the shared
+`.cache/` directory, including downloaded Aplet resources.
+
 ## Cleaning up
 
 Run `poetry run poe clean` from the checkout to see the directories and their

@@ -78,6 +78,10 @@ poetry run poe docs
 检查覆盖 Git 已跟踪的源码和未被忽略的新源码。第三方代码和自动生成的字体文件单独维护。
 追溯修改记录时，可用 `git blame --ignore-revs-file .git-blame-ignore-revs 路径` 跳过统一排版的提交。
 
+`poetry run poe docs` 在临时目录中重新生成网站，检查页面和链接通过后再替换 `site/`。
+请用这条命令重新构建文档。在仓库根目录直接运行 `zensical build --clean` 会清空共享的
+`.cache/` 目录，其中包括下载的 Aplet 资源。
+
 ## 清理检查产物
 
 在仓库根目录运行 `poetry run poe clean` 查看各目录的文件大小和总用量。等构建和检查结束后，

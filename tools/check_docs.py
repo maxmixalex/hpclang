@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import shutil
+import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
+from clean import OUTPUTS, inspect_output, protected_outputs
 from markdown import Markdown
 from markdown.extensions.toc import slugify_unicode
 
@@ -151,15 +155,53 @@ def check_site(root: Path) -> list[str]:
     return errors
 
 
+def build_site(root: Path) -> list[str]:
+    """Keep the renderer's cache isolated from Aplet and transfer resources."""
+    # Zensical owns .cache beside its configuration and may clear it completely.
+    # Build in a fresh project, then publish only a verified site.
+    with tempfile.TemporaryDirectory(prefix=".hpclang-docs-", dir=root) as work:
+        stage = Path(work)
+        shutil.copyfile(root / "zensical.toml", stage / "zensical.toml")
+        shutil.copytree(root / "docs", stage / "docs", symlinks=True)
+        subprocess.run(["zensical", "build", "--strict"], cwd=stage, check=True)
+        errors = check_site(stage)
+        if errors:
+            return errors
+        target = root / "site"
+        previous = stage / "previous"
+        if target.exists() or target.is_symlink():
+            try:
+                if Path("site") in protected_outputs(root, [Path("site")]):
+                    return ["Keeping site/ because it contains tracked or non-ignored files"]
+                marker = OUTPUTS["site"] if target.is_dir() and any(target.iterdir()) else None
+                inspect_output(target, marker)
+            except ValueError as error:
+                return [f"Keeping site/ ({error})"]
+            target.rename(previous)
+        try:
+            (stage / "site").rename(target)
+        except OSError:
+            if previous.exists():
+                previous.rename(target)
+            raise
+    return []
+
+
 def main() -> int:
     from project import ROOT, sources
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--build", action="store_true", help="build and verify the site after checking Markdown"
+    )
+    mode.add_argument(
         "--rendered", action="store_true", help="check the built Zensical site instead of Markdown"
     )
     args = parser.parse_args()
     errors = check_site(ROOT) if args.rendered else check(ROOT, sources())
+    if args.build and not errors:
+        errors = build_site(ROOT)
     for problem in errors:
         print(problem, file=sys.stderr)
     return int(bool(errors))

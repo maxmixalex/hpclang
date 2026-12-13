@@ -239,9 +239,7 @@ def host(task: str, jobs: int, *, configured: bool = False) -> None:
 
 def docs() -> None:
     run(sys.executable, "-m", "unittest", "discover", "-s", "tests/docs")
-    run(sys.executable, "tools/check_docs.py")
-    run("zensical", "build", "--clean", "--strict")
-    run(sys.executable, "tools/check_docs.py", "--rendered")
+    run(sys.executable, "tools/check_docs.py", "--build")
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

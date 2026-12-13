@@ -1,12 +1,14 @@
 """Validate the Markdown rules applied to guides, examples and site navigation."""
 
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from check_docs import check, check_site
+from check_docs import build_site, check, check_site
 
 
 class LinkTests(unittest.TestCase):
@@ -16,7 +18,7 @@ class LinkTests(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "docs").mkdir()
         (self.root / "zensical.toml").write_text(
-            '[project]\nsite_url = "https://example.org/sdk/"\n'
+            '[project]\nsite_name = "Test"\nsite_url = "https://example.org/sdk/"\n'
             'nav = [{"Home" = "index.md"}, {"Learn" = [{"How" = "guide.md"}]}]\n',
             encoding="utf-8",
         )
@@ -59,6 +61,30 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(len(problems), 3)
         self.assertTrue(any("missing.png" in line for line in problems))
         self.assertTrue(any("guide/#first-steps" in line for line in problems))
+
+    def test_build_isolates_downloads_and_only_replaces_a_verified_site(self) -> None:
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_text("site/\n")
+        assets = self.root / ".cache/hp39-aplet"
+        assets.mkdir(parents=True)
+        (assets / "input").write_bytes(b"preserve")
+        page = self.root / "site/index.html"
+        page.parent.mkdir()
+        page.write_text('<meta name="generator" content="zensical-old">')
+        stale = page.parent / "stale.html"
+        stale.touch()
+        self.assertEqual(build_site(self.root), [])
+        self.assertEqual((assets / "input").read_bytes(), b"preserve")
+        self.assertEqual(list(assets.parent.iterdir()), [assets])
+        self.assertFalse(stale.exists())
+        before = page.read_bytes()
+        self.assertIn(b"Home", before)
+
+        (self.root / "docs/index.md").write_text("# New version\n")
+        with patch("check_docs.check_site", return_value=["broken link"]):
+            self.assertEqual(build_site(self.root), ["broken link"])
+        self.assertEqual(page.read_bytes(), before)
+        self.assertFalse(list(self.root.glob(".hpclang-docs-*")))
 
     def test_missing_site_does_not_pass_as_an_empty_build(self) -> None:
         errors = check_site(self.root)
