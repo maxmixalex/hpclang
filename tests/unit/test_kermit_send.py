@@ -38,6 +38,7 @@ class KermitSendTests(unittest.TestCase):
             ),
             capture_output=True,
             text=True,
+            check=False,
         )
 
     def commands(self):

@@ -58,7 +58,7 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
         subprocess.run(args, cwd=output, check=True)
 
     def compile_file(path, name, thumb=False):
-        run(common + ["-mthumb" if thumb else "-marm", "-c", str(path), "-o", name])
+        run([*common, "-mthumb" if thumb else "-marm", "-c", str(path), "-o", name])
 
     def symbols(name):
         result = {}
@@ -100,8 +100,8 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
     else:
         compile_file(source / FIXTURE / "app.c", "app.o", True)
         run(
-            common
-            + [
+            [
+                *common,
                 "-mthumb",
                 "-nostdlib",
                 "-Wl,--gc-sections",
@@ -160,8 +160,8 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
     (output / "entry.S").write_text(assembly)
     compile_file(output / "entry.S", "entry.o")
     run(
-        common
-        + [
+        [
+            *common,
             "-marm",
             "-I" + str(source / "platform/armtoolbox"),
             "-c",
@@ -174,8 +174,8 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
         compile_file(source / "runtime/bootstrap" / name, name + ".o")
     compile_file(source / "platform/armtoolbox/stage-image.c", "stage-image.o")
     run(
-        common
-        + [
+        [
+            *common,
             "-marm",
             "-nostdlib",
             "-Wl,--gc-sections",
@@ -225,25 +225,25 @@ def build(source, tool, output, model="hp50g", notebook=None, port0=False, prese
             int(program[i], 16) | int(program[i + 1], 16) << 4 for i in range(0, len(program), 2)
         )
     )
-    metadata = dict(
-        symbols=layout,
-        size=len(blob),
-        prefix=15 + len(code) + len(packed),
-        reserve=reserve,
-        blob=blob.hex(),
-    )
+    metadata = {
+        "symbols": layout,
+        "size": len(blob),
+        "prefix": 15 + len(code) + len(packed),
+        "reserve": reserve,
+        "blob": blob.hex(),
+    }
     (output / "metadata.json").write_text(json.dumps(metadata) + "\n")
     if any(digest(source / name) != expected for name, expected in inputs.items()):
         raise ValueError("build inputs changed")
-    manifest = dict(
-        scope=f"{model} bounded embedded HPC1 experiment; no native-service context",
-        model=model,
-        inputs=inputs,
-        outputs={
+    manifest = {
+        "scope": f"{model} bounded embedded HPC1 experiment; no native-service context",
+        "model": model,
+        "inputs": inputs,
+        "outputs": {
             name: digest(output / name) for name in OUTPUTS if not notebook or name != "app.elf"
         },
-        compiler=subprocess.check_output([str(tool / "clang"), "--version"], text=True),
-    )
+        "compiler": subprocess.check_output([str(tool / "clang"), "--version"], text=True),
+    }
     if notebook:
         manifest["application"] = "notebook"
         manifest["scope"] = "HP48gII resident Notebook editor and Stock return"

@@ -25,16 +25,16 @@ class NativeStackInitTest(unittest.TestCase):
             ):
                 struct.pack_into("<I", self.flash, address, value)
             self.rows.append(
-                dict(
-                    version=1,
-                    mode=mode,
-                    region=128,
-                    writes=2,
-                    minimum=top - 16,
-                    maximum=top,
-                    minimum_pc=pc + 100,
-                    maximum_pc=pc,
-                )
+                {
+                    "version": 1,
+                    "mode": mode,
+                    "region": 128,
+                    "writes": 2,
+                    "minimum": top - 16,
+                    "maximum": top,
+                    "minimum_pc": pc + 100,
+                    "maximum_pc": pc,
+                }
             )
 
     def check(self):
@@ -63,7 +63,7 @@ class NativeStackInitTest(unittest.TestCase):
 
     def test_missing_duplicate_and_invalid_rows_reject(self):
         original = list(self.rows)
-        for rows in (original[:-1], original + [original[0]], [None]):
+        for rows in (original[:-1], [*original, original[0]], [None]):
             self.rows = rows
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 self.check()
@@ -109,16 +109,16 @@ class NativeStackInitTest(unittest.TestCase):
 
     def test_other_regions_remain_visible(self):
         self.rows.append(
-            dict(
-                version=1,
-                mode=18,
-                region=19,
-                writes=1,
-                minimum=0x1300000,
-                maximum=0x1300000,
-                minimum_pc=123,
-                maximum_pc=123,
-            )
+            {
+                "version": 1,
+                "mode": 18,
+                "region": 19,
+                "writes": 1,
+                "minimum": 0x1300000,
+                "maximum": 0x1300000,
+                "minimum_pc": 123,
+                "maximum_pc": 123,
+            }
         )
         self.assertEqual(len(self.check()["observations"]), 6)
 
@@ -127,7 +127,9 @@ class BootStackInitTest(unittest.TestCase):
     def fixture(self, model):
         flash = bytearray(2048)
         anchor, tops = CHECK.BOOT_LAYOUTS[model]
-        for i, ((_, offset, flags, _), top) in enumerate(zip(CHECK.INITIALIZERS, tops)):
+        for i, ((_, offset, flags, _), top) in enumerate(
+            zip(CHECK.INITIALIZERS, tops, strict=False)
+        ):
             pc, literal = anchor + offset, 1024 + i * 4
             for address, value in (
                 (pc - 8, 0xE3801000 | flags),

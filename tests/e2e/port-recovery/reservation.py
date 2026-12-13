@@ -89,7 +89,10 @@ def observed_library(pack, library, *, identity_nibble=None, library_id=LIBRARY_
     assert word(links) == 0x2A4E and word(links + 5) in (35, 40)
     count = (word(links + 5) - 5) // 5
     starts = [links + 10 + 5 * i + word(links + 10 + 5 * i) for i in range(count)]
-    commands = [data[first:last] for first, last in zip(starts, starts[1:] + [configuration_at])]
+    commands = [
+        data[first:last]
+        for first, last in zip(starts, [*starts[1:], configuration_at], strict=False)
+    ]
     configuration = data[configuration_at : 5 + word(5) - 4]
     assert configuration[-10:] == pack.immediate(0x389D4) + pack.immediate(0x312B)
     # Real 1, quoted native name, STO; never use the early-startup integer path.

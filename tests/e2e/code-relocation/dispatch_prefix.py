@@ -301,7 +301,7 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
                 range(address, address + limit)
             )
             identity_dependencies.append(
-                dict(dispatch=dispatch, nibbles=len(raw), object_nibbles=limit)
+                {"dispatch": dispatch, "nibbles": len(raw), "object_nibbles": limit}
             )
         else:
             # Deliberate bypass only for causal changed-code execution controls.
@@ -410,13 +410,13 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
 
     def write(_, access, at, size, value, user):
         assert (
-            cpu <= at
-            and at + size <= cpu + 0xD00
-            or 0x300000 <= at
-            and at + size <= 0x310000
-            or args.through_dispatch
-            and (mapping.physical(result_slot) & ~3) <= at
-            and at + size <= (mapping.physical(result_slot) & ~3) + 8
+            (cpu <= at and at + size <= cpu + 0xD00)
+            or (at >= 0x300000 and at + size <= 0x310000)
+            or (
+                args.through_dispatch
+                and (mapping.physical(result_slot) & ~3) <= at
+                and at + size <= (mapping.physical(result_slot) & ~3) + 8
+            )
         ), "unexpected memory write"
 
     uc.hook_add(UC_HOOK_MEM_WRITE, write)
@@ -455,22 +455,22 @@ def execute(model, cursor, wanted, actual, p, fault=None, carry=0, capacity=1, i
                 assert word(0x978 + 4 * i) == 0x70000 + i * 0x10
     else:
         assert trace == TRACE
-    return dict(
-        model=model,
-        cursor=cursor,
-        p=p,
-        wanted=wanted,
-        actual=actual,
-        scalar=scalar[0],
-        decoder_transitions=len(checked),
-        initial_carry=carry,
-        saturn_trace=trace,
-        through_dispatch=args.through_dispatch,
-        duplicate_entry=args.duplicate_entry,
-        structural_edges=entry_edges,
-        identity_dependencies=identity_dependencies,
-        capacity=capacity if args.duplicate_entry else None,
-    )
+    return {
+        "model": model,
+        "cursor": cursor,
+        "p": p,
+        "wanted": wanted,
+        "actual": actual,
+        "scalar": scalar[0],
+        "decoder_transitions": len(checked),
+        "initial_carry": carry,
+        "saturn_trace": trace,
+        "through_dispatch": args.through_dispatch,
+        "duplicate_entry": args.duplicate_entry,
+        "structural_edges": entry_edges,
+        "identity_dependencies": identity_dependencies,
+        "capacity": capacity if args.duplicate_entry else None,
+    }
 
 
 rows = []
@@ -510,7 +510,7 @@ for model in (args.model,):
             )
         except AssertionError as error:
             assert str(error) == "handler identity", str(error)
-            identity_negatives.append(dict(model=model, fault=fault, reason=str(error)))
+            identity_negatives.append({"model": model, "fault": fault, "reason": str(error)})
         else:
             raise AssertionError("changed handler identity accepted")
         try:
@@ -527,14 +527,14 @@ for model in (args.model,):
             assert str(error) == (
                 "predicate result" if fault.endswith("result") else "address restoration"
             ), str(error)
-            negatives.append(dict(model=model, fault=fault, reason=str(error)))
+            negatives.append({"model": model, "fault": fault, "reason": str(error)})
         else:
             raise AssertionError("corrupt handler accepted")
-report = dict(
-    cases=rows,
-    negative_controls=negatives,
-    identity_negative_controls=identity_negatives,
-    scope="Original ARM interpreter, controlled registers/data and no IRQ. "
+report = {
+    "cases": rows,
+    "negative_controls": negatives,
+    "identity_negative_controls": identity_negatives,
+    "scope": "Original ARM interpreter, controlled registers/data and no IRQ. "
     + (
         "Includes comparison, Boolean writeback and next RPL dispatch. "
         if args.through_dispatch
@@ -546,27 +546,27 @@ report = dict(
         else ""
     )
     + "Temporary scalar RSTK slot is cleared, seven others preserved. No unrestricted caller/startup proof or relocation permission.",
-    identity_profile_sha256=hashlib.sha256(
+    "identity_profile_sha256": hashlib.sha256(
         Path(__file__).with_name("dispatch_identity.py").read_bytes()
     ).hexdigest(),
-    identity_windows={
+    "identity_windows": {
         hex(at): hashlib.sha256(raw).hexdigest() for at, raw in IDENTITY_WINDOWS.items()
     },
-    inputs={
+    "inputs": {
         name: hashlib.sha256((args.state / name).read_bytes()).hexdigest()
         for name in ("sram", "flash")
     },
-    sources={name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in names},
-    headers={
+    "sources": {name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in names},
+    "headers": {
         name: hashlib.sha256((base / name).read_bytes()).hexdigest()
         for name in ("rpl-code.h", "rpl-reference.h", "rpl-object-span.h")
     },
-    reader_sha256=hashlib.sha256(
+    "reader_sha256": hashlib.sha256(
         (root / "tests/e2e/port-recovery/verify.py").read_bytes()
     ).hexdigest(),
-    library_sha256=hashlib.sha256((OUT / "code.so").read_bytes()).hexdigest(),
-    driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-)
+    "library_sha256": hashlib.sha256((OUT / "code.so").read_bytes()).hexdigest(),
+    "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+}
 (OUT / "predicate-prefix.json").write_text(json.dumps(report, indent=2) + "\n")
 print(
     "PASS",

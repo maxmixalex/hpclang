@@ -59,17 +59,17 @@ def verify(target, build, dist, state_root, output_root):
             hex(value),
         )
         results.append(
-            dict(
-                name=case["name"],
-                repaired=case["repair"],
-                moved=case["move"],
-                pointer=case.get("pointer", False),
-                value=value,
-            )
+            {
+                "name": case["name"],
+                "repaired": case["repair"],
+                "moved": case["move"],
+                "pointer": case.get("pointer", False),
+                "value": value,
+            }
         )
     (output / "result.json").write_text(
         json.dumps(
-            dict(target=target, cases=results, flash_unchanged=True, returned=True),
+            {"target": target, "cases": results, "flash_unchanged": True, "returned": True},
             indent=2,
         )
         + "\n"

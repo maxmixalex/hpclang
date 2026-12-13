@@ -98,7 +98,10 @@ def verify(prefix: Path, height: int) -> None:
                         segment = 2 if frame == 112 else 1
                         expected = (
                             0
-                            if (left <= x <= left + 6 and 2 <= y <= 8 or x == 131 and y == segment)
+                            if (
+                                (left <= x <= left + 6 and 2 <= y <= 8)
+                                or (x == 131 and y == segment)
+                            )
                             else 255
                         )
                     assert pixels[y * 132 + x] == expected, (frame, x, y)

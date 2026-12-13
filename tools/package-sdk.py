@@ -50,21 +50,23 @@ def package(prefix, output):
                     raise ValueError("installed SDK contains a non-file: " + str(path))
                 data = path.read_bytes()
                 mode = 0o755 if data.startswith(b"#!") or path.suffix == ".sh" else 0o644
-                entries[name] = dict(
-                    size=len(data), sha256=hashlib.sha256(data).hexdigest(), mode=mode
-                )
+                entries[name] = {
+                    "size": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "mode": mode,
+                }
                 write(name, data, mode)
-            manifest = json.dumps(dict(version=1, files=entries), sort_keys=True, indent=2) + "\n"
+            manifest = json.dumps({"version": 1, "files": entries}, sort_keys=True, indent=2) + "\n"
             write(MANIFEST, manifest.encode("utf-8"), 0o644)
         digest = hashlib.sha256()
         with temporary.open("rb") as archive:
             for block in iter(lambda: archive.read(1024 * 1024), b""):
                 digest.update(block)
-        os.replace(temporary, output)
+        temporary.replace(output)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    return dict(files=len(entries), sha256=digest.hexdigest())
+    return {"files": len(entries), "sha256": digest.hexdigest()}
 
 
 def main():

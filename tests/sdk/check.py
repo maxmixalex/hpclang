@@ -31,7 +31,7 @@ APLET_NAMES = {
 
 
 def run(*args, env):
-    result = subprocess.run(args, env=env, capture_output=True, text=True)
+    result = subprocess.run(args, env=env, capture_output=True, text=True, check=False)
     if result.returncode:
         raise RuntimeError(f"{args!r}\n{result.stdout}\n{result.stderr}")
 
@@ -115,8 +115,10 @@ def check_public_headers(package, work, env):
         lines.extend(
             [
                 f"add_library({target} OBJECT {target}.cpp)",
-                f"set_target_properties({target} PROPERTIES CXX_STANDARD {standard} "
-                "CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)",
+                (
+                    f"set_target_properties({target} PROPERTIES CXX_STANDARD {standard} "
+                    "CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)"
+                ),
             ]
         )
     (source / "CMakeLists.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -255,6 +257,7 @@ def check_migration_tool(package, work, env):
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 1:
         raise AssertionError(f"Migration checker did not request review: {result.stderr}")
@@ -301,6 +304,7 @@ def check_migration_tool(package, work, env):
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 1:
         raise AssertionError(f"Installed checker rejected legacy source: {result.stderr}")
@@ -348,6 +352,7 @@ def check_migration_tool(package, work, env):
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 1 or result.stderr:
         raise AssertionError(
@@ -391,7 +396,7 @@ def check_interworking(package, work, env):
             ["llvm-objdump", "-d", "--no-show-raw-insn", str(obj)], env=env, text=True
         )
         functions = re.split(r"^[0-9a-f]+ <([^>]+)>:\s*$", listing, flags=re.MULTILINE)
-        bodies = dict(zip(functions[1::2], functions[2::2]))
+        bodies = dict(zip(functions[1::2], functions[2::2], strict=False))
         for symbol in symbols:
             body = bodies[symbol]
             if not re.search(r"\bbx\s+lr\b", body):
@@ -1047,6 +1052,7 @@ endforeach()
                         env=env,
                         capture_output=True,
                         text=True,
+                        check=False,
                     )
                     if refused.returncode != 1 or reason not in refused.stderr or conflict.exists():
                         raise AssertionError(
@@ -1079,6 +1085,7 @@ endforeach()
                     env=env,
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
                 if (
                     refused.returncode != 2
@@ -1129,6 +1136,7 @@ endforeach()
                 env=env,
                 capture_output=True,
                 text=True,
+                check=False,
             )
             if result.returncode == 0 or diagnostic not in result.stdout + result.stderr:
                 raise AssertionError(f"Model configuration did not reject {model}: {result}")

@@ -59,7 +59,7 @@ def window_functions(tree, headers):
             if not name.endswith(suffix):
                 continue
             source = data.decode("latin1")
-            source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
+            source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.DOTALL)
             for symbol in pattern.findall(source):
                 found.setdefault(symbol, []).append(name)
         return dict(sorted(found.items()))

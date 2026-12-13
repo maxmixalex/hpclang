@@ -113,7 +113,7 @@ def check_payload(actual, meta, physical, workspace_check=None):
     require(control[2] & 0xFF == control[0] & 0xFF, "caller control not restored")
     require(control[3] != 0 and control[3] == control[4], "SWI vector not restored")
     require(len(actual) == len(expected) == meta["size"], "truncated payload")
-    for index, (before, after) in enumerate(zip(expected, actual)):
+    for index, (before, after) in enumerate(zip(expected, actual, strict=False)):
         if symbols["control"] <= index < symbols["control"] + 20:
             continue
         if symbols["workspace"] <= index < symbols["workspace"] + 536:
@@ -149,7 +149,7 @@ def verify(artifact, root, baseline, *, marker_value=0x48504343, workspace_check
         "word(obj) == 0x2614 and word(obj + 5) == 12 and (nib(obj + 16) == 0)",
     )
     require(
-        sum((nib(obj + 10 + i) * 10**i for i in range(6))) == 124275,
+        sum(nib(obj + 10 + i) * 10**i for i in range(6)) == 124275,
         "sum((nib(obj + 10 + i) * 10 ** i for i in range(6))) == 124275",
     )
     meta = json.loads((artifact / "metadata.json").read_text())
@@ -170,7 +170,7 @@ def verify(artifact, root, baseline, *, marker_value=0x48504343, workspace_check
     control = check_payload(actual, meta, physical, workspace_check)
 
     def nibbles(data):
-        return "".join((f"{b & 15:x}{b >> 4:x}" for b in data))
+        return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
     program = nibbles((artifact / "program.HP").read_bytes()[8:])
     prefix = program[: meta["prefix"]]

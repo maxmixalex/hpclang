@@ -64,7 +64,9 @@ class ExecutionSnapshotTests(unittest.TestCase):
         env = dict(os.environ, TARGET=model, HPCLANG_X50NG_EXECUTION_SNAPSHOT=str(self.prefix))
         env.pop("FAIL_READ", None)
         env.update(extra)
-        return subprocess.run([str(self.binary)], env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(self.binary)], env=env, capture_output=True, text=True, check=False
+        )
 
     def test_exact_snapshot_once_without_guest_changes(self):
         self.assertEqual(self.invoke().returncode, 0)

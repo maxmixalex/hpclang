@@ -22,7 +22,7 @@ if not __debug__:
     raise RuntimeError("Assertions required")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words  # noqa: E402
+from verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", type=Path, required=True)
@@ -223,7 +223,10 @@ def mapped_nibble(_, mapping, address, out):
 guard_reader = GuardReader(mapped_nibble, None)
 reader = Reader(nibble, None)
 rows = []
-for index in range(17):
+
+
+def verify_switch(index: int) -> None:
+    global corrupt, source_corrupt, source_nibbles
     switch = read(0x26BBB + index * 7 if index < 16 else 0x26C39)
     binding = Bank(-1, 99)
     assert (
@@ -261,7 +264,8 @@ for index in range(17):
     assert (
         lib.hpclang_rpl_reference_guards_validate(c.byref(guard_reader), guards, builder.count) == 0
     )
-    for corrupt in observed:
+    for corrupt_at in observed:
+        corrupt = corrupt_at
         assert (
             lib.hpclang_rpl_reference_guards_validate(
                 c.byref(guard_reader),
@@ -347,7 +351,8 @@ for index in range(17):
         )
         == 0
     )
-    for source_corrupt in source_observed:
+    for corrupt_at in source_observed:
+        source_corrupt = corrupt_at
         assert (
             lib.hpclang_rpl_reference_guards_validate(
                 c.byref(guard_reader), combined, combined_builder.count
@@ -355,7 +360,8 @@ for index in range(17):
             < 0
         )
     source_corrupt = None
-    for corrupt in table_observed:
+    for corrupt_at in table_observed:
+        corrupt = corrupt_at
         assert (
             lib.hpclang_rpl_reference_guards_validate(
                 c.byref(guard_reader), combined, combined_builder.count
@@ -413,20 +419,24 @@ for index in range(17):
     )
     assert bytes(uc.mem_read(0, len(flash))) == flash
     rows.append(
-        dict(
-            index=index,
-            switch=switch,
-            populated=bool(populated),
-            physical=geometry.physical if populated else None,
-            valid_bytes=geometry.size if populated else 0,
-            pages=list(pages),
-            switch_guards=builder.count,
-            rejected_stale_nibbles=len(observed),
-            insufficient_guard_capacity_rejected=True,
-            controlled_acptr_guards=combined_builder.count,
-            controlled_acptr_stale_rejections=len(source_observed) + len(table_observed),
-        )
+        {
+            "index": index,
+            "switch": switch,
+            "populated": bool(populated),
+            "physical": geometry.physical if populated else None,
+            "valid_bytes": geometry.size if populated else 0,
+            "pages": list(pages),
+            "switch_guards": builder.count,
+            "rejected_stale_nibbles": len(observed),
+            "insufficient_guard_capacity_rejected": True,
+            "controlled_acptr_guards": combined_builder.count,
+            "controlled_acptr_stale_rejections": len(source_observed) + len(table_observed),
+        }
     )
+
+
+for index in range(17):
+    verify_switch(index)
 flashptr_rows = verify_flashptr(lib, read, flash, rows)
 overlay_rows = verify_overlay(lib, ram, flash, cpu, rows)
 attachment_rows = verify_attachment_switches(lib, read, ram, flash, cpu, rows)
@@ -441,24 +451,24 @@ assert all(
 )
 report.write_text(
     json.dumps(
-        dict(
-            model=args.model,
-            sources=sources,
-            cases=rows,
-            flashptr_tables=flashptr_rows,
-            overlay_sequences=overlay_rows,
-            attachment_switch_sequences=attachment_rows,
-            alias_selector_guards=alias_selector_rows,
-            runtime_bank_plan_entries=bank_plan_entries,
-            startup_configurations=startup_configurations,
-            full_bank_read_maps=full_map_rows,
-            bank_cpu_effects=cpu_effects,
-            rom_profile=profile_row,
-            flash_sha256=hashlib.sha256(flash).hexdigest(),
-            sram_sha256=hashlib.sha256(ram).hexdigest(),
-            incoming_p=incoming_p,
-            scope="Reviewed P=0 ROM switches/read mappings; no complete reference graph or mutation authorization",
-        ),
+        {
+            "model": args.model,
+            "sources": sources,
+            "cases": rows,
+            "flashptr_tables": flashptr_rows,
+            "overlay_sequences": overlay_rows,
+            "attachment_switch_sequences": attachment_rows,
+            "alias_selector_guards": alias_selector_rows,
+            "runtime_bank_plan_entries": bank_plan_entries,
+            "startup_configurations": startup_configurations,
+            "full_bank_read_maps": full_map_rows,
+            "bank_cpu_effects": cpu_effects,
+            "rom_profile": profile_row,
+            "flash_sha256": hashlib.sha256(flash).hexdigest(),
+            "sram_sha256": hashlib.sha256(ram).hexdigest(),
+            "incoming_p": incoming_p,
+            "scope": "Reviewed P=0 ROM switches/read mappings; no complete reference graph or mutation authorization",
+        },
         indent=2,
     )
     + "\n"

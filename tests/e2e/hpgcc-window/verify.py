@@ -5,7 +5,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from report import read_pgm  # noqa: E402
+import itertools
+
+from report import read_pgm
 
 
 def verify(path):
@@ -60,16 +62,16 @@ def verify_keys(prefix):
                     ink = {1: left, 2: right, 3: a}.get(y, 0) if x == 131 else 0
                     if pixels[y * width + x] != 255 - ink:
                         raise AssertionError(f"{path}: unexpected key/status pixel at {x},{y}")
-            regs = dict(
-                (int(k), int(v, 16))
+            regs = {
+                int(k): int(v, 16)
                 for k, v in (
                     line.split() for line in path.with_suffix(".lcd").read_text().splitlines()
                 )
-            )
+            }
             if (1 << ((regs[0] >> 1) & 15)) != 4:
                 raise AssertionError(f"{path}: expected 16-level LCD mode")
             addresses.append(regs[5])
-        for before, after in zip(addresses, addresses[1:]):
+        for before, after in itertools.pairwise(addresses):
             if (before != after) != (base == 200):
                 raise AssertionError(f"{prefix}: incorrect page exchange for mode {base}")
     print(f"PASS {prefix}: 44 physical-key status frames and page exchange")
@@ -81,10 +83,10 @@ def verify_controls(prefix):
         width, height, pixels = read_pgm(path)
         if width != 132 or height not in (64, 80):
             raise AssertionError(f"{path}: unsupported control frame geometry")
-        registers = dict(
-            (int(k), int(v, 16))
+        registers = {
+            int(k): int(v, 16)
             for k, v in (line.split() for line in path.with_suffix(".lcd").read_text().splitlines())
-        )
+        }
         if (1 << ((registers[0] >> 1) & 15)) != 4:
             raise AssertionError(f"{path}: expected 16-level control frame")
         for y in range(height):

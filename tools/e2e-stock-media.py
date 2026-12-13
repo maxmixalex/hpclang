@@ -19,7 +19,7 @@ def manifest(path):
         raise ValueError("Unsupported media manifest version")
     for field in ("initial_files", "expected_files"):
         if not isinstance(data[field], dict):
-            raise ValueError(f"{field} must map FAT 8.3 filenames to UTF-8 text")
+            raise ValueError(f"{field} must map FAT 8.3 filenames to UTF-8 text")  # noqa: TRY004 - malformed JSON manifests have one public error type
         for name, text in data[field].items():
             if not re.fullmatch(r"[A-Z0-9_]{1,8}(?:\.[A-Z0-9_]{1,3})?", name):
                 raise ValueError(f"Invalid fixture filename: {name}")

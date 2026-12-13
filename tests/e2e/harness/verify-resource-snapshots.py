@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import itertools
 import json
 import re
 import struct
@@ -52,17 +53,17 @@ def allocator_profile(rom, model):
     # the result. Instruction offsets alone never qualify an unknown ROM.
     returned = start + 0x88
     require(struct.unpack_from("<I", rom, returned)[0] == 0xE8BD80F0, "unexpected allocator return")
-    return dict(
-        version=1,
-        model=model,
-        begin=0x08000000,
-        end=end,
-        entry_pc=start,
-        return_pc=returned,
-        free_list_roots=roots,
-        allocator_code_sha256=digest,
-        scope="One fingerprinted native allocation function; lifecycle gating and live event coverage remain separate requirements.",
-    )
+    return {
+        "version": 1,
+        "model": model,
+        "begin": 0x08000000,
+        "end": end,
+        "entry_pc": start,
+        "return_pc": returned,
+        "free_list_roots": roots,
+        "allocator_code_sha256": digest,
+        "scope": "One fingerprinted native allocation function; lifecycle gating and live event coverage remain separate requirements.",
+    }
 
 
 def allocator_root(rom, model):
@@ -98,15 +99,15 @@ def free_capacity(ram, roots):
         sizes.append(size)
         previous, head = head, following
     spans.sort()
-    require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping free blocks")
+    require(all(a[1] <= b[0] for a, b in itertools.pairwise(spans)), "overlapping free blocks")
     return [
-        dict(
-            heap=0x100,
-            blocks=len(sizes),
-            usable_bytes=sum(sizes),
-            largest_usable_bytes=max(sizes, default=0),
-            metadata_bytes=20 * len(sizes),
-        )
+        {
+            "heap": 0x100,
+            "blocks": len(sizes),
+            "usable_bytes": sum(sizes),
+            "largest_usable_bytes": max(sizes, default=0),
+            "metadata_bytes": 20 * len(sizes),
+        }
     ]
 
 
@@ -144,19 +145,19 @@ def ui_return_capacity(phases, model):
         "UI baseline must precede application PASS",
     )
     changes = []
-    for old, new in zip(before["heaps"], after["heaps"]):
+    for old, new in zip(before["heaps"], after["heaps"], strict=False):
         require(old["heap"] == new["heap"], "native heap identity changed")
         usable = new["usable_bytes"] - old["usable_bytes"]
         largest = new["largest_usable_bytes"] - old["largest_usable_bytes"]
         require(usable >= 0, "UI return lost native free capacity")
         require(largest >= 0, "UI return reduced largest native free block")
-        changes.append(dict(heap=old["heap"], usable_delta=usable, largest_delta=largest))
-    return dict(
-        baseline_phase=baseline,
-        returned_phase="settled-return",
-        heaps=changes,
-        scope="Scripted UI native free capacity and fragmentation regression; not total memory ownership or a peak bound.",
-    )
+        changes.append({"heap": old["heap"], "usable_delta": usable, "largest_delta": largest})
+    return {
+        "baseline_phase": baseline,
+        "returned_phase": "settled-return",
+        "heaps": changes,
+        "scope": "Scripted UI native free capacity and fragmentation regression; not total memory ownership or a peak bound.",
+    }
 
 
 def verify(directory, model, rom_path=None, ui_return=False):
@@ -198,17 +199,17 @@ def verify(directory, model, rom_path=None, ui_return=False):
         snapshots[0]["time_us"] < passed < returned and snapshots[-1]["phase"] == "settled-return",
         "invalid lifecycle order",
     )
-    report = dict(
-        version=2,
-        model=model,
-        passed=True,
-        scope="Sampled free capacity of Stock heap 0x100",
-        rom_sha256=hashlib.sha256(rom).hexdigest(),
-        status_sha256=hashlib.sha256(status_path.read_bytes()).hexdigest(),
-        allocator_code_sha256=fingerprint,
-        free_list_roots=roots,
-        snapshots=snapshots,
-    )
+    report = {
+        "version": 2,
+        "model": model,
+        "passed": True,
+        "scope": "Sampled free capacity of Stock heap 0x100",
+        "rom_sha256": hashlib.sha256(rom).hexdigest(),
+        "status_sha256": hashlib.sha256(status_path.read_bytes()).hexdigest(),
+        "allocator_code_sha256": fingerprint,
+        "free_list_roots": roots,
+        "snapshots": snapshots,
+    }
     if ui_return:
         report["ui_return_capacity"] = ui_return_capacity(phases, model)
     return report

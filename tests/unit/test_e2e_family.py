@@ -55,6 +55,7 @@ rmdir "$2/active"
                     capture_output=True,
                     text=True,
                     timeout=10,
+                    check=False,
                 )
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertEqual(
@@ -74,6 +75,7 @@ rmdir "$2/active"
                     capture_output=True,
                     text=True,
                     timeout=10,
+                    check=False,
                 )
                 self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
                 self.assertEqual((app / "events").read_text().splitlines(), ["start c", "end c"])
@@ -87,6 +89,7 @@ rmdir "$2/active"
                     capture_output=True,
                     text=True,
                     timeout=10,
+                    check=False,
                 )
                 self.assertEqual(rejected.returncode, 2, rejected.stdout + rejected.stderr)
 

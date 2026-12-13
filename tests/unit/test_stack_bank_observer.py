@@ -56,7 +56,9 @@ class StackBankObserverTests(unittest.TestCase):
         env.pop("HPCLANG_X50NG_STACK_BANKS", None)
         if enabled:
             env["HPCLANG_X50NG_STACK_BANKS"] = str(self.trace)
-        return subprocess.run([str(self.binary)], env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(self.binary)], env=env, capture_output=True, text=True, check=False
+        )
 
     def test_separate_banks_and_directions(self):
         self.assertEqual(self.invoke().returncode, 0)

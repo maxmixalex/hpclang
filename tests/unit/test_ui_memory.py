@@ -124,6 +124,7 @@ class UiMemoryTests(unittest.TestCase):
             cwd=root,
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("hp39gs-frame-memory-1.json", result.stderr)
@@ -134,50 +135,50 @@ class UiMemoryTests(unittest.TestCase):
         (artifact / "launchers").mkdir(parents=True)
         payload = struct.pack("<4sIII", b"HPC1", 4097, 0, 1656) + bytes(4097)
         (artifact / "e2e.hpc").write_bytes(payload)
-        layout = dict(
-            version=1,
-            page_bytes=4096,
-            pool_capacity_pages=256,
-            application=dict(
-                image_bytes=4097,
-                code_pages=2,
-                static_bytes=1656,
-                boot_pages=1,
-                stack_bytes=8192,
-                required_rw_bytes=36864,
-                rw_ceiling_bytes=36864,
-            ),
-            launcher=dict(
-                stage_extent_bytes=4096,
-                stage_and_prefix_pages=1,
-                stage_stack_pages=1,
-                mmu_workspace_pages=1,
-            ),
-            models=dict(
-                hp50g=dict(
-                    stock_native_workspace_pages=0,
-                    minimum_stock_pool_pages=14,
-                    stock_pool_pages_for_rw_ceiling=14,
-                )
-            ),
-        )
+        layout = {
+            "version": 1,
+            "page_bytes": 4096,
+            "pool_capacity_pages": 256,
+            "application": {
+                "image_bytes": 4097,
+                "code_pages": 2,
+                "static_bytes": 1656,
+                "boot_pages": 1,
+                "stack_bytes": 8192,
+                "required_rw_bytes": 36864,
+                "rw_ceiling_bytes": 36864,
+            },
+            "launcher": {
+                "stage_extent_bytes": 4096,
+                "stage_and_prefix_pages": 1,
+                "stage_stack_pages": 1,
+                "mmu_workspace_pages": 1,
+            },
+            "models": {
+                "hp50g": {
+                    "stock_native_workspace_pages": 0,
+                    "minimum_stock_pool_pages": 14,
+                    "stock_pool_pages_for_rw_ceiling": 14,
+                }
+            },
+        }
         layout_path = artifact / "launchers/memory.json"
         layout_path.write_text(json.dumps(layout))
         self.check(self.report)
         for checkpoint in (1, 2):
             Path(f"{self.prefix}-pool-{checkpoint}.json").write_text(
                 json.dumps(
-                    dict(
-                        version=1,
-                        id=checkpoint,
-                        model=6,
-                        rw_bytes=36864,
-                        stage_pool_pages=30,
-                        native_workspace_pages=0,
-                        native_os_block=0,
-                        pool_l2_physical=0x08000000,
-                        physical_pages=[0x08000000 + i * 4096 for i in range(30)],
-                    )
+                    {
+                        "version": 1,
+                        "id": checkpoint,
+                        "model": 6,
+                        "rw_bytes": 36864,
+                        "stage_pool_pages": 30,
+                        "native_workspace_pages": 0,
+                        "native_os_block": 0,
+                        "pool_l2_physical": 0x08000000,
+                        "physical_pages": [0x08000000 + i * 4096 for i in range(30)],
+                    }
                 )
             )
         report = VERIFY.verify_budget(self.prefix, "hp50g", artifact)
@@ -212,29 +213,29 @@ class UiMemoryTests(unittest.TestCase):
 
     def check_stage_stack(self, artifact):
         top = 0x01300000 + 30 * 4096
-        row = dict(
-            version=1,
-            mode=16,
-            region=19,
-            writes=100,
-            minimum=top - 3152,
-            maximum=top - 8,
-            minimum_pc=0x01300100,
-            maximum_pc=0x08000100,
-        )
+        row = {
+            "version": 1,
+            "mode": 16,
+            "region": 19,
+            "writes": 100,
+            "minimum": top - 3152,
+            "maximum": top - 8,
+            "minimum_pc": 0x01300100,
+            "maximum_pc": 0x08000100,
+        }
         trace = Path(f"{self.prefix}-stack-regions.jsonl")
         output = Path(f"{self.prefix}-stage-stack-budget.json")
         trace.write_text(json.dumps(row) + "\n")
         report = VERIFY.verify_stage_stack(self.prefix, "hp50g", artifact)
         self.assertEqual(report["observed_bytes"], 3152)
         self.assertEqual(report["stack_top"], top)
-        low = dict(
-            writes=2,
-            minimum=0x08000400,
-            maximum=0x080004FC,
-            minimum_pc=0x100,
-            maximum_pc=0x104,
-        )
+        low = {
+            "writes": 2,
+            "minimum": 0x08000400,
+            "maximum": 0x080004FC,
+            "minimum_pc": 0x100,
+            "maximum_pc": 0x104,
+        }
         native = dict(
             row,
             mode=19,
@@ -307,16 +308,16 @@ class UiMemoryTests(unittest.TestCase):
     def test_pool_observation_requires_distinct_stable_native_pages(self):
         with self.assertRaises(FileNotFoundError):
             VERIFY.verify_pool(self.prefix, 6)
-        report = dict(
-            version=1,
-            model=6,
-            rw_bytes=36864,
-            stage_pool_pages=30,
-            native_workspace_pages=0,
-            native_os_block=0,
-            pool_l2_physical=0x08000000,
-            physical_pages=[0x08000000 + i * 4096 for i in range(30)],
-        )
+        report = {
+            "version": 1,
+            "model": 6,
+            "rw_bytes": 36864,
+            "stage_pool_pages": 30,
+            "native_workspace_pages": 0,
+            "native_os_block": 0,
+            "pool_l2_physical": 0x08000000,
+            "physical_pages": [0x08000000 + i * 4096 for i in range(30)],
+        }
 
         def save(value, checkpoint):
             Path(f"{self.prefix}-pool-{checkpoint}.json").write_text(
@@ -334,7 +335,7 @@ class UiMemoryTests(unittest.TestCase):
             dict(report, rw_bytes=32768),
             dict(report, pool_l2_physical=0x09000000),
             dict(report, physical_pages=[0x08000000] * 30),
-            dict(report, physical_pages=[True] + report["physical_pages"][1:]),
+            dict(report, physical_pages=[True, *report["physical_pages"][1:]]),
             dict(report, native_os_block=42),
         ):
             save(invalid, 1)
@@ -363,28 +364,28 @@ class UiMemoryTests(unittest.TestCase):
                     self.check(invalid)
 
     def test_native_allocation_cross_checks_pool_without_double_counting(self):
-        pool = dict(
-            version=1,
-            model=6,
-            rw_bytes=36864,
-            stage_pool_pages=32,
-            native_workspace_pages=0,
-            native_os_block=0x08001010,
-            pool_l2_physical=0x08008000,
-            physical_pages=[0x08002000, 0x08003000] + [0x08008000 + i * 4096 for i in range(30)],
-        )
-        allocation = dict(
-            version=1,
-            model=6,
-            pointer=0x08001010,
-            usable_bytes=0x2FF0,
-            flags=0x2102,
-            next=0,
-            previous=0,
-            metadata_bytes=20,
-            mapped_pages=2,
-            unmapped_usable_bytes=0xFF0,
-        )
+        pool = {
+            "version": 1,
+            "model": 6,
+            "rw_bytes": 36864,
+            "stage_pool_pages": 32,
+            "native_workspace_pages": 0,
+            "native_os_block": 0x08001010,
+            "pool_l2_physical": 0x08008000,
+            "physical_pages": [0x08002000, 0x08003000] + [0x08008000 + i * 4096 for i in range(30)],
+        }
+        allocation = {
+            "version": 1,
+            "model": 6,
+            "pointer": 0x08001010,
+            "usable_bytes": 0x2FF0,
+            "flags": 0x2102,
+            "next": 0,
+            "previous": 0,
+            "metadata_bytes": 20,
+            "mapped_pages": 2,
+            "unmapped_usable_bytes": 0xFF0,
+        }
 
         def save(block, pages=pool):
             for checkpoint in (1, 2):
@@ -411,12 +412,12 @@ class UiMemoryTests(unittest.TestCase):
             save(invalid)
             with self.subTest(report=invalid), self.assertRaises(AssertionError):
                 VERIFY.verify_allocation(self.prefix, 6)
-        invalid_pool = dict(pool, physical_pages=[0x08004000] + pool["physical_pages"][1:])
+        invalid_pool = dict(pool, physical_pages=[134234112, *pool["physical_pages"][1:]])
         save(allocation, invalid_pool)  # a mapped page overlaps only the footer
         with self.assertRaises(AssertionError):
             VERIFY.verify_allocation(self.prefix, 6)
         # An otherwise aligned pool must not claim Stock vectors/mode stacks.
-        invalid_pool = dict(pool, physical_pages=[0x08000000] + pool["physical_pages"][1:])
+        invalid_pool = dict(pool, physical_pages=[134217728, *pool["physical_pages"][1:]])
         save(allocation, invalid_pool)
         with self.assertRaises(AssertionError):
             VERIFY.verify_allocation(self.prefix, 6)
@@ -450,8 +451,8 @@ class UiMemoryTests(unittest.TestCase):
             dict(self.report, version=True),
             dict(self.report, extra=0),
             dict(self.report, words=self.report["words"][:-1]),
-            dict(self.report, words=[True] + self.report["words"][1:]),
-            dict(self.report, words=[1.0] + self.report["words"][1:]),
+            dict(self.report, words=[True, *self.report["words"][1:]]),
+            dict(self.report, words=[1.0, *self.report["words"][1:]]),
         ):
             with self.subTest(report=invalid), self.assertRaises(AssertionError):
                 self.check(invalid)

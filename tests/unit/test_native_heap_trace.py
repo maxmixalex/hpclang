@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
                 )
             env.update(settings or {})
             result = subprocess.run(
-                [str(self.binary), mode], env=env, text=True, capture_output=True
+                [str(self.binary), mode], env=env, text=True, capture_output=True, check=False
             )
             data = json.loads(path.read_text()) if path.exists() else None
             return result, data

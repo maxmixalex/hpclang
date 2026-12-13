@@ -123,7 +123,7 @@ class HpgFontAssets(unittest.TestCase):
         names = ["newrpl_font6_menus", "newrpl_font8_styleb"]
         faces = [load_face(name) for name in names]
         expected = bytearray()
-        for face, width, height in zip(faces, (4, 6), (6, 8)):
+        for face, width, height in zip(faces, (4, 6), (6, 8), strict=False):
             for code in range(256):
                 cp = (
                     SYMBOLS[code - 128]
@@ -167,7 +167,9 @@ class HpgFontAssets(unittest.TestCase):
             path = Path(directory)
             source = path / "probe.c"
             source.write_text(
-                DRIVER + "\n" + "\n".join(host_face(name, face) for name, face in zip(names, faces))
+                DRIVER
+                + "\n"
+                + "\n".join(host_face(name, face) for name, face in zip(names, faces, strict=False))
             )
             executable = path / "probe"
             command = [
@@ -190,6 +192,6 @@ class HpgFontAssets(unittest.TestCase):
                     "display-surface",
                 )
             ]
-            subprocess.run(command + ["-o", str(executable)], check=True, capture_output=True)
+            subprocess.run([*command, "-o", str(executable)], check=True, capture_output=True)
             actual = subprocess.check_output([str(executable)])
         self.assertEqual(actual, bytes(expected) * 6)

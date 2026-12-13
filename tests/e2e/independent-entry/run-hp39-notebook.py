@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
 ROOT = E2E.parents[1]
 sys.path.insert(0, str(E2E / "port-recovery"))
-from run import process, wait_for  # noqa: E402
+from run import process, wait_for
 
 
 def save_sequence(model, output):

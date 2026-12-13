@@ -126,7 +126,7 @@ def verify_flashptr(lib, read, flash, mappings):
             try:
                 out[0] = value(mapping, address)
                 return 1
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - exceptions cannot cross a ctypes callback
                 callback_errors.append(repr(error))
                 return 0
 
@@ -151,7 +151,7 @@ def verify_flashptr(lib, read, flash, mappings):
         try:
             out[0] = value(mapping, address)
             return 1
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - exceptions cannot cross a ctypes callback
             callback_errors.append(repr(error))
             return 0
 
@@ -253,7 +253,8 @@ def verify_flashptr(lib, read, flash, mappings):
                 == 0
             )
             if index in (0, count // 2, count - 1):
-                for corrupt in observed:
+                for corrupt_at in observed:
+                    corrupt = corrupt_at
                     assert (
                         lib.hpclang_rpl_reference_guards_validate(
                             c.byref(validator), guards, builder.count
@@ -263,13 +264,13 @@ def verify_flashptr(lib, read, flash, mappings):
                     rejected += 1
                 corrupt = None
         rows.append(
-            dict(
-                selector=selector,
-                bank=bank,
-                count=count,
-                present=present,
-                stale_rejections=rejected,
-            )
+            {
+                "selector": selector,
+                "bank": bank,
+                "count": count,
+                "present": present,
+                "stale_rejections": rejected,
+            }
         )
     assert bytes(flash_storage) == flash
     assert not callback_errors, callback_errors

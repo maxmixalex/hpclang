@@ -135,6 +135,7 @@ class MigrationTests(unittest.TestCase):
                         ],
                         capture_output=True,
                         text=True,
+                        check=False,
                     )
                     self.assertEqual(result.returncode, 1)
                     report = json.loads(result.stdout)
@@ -322,6 +323,7 @@ char c = '\\'';
                 ],
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(result.returncode, 1)
             report = json.loads(result.stdout)
@@ -335,11 +337,11 @@ char c = '\\'';
             original = "// caf\u00e9\r\nvoid f() { gets(buffer); }\r\n".encode("cp1252")
             source.write_bytes(original)
             command = [sys.executable, str(TOOL), "--json", "--check", str(source)]
-            default = subprocess.run(command, capture_output=True, text=True)
+            default = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(default.returncode, 2)
             self.assertTrue(json.loads(default.stdout)["errors"])
             selected = subprocess.run(
-                command + ["--encoding", "cp1252"], capture_output=True, text=True
+                [*command, "--encoding", "cp1252"], capture_output=True, text=True, check=False
             )
             self.assertEqual(selected.returncode, 1)
             report = json.loads(selected.stdout)
@@ -356,6 +358,7 @@ char c = '\\'';
                 [sys.executable, str(TOOL), "--encoding", encoding, str(TOOL)],
                 capture_output=True,
                 text=True,
+                check=False,
             )
             with self.subTest(encoding=encoding):
                 self.assertEqual(result.returncode, 2)
@@ -376,6 +379,7 @@ char c = '\\'';
                 ],
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(result.returncode, 2)
             self.assertEqual(len(json.loads(result.stdout)["errors"]), 2)

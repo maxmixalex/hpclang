@@ -128,15 +128,17 @@ def render_cps(font, cps, *, scale=3, cell_mode=False, max_cps=None):
         widths = [max(1, (glyph.advance if glyph is not None else 3)) + 1 for _cp, glyph in items]
         img = Image.new("L", (sum(widths) + 4, max_h + 4), 255)
         cursor = 2
-        for (_cp, glyph), width in zip(items, widths):
+        for (_cp, glyph), width in zip(items, widths, strict=False):
             if glyph is not None:
                 x0 = cursor + max(0, glyph.x_offset)
                 y0 = 2 + max(0, (max_h - glyph.height) // 2)
                 for y in range(max(0, glyph.height)):
                     for x in range(max(0, glyph.width)):
-                        if bitmap_pixel(bytes(glyph.bitmap), max(0, glyph.stride), x, y):
-                            if x0 + x < img.width:
-                                img.putpixel((x0 + x, y0 + y), 0)
+                        if (
+                            bitmap_pixel(bytes(glyph.bitmap), max(0, glyph.stride), x, y)
+                            and x0 + x < img.width
+                        ):
+                            img.putpixel((x0 + x, y0 + y), 0)
             cursor += width
     if scale > 1:
         img = img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST)

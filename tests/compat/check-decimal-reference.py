@@ -209,7 +209,7 @@ def main():
             if trace != expected:
                 differences = [
                     (left, right)
-                    for left, right in zip(expected.splitlines(), trace.splitlines())
+                    for left, right in zip(expected.splitlines(), trace.splitlines(), strict=False)
                     if left != right
                 ]
                 raise AssertionError(f"Bounded candidate differs: {differences[:10]}")

@@ -334,50 +334,50 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             raise ValueError("Native execution collection/guard observation is incomplete")
         (case / "entry.json").write_text(
             json.dumps(
-                dict(
-                    version=1,
-                    before_fixture_rewrites=True,
-                    cpu=words[1],
-                    suspended_pc=words[2],
-                    cursor=words[3],
-                    pool_pages=words[4],
-                    os_block=words[5],
-                    stage0_source=words[6],
-                    rom_helper=words[31],
-                    pool_table=words[7],
-                    hidden_launcher=words[9],
-                    caller=words[10],
-                    saved_ip=words[11],
-                    saved_registers=list(words[12:22]),
-                    stage0_prefix=observation[88:120].hex(),
-                    execution_collection=dict(
-                        stop="bounded_after_simulated_store",
-                        steps=execution[2],
-                        pc=execution[3],
-                        address_uses=execution[4],
-                        guards=execution[5],
-                        observations=list(execution[6:10]),
-                        derived_uses=execution[12],
-                        derived_source=execution[13],
-                        final_adjustment=execution[14],
-                        generated_uses=execution[15],
-                        expressions=execution[16],
-                        expression_uses=execution[17],
-                        expression_pc=execution[18],
-                        expression_sources=execution[19],
-                        planned_uses=execution[20],
-                        source_cells=execution[21],
-                        changed_cells=execution[22],
-                        branches=execution[23],
-                        rejected_plans=execution[24],
-                        simulated_stores=execution[25],
-                        stored_sources=execution[26],
-                        verified_shadow_cells=execution[27],
-                        derived_d0_uses=execution[28],
-                        native_saves=execution[29],
-                        scan_reads=execution[30],
-                    ),
-                ),
+                {
+                    "version": 1,
+                    "before_fixture_rewrites": True,
+                    "cpu": words[1],
+                    "suspended_pc": words[2],
+                    "cursor": words[3],
+                    "pool_pages": words[4],
+                    "os_block": words[5],
+                    "stage0_source": words[6],
+                    "rom_helper": words[31],
+                    "pool_table": words[7],
+                    "hidden_launcher": words[9],
+                    "caller": words[10],
+                    "saved_ip": words[11],
+                    "saved_registers": list(words[12:22]),
+                    "stage0_prefix": observation[88:120].hex(),
+                    "execution_collection": {
+                        "stop": "bounded_after_simulated_store",
+                        "steps": execution[2],
+                        "pc": execution[3],
+                        "address_uses": execution[4],
+                        "guards": execution[5],
+                        "observations": list(execution[6:10]),
+                        "derived_uses": execution[12],
+                        "derived_source": execution[13],
+                        "final_adjustment": execution[14],
+                        "generated_uses": execution[15],
+                        "expressions": execution[16],
+                        "expression_uses": execution[17],
+                        "expression_pc": execution[18],
+                        "expression_sources": execution[19],
+                        "planned_uses": execution[20],
+                        "source_cells": execution[21],
+                        "changed_cells": execution[22],
+                        "branches": execution[23],
+                        "rejected_plans": execution[24],
+                        "simulated_stores": execution[25],
+                        "stored_sources": execution[26],
+                        "verified_shadow_cells": execution[27],
+                        "derived_d0_uses": execution[28],
+                        "native_saves": execution[29],
+                        "scan_reads": execution[30],
+                    },
+                },
                 indent=2,
             )
             + "\n"
@@ -438,7 +438,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             "native-cache-lookup",
             "native-cache-message",
         )
-        expected_ids = original_ids if removed else sorted(original_ids + [number])
+        expected_ids = original_ids if removed else sorted([*original_ids, number])
         if ids != expected_ids or len(ids) != len(set(ids)):
             raise ValueError("Native call did not produce the expected catalog")
         if banked:
@@ -477,7 +477,7 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
             bottom = read(0x806E9)
             if current[2] != current[1] + 15:
                 raise ValueError("New wrappers must remain adjacent")
-            for old, new in zip(original[1:], current[1:]):
+            for old, new in zip(original[1:], current[1:], strict=False):
                 if new == old or not 0x80000 <= new <= bottom - 15:
                     raise ValueError("Missing newly owned wrapper")
                 if (
@@ -620,11 +620,11 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 ):
                     raise ValueError("Stock ATTACH changed a library wrapper")
             verify_cache_lookup_program(after)
-        result = dict(
-            case=name,
-            returned=True,
-            flash_unchanged=True,
-            rewritten_return=name
+        result = {
+            "case": name,
+            "returned": True,
+            "flash_unchanged": True,
+            "rewritten_return": name
             not in (
                 "native",
                 "native-new-message",
@@ -642,25 +642,25 @@ def verify_calls(args, build, source, output, *, transfer, native_words):
                 "native-cache-lookup",
                 "native-cache-message",
             ),
-            catalog_removed=removed,
-            new_library_message=registered_message,
-            missing_library_message=name == "native-missing-message",
-            home_detached=name == "native-detach",
-            stock_attached_user_library=stock_user_attach,
-            sdk_attached_user_library=sdk_user_attach,
-            stock_detached_user_library=user,
-            stock_reattached=name == "native-detach",
-            cache_roundtrip=name == "native-cache",
-            cache_lookup=name == "native-cache-lookup",
-            cache_message=name == "native-cache-message",
-            home_reattached=name
+            "catalog_removed": removed,
+            "new_library_message": registered_message,
+            "missing_library_message": name == "native-missing-message",
+            "home_detached": name == "native-detach",
+            "stock_attached_user_library": stock_user_attach,
+            "sdk_attached_user_library": sdk_user_attach,
+            "stock_detached_user_library": user,
+            "stock_reattached": name == "native-detach",
+            "cache_roundtrip": name == "native-cache",
+            "cache_lookup": name == "native-cache-lookup",
+            "cache_message": name == "native-cache-message",
+            "home_reattached": name
             in (
                 "native-reattach",
                 "native-cache",
                 "native-cache-lookup",
                 "native-cache-message",
             ),
-        )
+        }
         print(f"PASS: {args.model}: native {name} roots and catalog checks", flush=True)
         return result
 

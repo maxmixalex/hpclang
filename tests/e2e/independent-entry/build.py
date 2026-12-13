@@ -38,7 +38,7 @@ def bitmap_image_info(path):
 def word(value, width=5):
     if not 0 <= value < 1 << width * 4:
         raise ValueError("Saturn immediate overflow")
-    return "".join((f"{value >> 4 * i & 15:x}" for i in range(width)))
+    return "".join(f"{value >> 4 * i & 15:x}" for i in range(width))
 
 
 def moving_gc_program():
@@ -176,12 +176,12 @@ def main():
         sources = bootstrap + sources
     for name in sources:
         subprocess.run(
-            common + ["-c", str(inputs[name]), "-o", str(root / (name + ".o"))],
+            [*common, "-c", str(inputs[name]), "-o", str(root / (name + ".o"))],
             check=True,
         )
     subprocess.run(
-        common
-        + [
+        [
+            *common,
             "-nostdlib",
             "-Wl,-T," + str(source / "link.ld"),
             *(str(root / (name + ".o")) for name in sources),
@@ -235,13 +235,13 @@ def main():
     (root / "program.HP").write_bytes(b"HPHP49-C" + encoded)
     (root / "metadata.json").write_text(
         json.dumps(
-            dict(
-                symbols=symbols,
-                size=len(blob),
-                prefix=15 + len(code) + len(payload),
-                reserve=reserve,
-                blob=blob.hex(),
-            )
+            {
+                "symbols": symbols,
+                "size": len(blob),
+                "prefix": 15 + len(code) + len(payload),
+                "reserve": reserve,
+                "blob": blob.hex(),
+            }
         )
     )
     manifest = {

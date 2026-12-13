@@ -92,7 +92,9 @@ def main():
                 first = next(
                     (
                         i
-                        for i, (a, b) in enumerate(zip(actual.splitlines(), expected.splitlines()))
+                        for i, (a, b) in enumerate(
+                            zip(actual.splitlines(), expected.splitlines(), strict=False)
+                        )
                         if a != b
                     ),
                     None,

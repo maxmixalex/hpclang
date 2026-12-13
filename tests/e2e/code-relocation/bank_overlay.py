@@ -24,7 +24,8 @@ def verify_overlay(lib, ram, flash, cpu, banks):
         c.POINTER(Geometry),
         c.POINTER(c.c_uint32),
     ]
-    for selected in range(16):
+
+    def verify_overlay_case(selected: int) -> None:
         uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         for address, data in ((0, flash), (0x08000000, ram)):
             uc.mem_map(address, len(data))
@@ -81,15 +82,15 @@ def verify_overlay(lib, ram, flash, cpu, banks):
             flash_bank = struct.unpack("<I", uc.mem_read(cpu + 0xBD0, 4))[0]
             read_owners = list(uc.mem_read(cpu + 0x848, 64))
             stages.append(
-                dict(
-                    index=index,
-                    incoming_p=p,
-                    pages=list(pages),
-                    mapping_flags=flags,
-                    flash_bank=flash_bank,
-                    read_owners=read_owners,
-                    c_prediction_matched=predicted is not None,
-                )
+                {
+                    "index": index,
+                    "incoming_p": p,
+                    "pages": list(pages),
+                    "mapping_flags": flags,
+                    "flash_bank": flash_bank,
+                    "read_owners": read_owners,
+                    "c_prediction_matched": predicted is not None,
+                }
             )
         assert [stage["mapping_flags"] & 8 for stage in stages] == [8, 8, 0, 0]
         assert [stage["flash_bank"] for stage in stages] == [initial_bank, selected, selected, 2]
@@ -108,8 +109,11 @@ def verify_overlay(lib, ram, flash, cpu, banks):
         assert stages[3]["pages"] == banks[2]["pages"]
         assert bytes(uc.mem_read(0, len(flash))) == flash
         results.append(
-            dict(selected=selected, populated=banks[selected]["populated"], stages=stages)
+            {"selected": selected, "populated": banks[selected]["populated"], "stages": stages}
         )
+
+    for selected in range(16):
+        verify_overlay_case(selected)
     return results
 
 
@@ -199,9 +203,11 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
         expected.update(range(program.dispatch, program.dispatch + 5))
         expected.update(range(program.body, program.body + 29))
         assert observed == expected
-        programs[entry] = dict(
-            dispatch=program.dispatch, body=program.body, observed_code_nibbles=len(observed)
-        )
+        programs[entry] = {
+            "dispatch": program.dispatch,
+            "body": program.body,
+            "observed_code_nibbles": len(observed),
+        }
         return literal.value
 
     def execute(initial, entry, selector=None, ram_collision=False):
@@ -230,12 +236,12 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
                 native_pc = uc.reg_read(UC_ARM_REG_R7)
                 if native_pc in (0x23063, 0x23066, 0x2306F, 0x23075):
                     config_stages.append(
-                        dict(
-                            pc=native_pc,
-                            flags=struct.unpack("<I", uc.mem_read(cpu + 0xB9C, 4))[0],
-                            d0=struct.unpack("<I", uc.mem_read(cpu + 0x954, 4))[0],
-                            c_low=struct.unpack("<I", uc.mem_read(cpu + 0x91C, 4))[0] & 0xFFFFF,
-                        )
+                        {
+                            "pc": native_pc,
+                            "flags": struct.unpack("<I", uc.mem_read(cpu + 0xB9C, 4))[0],
+                            "d0": struct.unpack("<I", uc.mem_read(cpu + 0x954, 4))[0],
+                            "c_low": struct.unpack("<I", uc.mem_read(cpu + 0x91C, 4))[0] & 0xFFFFF,
+                        }
                     )
             if pc == 0x28898 and uc.reg_read(UC_ARM_REG_R7) == 0x3130:
                 returned.append(True)
@@ -247,7 +253,7 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
             # Reviewed interpreter-state window and controlled ARM stack only.
             # This is a bounded regression, not a proof for unexecuted paths.
             assert (cpu <= address and address + size <= cpu + 0xC20) or (
-                0x300000 <= address and address + size <= 0x310000
+                address >= 0x300000 and address + size <= 0x310000
             ), (hex(address), size)
             writes.append((address, size))
 
@@ -300,16 +306,16 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
                 assert config_stages[0]["c_low"] == 0xFF000
                 assert config_stages[2]["d0"] == config_stages[2]["c_low"]
                 assert 0x7F000 <= config_stages[2]["d0"] < 0x80000
-            return dict(
-                pages=list(struct.unpack("<256I", uc.mem_read(cpu, 1024))),
-                owners=list(uc.mem_read(cpu + 0x808, 256)),
-                flags=struct.unpack("<I", uc.mem_read(cpu + 0xB9C, 4))[0],
-                banks=list(struct.unpack("<2I", uc.mem_read(cpu + 0xBCC, 8))),
-                write_pages=list(struct.unpack("<256I", uc.mem_read(cpu + 0x400, 1024))),
-                configuration_flags=[stage["flags"] for stage in config_stages],
-                write_scope_checked=bool(writes),
-                route_result=route_result,
-            )
+            return {
+                "pages": list(struct.unpack("<256I", uc.mem_read(cpu, 1024))),
+                "owners": list(uc.mem_read(cpu + 0x808, 256)),
+                "flags": struct.unpack("<I", uc.mem_read(cpu + 0xB9C, 4))[0],
+                "banks": list(struct.unpack("<2I", uc.mem_read(cpu + 0xBCC, 8))),
+                "write_pages": list(struct.unpack("<256I", uc.mem_read(cpu + 0x400, 1024))),
+                "configuration_flags": [stage["flags"] for stage in config_stages],
+                "write_scope_checked": bool(writes),
+                "route_result": route_result,
+            }
 
         if initial is not None:
             call(banks[initial]["switch"], 0)
@@ -363,16 +369,16 @@ def verify_attachment_switches(lib, read, ram, flash, cpu, banks):
                 assert collision["flags"] != actual[0]["flags"]
                 assert collision["pages"] != actual[0]["pages"]
             results.append(
-                dict(
-                    switch=switch,
-                    bank=bank,
-                    initial=initial,
-                    stages=actual,
-                    selector_field=selector,
-                    canonical_selector_field=canonical_selector,
-                    entry_program=programs[switch],
-                    changed_selector_stages=changed,
-                    ram_configuration_collision=collision,
-                )
+                {
+                    "switch": switch,
+                    "bank": bank,
+                    "initial": initial,
+                    "stages": actual,
+                    "selector_field": selector,
+                    "canonical_selector_field": canonical_selector,
+                    "entry_program": programs[switch],
+                    "changed_selector_stages": changed,
+                    "ram_configuration_collision": collision,
+                }
             )
     return results

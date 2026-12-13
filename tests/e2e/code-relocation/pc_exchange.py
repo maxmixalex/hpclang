@@ -100,84 +100,90 @@ ram = (args.state / "sram").read_bytes()
 mapping = native_words(ram, flash)
 cpu = 0x08000000 + (mapping.table - 128) * 4
 rows = []
+
+
+def verify_exchange(address: int, opcode: int, p: int) -> None:
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0, len(flash))
+    uc.mem_write(0, flash)
+    uc.mem_map(0x08000000, len(ram))
+    uc.mem_write(0x08000000, ram)
+    uc.mem_map(0x300000, 0x10000)
+    for i, nibble in enumerate((8, 1, 11, opcode)):
+        at = address + i
+        physical, shift = mapping.physical(at), 4 * (at & 1)
+        old = uc.mem_read(physical, 1)[0]
+        uc.mem_write(physical, bytes([(old & ~(15 << shift)) | (nibble << shift)]))
+    for i in range(9):
+        uc.mem_write(cpu + 0x90C + 8 * i, struct.pack("<Q", 0xABCDEF1234567890 + i))
+    for offset, value in ((0x95C, p), (0x970, p & 1), (0x998, p % 8), (0xC24, 0)):
+        uc.mem_write(cpu + offset, struct.pack("<I", value))
+    before = bytes(uc.mem_read(cpu + 0x90C, 0x99C - 0x90C))
+
+    @Read
+    def read(_, at, value):
+        if not address <= at < address + 4:
+            return 0
+        value[0] = uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
+        return 1
+
+    reader, exchange = Reader(read, None), PCExchange()
+    a_low = struct.unpack_from("<I", before, 0)[0]
+    c_low = struct.unpack_from("<I", before, 16)[0]
+    assert inspect(c.byref(reader), address, 4, a_low, c_low, c.byref(exchange)) == 0
+    assignment = exchange.capture
+    assert exchange.target == ((a_low if opcode == 6 else c_low) & 0xFFFFF)
+    assert (assignment.source, assignment.destination, assignment.nibbles) == (
+        13,
+        0 if opcode == 6 else 2,
+        5,
+    )
+    assert assignment.constant == address + 4
+    assert assignment.source_first == assignment.destination_first == 0
+    assert assignment.instruction == address and assignment.length == 4
+    offset = 8 * assignment.destination
+    expected = bytearray(before)
+    old = struct.unpack_from("<Q", expected, offset)[0]
+    struct.pack_into("<Q", expected, offset, (old & ~0xFFFFF) | assignment.constant)
+    for register, value in (
+        (UC_ARM_REG_R4, cpu),
+        (UC_ARM_REG_R5, struct.unpack_from("<I", flash, 0x296F8)[0]),
+        (UC_ARM_REG_R7, address),
+        (UC_ARM_REG_SP, 0x308000),
+    ):
+        uc.reg_write(register, value)
+    trace = []
+
+    def hook(uc, at, size, unused):
+        trace.append(uc.reg_read(UC_ARM_REG_R7))
+        if len(trace) == 2:
+            uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, hook, begin=0x28898, end=0x28898)
+    uc.emu_start(0x28828, 0x400000, count=10000)
+    assert trace == [address, exchange.target]
+    assert bytes(uc.mem_read(cpu + 0x90C, len(before))) == expected
+    rows.append({"address": address, "opcode": opcode, "p": p, "carry": p & 1, "cursor": p % 8})
+
+
 for address in (0x90000, 0x90001, 0xFFFE0):
     for opcode in (6, 7):
         for p in range(16):
-            uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-            uc.mem_map(0, len(flash))
-            uc.mem_write(0, flash)
-            uc.mem_map(0x08000000, len(ram))
-            uc.mem_write(0x08000000, ram)
-            uc.mem_map(0x300000, 0x10000)
-            for i, nibble in enumerate((8, 1, 11, opcode)):
-                at = address + i
-                physical, shift = mapping.physical(at), 4 * (at & 1)
-                old = uc.mem_read(physical, 1)[0]
-                uc.mem_write(physical, bytes([(old & ~(15 << shift)) | (nibble << shift)]))
-            for i in range(9):
-                uc.mem_write(cpu + 0x90C + 8 * i, struct.pack("<Q", 0xABCDEF1234567890 + i))
-            for offset, value in ((0x95C, p), (0x970, p & 1), (0x998, p % 8), (0xC24, 0)):
-                uc.mem_write(cpu + offset, struct.pack("<I", value))
-            before = bytes(uc.mem_read(cpu + 0x90C, 0x99C - 0x90C))
-
-            @Read
-            def read(_, at, value):
-                if not address <= at < address + 4:
-                    return 0
-                value[0] = uc.mem_read(mapping.physical(at), 1)[0] >> (4 * (at & 1)) & 15
-                return 1
-
-            reader, exchange = Reader(read, None), PCExchange()
-            a_low = struct.unpack_from("<I", before, 0)[0]
-            c_low = struct.unpack_from("<I", before, 16)[0]
-            assert inspect(c.byref(reader), address, 4, a_low, c_low, c.byref(exchange)) == 0
-            assignment = exchange.capture
-            assert exchange.target == ((a_low if opcode == 6 else c_low) & 0xFFFFF)
-            assert (assignment.source, assignment.destination, assignment.nibbles) == (
-                13,
-                0 if opcode == 6 else 2,
-                5,
-            )
-            assert assignment.constant == address + 4
-            assert assignment.source_first == assignment.destination_first == 0
-            assert assignment.instruction == address and assignment.length == 4
-            offset = 8 * assignment.destination
-            expected = bytearray(before)
-            old = struct.unpack_from("<Q", expected, offset)[0]
-            struct.pack_into("<Q", expected, offset, (old & ~0xFFFFF) | assignment.constant)
-            for register, value in (
-                (UC_ARM_REG_R4, cpu),
-                (UC_ARM_REG_R5, struct.unpack_from("<I", flash, 0x296F8)[0]),
-                (UC_ARM_REG_R7, address),
-                (UC_ARM_REG_SP, 0x308000),
-            ):
-                uc.reg_write(register, value)
-            trace = []
-
-            def hook(uc, at, size, unused):
-                trace.append(uc.reg_read(UC_ARM_REG_R7))
-                if len(trace) == 2:
-                    uc.emu_stop()
-
-            uc.hook_add(UC_HOOK_CODE, hook, begin=0x28898, end=0x28898)
-            uc.emu_start(0x28828, 0x400000, count=10000)
-            assert trace == [address, exchange.target]
-            assert bytes(uc.mem_read(cpu + 0x90C, len(before))) == expected
-            rows.append(dict(address=address, opcode=opcode, p=p, carry=p & 1, cursor=p % 8))
+            verify_exchange(address, opcode, p)
 report.write_text(
     json.dumps(
-        dict(
-            model=args.model,
-            cases=rows,
-            sources={
+        {
+            "model": args.model,
+            "cases": rows,
+            "sources": {
                 str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
-                for path in files + [base / "rpl-code.h"]
+                for path in [*files, base / "rpl-code.h"]
             },
-            driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            sram_sha256=hashlib.sha256(ram).hexdigest(),
-            flash_sha256=hashlib.sha256(flash).hexdigest(),
-            scope="One synthetic instruction; no reachability, wrap-boundary or relocation proof",
-        ),
+            "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "sram_sha256": hashlib.sha256(ram).hexdigest(),
+            "flash_sha256": hashlib.sha256(flash).hexdigest(),
+            "scope": "One synthetic instruction; no reachability, wrap-boundary or relocation proof",
+        },
         indent=2,
     )
     + "\n"

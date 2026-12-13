@@ -70,16 +70,16 @@ def build_cases():
             assert len(body) <= epilogue
             body += "0" * (epilogue - len(body)) + finish
             cases.append(
-                dict(
-                    name=name,
-                    at=at,
-                    length=length,
-                    old=old,
-                    body=len(body),
-                    repair=repair,
-                    move=False,
-                    value=PASS if repair else FAIL,
-                )
+                {
+                    "name": name,
+                    "at": at,
+                    "length": length,
+                    "old": old,
+                    "body": len(body),
+                    "repair": repair,
+                    "move": False,
+                    "value": PASS if repair else FAIL,
+                }
             )
             objects.append(word(0x2A4E) + word(10) + "00000")
             objects.append(word(0x2DCC) + word(len(body) + 5) + body)
@@ -104,16 +104,16 @@ def build_cases():
             body += "01" if call else jump(len(body), epilogue)
             body += "0" * (epilogue - len(body)) + finish
             cases.append(
-                dict(
-                    name=name,
-                    at=at,
-                    length=length,
-                    old=at,
-                    body=len(body),
-                    repair=repair,
-                    move=True,
-                    value=PASS if repair else FAIL,
-                )
+                {
+                    "name": name,
+                    "at": at,
+                    "length": length,
+                    "old": at,
+                    "body": len(body),
+                    "repair": repair,
+                    "move": True,
+                    "value": PASS if repair else FAIL,
+                }
             )
             objects.append(word(0x2A4E) + word(10) + "00000")
             objects.append(word(0x2DCC) + word(len(body) + 5) + body)
@@ -124,17 +124,17 @@ def build_cases():
             old = len(body)
             body += word(PASS) + "0" * 11 + word(0)
             cases.append(
-                dict(
-                    name=f"data-d{register}",
-                    at=at,
-                    length=7,
-                    old=old,
-                    body=len(body),
-                    repair=repair,
-                    move=False,
-                    pointer=True,
-                    value=PASS if repair else FAIL,
-                )
+                {
+                    "name": f"data-d{register}",
+                    "at": at,
+                    "length": 7,
+                    "old": old,
+                    "body": len(body),
+                    "repair": repair,
+                    "move": False,
+                    "pointer": True,
+                    "value": PASS if repair else FAIL,
+                }
             )
             objects.append(word(0x2A4E) + word(10) + "00000")
             objects.append(word(0x2DCC) + word(len(body) + 5) + body)
@@ -161,19 +161,19 @@ def build_cases():
             cell = len(body)
             body += word(0) * (2 if kind >= 3 else 1)
             cases.append(
-                dict(
-                    name=name,
-                    at=at,
-                    length=4,
-                    old=old,
-                    body=len(body),
-                    repair=repair,
-                    move=False,
-                    indirect=kind,
-                    cell=cell,
-                    load=load,
-                    value=PASS if repair else FAIL,
-                )
+                {
+                    "name": name,
+                    "at": at,
+                    "length": 4,
+                    "old": old,
+                    "body": len(body),
+                    "repair": repair,
+                    "move": False,
+                    "indirect": kind,
+                    "cell": cell,
+                    "load": load,
+                    "value": PASS if repair else FAIL,
+                }
             )
             objects.append(word(0x2A4E) + word(10) + "00000")
             objects.append(word(0x2DCC) + word(len(body) + 5) + body)

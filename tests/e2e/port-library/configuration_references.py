@@ -71,7 +71,9 @@ Visit = c.CFUNCTYPE(c.c_int, c.c_void_p, c.POINTER(Edge))
 fn = c.CDLL(str(out / "reference.so")).hpclang_rpl_reference_visit
 fn.argtypes = [c.POINTER(Reader), c.c_uint32, c.c_uint32, c.c_uint32, Visit, c.c_void_p]
 rows = []
-for report in sorted(args.audits.glob("hp*.json")):
+
+
+def verify_report(report: Path) -> None:
     fixture = json.loads(report.read_text())
     p = Path(fixture["after"])
     ram = (p / "sram").read_bytes()
@@ -126,27 +128,31 @@ for report in sorted(args.audits.glob("hp*.json")):
             assert fn(c.byref(reader), home, 0x100000 - home, 0, visit, None) == -1
     failure = None
     rows.append(
-        dict(
-            unavailable_null_nibble_rejections=5 * len(zero),
-            fixture=report.name,
-            attachment_edges=len(expected),
-            null_fields=len(zero),
-            sram_sha256=hashlib.sha256(ram).hexdigest(),
-            edges=normal_edges,
-        )
+        {
+            "unavailable_null_nibble_rejections": 5 * len(zero),
+            "fixture": report.name,
+            "attachment_edges": len(expected),
+            "null_fields": len(zero),
+            "sram_sha256": hashlib.sha256(ram).hexdigest(),
+            "edges": normal_edges,
+        }
     )
     print(
         "PASS", report.name, "attachment edges", len(expected), "null fields", len(zero), flush=True
     )
+
+
+for report in sorted(args.audits.glob("hp*.json")):
+    verify_report(report)
 assert rows, "No configuration audit reports found"
 (out / "results.json").write_text(
     json.dumps(
-        dict(
-            cases=rows,
-            sources={f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
-            driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            binary_sha256=hashlib.sha256((out / "reference.so").read_bytes()).hexdigest(),
-        ),
+        {
+            "cases": rows,
+            "sources": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
+            "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "binary_sha256": hashlib.sha256((out / "reference.so").read_bytes()).hexdigest(),
+        },
         indent=2,
     )
     + "\n"

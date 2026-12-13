@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
-from report import read_pgm  # noqa: E402
+from report import read_pgm
 
 
 def load_glyphs(path):
@@ -50,7 +50,7 @@ def load_packaged_glyphs(path):
     for line in source.decode("utf-8").splitlines():
         if not line.startswith("G "):
             continue
-        code, x, y, width, height, advance, stride, *data = map(int, line[2:].split(","))
+        code, x, y, width, height, _advance, stride, *data = map(int, line[2:].split(","))
         if not 32 <= code < 127:
             continue
         if (x, y, height, stride) != (0, 0, 6, 1) or not 1 <= width <= 5 or len(data) != 6:
@@ -123,25 +123,23 @@ def verify(directory, model, rom=None, *, mode="stock", font=None):
     expected = [
         first,
         listing,
-        listing[2:] + ["Shutdown OK", "Exit"],
+        [*listing[2:], "Shutdown OK", "Exit"],
         writes,
-        writes[1:] + ["Shutdown OK", "Exit"],
+        [*writes[1:], "Shutdown OK", "Exit"],
     ]
     if mode == "direct":
         # The Direct harness seeds a directory-backed card with three entries;
         # its 32-cell capacity line wraps before the explicit newline.
-        first = (
-            first[:2]
-            + [""]
-            + first[2:4]
-            + [
-                "HPCLANG.OUT | 30 b",
-                "HPCLANG.TST | 16 b",
-                "ZZHPDIR | 0 b",
-                "SEED0.TXT | 6 b",
-                "More...",
-            ]
-        )
+        first = [
+            *first[:2],
+            "",
+            *first[2:4],
+            "HPCLANG.OUT | 30 b",
+            "HPCLANG.TST | 16 b",
+            "ZZHPDIR | 0 b",
+            "SEED0.TXT | 6 b",
+            "More...",
+        ]
         listing = (
             first[5:]
             + [f"SEED{i}.TXT | 6 b" for i in range(1, 6)]
@@ -150,7 +148,7 @@ def verify(directory, model, rom=None, *, mode="stock", font=None):
                 "More...",
             ]
         )
-        totals = listing[1:] + ["10 files, 82 bytes"]
+        totals = [*listing[1:], "10 files, 82 bytes"]
         writes = (
             first[:4]
             + ["Test dir already present"]
@@ -165,9 +163,9 @@ def verify(directory, model, rom=None, *, mode="stock", font=None):
             first,
             listing,
             totals,
-            totals[2:] + ["Shutdown OK", "Exit"],
+            [*totals[2:], "Shutdown OK", "Exit"],
             writes,
-            writes[2:] + ["Shutdown OK", "Exit"],
+            [*writes[2:], "Shutdown OK", "Exit"],
         ]
     report.update(model=model, mode=mode, passed=False, frames=[])
     for index, lines in enumerate(expected, 2300):

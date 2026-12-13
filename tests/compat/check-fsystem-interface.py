@@ -62,14 +62,15 @@ def check_signatures(original, required, root, cc, cxx):
             input=source,
             text=True,
             capture_output=True,
+            check=False,
         )
         if result.returncode:
             raise ValueError(language + " original declaration conflict:\n" + result.stderr)
-    return dict(
-        declarations=len(declarations),
-        languages=["C11", "C++17"],
-        scope="Original function redeclarations compile with the adapter header; not binary layout or semantics.",
-    )
+    return {
+        "declarations": len(declarations),
+        "languages": ["C11", "C++17"],
+        "scope": "Original function redeclarations compile with the adapter header; not binary layout or semantics.",
+    }
 
 
 def audit(release, archive, root, cc=None, cxx=None):
@@ -80,7 +81,7 @@ def audit(release, archive, root, cc=None, cxx=None):
     if hashlib.sha256(original).hexdigest() != expected:
         raise ValueError("unreviewed original header hash")
     declared = names(original.decode("latin1"), ";")
-    if len(declared) != count or not INTERNAL <= declared:
+    if len(declared) != count or not declared >= INTERNAL:
         raise ValueError("original declaration inventory changed")
     header = (root / "include/fsystem.h").read_text(encoding="utf-8")
     implementation = (root / "runtime/libc/hpgcc-fsystem.c").read_text(encoding="utf-8")
@@ -92,15 +93,15 @@ def audit(release, archive, root, cc=None, cxx=None):
         raise ValueError("missing maintained adapters: " + ", ".join(missing))
     if INTERNAL & exposed:
         raise ValueError("internal controller operations unexpectedly exposed")
-    result = dict(
-        release=release,
-        member=member,
-        original_sha256=expected,
-        declarations=count,
-        adapters=sorted(required),
-        internal=sorted(INTERNAL),
-        scope="Lexical declaration/definition inventory only; not signatures, ABI, semantics or hardware acceptance.",
-    )
+    result = {
+        "release": release,
+        "member": member,
+        "original_sha256": expected,
+        "declarations": count,
+        "adapters": sorted(required),
+        "internal": sorted(INTERNAL),
+        "scope": "Lexical declaration/definition inventory only; not signatures, ABI, semantics or hardware acceptance.",
+    }
     if bool(cc) != bool(cxx):
         raise ValueError("provide both --cc and --cxx for declaration checks")
     if cc:

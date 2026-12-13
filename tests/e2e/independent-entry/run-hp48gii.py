@@ -13,8 +13,8 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve().parent
 E2E = HERE.parent
 sys.path.insert(0, str(E2E / "port-recovery"))
-from run import completed, emulator, transfer  # noqa: E402
-from verify import home_string  # noqa: E402
+from run import completed, emulator, transfer
+from verify import home_string
 
 
 def check_restored_clock(snapshot, phase):

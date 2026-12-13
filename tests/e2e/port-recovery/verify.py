@@ -126,7 +126,7 @@ def verify_power_cut(before_path, after_path, log_path, slot, target, cut):
         r"^hpclang-flash-cut operation=(\d+) address=(\d+) bytes=(\d+) "
         r"value=(\d+) mask=(\d+) reads=(\d+)$",
         log_path.read_text(),
-        re.M,
+        re.MULTILINE,
     )
     require(len(events) == 1, "Expected exactly one native busy-operation cut")
     require(
@@ -156,7 +156,7 @@ def verify_retirement_cut(before_path, after_path, log_path, slot, target, cut):
         r"^hpclang-flash-cut operation=(\d+) address=(\d+) bytes=(\d+) "
         r"value=(\d+) mask=(\d+) reads=(\d+)$",
         log_path.read_text(),
-        re.M,
+        re.MULTILINE,
     )
     require(
         len(events) == 1
@@ -627,7 +627,7 @@ def verify(args):
     require(len(owners) == 1, "Execution image is not inside one owning CODE object")
     original_owner = 2 * (physical - 0x08000000) - (start - owners[0])
     require(
-        0 <= original_owner and original_owner + code_end <= 2 * len(execution_ram),
+        original_owner >= 0 and original_owner + code_end <= 2 * len(execution_ram),
         "Original owning CODE object is outside RAM",
     )
 

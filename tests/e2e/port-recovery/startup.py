@@ -36,8 +36,8 @@ def verify_startup(before, after, build, nm, base, *, image="installation"):
                 address, size = extents[bank]
                 storage = flash
 
-            def word(at, n=5):
-                require(0x40000 <= at and at + n <= 0x40000 + size * 2, "Bank read overflow")
+            def word(at, n=5, *, address=address, size=size, storage=storage):
+                require(at >= 0x40000 and at + n <= 0x40000 + size * 2, "Bank read overflow")
                 return sum(
                     ((storage[address + (at + j - 0x40000) // 2] >> (4 * ((at + j) & 1))) & 15)
                     << (4 * j)

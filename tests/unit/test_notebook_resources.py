@@ -36,7 +36,7 @@ class NotebookResourcesTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 VERIFY(root, "hp39gplus")
             words = [1, 32, 2048, 2112, 8192, 12000, 25000, 36864]
-            path.write_text(json.dumps(dict(version=1, id=1, words=words)))
+            path.write_text(json.dumps({"version": 1, "id": 1, "words": words}))
             self.assertEqual(VERIFY(root, "hp39gplus"), words)
             for index, value in [
                 (0, 2),
@@ -53,7 +53,7 @@ class NotebookResourcesTests(unittest.TestCase):
                 with self.subTest(index=index, value=value):
                     bad = words.copy()
                     bad[index] = value
-                    path.write_text(json.dumps(dict(version=1, id=1, words=bad)))
+                    path.write_text(json.dumps({"version": 1, "id": 1, "words": bad}))
                     with self.assertRaises(AssertionError):
                         VERIFY(root, "hp39gplus")
 

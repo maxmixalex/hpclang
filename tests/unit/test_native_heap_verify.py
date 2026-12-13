@@ -12,58 +12,62 @@ VERIFY = runpy.run_path(
 
 class HeapTraceVerification(unittest.TestCase):
     def setUp(self):
-        self.profile = dict(
-            model=6, return_pc=0x1C914, free_list_roots=0x08002D14, begin=0x08000000, end=0x08080000
-        )
-        self.status = dict(status="pass", saw_pass=True, returned=True, return_settled=True)
-        empty = dict(usable=0, largest=0, metadata=0, blocks=0)
+        self.profile = {
+            "model": 6,
+            "return_pc": 0x1C914,
+            "free_list_roots": 0x08002D14,
+            "begin": 0x08000000,
+            "end": 0x08080000,
+        }
+        self.status = {"status": "pass", "saw_pass": True, "returned": True, "return_settled": True}
+        empty = {"usable": 0, "largest": 0, "metadata": 0, "blocks": 0}
 
         def heaps(value):
-            return [dict(usable=value, largest=value, metadata=20, blocks=1), empty.copy()]
+            return [{"usable": value, "largest": value, "metadata": 20, "blocks": 1}, empty.copy()]
 
-        sample = dict(
-            phase="armtoolbox",
-            start_us=100,
-            end_us=200,
-            accepted=3,
-            rejected=0,
-            failed_allocations=1,
-            minimum_sample=2,
-            minimum_total_usable=40,
-            initial=heaps(100),
-            minimum=heaps(40),
-            latest=heaps(80),
-        )
-        unsampled = dict(
-            phase="application-pass",
-            start_us=200,
-            end_us=300,
-            accepted=0,
-            rejected=0,
-            failed_allocations=0,
-            minimum_sample=0,
-            minimum_total_usable=None,
-            initial=[empty.copy(), empty.copy()],
-            minimum=[empty.copy(), empty.copy()],
-            latest=[empty.copy(), empty.copy()],
-        )
+        sample = {
+            "phase": "armtoolbox",
+            "start_us": 100,
+            "end_us": 200,
+            "accepted": 3,
+            "rejected": 0,
+            "failed_allocations": 1,
+            "minimum_sample": 2,
+            "minimum_total_usable": 40,
+            "initial": heaps(100),
+            "minimum": heaps(40),
+            "latest": heaps(80),
+        }
+        unsampled = {
+            "phase": "application-pass",
+            "start_us": 200,
+            "end_us": 300,
+            "accepted": 0,
+            "rejected": 0,
+            "failed_allocations": 0,
+            "minimum_sample": 0,
+            "minimum_total_usable": None,
+            "initial": [empty.copy(), empty.copy()],
+            "minimum": [empty.copy(), empty.copy()],
+            "latest": [empty.copy(), empty.copy()],
+        }
         settled = copy.deepcopy(unsampled)
         settled.update(phase="settled-return", start_us=300, end_us=None)
-        self.trace = dict(
-            version=1,
-            model=6,
-            return_pc=self.profile["return_pc"],
-            roots=self.profile["free_list_roots"],
-            end=self.profile["end"],
-            ignored_before_first_phase=5,
-            phases=[sample, unsampled, settled],
-        )
+        self.trace = {
+            "version": 1,
+            "model": 6,
+            "return_pc": self.profile["return_pc"],
+            "roots": self.profile["free_list_roots"],
+            "end": self.profile["end"],
+            "ignored_before_first_phase": 5,
+            "phases": [sample, unsampled, settled],
+        }
 
     def test_failed_allocations_are_observations_not_rejected_samples(self):
         result = VERIFY(self.trace, self.profile, self.status)
         self.assertEqual(result["accepted"], 3)
         self.assertEqual(result["failed_allocations"], 1)
-        self.assertEqual(result["minima"], [dict(phase="armtoolbox", usable=40)])
+        self.assertEqual(result["minima"], [{"phase": "armtoolbox", "usable": 40}])
 
     def test_single_heap_trace(self):
         self.trace["version"] = 2

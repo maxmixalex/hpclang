@@ -30,7 +30,7 @@ def verify(prefix: Path, height: int) -> None:
         pixels = data[len(header) :]
         assert pixels.count(0) > 30, f"{prefix}: blank historical keyboard console"
         snapshots.append(pixels)
-    differences = [i for i, pair in enumerate(zip(*snapshots)) if pair[0] != pair[1]]
+    differences = [i for i, pair in enumerate(zip(*snapshots, strict=False)) if pair[0] != pair[1]]
     assert differences, f"{prefix}: ON press/release did not change the console"
     # The fixture explicitly packages newRPL 6a (4x6 cells): ON's digit is
     # column 4 of the ninth line, after eight physical matrix columns.

@@ -83,16 +83,16 @@ class ResourceSnapshotTests(unittest.TestCase):
             )
             self.assertEqual(
                 json.loads((self.path / f"capture-{phase}.json").read_text()),
-                dict(
-                    version=1,
-                    phase=phase,
-                    model=model,
-                    time_us=123456,
-                    pc=32,
-                    cpsr=211,
-                    base=0x08000000,
-                    bytes=size,
-                ),
+                {
+                    "version": 1,
+                    "phase": phase,
+                    "model": model,
+                    "time_us": 123456,
+                    "pc": 32,
+                    "cpsr": 211,
+                    "base": 0x08000000,
+                    "bytes": size,
+                },
             )
 
     def test_invalid_selection_never_reads(self):

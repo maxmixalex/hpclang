@@ -44,7 +44,7 @@ def validate_rw_bounds(payload: bytes, minimum: int | None, maximum: int | None)
 
 
 def run(*args: str | Path) -> str:
-    result = subprocess.run(args, capture_output=True, text=True)
+    result = subprocess.run(args, capture_output=True, text=True, check=False)
     if result.returncode:
         raise RuntimeError(f"{args!r}\n{result.stdout}\n{result.stderr}")
     return result.stdout

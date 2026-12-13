@@ -18,7 +18,9 @@ def main():
         def check(packed, size, expected=None, capabilities=0):
             path.write_bytes(packed)
             result = subprocess.run(
-                [executable, str(path), str(size), str(capabilities)], capture_output=True
+                [executable, str(path), str(size), str(capabilities)],
+                capture_output=True,
+                check=False,
             )
             if expected is None:
                 assert result.returncode == 1, (result.returncode, result.stderr)

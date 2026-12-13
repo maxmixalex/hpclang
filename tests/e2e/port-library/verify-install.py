@@ -197,7 +197,7 @@ def run_installer(args, source, *, guarded=False):
                 require(records == original_records, "C changed unrelated catalog bindings")
         verify_bindings(records, read, bank=bank, selector=selector, number=1023)
         rows = attachment_records(read)
-        require([row[0] for row in rows] == sorted(home + [1023]), "Unexpected HOME attachments")
+        require([row[0] for row in rows] == sorted([*home, 1023]), "Unexpected HOME attachments")
         require(other_bindings(read) == other_bindings(before), "Existing HOME tables changed")
         _, first, message = next(row for row in rows if row[0] == 1023)
         header = next(row[1] for row in catalog_records(read) if row[0] == 1023)
@@ -216,21 +216,21 @@ def run_installer(args, source, *, guarded=False):
             installed_rows = rows
     if args.remover:
         verify_removal(args, source, before, original, flash)
-    return dict(
-        target=args.model,
-        removed_and_retried=bool(args.remover),
-        protected_other_copy=bool(args.remover),
-        library=1023,
-        installed=True,
-        installer="C" if args.native else "UserRPL",
-        reattached="reattach" in steps,
-        attached=True,
-        retry_skipped=True,
-        rediscovered_libraries=[row[0] for row in records if row not in original_records],
-        preserved_port1_nibbles=len(original),
-        stack_preserved=True,
-        flash_unchanged=True,
-    )
+    return {
+        "target": args.model,
+        "removed_and_retried": bool(args.remover),
+        "protected_other_copy": bool(args.remover),
+        "library": 1023,
+        "installed": True,
+        "installer": "C" if args.native else "UserRPL",
+        "reattached": "reattach" in steps,
+        "attached": True,
+        "retry_skipped": True,
+        "rediscovered_libraries": [row[0] for row in records if row not in original_records],
+        "preserved_port1_nibbles": len(original),
+        "stack_preserved": True,
+        "flash_unchanged": True,
+    }
 
 
 def verify(args):

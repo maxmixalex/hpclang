@@ -31,7 +31,7 @@ def check_library_return(directory, header):
     # Stock can update both the selected Aplet size and the free-memory
     # digits in the title bar after Save. Keep the K suffix, digit gaps,
     # selection, names, remaining rows and menus in the comparison.
-    for i, (before, after) in enumerate(zip(library, exited)):
+    for i, (before, after) in enumerate(zip(library, exited, strict=False)):
         y, x = divmod(i - len(header), 131)
         aplet_size = 9 <= y <= 15 and 85 <= x <= 108
         free_memory = 1 <= y <= 5 and 111 <= x <= 121 and (x - 111) % 4 != 3

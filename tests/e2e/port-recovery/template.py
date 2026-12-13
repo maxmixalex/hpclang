@@ -643,7 +643,7 @@ def run_activation_cuts(
             r"^hpclang-flash-cut operation=(\d+) address=(\d+) bytes=(\d+) "
             r"value=(\d+) mask=(\d+) reads=(\d+)$",
             (cut / "emulator.log").read_text(),
-            re.M,
+            re.MULTILINE,
         )
         require(
             len(events) == 1

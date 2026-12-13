@@ -25,8 +25,8 @@ def check(toolchain, model="hp50g", hp39_assets=None):
         for name in ("first", "independent copy"):
             copy = root / name / "source"
             copy.mkdir(parents=True)
-            for filename in inputs:
-                shutil.copyfile(inputs[filename], copy / filename)
+            for filename, path in inputs.items():
+                shutil.copyfile(path, copy / filename)
             output = copy.parent / "output"
             subprocess.run(
                 [
@@ -76,11 +76,11 @@ def check(toolchain, model="hp50g", hp39_assets=None):
         for name, expected in hashes.items():
             if hashlib.sha256(inputs[name].read_bytes()).hexdigest() != expected:
                 raise ValueError(f"source changed during check: {name}")
-    return dict(
-        inputs=hashes,
-        identical_outputs=comparisons,
-        scope="Build reproducibility only; no emulator or hardware execution.",
-    )
+    return {
+        "inputs": hashes,
+        "identical_outputs": comparisons,
+        "scope": "Build reproducibility only; no emulator or hardware execution.",
+    }
 
 
 def main():

@@ -50,13 +50,13 @@ def identify(lib, data, model, fail=None, error=-73):
 def verify_rom_profile(lib, flash, model):
     number = 5 if model == "hp49gplus" else 6
     result, profile, calls = identify(lib, flash, number)
-    assert result == 0 and profile == dict(
-        model=number,
-        flash_bytes=0x200000,
-        immutable_bytes=0x140000,
-        geometry_operands=0x248A0,
-        geometry_bases=0xBE0,
-    )
+    assert result == 0 and profile == {
+        "model": number,
+        "flash_bytes": 0x200000,
+        "immutable_bytes": 0x140000,
+        "geometry_operands": 0x248A0,
+        "geometry_bases": 0xBE0,
+    }
     offsets = (0, 0x248A0, 0x248DC, 0x28828, 0x41440, 0x47FF1, 0x47FF2, 0x60000, 0x100000, 0x13FFFF)
     for offset in offsets:
         changed = bytearray(flash)
@@ -71,12 +71,12 @@ def verify_rom_profile(lib, flash, model):
     for offset in (0, 0x13FFC0):
         assert identify(lib, flash, number, offset)[0] == -73
         assert identify(lib, flash, number, offset, 73)[0] < 0
-    return dict(
-        profile=profile,
-        read_blocks=calls,
-        immutable_sha256=hashlib.sha256(flash[:0x140000]).hexdigest(),
-        changed_firmware_rejections=len(offsets),
-        user_flash_change_accepted=True,
-        wrong_model_rejected=True,
-        read_failure_cases=4,
-    )
+    return {
+        "profile": profile,
+        "read_blocks": calls,
+        "immutable_sha256": hashlib.sha256(flash[:0x140000]).hexdigest(),
+        "changed_firmware_rejections": len(offsets),
+        "user_flash_change_accepted": True,
+        "wrong_model_rejected": True,
+        "read_failure_cases": 4,
+    }

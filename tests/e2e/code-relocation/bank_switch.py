@@ -15,7 +15,7 @@ from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_AR
 
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words  # noqa: E402
+from verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
@@ -119,7 +119,9 @@ lib.hpclang_rpl_stock_spans_overlap.argtypes = [
     c.c_uint32,
     c.c_uint32,
 ]
-for (model, state), cursor in itertools.product(states, range(8)):
+
+
+def verify_state(model: str, state: Path, cursor: int) -> None:
     state_kind = str(state)
     ram, flash = (state / "sram").read_bytes(), (state / "flash").read_bytes()
     reader = native_words(ram, flash)
@@ -136,7 +138,8 @@ for (model, state), cursor in itertools.product(states, range(8)):
     entries = [(str(i), word(0x26BBB + 7 * i)) for i in range(16)]
     entries.append(("eram", word(0x26C39)))
     views = []
-    for label, entry in entries:
+
+    def verify_mapping(label: str, entry: int) -> None:
         uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         for base, data in ((0, flash), (0x08000000, ram)):
             uc.mem_map(base, len(data))
@@ -184,22 +187,29 @@ for (model, state), cursor in itertools.product(states, range(8)):
             assert status == 0 and physical.value == base * 2
         else:
             assert status < 0 and physical.value == 0xDEADBEEF
-        changes = [(i, hex(a), hex(b)) for i, (a, b) in enumerate(zip(before, after)) if a != b]
-        row = dict(
-            model=model,
-            state=state_kind,
-            cursor=cursor,
-            sram_sha256=hashlib.sha256(ram).hexdigest(),
-            flash_sha256=hashlib.sha256(flash).hexdigest(),
-            bank=label,
-            entry=hex(entry),
-            trace=[hex(x) for x in trace],
-            error=error,
-            changes=changes,
-            resolve_status=status,
-        )
+        changes = [
+            (i, hex(a), hex(b))
+            for i, (a, b) in enumerate(zip(before, after, strict=False))
+            if a != b
+        ]
+        row = {
+            "model": model,
+            "state": state_kind,
+            "cursor": cursor,
+            "sram_sha256": hashlib.sha256(ram).hexdigest(),
+            "flash_sha256": hashlib.sha256(flash).hexdigest(),
+            "bank": label,
+            "entry": hex(entry),
+            "trace": [hex(x) for x in trace],
+            "error": error,
+            "changes": changes,
+            "resolve_status": status,
+        }
         rows.append(row)
         views.append(((c.c_uint32 * 256)(*after), base))
+
+    for label, entry in entries:
+        verify_mapping(label, entry)
     # Compare executed maps, not hypothetical windows truncated to allocations.
     # Bank 0's final 32 KiB aliases the beginning of bank 1.
     comparisons = 0
@@ -283,6 +293,10 @@ for (model, state), cursor in itertools.product(states, range(8)):
         "17 original-ROM switches; 301 executed-map overlap/alias checks",
         flush=True,
     )
+
+
+for (model, state), cursor in itertools.product(states, range(8)):
+    verify_state(model, state, cursor)
 out = args.output / "bank-execution.json"
 out.write_text(json.dumps(rows, indent=2) + "\n")
 assert len(rows) == len(states) * 8 * 17

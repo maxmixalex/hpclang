@@ -65,7 +65,7 @@ def verify_example(description, symbol, scenarios, execution_ms, check_frames):
         # A different marker on every run rules out a leftover success.
         commands = [
             '-95 CF HOME CLEAR "CallerA" "CallerB"',
-            r"""\{171} '%s' RCL PrRUN "%s" 'HPCDONE' STO \{187}""" % (symbol, case),
+            rf"""\{{171}} '{symbol}' RCL PrRUN "{case}" 'HPCDONE' STO \{{187}}""",
         ]
         transfer(
             args,

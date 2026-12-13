@@ -35,7 +35,8 @@ def check_workspace(words):
         require(cpsr & 255 == 0x10, "Stock caller mode/interrupt state changed")
     require(records[0][1] == records[4][1], "small block not reused after release/failure")
     return [
-        dict(request_bytes=r[0], pointer=r[1], usable_pages=r[3], released=r[5]) for r in records
+        {"request_bytes": r[0], "pointer": r[1], "usable_pages": r[3], "released": r[5]}
+        for r in records
     ]
 
 
@@ -58,13 +59,13 @@ def check_rpl_workspace(words, ram):
             struct.unpack_from("<2I", ram, offset) == (page, page + 2048),
             "RPL pages disagree with independent saved Read map",
         )
-    return dict(
-        pages=list(pages),
-        rsktop=lower,
-        dsktop=upper,
-        reserved_nibbles=[first, end],
-        borrowed_bytes=count * 4096,
-    )
+    return {
+        "pages": list(pages),
+        "rsktop": lower,
+        "dsktop": upper,
+        "reserved_nibbles": [first, end],
+        "borrowed_bytes": count * 4096,
+    }
 
 
 def stock_stack_gap_nibbles(ram, cpu):

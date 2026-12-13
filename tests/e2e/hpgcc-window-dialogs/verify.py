@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hpgcc-window"))
-from verify import main  # noqa: E402
+from verify import main
 
 if __name__ == "__main__":
     main("dialogs")

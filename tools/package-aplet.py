@@ -102,6 +102,7 @@ def package(
                 env=dict(os.environ, HPGCC=str(assets.resolve())),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             if result.returncode:
                 raise RuntimeError(f"Aplet writer failed:\n{result.stdout}\n{result.stderr}")

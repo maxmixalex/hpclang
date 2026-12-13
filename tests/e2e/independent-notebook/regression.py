@@ -19,8 +19,10 @@ ROOT = E2E.parents[1]
 entry = runpy.run_path(str(E2E / "independent-entry/build.py"))
 word = entry["word"]
 sys.path.insert(0, str(E2E / "port-recovery"))
-from run import completed, emulator, transfer  # noqa: E402
-from verify import home_object, home_string, require_stock_pc  # noqa: E402
+import itertools
+
+from run import completed, emulator, transfer
+from verify import home_object, home_string, require_stock_pc
 
 entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify.py"))
 free_list_covers = runpy.run_path(str(E2E / "ui/verify.py"))["free_list_covers"]
@@ -251,7 +253,7 @@ def editor_pool_usage(ram, image, code_offset, record_start):
         first = (ptr + 4095) & ~4095
         frames.extend(first + 4096 * j for j in range(n))
     extents.sort()
-    assert all(prev[1] <= cur[0] for prev, cur in zip(extents, extents[1:]))
+    assert all(prev[1] <= cur[0] for prev, cur in itertools.pairwise(extents))
     assert len(set(frames)) == len(frames) == pages
     # The last frame holds both L2 tables. Code stays in its separate Port 1 record.
     l2 = frames[-1] - base
@@ -309,7 +311,7 @@ def user_memory(prefix, phases, model, flash, image, page, record_start, profile
         elif phase == "returned":
             base = 0x08000000
 
-            def read32(address):
+            def read32(address, *, base=base, ram=ram):
                 assert base <= address <= base + len(ram) - 4 and address % 4 == 0
                 return struct.unpack_from("<I", ram, address - base)[0]
 

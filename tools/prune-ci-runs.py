@@ -76,7 +76,7 @@ for run in runs:
         by_workflow[run["workflow_id"]].append(run)
 
 victims: list[dict] = []
-for workflow_id, items in sorted(by_workflow.items()):
+for _workflow_id, items in sorted(by_workflow.items()):
     items.sort(
         key=lambda run: (run["created_at"], run["run_number"], run["id"]),
         reverse=True,

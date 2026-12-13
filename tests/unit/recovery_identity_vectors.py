@@ -97,8 +97,10 @@ batch, batch_layout = batch_record()
 with Path(sys.argv[1]).open("a") as output:
     output.write("#ifdef HPCLANG_RECOVERY_BINDING_VECTORS\n")
     output.write("static const unsigned char batch_root[] = {" + ",".join(map(str, batch)) + "};\n")
-    for name in ("recovery_binding_nibble", "admission_binding_nibble"):
-        output.write(f"static const unsigned batch_{name} = {batch_layout[name]};\n")
+    output.writelines(
+        f"static const unsigned batch_{name} = {batch_layout[name]};\n"
+        for name in ("recovery_binding_nibble", "admission_binding_nibble")
+    )
     output.write("#endif\n")
 
 
@@ -108,12 +110,18 @@ rebound, updated = bound_record(journal, journal + 4124)
 assert layout == updated and len(original) == len(rebound)
 with Path(sys.argv[1]).open("a") as output:
     output.write("#ifdef HPCLANG_RECOVERY_BINDING_VECTORS\n")
-    for name, data in (("binding_original", original), ("binding_expected", rebound)):
-        output.write(
-            f"static const unsigned char {name}[] = {{" + ",".join(map(str, data)) + "};\n"
+    output.writelines(
+        f"static const unsigned char {name}[] = {{" + ",".join(map(str, data)) + "};\n"
+        for name, data in (("binding_original", original), ("binding_expected", rebound))
+    )
+    output.writelines(
+        f"static const unsigned {name} = {layout[name]};\n"
+        for name in (
+            "recovery_binding_nibble",
+            "admission_binding_nibble",
+            "identity_object_nibble",
         )
-    for name in ("recovery_binding_nibble", "admission_binding_nibble", "identity_object_nibble"):
-        output.write(f"static const unsigned {name} = {layout[name]};\n")
+    )
     output.write("#endif\n")
 
 original, layout = bound_record(0x180105, 0x1A0105, 0x1E0105)
@@ -124,15 +132,17 @@ rebound, updated = bound_record(journal, authority, claim)
 assert layout == updated and len(original) == len(rebound)
 with Path(sys.argv[1]).open("a") as output:
     output.write("#ifdef HPCLANG_RECOVERY_BINDING_VECTORS\n")
-    for name, data in (("creation_original", original), ("creation_expected", rebound)):
-        output.write(
-            f"static const unsigned char {name}[] = {{" + ",".join(map(str, data)) + "};\n"
+    output.writelines(
+        f"static const unsigned char {name}[] = {{" + ",".join(map(str, data)) + "};\n"
+        for name, data in (("creation_original", original), ("creation_expected", rebound))
+    )
+    output.writelines(
+        f"static const unsigned creation_{name} = {layout[name]};\n"
+        for name in (
+            "recovery_binding_nibble",
+            "admission_binding_nibble",
+            "identity_object_nibble",
+            "admission_creation_nibble",
         )
-    for name in (
-        "recovery_binding_nibble",
-        "admission_binding_nibble",
-        "identity_object_nibble",
-        "admission_creation_nibble",
-    ):
-        output.write(f"static const unsigned creation_{name} = {layout[name]};\n")
+    )
     output.write("#endif\n")

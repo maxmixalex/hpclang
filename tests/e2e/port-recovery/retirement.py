@@ -219,7 +219,7 @@ def run_closure_cuts(args, before, root, name, *, transfer, emulator, completed,
             r"^hpclang-flash-cut operation=(\d+) address=(\d+) bytes=(\d+) "
             r"value=(\d+) mask=(\d+) reads=(\d+)$",
             (cut / "emulator.log").read_text(),
-            re.M,
+            re.MULTILINE,
         )
         require(
             len(events) == 1 and tuple(map(int, events[0])) == (1, address, 2, value, mask, 1),

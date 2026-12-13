@@ -29,13 +29,13 @@ class ResourceVerifierTests(unittest.TestCase):
         heaps = VERIFY["free_capacity"](ram, BASE)
         self.assertEqual(
             heaps[0],
-            dict(
-                heap=256,
-                blocks=1,
-                usable_bytes=32,
-                largest_usable_bytes=32,
-                metadata_bytes=20,
-            ),
+            {
+                "heap": 256,
+                "blocks": 1,
+                "usable_bytes": 32,
+                "largest_usable_bytes": 32,
+                "metadata_bytes": 20,
+            },
         )
         self.assertEqual(len(heaps), 1)
 
@@ -63,16 +63,16 @@ class ResourceVerifierTests(unittest.TestCase):
             VERIFY["free_capacity"](self.memory(), BASE + 256)
 
     def test_metadata_schema_and_types(self):
-        valid = dict(
-            version=1,
-            model=6,
-            phase="application-pass",
-            time_us=42,
-            pc=32,
-            cpsr=211,
-            base=BASE,
-            bytes=0x80000,
-        )
+        valid = {
+            "version": 1,
+            "model": 6,
+            "phase": "application-pass",
+            "time_us": 42,
+            "pc": 32,
+            "cpsr": 211,
+            "base": BASE,
+            "bytes": 0x80000,
+        }
         VERIFY["metadata"](valid, 6, "application-pass", 0x80000)
         variants = [
             dict(valid, model=True),
@@ -97,7 +97,9 @@ class ResourceVerifierTests(unittest.TestCase):
         (directory / "state").mkdir()
         (directory / "state/flash").write_bytes(b"synthetic ROM")
         (directory / "hp50g-stock.json").write_text(
-            json.dumps(dict(status="pass", saw_pass=True, returned=True, return_settled=True))
+            json.dumps(
+                {"status": "pass", "saw_pass": True, "returned": True, "return_settled": True}
+            )
         )
         ram = self.memory() + bytes(0x80000 - 256)
         for time, phase in enumerate((baseline, "application-pass", "settled-return"), 1):
@@ -105,16 +107,16 @@ class ResourceVerifierTests(unittest.TestCase):
             stem.with_suffix(".sram").write_bytes(ram)
             stem.with_suffix(".json").write_text(
                 json.dumps(
-                    dict(
-                        version=1,
-                        model=6,
-                        phase=phase,
-                        time_us=time,
-                        pc=32,
-                        cpsr=211,
-                        base=BASE,
-                        bytes=len(ram),
-                    )
+                    {
+                        "version": 1,
+                        "model": 6,
+                        "phase": phase,
+                        "time_us": time,
+                        "pc": 32,
+                        "cpsr": 211,
+                        "base": BASE,
+                        "bytes": len(ram),
+                    }
                 )
             )
 
@@ -159,11 +161,12 @@ class ResourceVerifierTests(unittest.TestCase):
         for model, ident in VERIFY["MODELS"].items():
             baseline = "fetch-complete" if ident <= 3 else "armtoolbox"
             phases = {
-                baseline: dict(time_us=1, heaps=VERIFY["free_capacity"](self.memory(), BASE)),
-                "application-pass": dict(time_us=2),
-                "settled-return": dict(
-                    time_us=3, heaps=VERIFY["free_capacity"](self.memory(), BASE)
-                ),
+                baseline: {"time_us": 1, "heaps": VERIFY["free_capacity"](self.memory(), BASE)},
+                "application-pass": {"time_us": 2},
+                "settled-return": {
+                    "time_us": 3,
+                    "heaps": VERIFY["free_capacity"](self.memory(), BASE),
+                },
             }
             result = VERIFY["ui_return_capacity"](phases, model)
             self.assertEqual(result["baseline_phase"], baseline)

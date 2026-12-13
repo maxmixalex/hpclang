@@ -70,7 +70,9 @@ class StackRegionObserverTests(unittest.TestCase):
             env.pop(name, None)
             if enabled:
                 env[name] = str(path)
-        return subprocess.run([str(self.binary)], env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(self.binary)], env=env, capture_output=True, text=True, check=False
+        )
 
     def test_native_calls_modes_and_boundaries(self):
         self.assertEqual(self.invoke().returncode, 0)
@@ -90,13 +92,13 @@ class StackRegionObserverTests(unittest.TestCase):
         self.assertEqual((irq["minimum"], irq["maximum"], irq["writes"]), (0x8000664, 0x8007000, 4))
         self.assertEqual(
             irq["low_sram"],
-            dict(
-                writes=2,
-                minimum=0x8000664,
-                maximum=0x800072C,
-                minimum_pc=0x104,
-                maximum_pc=0x100,
-            ),
+            {
+                "writes": 2,
+                "minimum": 0x8000664,
+                "maximum": 0x800072C,
+                "minimum_pc": 0x104,
+                "maximum_pc": 0x100,
+            },
         )
         self.assertNotIn("low_sram", indexed[31, 17])
         self.assertEqual(indexed[19, 0]["minimum"], 0)

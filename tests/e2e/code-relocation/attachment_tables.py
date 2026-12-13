@@ -16,7 +16,7 @@ if not __debug__:
     raise RuntimeError("Assertions required")
 root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root / "tests/e2e/port-recovery"))
-from verify import native_words  # noqa: E402
+from verify import native_words
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", action="append", required=True, help="hp50g:PATH or hp49gplus:PATH")
@@ -68,7 +68,9 @@ lib.hpclang_rpl_library_attachment_resolve.argtypes = [
     c.POINTER(Targets),
 ]
 rows = []
-for item in args.state:
+
+
+def verify_state(item: str) -> None:
     model, path = item.split(":", 1)
     if model not in ("hp50g", "hp49gplus"):
         parser.error("Only reviewed HP49g+/HP50g profiles are supported")
@@ -87,7 +89,8 @@ for item in args.state:
     assert read(home) == 0x2A96
     count = read(home + 5, 3)
     assert 0 < count <= (0x100000 - home - 8) // 13
-    for index in range(count):
+
+    def verify_attachment(index: int) -> None:
         at = home + 8 + 13 * index
         number = read(at, 3)
         header, switch = catalog[number]
@@ -161,23 +164,30 @@ for item in args.state:
             assert status < 0 or not matches(changed), (model, number, corrupt)
             rejected += 1
         rows.append(
-            dict(
-                model=model,
-                number=number,
-                header=hex(header),
-                bank_switch=hex(switch),
-                present=result.present,
-                hash=hex(result.hash),
-                messages=hex(result.messages),
-                rejected_header_corruptions=rejected,
-                sram_sha256=hashlib.sha256(ram).hexdigest(),
-                flash_sha256=hashlib.sha256(flash).hexdigest(),
-            )
+            {
+                "model": model,
+                "number": number,
+                "header": hex(header),
+                "bank_switch": hex(switch),
+                "present": result.present,
+                "hash": hex(result.hash),
+                "messages": hex(result.messages),
+                "rejected_header_corruptions": rejected,
+                "sram_sha256": hashlib.sha256(ram).hexdigest(),
+                "flash_sha256": hashlib.sha256(flash).hexdigest(),
+            }
         )
+
+    for index in range(count):
+        verify_attachment(index)
+
+
+for item in args.state:
+    verify_state(item)
 assert all(
     hashlib.sha256(Path(p).read_bytes()).hexdigest() == digest for p, digest in sources.items()
 )
-report.write_text(json.dumps(dict(sources=sources, rows=rows), indent=2) + "\n")
+report.write_text(json.dumps({"sources": sources, "rows": rows}, indent=2) + "\n")
 print(
     f"PASS {len(rows)} original HOME attachments; {sum(r['rejected_header_corruptions'] for r in rows)} header corruptions rejected"
 )

@@ -147,12 +147,12 @@ def verify(artifact, state, baseline):
     ]
     actual = ram[start : start + meta["size"]]
     require(len(actual) == len(expected), "len(actual) == len(expected)")
-    for i, (a, b) in enumerate(zip(actual, expected)):
+    for i, (a, b) in enumerate(zip(actual, expected, strict=False)):
         if not any((lo <= i < hi for lo, hi in mutable)):
             require(a == b, hex(i))
 
     def nibbles(data):
-        return "".join((f"{b & 15:x}{b >> 4:x}" for b in data))
+        return "".join(f"{b & 15:x}{b >> 4:x}" for b in data)
 
     packed = nibbles(ram)
     prefix = nibbles((artifact / "program.HP").read_bytes()[8:])[: meta["prefix"]]
@@ -167,34 +167,34 @@ def verify(artifact, state, baseline):
         )
     ]
     require(len(owners) == 1, "len(owners) == 1")
-    report = dict(
-        complete=True,
-        model=model,
-        payload_physical=physical,
-        app_result=result[2],
-        application="notebook" if notebook else "probe",
-        boot_model=result[11],
-        rw_bytes=result[12],
-        arena=[arena, end],
-        code_pages=code_pages,
-        rw_pages=rw_pages,
-        entry_control=[control[0] & 255, control[2] & 255],
-        entry_swi=list(control[3:]),
-        l1_before=list(result[3:5]),
-        l1_after=list(result[5:7]),
-        swi_before=result[7],
-        swi_after=result[8],
-        cpsr_control_before=result[14] & 255,
-        cpsr_control_after=result[15] & 255,
-        no_library_275=True,
-        unchanged_flash=True,
-        owned_storage=True,
-        scope="HP48gII Notebook editor and Stock return"
+    report = {
+        "complete": True,
+        "model": model,
+        "payload_physical": physical,
+        "app_result": result[2],
+        "application": "notebook" if notebook else "probe",
+        "boot_model": result[11],
+        "rw_bytes": result[12],
+        "arena": [arena, end],
+        "code_pages": code_pages,
+        "rw_pages": rw_pages,
+        "entry_control": [control[0] & 255, control[2] & 255],
+        "entry_swi": list(control[3:]),
+        "l1_before": list(result[3:5]),
+        "l1_after": list(result[5:7]),
+        "swi_before": result[7],
+        "swi_after": result[8],
+        "cpsr_control_before": result[14] & 255,
+        "cpsr_control_after": result[15] & 255,
+        "no_library_275": True,
+        "unchanged_flash": True,
+        "owned_storage": True,
+        "scope": "HP48gII Notebook editor and Stock return"
         if notebook
         else "Embedded Thumb probe through common bootstrap from independent Stock entry",
-        program_sha256=hashlib.sha256((artifact / "program.HP").read_bytes()).hexdigest(),
-        sram_sha256=hashlib.sha256(ram).hexdigest(),
-    )
+        "program_sha256": hashlib.sha256((artifact / "program.HP").read_bytes()).hexdigest(),
+        "sram_sha256": hashlib.sha256(ram).hexdigest(),
+    }
     if manifest.get("resident_image"):
         # The persistent trailer and its distance move together with the Stock object.
         trailer = owners[0] + len(prefix) + meta["reserve"] - 40

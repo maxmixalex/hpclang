@@ -5,11 +5,11 @@ import argparse
 import hashlib
 import io
 import json
-import os
 import re
 import struct
 import sys
 import zipfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -126,20 +126,14 @@ def parse_bdf(data: bytes, source: str) -> Font:
         line = lines[i].strip()
         if line.startswith("FONTBOUNDINGBOX "):
             p = line.split()
-            try:
+            with suppress(ValueError, IndexError):
                 fbb = tuple(_num(x) for x in p[1:5])
-            except Exception:
-                pass
         elif line.startswith("FONT_ASCENT "):
-            try:
+            with suppress(ValueError, IndexError):
                 ascent = _num(line.split(None, 1)[1])
-            except Exception:
-                pass
         elif line.startswith("FONT_DESCENT "):
-            try:
+            with suppress(ValueError, IndexError):
                 descent = _num(line.split(None, 1)[1])
-            except Exception:
-                pass
         elif line.startswith("STARTCHAR"):
             enc = adv = bbx = None
             bitmap = []
@@ -152,18 +146,14 @@ def parse_bdf(data: bytes, source: str) -> Font:
                         enc = int(vals[1])
                         if enc < 0 and len(vals) > 2:
                             enc = int(vals[2])
-                    except Exception:
+                    except (IndexError, ValueError):
                         enc = None
                 elif s.startswith("DWIDTH "):
-                    try:
+                    with suppress(ValueError, IndexError):
                         adv = int(s.split()[1])
-                    except Exception:
-                        pass
                 elif s.startswith("BBX "):
-                    try:
+                    with suppress(ValueError, IndexError):
                         bbx = tuple(int(x) for x in s.split()[1:5])
-                    except Exception:
-                        pass
                 elif s == "BITMAP":
                     i += 1
                     while i < len(lines) and lines[i].strip() != "ENDCHAR":
@@ -180,7 +170,7 @@ def parse_bdf(data: bytes, source: str) -> Font:
                 for row in bitmap[: max(h, 0)]:
                     try:
                         rb = bytes.fromhex(row)
-                    except Exception:
+                    except ValueError:
                         rb = b""
                     rows += rb[:stride].ljust(stride, b"\0")
                 rows += b"\0" * max(0, h - len(bitmap)) * stride
@@ -250,12 +240,10 @@ def parse_map(txt: bytes):
             tok = tok.strip()
             if not tok:
                 continue
-            try:
+            with suppress(ValueError):
                 cp = int(tok, 0)
-            except Exception:
-                continue
-            if 0 <= cp <= 0x10FFFF:
-                vals.append(cp)
+                if 0 <= cp <= 0x10FFFF:
+                    vals.append(cp)
         if vals:
             index_codes.append(vals)
             for cp in vals:
@@ -278,7 +266,7 @@ def parse_newrpl_bmp(pkg: Package, path: str) -> Font:
     if offsets:
         widths.append(w - offsets[-1])
 
-    txtpath = os.path.splitext(path)[0] + ".txt"
+    txtpath = Path(path).with_suffix(".txt").as_posix()
     cp_to_index, _ = parse_map(pkg.data(txtpath))
     if cp_to_index and max(cp_to_index.values()) >= len(offsets):
         raise ValueError(f"{path}: mapping references glyph beyond {len(offsets)} bitmap runs")
@@ -329,7 +317,8 @@ def raster_pillow_bitmap(
             # makes the conversion to BDF-style y_offset direct and testable.
             mask, (x0, y0) = font.getmask2(ch, mode="1", anchor="ls")
             adv = round(font.getlength(ch))
-        except Exception:
+        except (OSError, ValueError):
+            # FreeType cannot rasterize this glyph.
             continue
         gw, gh = mask.size
         stride = (gw + 7) // 8
@@ -400,7 +389,7 @@ def load_selected(
     requested: set[int] | None = None,
 ):
     path, face = split_selector(selector)
-    ext = os.path.splitext(path)[1].lower()
+    ext = Path(path).suffix.lower()
     data = pkg.data(path)
 
     if ext in (".bdf", ".bmp"):
@@ -469,7 +458,7 @@ def emit_c(font: Font, symbol: str, out):
     glyphs = sorted(font.glyphs.values(), key=lambda glyph: glyph.codepoint)
     print("#include <stdint.h>", file=out)
     print("#include <hpclang/font-package.h>", file=out)
-    print("", file=out)
+    print(file=out)
     ptrs = []
     for n, glyph in enumerate(glyphs):
         bitmap_name = f"{symbol}_bitmap_{n}"
@@ -487,7 +476,7 @@ def emit_c(font: Font, symbol: str, out):
         )
         print("};", file=out)
         ptrs.append("&" + glyph_name)
-    print("", file=out)
+    print(file=out)
     print(
         f"static const struct hpclang_bitmap_glyph *const {symbol}_glyphs[] = {{",
         file=out,
@@ -516,7 +505,7 @@ def catalog(pkg: Package):
     rows = []
     for entry in pkg.fonts():
         path = entry["path"]
-        ext = os.path.splitext(path)[1].lower()[1:]
+        ext = Path(path).suffix.lower()[1:]
         if ext == "fon":
             for idx, _, label in FON_FACE_SIZES:
                 rows.append(
@@ -581,7 +570,7 @@ def main():
         faces = 0
         for entry in pkg.fonts():
             path = entry["path"]
-            ext = os.path.splitext(path)[1].lower()
+            ext = Path(path).suffix.lower()
             try:
                 data = pkg.data(path)
                 if ext == ".bdf":
@@ -610,7 +599,14 @@ def main():
                         faces += 1
                 else:
                     raise ValueError("unsupported extension")
-            except Exception as exc:
+            except (
+                ValueError,
+                KeyError,
+                OSError,
+                IndexError,
+                struct.error,
+                zipfile.BadZipFile,
+            ) as exc:
                 failed.append((path, repr(exc)))
         for path, error in failed:
             print(f"FAIL {path}: {error}")
@@ -633,7 +629,7 @@ def main():
         print()
     elif args.cmd == "inspect":
         path, face = split_selector(args.font)
-        ext = os.path.splitext(path)[1].lower()
+        ext = Path(path).suffix.lower()
         if ext == ".fon" and face is None:
             fonts = fon_faces(pkg.data(path), path)
         else:

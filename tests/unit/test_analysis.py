@@ -145,7 +145,7 @@ class AnalysisRunner(unittest.TestCase):
                 }
                 (build / "compile_commands.json").write_text(json.dumps([entry]))
                 command.extend(("--arm-build", str(build)))
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("3 compile entries, 2 unique configurations", result.stdout)
             self.assertIn("1/1 sources completed", result.stdout)

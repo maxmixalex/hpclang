@@ -137,7 +137,9 @@ if (
     raise ValueError("Descriptor producer differs from reviewed code")
 cpu = 0x08000000 + (mapping.table - 128) * 4
 rows = []
-for cursor in range(8):
+
+
+def verify_entry(cursor: int) -> None:
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     uc.mem_map(0, len(flash))
     uc.mem_write(0, flash)
@@ -400,38 +402,42 @@ for cursor in range(8):
             0 if i in used else 0xA1000 + 0x101 * i
         )
     rows.append(
-        dict(
-            rpl_return_stack=hex(rpl_return_stack),
-            descriptor=args.descriptor,
-            producer_traces=producer_traces,
-            full_link=args.full_link,
-            relocation_writes=writes.value,
-            arm_entry=hex(arm_entry),
-            cursor=cursor,
-            depth=depth[0],
-            peak=peak[0],
-            registers=regs,
-            entry_trace=[hex(x) for x in entry_trace],
-            return_trace=[hex(x) for x in trace],
-        )
+        {
+            "rpl_return_stack": hex(rpl_return_stack),
+            "descriptor": args.descriptor,
+            "producer_traces": producer_traces,
+            "full_link": args.full_link,
+            "relocation_writes": writes.value,
+            "arm_entry": hex(arm_entry),
+            "cursor": cursor,
+            "depth": depth[0],
+            "peak": peak[0],
+            "registers": regs,
+            "entry_trace": [hex(x) for x in entry_trace],
+            "return_trace": [hex(x) for x in trace],
+        }
     )
+
+
+for cursor in range(8):
+    verify_entry(cursor)
 assert all(
     hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
     for path, digest in sources.items()
 )
 report.write_text(
     json.dumps(
-        dict(
-            model=args.model,
-            sources=sources,
-            inputs={
+        {
+            "model": args.model,
+            "sources": sources,
+            "inputs": {
                 "sram": hashlib.sha256(ram).hexdigest(),
                 "flash": hashlib.sha256(flash).hexdigest(),
                 "launcher": hashlib.sha256(launcher).hexdigest(),
                 "driver": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             },
-            rows=rows,
-        ),
+            "rows": rows,
+        },
         indent=2,
     )
     + "\n"

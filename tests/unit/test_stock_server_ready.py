@@ -47,6 +47,7 @@ sleep() {
                 ],
                 capture_output=True,
                 text=True,
+                check=False,
             )
         return result
 

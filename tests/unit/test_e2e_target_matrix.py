@@ -28,7 +28,9 @@ class MatrixTests(unittest.TestCase):
             command = [sys.executable, str(ROOT / "tools/e2e-target-env.py"), str(profile)]
             for value, expected_status in (("dialog.pgm", 0), ("missing.pgm", 2), ("bad\npath", 2)):
                 profile.write_text(json.dumps({**data, "boot_dialog": value}))
-                result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+                result = subprocess.run(
+                    command, cwd=ROOT, capture_output=True, text=True, check=False
+                )
                 self.assertEqual(result.returncode, expected_status, result.stderr)
                 if expected_status == 0:
                     self.assertIn(f"HPCLANG_E2E_BOOT_DIALOG={pattern.resolve()}", result.stdout)

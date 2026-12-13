@@ -45,7 +45,7 @@ files = [
         "rpl-object-span.c",
     )
 ]
-tracked = files + [base / "rpl-code.h", Path(__file__)]
+tracked = [*files, base / "rpl-code.h", Path(__file__)]
 hashes = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
 subprocess.run(
     [
@@ -87,9 +87,9 @@ cpu = 0x08000000 + (mapping.table - 128) * 4
 rows = []
 starts = (0, 1, 15, 16, 0xFFFF0, 0xFFFFE, 0xFFFFF, 0x81234)
 address = 0x90001
-for opcode, immediate, initial, carry in itertools.product(
-    (6, 7, 8, 12), range(16), starts, (0, 1)
-):
+
+
+def verify_adjustment(opcode: int, immediate: int, initial: int, carry: int) -> None:
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     uc.mem_map(0, len(flash))
     uc.mem_write(0, flash)
@@ -157,29 +157,35 @@ for opcode, immediate, initial, carry in itertools.product(
         carry,
     )
     rows.append(
-        dict(
-            opcode=opcode,
-            immediate=immediate,
-            initial=initial,
-            carry=carry,
-            result=(initial + delta) & 0xFFFFF,
-            wrapped=not 0 <= initial + delta <= 0xFFFFF,
-        )
+        {
+            "opcode": opcode,
+            "immediate": immediate,
+            "initial": initial,
+            "carry": carry,
+            "result": (initial + delta) & 0xFFFFF,
+            "wrapped": not 0 <= initial + delta <= 0xFFFFF,
+        }
     )
+
+
+for opcode, immediate, initial, carry in itertools.product(
+    (6, 7, 8, 12), range(16), starts, (0, 1)
+):
+    verify_adjustment(opcode, immediate, initial, carry)
 assert hashes == {
     str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked
 }
 report.write_text(
     json.dumps(
-        dict(
-            model=args.model,
-            cases=rows,
-            sources=hashes,
-            inputs={
+        {
+            "model": args.model,
+            "cases": rows,
+            "sources": hashes,
+            "inputs": {
                 "flash": hashlib.sha256(flash).hexdigest(),
                 "sram": hashlib.sha256(ram).hexdigest(),
             },
-        ),
+        },
         indent=2,
     )
     + "\n"

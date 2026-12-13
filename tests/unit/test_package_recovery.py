@@ -310,7 +310,7 @@ class RecoveryPackageTests(unittest.TestCase):
     def test_admission_precedes_the_complete_reservation_guard(self):
         recovery = PACK.package(bytes(range(64)), 4096, model="hp50g")
         admission = PACK.package(bytes(range(8)), 64, model="hp50g")
-        options = dict(name="RESERVE", capacity=8192, prefix=b"bound")
+        options = {"name": "RESERVE", "capacity": 8192, "prefix": b"bound"}
         plain = PACK.guarded_configuration_library(recovery, 1701, **options)
         guarded = PACK.guarded_configuration_library(recovery, 1701, **options, admission=admission)
 
@@ -325,7 +325,7 @@ class RecoveryPackageTests(unittest.TestCase):
             count = (word(links + 5) - 5) // 5
             config = fields + 15 + word(fields + 15)
             starts = [links + 10 + 5 * i + word(links + 10 + 5 * i) for i in range(count)]
-            return [data[a:b] for a, b in zip(starts, starts[1:] + [config])], data[
+            return [data[a:b] for a, b in zip(starts, [*starts[1:], config], strict=False)], data[
                 config : 5 + word(5) - 4
             ]
 
@@ -345,7 +345,7 @@ class RecoveryPackageTests(unittest.TestCase):
     def test_elf_validates_compiled_binding_and_preserves_unbound_images(self):
         with tempfile.TemporaryDirectory() as temporary:
             elf = Path(temporary) / "recovery.elf"
-            options = dict(model="hp50g", nm="nm", readelf="readelf", objcopy="objcopy")
+            options = {"model": "hp50g", "nm": "nm", "readelf": "readelf", "objcopy": "objcopy"}
             symbols = "00000000 T entry\n00000040 B __zero_start\n00000080 B __image_end\n"
             descriptor = "00000020 D hpclang_recovery_binding\n"
             image = bytes(32) + b"HPCBIND1" + bytes(8) + bytes(16)
@@ -541,6 +541,7 @@ class RecoveryPackageTests(unittest.TestCase):
                         str(output),
                     ],
                     capture_output=True,
+                    check=False,
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(output.read_bytes(), b"retained")
@@ -554,7 +555,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 )
                 data = [n for byte in raw[8:] for n in (byte & 15, byte >> 4)]
 
-                def word(at, width=5):
+                def word(at, width=5, *, data=data):
                     return sum(data[at + i] << (4 * i) for i in range(width))
 
                 self.assertEqual(word(0), 0x2B40)
@@ -576,7 +577,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 original = [n for byte in program[8:] for n in (byte & 15, byte >> 4)]
                 extent = sum(original[10 + i] << (4 * i) for i in range(5))
                 self.assertEqual(data[starts[0] : starts[1]], original[: 15 + extent])
-                for start, stop in zip(starts, starts[1:] + [configuration]):
+                for start, stop in zip(starts, [*starts[1:], configuration], strict=False):
                     self.assertEqual(word(start), 0x2D9D)
                     self.assertEqual(word(stop - 5), 0x312B)
                 # Configuration has its own program boundary; the full image
@@ -595,10 +596,10 @@ class RecoveryPackageTests(unittest.TestCase):
 
     def test_guard_rejects_invalid_reservation_metadata(self):
         program = PACK.package(bytes(range(8)), 64, model="hp50g", fresh_copy=True)
-        defaults = dict(name="HPCRES", capacity=4096, prefix=b"owned")
-        cases = [dict(name=n) for n in ("", "has space", "\0", "R" * 128, "\u00e9")]
-        cases += [dict(capacity=n) for n in (0, 1, -1, True, 4096.0, 262144)]
-        cases += [dict(prefix=p) for p in (b"", "owned", b"x" * 4097)]
+        defaults = {"name": "HPCRES", "capacity": 4096, "prefix": b"owned"}
+        cases = [{"name": n} for n in ("", "has space", "\0", "R" * 128, "\u00e9")]
+        cases += [{"capacity": n} for n in (0, 1, -1, True, 4096.0, 262144)]
+        cases += [{"prefix": p} for p in (b"", "owned", b"x" * 4097)]
         for change in cases:
             with self.subTest(change=change):
                 with self.assertRaises(ValueError):
@@ -637,14 +638,21 @@ class RecoveryPackageTests(unittest.TestCase):
                 ["--library-id", "1701", *too_small],
             ):
                 result = subprocess.run(
-                    command + invalid + [str(source), str(output)], capture_output=True
+                    command + invalid + [str(source), str(output)], capture_output=True, check=False
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(output.read_bytes(), b"old output")
                 self.assertEqual(companion.read_bytes(), b"old program")
             subprocess.run(
-                command
-                + ["--library-id", "1701", "--flash-copy", *options, str(source), str(output)],
+                [
+                    *command,
+                    "--library-id",
+                    "1701",
+                    "--flash-copy",
+                    *options,
+                    str(source),
+                    str(output),
+                ],
                 check=True,
                 capture_output=True,
             )
@@ -708,14 +716,14 @@ class RecoveryPackageTests(unittest.TestCase):
                 ["--library-id", "1701", "--program-output", str(source)],
             ):
                 result = subprocess.run(
-                    command + options + [str(source), str(output)], capture_output=True
+                    command + options + [str(source), str(output)], capture_output=True, check=False
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(source.read_bytes(), bytes(range(8)))
                 self.assertFalse(output.exists())
             subprocess.run(
-                command
-                + [
+                [
+                    *command,
                     "--flash-copy",
                     "--library-id",
                     "1701",
@@ -792,7 +800,7 @@ class RecoveryPackageTests(unittest.TestCase):
                 self.assertEqual(raw[:8], b"HPHP49-C")
                 nibbles = [n for byte in raw[8:] for n in (byte & 15, byte >> 4)]
 
-                def word(offset):
+                def word(offset, *, nibbles=nibbles):
                     return sum(nibbles[offset + i] << (4 * i) for i in range(5))
 
                 self.assertEqual(word(0), 0x2D9D)

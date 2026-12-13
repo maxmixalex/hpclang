@@ -41,21 +41,21 @@ class ResetSnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             prefix = Path(temporary) / "before-reset"
             ram = bytes(0x80000)
-            valid = dict(version=1, pc=0x08001000, cpsr=0x13, r0=1, bytes=len(ram))
+            valid = {"version": 1, "pc": 0x08001000, "cpsr": 0x13, "r0": 1, "bytes": len(ram)}
             prefix.with_suffix(".sram").write_bytes(ram)
             prefix.with_suffix(".json").write_text(json.dumps(valid))
             self.assertEqual(VERIFY.reset_snapshot(prefix), (ram, valid))
             for change in (
-                dict(version=2),
-                dict(r0=0),
-                dict(r0=True),
-                dict(pc=0x08001002),
-                dict(pc=0x100),
-                dict(cpsr=0x33),
-                dict(cpsr=0x17),
-                dict(cpsr=0x1B),
-                dict(bytes=0),
-                dict(extra=0),
+                {"version": 2},
+                {"r0": 0},
+                {"r0": True},
+                {"pc": 0x08001002},
+                {"pc": 0x100},
+                {"cpsr": 0x33},
+                {"cpsr": 0x17},
+                {"cpsr": 0x1B},
+                {"bytes": 0},
+                {"extra": 0},
             ):
                 prefix.with_suffix(".json").write_text(json.dumps(valid | change))
                 with self.subTest(change=change), self.assertRaises(ValueError):
@@ -549,14 +549,14 @@ class RecoveryInterruptionTests(unittest.TestCase):
         self.after[self.target + 0x100 : self.target + 0x102] = b"\xff\xff"
         (self.args.before / "flash").write_bytes(self.before)
         (self.args.after / "flash").write_bytes(self.after)
-        self.symbols = dict(
-            workspace=64,
-            guard_low=8464,
-            stack_start=8472,
-            stack_end=12568,
-            guard_high=12568,
-            __image_end=12576,
-        )
+        self.symbols = {
+            "workspace": 64,
+            "guard_low": 8464,
+            "stack_start": 8472,
+            "stack_end": 12568,
+            "guard_high": 12568,
+            "__image_end": 12576,
+        }
         self.start = 0x1000
         self.physical = 0x08000000 + self.start
         self.ram = bytearray(0x80000)
@@ -616,7 +616,7 @@ class RecoveryInterruptionTests(unittest.TestCase):
                 VERIFY.verify_interruption(self.args)
 
     def test_released_execution_ownership_is_rejected(self):
-        for changes in (dict(pc=0x8428), dict(sp=0x08000000), dict(cpsr=0x10)):
+        for changes in ({"pc": 0x8428}, {"sp": 0x08000000}, {"cpsr": 0x10}):
             self.write_cpu(**changes)
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 VERIFY.verify_interruption(self.args)
@@ -668,7 +668,9 @@ class RecoveryRestartTests(unittest.TestCase):
         write(0x806FD, 0x94000 + 5 * (depth + 1))
         write(0x8611D, len(catalog), 3)
         for index, record in enumerate(catalog):
-            for value, (offset, width) in zip(record, ((0, 3), (3, 5), (8, 5), (13, 3))):
+            for value, (offset, width) in zip(
+                record, ((0, 3), (3, 5), (8, 5), (13, 3)), strict=False
+            ):
                 write(0x86120 + 16 * index + offset, value, width)
         (directory / "sram").write_bytes(ram)
         (directory / "state").write_text(f"[s3c2410-arm]\nreg-15={pc:#x}\ncpsr={cpsr:#x}\n")

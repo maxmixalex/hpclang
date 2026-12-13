@@ -29,11 +29,12 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
     ]
     base = list(struct.unpack_from("<256I", ram, cpu - 0x08000000))
     rows = []
-    for index in range(read(0x8611D, 3)):
+
+    def inspect_library(index: int) -> None:
         slot = 0x86120 + index * 16
         number, header, switch = read(slot, 3), read(slot + 3), read(slot + 8)
         if number >= 769:
-            continue
+            return
         pages = select(switch) if switch else base
         observed = {}
 
@@ -72,13 +73,13 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
         )
         assert all(observed[at] == value for at, value in dependencies.items())
         assert result in (0, 1), (number, result)
-        row = dict(
-            library=number,
-            header=header,
-            switch=switch,
-            configuration=None,
-            configuration_dependencies=dependencies,
-        )
+        row = {
+            "library": number,
+            "header": header,
+            "switch": switch,
+            "configuration": None,
+            "configuration_dependencies": dependencies,
+        }
         if not result:
             assert target.value == 0xDEADBEEF
         else:
@@ -101,6 +102,9 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
                 execution_qualified=False,
             )
         rows.append(row)
+
+    for index in range(read(0x8611D, 3)):
+        inspect_library(index)
     configured = [row for row in rows if row["configuration"] is not None]
     # The maintained Stock launch fixture additionally installs ARMToolbox 275.
     launcher = [275] if any(row["library"] == 275 for row in rows) else []
@@ -120,10 +124,12 @@ def verify_startup_configurations(lib, read, ram, flash, cpu, profile, select):
         229,
         255,
         256,
-    ] + launcher
+        *launcher,
+    ]
     assert [row["library"] for row in configured if row["mutable_user_flash"]] == [
         226,
         227,
         229,
-    ] + launcher
+        *launcher,
+    ]
     return rows

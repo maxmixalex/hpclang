@@ -30,7 +30,7 @@ def fixtures():
     # envelope builder supplies the relative CONFIG offset and library CRC.
     pack = packager()
     images = []
-    for number, key in zip(IDS, NAMES):
+    for number, key in zip(IDS, NAMES, strict=False):
         program = (
             "d9d209b983c2a20d000046f6e656fe98384e2060"
             + nibbles(key)
@@ -155,12 +155,12 @@ def check(args):
     verify(boot, b"Stored", configured=True, caller=False)
     checked = execute(args, boot, active=True)
     verify(checked, b"Active", configured=True, caller=True)
-    result = dict(
-        model=args.model,
-        configured=list(IDS),
-        protected_after_restart=True,
-        resized_older_backup=True,
-    )
+    result = {
+        "model": args.model,
+        "configured": list(IDS),
+        "protected_after_restart": True,
+        "resized_older_backup": True,
+    }
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(
         f"PASS: {args.model} Port 0 resize, Stock CONFIG, HOME attachment and active library protection"

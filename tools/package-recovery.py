@@ -448,9 +448,11 @@ def recovery_layout(
     links = fields + 10 + word(fields + 10)
     if word(links) != 0x2A4E or word(links + 5) != (10 if service else 40):
         raise ValueError("Unexpected recovery command table")
-    layout = dict(
-        version=1, library_id=word(fields - 3, 3), record_bytes=((5 + word(5) + 15) & ~7) // 2
-    )
+    layout = {
+        "version": 1,
+        "library_id": word(fields - 3, 3),
+        "record_bytes": ((5 + word(5) + 15) & ~7) // 2,
+    }
     for name, index, initialized, offset, fresh_copy in images:
         link = links + 10 + 5 * index
         start = link + word(link)
@@ -487,7 +489,7 @@ def recovery_layout(
             expected_reservation = "".join(f"{byte & 15:x}{byte >> 4:x}" for byte in reservation)
             if data[reservation_at : reservation_at + 288] != expected_reservation:
                 raise ValueError("Reservation does not match its generated admission command")
-            layout["reservation"] = dict(name=encoded.decode("ascii"), bytes=capacity)
+            layout["reservation"] = {"name": encoded.decode("ascii"), "bytes": capacity}
         if name == "admission" and creation_offset is not None:
             if (
                 type(creation_offset) is not int
@@ -827,9 +829,8 @@ def main() -> None:
     resolved = [path.resolve() for path in paths if path is not None]
     if len(set(resolved)) != len(resolved):
         parser.error("input and all output paths must be different files")
-    if args.binary_output is not None:
-        if not args.elf:
-            parser.error("--binary-output requires --elf")
+    if args.binary_output is not None and not args.elf:
+        parser.error("--binary-output requires --elf")
     if args.elf:
         result, initialized = package_elf(
             args.input,

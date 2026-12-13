@@ -25,16 +25,18 @@ class StackPointerBudgetTests(unittest.TestCase):
         self.trace = Path(f"{self.prefix}-stack-pointer.jsonl")
         self.output = Path(f"{self.prefix}-stack-pointer-budget.json")
         Path(f"{self.prefix}-memory-1.json").write_text(
-            json.dumps(dict(version=1, id=1, words=[1, 48, 2424, 2424, 8192, 18892, 22880, 36864]))
+            json.dumps(
+                {"version": 1, "id": 1, "words": [1, 48, 2424, 2424, 8192, 18892, 22880, 36864]}
+            )
         )
-        self.row = dict(
-            version=1,
-            mode=31,
-            writes=10000,
-            minimum=0x1109000 - 2424,
-            maximum=0x1109000,
-            minimum_pc=0x1220100,
-        )
+        self.row = {
+            "version": 1,
+            "mode": 31,
+            "writes": 10000,
+            "minimum": 0x1109000 - 2424,
+            "maximum": 0x1109000,
+            "minimum_pc": 0x1220100,
+        }
 
     def write(self, rows):
         self.trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -187,7 +189,9 @@ class StackPointerObserverTests(unittest.TestCase):
         env.pop("HPCLANG_X50NG_STACK_POINTER", None)
         if enabled:
             env["HPCLANG_X50NG_STACK_POINTER"] = str(self.path)
-        return subprocess.run([str(self.binary)], env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(self.binary)], env=env, capture_output=True, text=True, check=False
+        )
 
     def test_untouched_reservation_and_modes(self):
         self.assertEqual(self.invoke().returncode, 0)
@@ -195,14 +199,14 @@ class StackPointerObserverTests(unittest.TestCase):
         self.assertEqual(set(rows), {18, 31})
         self.assertEqual(
             rows[31],
-            dict(
-                version=1,
-                mode=31,
-                writes=3,
-                minimum=0x1108000,
-                maximum=0x1109000,
-                minimum_pc=0x1200104,
-            ),
+            {
+                "version": 1,
+                "mode": 31,
+                "writes": 3,
+                "minimum": 0x1108000,
+                "maximum": 0x1109000,
+                "minimum_pc": 0x1200104,
+            },
         )
         self.assertEqual(rows[18]["minimum"], 0x8000100)
 

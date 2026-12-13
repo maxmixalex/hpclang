@@ -37,7 +37,7 @@ class CallReturnTests(unittest.TestCase):
                 (build / "launchers").mkdir(parents=True)
                 (build / "launchers/hp49gplus.hp").write_bytes(b"")
 
-                def failed_run(args, phase, *unused, **kwargs):
+                def failed_run(args, phase, *unused, mode=mode, **kwargs):
                     state = phase / "state"
                     state.mkdir(parents=True)
                     (state / "state").write_text(f"[s3c2410-arm]\nreg-15=0x10\ncpsr={mode}\n")

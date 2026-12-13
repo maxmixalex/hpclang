@@ -112,7 +112,9 @@ def main():
             )
             expected = subprocess.check_output([str(executable)])
             if actual != expected:
-                for i, (a, b) in enumerate(zip(actual.splitlines(), expected.splitlines())):
+                for i, (a, b) in enumerate(
+                    zip(actual.splitlines(), expected.splitlines(), strict=False)
+                ):
                     if a != b:
                         raise AssertionError(f"{name}: progress trace line {i + 1}: {a!r} != {b!r}")
                 raise AssertionError(f"{name}: progress trace lengths differ")

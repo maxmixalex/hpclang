@@ -151,13 +151,17 @@ return_pop = False
 trace_bytes = args.trace.read_bytes()
 for line in trace_bytes.decode().splitlines():
     p = line.split()
-    if len(p) == 25 and p[0] == "access" and p[8] == "regs":
-        if (
+    if (
+        len(p) == 25
+        and p[0] == "access"
+        and p[8] == "regs"
+        and (
             int(p[5], 16) == int(p[7], 16) == 0x88985
             and int(p[16], 16) == 0x88B48
             and int(p[24], 16) == 0x3C8F0
-        ):
-            return_pop = True
+        )
+    ):
+        return_pop = True
     if len(p) == 10 and p[0] == "register":
         events.append(tuple(int(p[i], 16) for i in (1, 3, 5, 7)))
 if not return_pop:
@@ -188,223 +192,212 @@ for off, value, access, pc in expected:
     index += 1
 if index >= len(events) or events[index][3] != 0x3130:
     raise ValueError("Trace lacks final ROM dispatch")
+
+
+def verify_threaded_return(entry_kind: str, cursor: int, mode: str, baseline: list[int]) -> None:
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0, len(flash))
+    uc.mem_write(0, flash)
+    uc.mem_map(RAM, len(ram))
+    uc.mem_write(RAM, ram)
+    uc.mem_map(0x300000, 0x10000)
+
+    def put(at, value):
+        for i in range(5):
+            p = mapping.physical(at + i)
+            shift = 4 * ((at + i) & 1)
+            old = uc.mem_read(p, 1)[0]
+            uc.mem_write(
+                p,
+                bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]),
+            )
+
+    def word(at):
+        return sum(
+            (uc.mem_read(mapping.physical(at + i), 1)[0] >> (4 * ((at + i) & 1)) & 15) << (4 * i)
+            for i in range(5)
+        )
+
+    # Only the saved IP is reconstructed from the observed trace; code/SEMI/ROM unchanged.
+    put(0x8076B, thread)
+    ret = 0x88996 if entry_kind == "getptr-tail" else 0x88985
+    entry = 0x67F7 if entry_kind == "getptr-tail" else 0x88B48
+    writes = 0
+    if mode != "baseline":
+        main = bytearray()
+        for page in range(128, 256):
+            main.extend(
+                n
+                for value in uc.mem_read(mapping.physical(page << 12), 2048)
+                for n in (value & 15, value >> 4)
+            )
+        status, changed, repaired, entry, writes = grow(
+            main,
+            ret,
+            entry,
+            0x86500,
+            1
+            if mode == "stale-return"
+            else 2
+            if mode == "stale-pc"
+            else 3
+            if mode == "origin-plan"
+            else 0,
+            cursor,
+        )
+        assert status == 0
+        for page in range(128, 256):
+            lo = (page - 128) * 4096
+            uc.mem_write(
+                mapping.physical(page << 12),
+                bytes(changed[i] | changed[i + 1] << 4 for i in range(lo, lo + 4096, 2)),
+            )
+        ret = repaired
+        assert word(0x8076B) == thread + 16 and word(thread + 16) == 0x312B
+        if mode == "stale-ip":
+            put(0x8076B, thread)
+    expected_b = word(0x806F3)
+    expected_d = word(0x80E9B) + 1
+    expected_d1 = word(0x806F8) + 5
+    for off, value in (
+        (0x954, 0x8076B),
+        (0x958, 0xE1C86),
+        (0x924, 0x11C91),
+        (0x970, 1 if entry_kind == "arm-return" else 0),
+        (0x95C, 0),
+        (0xC24, 0),
+        (0x998, cursor),
+    ):
+        uc.mem_write(cpu + off, struct.pack("<I", value))
+    uc.mem_write(cpu + 0x90C, struct.pack("<Q", 0x1234567801C00000))
+    for i in range(8):
+        uc.mem_write(
+            cpu + 0x978 + 4 * i,
+            struct.pack("<I", ret if i == (cursor - 1) & 7 else 0xA1000 + 0x101 * i),
+        )
+    uc.reg_write(UC_ARM_REG_R4, cpu)
+    uc.reg_write(UC_ARM_REG_R5, 0xFFFFF)
+    uc.reg_write(UC_ARM_REG_R7, entry)
+    uc.reg_write(UC_ARM_REG_SP, 0x308000)
+    trace = []
+    stack_before = bytes(uc.mem_read(cpu + 0x978, 32))
+    stack_steps = []
+    saved_accesses = []
+
+    def register_access(_, access, at, size, value, userdata):
+        if at < cpu + 0x954 and at + size > cpu + 0x92C:
+            saved_accesses.append((access, at, size))
+
+    def stack_write(_, access, at, size, value, userdata):
+        if at == cpu + 0x998:
+            assert size == 4 and value < 8
+            previous = int.from_bytes(uc.mem_read(at, size), "little")
+            delta = (value - previous) & 7
+            assert delta in (1, 7)
+            stack_steps.append(1 if delta == 1 else -1)
+
+    def hook(_, at, size, userdata):
+        if at == 0x28898:
+            pc = uc.reg_read(UC_ARM_REG_R7)
+            trace.append(pc)
+            if pc == 0x3130 or len(trace) >= 40:
+                uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, hook)
+    uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, register_access)
+    uc.hook_add(UC_HOOK_MEM_WRITE, stack_write)
+    error = None
+    try:
+        uc.emu_start(0x28828, 0x400000, count=20000)
+    except UcError as exc:
+        error = str(exc)
+    d0 = int.from_bytes(uc.mem_read(cpu + 0x954, 4), "little")
+    a = int.from_bytes(uc.mem_read(cpu + 0x90C, 8), "little")
+    row = {
+        "model": model,
+        "entry_kind": entry_kind,
+        "entry": hex(entry),
+        "cursor": cursor,
+        "mode": mode,
+        "writes": writes,
+        "trace": [hex(x) for x in trace],
+        "d0": hex(d0),
+        "a": hex(a),
+        "error": error,
+    }
+    if mode in ("baseline", "move", "origin-plan"):
+        assert not saved_accesses, (row, saved_accesses)
+        depth = low = high = 0
+        for delta in stack_steps:
+            depth += delta
+            low, high = min(low, depth), max(high, depth)
+        assert (depth, low, high) == (-1, -1, 0), (row, stack_steps)
+        stack_after = bytes(uc.mem_read(cpu + 0x978, 32))
+        for slot in range(8):
+            expected_slot = (
+                bytes(4) if slot == (cursor - 1) & 7 else stack_before[4 * slot : 4 * slot + 4]
+            )
+            assert stack_after[4 * slot : 4 * slot + 4] == expected_slot, row
+        row.update(
+            saved_register_accesses=0,
+            stack_depth_delta=depth,
+            stack_depth_minimum=low,
+            stack_depth_maximum=high,
+        )
+    if mode in ("baseline", "move", "origin-plan") and entry_kind == "arm-return":
+        assert int.from_bytes(uc.mem_read(cpu + 0x914, 4), "little") & 0xFFFFF == expected_b, row
+        assert int.from_bytes(uc.mem_read(cpu + 0x924, 4), "little") & 0xFFFFF == expected_d, row
+        assert int.from_bytes(uc.mem_read(cpu + 0x958, 4), "little") == expected_d1, row
+        assert int.from_bytes(uc.mem_read(cpu + 0x998, 4), "little") == ((cursor - 1) & 7), row
+    if mode == "baseline":
+        assert not error and trace[-1] == 0x3130 and d0 == thread + 5 and a == 0x1234567801C0312B, (
+            row
+        )
+        if entry_kind == "arm-return":
+            assert trace == [
+                0x88B48,
+                0x88985,
+                0x8898F,
+                0x67D2,
+                0x67D9,
+                0x67DC,
+                0x67DE,
+                0x67E5,
+                0x67E8,
+                0x67EA,
+                0x67F1,
+                0x67F4,
+                0x67F7,
+                0x67FE,
+                0x6801,
+                0x6804,
+                0x88996,
+                0x88999,
+                0x8899B,
+                0x8899E,
+                0x889A1,
+                0x3130,
+            ], row
+        baseline.extend(trace)
+        rows.append(row)
+    else:
+        expected = [x + 16 if 0x86500 <= x < 0x894CF else x for x in baseline]
+        passed = not error and trace == expected and d0 == thread + 21 and a == 0x1234567801C0312B
+        if mode in ("move", "origin-plan"):
+            assert passed, row
+            rows.append(row)
+        else:
+            assert not passed, row
+            negatives.append(row)
+
+
 for entry_kind in ("getptr-tail", "arm-return"):
     for cursor in range(8):
-        baseline = None
+        baseline: list[int] = []
         for mode in ("baseline", "move", "origin-plan", "stale-ip", "stale-return") + (
             ("stale-pc",) if entry_kind == "arm-return" else ()
         ):
-            uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-            uc.mem_map(0, len(flash))
-            uc.mem_write(0, flash)
-            uc.mem_map(RAM, len(ram))
-            uc.mem_write(RAM, ram)
-            uc.mem_map(0x300000, 0x10000)
-
-            def put(at, value):
-                for i in range(5):
-                    p = mapping.physical(at + i)
-                    shift = 4 * ((at + i) & 1)
-                    old = uc.mem_read(p, 1)[0]
-                    uc.mem_write(
-                        p,
-                        bytes([(old & ~(15 << shift)) | ((value >> (4 * i) & 15) << shift)]),
-                    )
-
-            def word(at):
-                return sum(
-                    (uc.mem_read(mapping.physical(at + i), 1)[0] >> (4 * ((at + i) & 1)) & 15)
-                    << (4 * i)
-                    for i in range(5)
-                )
-
-            # Only the saved IP is reconstructed from the observed trace; code/SEMI/ROM unchanged.
-            put(0x8076B, thread)
-            ret = 0x88996 if entry_kind == "getptr-tail" else 0x88985
-            entry = 0x67F7 if entry_kind == "getptr-tail" else 0x88B48
-            writes = 0
-            if mode != "baseline":
-                main = bytearray()
-                for page in range(128, 256):
-                    main.extend(
-                        n
-                        for value in uc.mem_read(mapping.physical(page << 12), 2048)
-                        for n in (value & 15, value >> 4)
-                    )
-                status, changed, repaired, entry, writes = grow(
-                    main,
-                    ret,
-                    entry,
-                    0x86500,
-                    1
-                    if mode == "stale-return"
-                    else 2
-                    if mode == "stale-pc"
-                    else 3
-                    if mode == "origin-plan"
-                    else 0,
-                    cursor,
-                )
-                assert status == 0
-                for page in range(128, 256):
-                    lo = (page - 128) * 4096
-                    uc.mem_write(
-                        mapping.physical(page << 12),
-                        bytes(changed[i] | changed[i + 1] << 4 for i in range(lo, lo + 4096, 2)),
-                    )
-                ret = repaired
-                assert word(0x8076B) == thread + 16 and word(thread + 16) == 0x312B
-                if mode == "stale-ip":
-                    put(0x8076B, thread)
-            expected_b = word(0x806F3)
-            expected_d = word(0x80E9B) + 1
-            expected_d1 = word(0x806F8) + 5
-            for off, value in (
-                (0x954, 0x8076B),
-                (0x958, 0xE1C86),
-                (0x924, 0x11C91),
-                (0x970, 1 if entry_kind == "arm-return" else 0),
-                (0x95C, 0),
-                (0xC24, 0),
-                (0x998, cursor),
-            ):
-                uc.mem_write(cpu + off, struct.pack("<I", value))
-            uc.mem_write(cpu + 0x90C, struct.pack("<Q", 0x1234567801C00000))
-            for i in range(8):
-                uc.mem_write(
-                    cpu + 0x978 + 4 * i,
-                    struct.pack("<I", ret if i == (cursor - 1) & 7 else 0xA1000 + 0x101 * i),
-                )
-            uc.reg_write(UC_ARM_REG_R4, cpu)
-            uc.reg_write(UC_ARM_REG_R5, 0xFFFFF)
-            uc.reg_write(UC_ARM_REG_R7, entry)
-            uc.reg_write(UC_ARM_REG_SP, 0x308000)
-            trace = []
-            stack_before = bytes(uc.mem_read(cpu + 0x978, 32))
-            stack_steps = []
-            saved_accesses = []
-
-            def register_access(_, access, at, size, value, userdata):
-                if at < cpu + 0x954 and at + size > cpu + 0x92C:
-                    saved_accesses.append((access, at, size))
-
-            def stack_write(_, access, at, size, value, userdata):
-                if at == cpu + 0x998:
-                    assert size == 4 and value < 8
-                    previous = int.from_bytes(uc.mem_read(at, size), "little")
-                    delta = (value - previous) & 7
-                    assert delta in (1, 7)
-                    stack_steps.append(1 if delta == 1 else -1)
-
-            def hook(_, at, size, userdata):
-                if at == 0x28898:
-                    pc = uc.reg_read(UC_ARM_REG_R7)
-                    trace.append(pc)
-                    if pc == 0x3130 or len(trace) >= 40:
-                        uc.emu_stop()
-
-            uc.hook_add(UC_HOOK_CODE, hook)
-            uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, register_access)
-            uc.hook_add(UC_HOOK_MEM_WRITE, stack_write)
-            error = None
-            try:
-                uc.emu_start(0x28828, 0x400000, count=20000)
-            except UcError as exc:
-                error = str(exc)
-            d0 = int.from_bytes(uc.mem_read(cpu + 0x954, 4), "little")
-            a = int.from_bytes(uc.mem_read(cpu + 0x90C, 8), "little")
-            row = dict(
-                model=model,
-                entry_kind=entry_kind,
-                entry=hex(entry),
-                cursor=cursor,
-                mode=mode,
-                writes=writes,
-                trace=[hex(x) for x in trace],
-                d0=hex(d0),
-                a=hex(a),
-                error=error,
-            )
-            if mode in ("baseline", "move", "origin-plan"):
-                assert not saved_accesses, (row, saved_accesses)
-                depth = low = high = 0
-                for delta in stack_steps:
-                    depth += delta
-                    low, high = min(low, depth), max(high, depth)
-                assert (depth, low, high) == (-1, -1, 0), (row, stack_steps)
-                stack_after = bytes(uc.mem_read(cpu + 0x978, 32))
-                for slot in range(8):
-                    expected_slot = (
-                        bytes(4)
-                        if slot == (cursor - 1) & 7
-                        else stack_before[4 * slot : 4 * slot + 4]
-                    )
-                    assert stack_after[4 * slot : 4 * slot + 4] == expected_slot, row
-                row.update(
-                    saved_register_accesses=0,
-                    stack_depth_delta=depth,
-                    stack_depth_minimum=low,
-                    stack_depth_maximum=high,
-                )
-            if mode in ("baseline", "move", "origin-plan") and entry_kind == "arm-return":
-                assert (
-                    int.from_bytes(uc.mem_read(cpu + 0x914, 4), "little") & 0xFFFFF == expected_b
-                ), row
-                assert (
-                    int.from_bytes(uc.mem_read(cpu + 0x924, 4), "little") & 0xFFFFF == expected_d
-                ), row
-                assert int.from_bytes(uc.mem_read(cpu + 0x958, 4), "little") == expected_d1, row
-                assert int.from_bytes(uc.mem_read(cpu + 0x998, 4), "little") == (
-                    (cursor - 1) & 7
-                ), row
-            if mode == "baseline":
-                assert (
-                    not error
-                    and trace[-1] == 0x3130
-                    and d0 == thread + 5
-                    and a == 0x1234567801C0312B
-                ), row
-                if entry_kind == "arm-return":
-                    assert trace == [
-                        0x88B48,
-                        0x88985,
-                        0x8898F,
-                        0x67D2,
-                        0x67D9,
-                        0x67DC,
-                        0x67DE,
-                        0x67E5,
-                        0x67E8,
-                        0x67EA,
-                        0x67F1,
-                        0x67F4,
-                        0x67F7,
-                        0x67FE,
-                        0x6801,
-                        0x6804,
-                        0x88996,
-                        0x88999,
-                        0x8899B,
-                        0x8899E,
-                        0x889A1,
-                        0x3130,
-                    ], row
-                baseline = trace
-                rows.append(row)
-            else:
-                expected = [x + 16 if 0x86500 <= x < 0x894CF else x for x in baseline]
-                passed = (
-                    not error
-                    and trace == expected
-                    and d0 == thread + 21
-                    and a == 0x1234567801C0312B
-                )
-                if mode in ("move", "origin-plan"):
-                    assert passed, row
-                    rows.append(row)
-                else:
-                    assert not passed, row
-                    negatives.append(row)
+            verify_threaded_return(entry_kind, cursor, mode, baseline)
 assert source_hashes == {
     name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name in names
 }
@@ -412,27 +405,27 @@ assert stage_hash == hashlib.sha256(stage.read_bytes()).hexdigest()
 assert shim_hash == hashlib.sha256(shim.read_bytes()).hexdigest()
 assert shared_shim_hash == hashlib.sha256(shared_shim.read_bytes()).hexdigest()
 assert driver_hash == hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-report = dict(
-    cases=rows,
-    omissions=negatives,
-    source_sha256=source_hashes,
-    inputs={
+report = {
+    "cases": rows,
+    "omissions": negatives,
+    "source_sha256": source_hashes,
+    "inputs": {
         str(p): hashlib.sha256(data).hexdigest()
         for p, data in ((args.trace, trace_bytes), (state / "sram", ram), (state / "flash", flash))
     },
-    stage_sha256=stage_hash,
-    shim_sha256=shim_hash,
-    shared_shim_sha256=shared_shim_hash,
-    driver_sha256=driver_hash,
-    scope="Saved code/data with saved-IP reconstructed from trace and controlled CPU/RSTK; actual C geometry then original GETPTR tail or post-ARMSYS RTNCC, condition, full GETPTR and dispatch. The production stage return-root collector identifies the original caller cell before geometry changes. Both suspended PC and caller return are repaired by C; generated GETPTR returns come from moved code. Seven distinct other slots survive; one existing caller slot is consumed without extra stack capacity. R0..R4 are neither read nor written in accepted runs. This does not prove the earlier ARMJUMP path, arbitrary caller state, later Stock continuation, catalog publication or external-reference closure.",
-)
+    "stage_sha256": stage_hash,
+    "shim_sha256": shim_hash,
+    "shared_shim_sha256": shared_shim_hash,
+    "driver_sha256": driver_hash,
+    "scope": "Saved code/data with saved-IP reconstructed from trace and controlled CPU/RSTK; actual C geometry then original GETPTR tail or post-ARMSYS RTNCC, condition, full GETPTR and dispatch. The production stage return-root collector identifies the original caller cell before geometry changes. Both suspended PC and caller return are repaired by C; generated GETPTR returns come from moved code. Seven distinct other slots survive; one existing caller slot is consumed without extra stack capacity. R0..R4 are neither read nor written in accepted runs. This does not prove the earlier ARMJUMP path, arbitrary caller state, later Stock continuation, catalog publication or external-reference closure.",
+}
 (OUT / "getptr-move.json").write_text(json.dumps(report, indent=2) + "\n")
 print(
     json.dumps(
-        dict(
-            baseline_and_move=sum(row["mode"] != "origin-plan" for row in rows),
-            origin_plan_cases=sum(row["mode"] == "origin-plan" for row in rows),
-            omission_controls=len(negatives),
-        )
+        {
+            "baseline_and_move": sum(row["mode"] != "origin-plan" for row in rows),
+            "origin_plan_cases": sum(row["mode"] == "origin-plan" for row in rows),
+            "omission_controls": len(negatives),
+        }
     )
 )

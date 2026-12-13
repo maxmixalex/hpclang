@@ -57,11 +57,11 @@ def check(toolchain, model="hp50g"):
         for name, expected in inputs.items()
     ):
         raise ValueError("maintained inputs changed during check")
-    return dict(
-        inputs=inputs,
-        identical_outputs=hashes,
-        scope="Build reproducibility only; no native execution or service qualification",
-    )
+    return {
+        "inputs": inputs,
+        "identical_outputs": hashes,
+        "scope": "Build reproducibility only; no native execution or service qualification",
+    }
 
 
 def main():

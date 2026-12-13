@@ -258,7 +258,7 @@ def feature_codepoints(glyphs: dict[int, tuple], limit: int = 24) -> list[int]:
     ]
     out: list[int] = []
     per_bucket = (8, 6, 4, 4, 4, 4, 4)
-    for bucket, cap in zip(buckets, per_bucket):
+    for bucket, cap in zip(buckets, per_bucket, strict=False):
         for cp in choose_spread(bucket, cap):
             if cp not in out:
                 out.append(cp)
@@ -426,7 +426,7 @@ def render_strip(glyphs: dict[int, tuple], cps: list[int], advances: bool = True
     width = min(900, max(1, sum(widths) + 4))
     image = Image.new("L", (width, height), 255)
     x_cursor = 2
-    for (_cp, glyph), cell_width in zip(selected, widths):
+    for (_cp, glyph), cell_width in zip(selected, widths, strict=False):
         _xoff, _yoff, gw, gh, _advance, stride, bitmap = glyph
         if x_cursor >= width:
             break

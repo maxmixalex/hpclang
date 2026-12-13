@@ -236,7 +236,8 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
     rows = []
     # Derive D0 from validated program syntax on every capture. Code and mutable
     # data share one guard set. Interpreter/device identity remains external.
-    for switch, selector, expected in ((0x22E83, 1, 2), (0x22E99, 3, 4)):
+
+    def verify_selector(switch: int, selector: int, expected: int) -> None:
         guards, builder = (Guard * 1024)(), Builder()
         assert lib.hpclang_rpl_reference_guards_begin(c.byref(builder), guards, 1024) == 0
         observed = []
@@ -382,7 +383,16 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 for fault in (-73, 73):
 
                     @plan_dependency
-                    def fail(_, mapping, address, value):
+                    def fail(
+                        _,
+                        mapping,
+                        address,
+                        value,
+                        *,
+                        fault=fault,
+                        fault_mapping=fault_mapping,
+                        fault_address=fault_address,
+                    ):
                         return fault if (mapping, address) == (fault_mapping, fault_address) else 0
 
                     c.memset(c.byref(plan), 0xA5, c.sizeof(plan))
@@ -464,17 +474,20 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             < 0
         )
         rows.append(
-            dict(
-                switch=switch,
-                selector=selector,
-                original_bank=expected,
-                changed_bank=alternate,
-                stale_nibble_rejections=len(dependencies),
-                guards=builder.count,
-                runtime_plan=True,
-                prepare_failure_controls=36,
-            )
+            {
+                "switch": switch,
+                "selector": selector,
+                "original_bank": expected,
+                "changed_bank": alternate,
+                "stale_nibble_rejections": len(dependencies),
+                "guards": builder.count,
+                "runtime_plan": True,
+                "prepare_failure_controls": 36,
+            }
         )
+
+    for switch, selector, expected in ((0x22E83, 1, 2), (0x22E99, 3, 4)):
+        verify_selector(switch, selector, expected)
     entries = []
     native_reader, rom_reader = Reader(native, None), Reader(physical_rom, None)
     qualified = Profile(**profile)
@@ -490,18 +503,19 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         0x40000,
         0x860CC,
     )
+    observed = {}
+
+    @plan_dependency
+    def capture(_, mapping, address, value):
+        key = (mapping, address)
+        if key in observed and observed[key] != value:
+            return -73
+        observed[key] = value
+        return 0
+
     for index in range(16):
         switch = read(0x26BBB + index * 7)
-        observed = {}
-
-        @plan_dependency
-        def capture(_, mapping, address, value):
-            key = (mapping, address)
-            if key in observed and observed[key] != value:
-                return -73
-            observed[key] = value
-            return 0
-
+        observed.clear()
         plan, workspace = Plan(), Workspace()
         c.memset(c.byref(plan), 0xA5, c.sizeof(plan))
         before = bytes(plan)
@@ -604,15 +618,15 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         else:
             assert shift_result < 0 and result < 0 and bytes(plan) == before
         entries.append(
-            dict(
-                bank=index,
-                entry=switch,
-                result=result,
-                populated=banks[index]["populated"],
-                dependencies=len(observed),
-                body_remap_rejected=bool(banks[index]["populated"]),
-                ram_shift_result=shift_result,
-            )
+            {
+                "bank": index,
+                "entry": switch,
+                "result": result,
+                "populated": banks[index]["populated"],
+                "dependencies": len(observed),
+                "body_remap_rejected": bool(banks[index]["populated"]),
+                "ram_shift_result": shift_result,
+            }
         )
     # Exercise the complete exit planner against the original interpreter,
     # including entries whose P=0 target bank is unpopulated.
@@ -621,13 +635,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
     from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc
     from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP
 
-    for item, context_p, known_return in (
-        (item, p, known)
-        for item in entries
-        for p in (0, 1)
-        if p or item["populated"]
-        for known in (False, True)
-    ):
+    def verify_transition(item: dict[str, int], context_p: int, known_return: bool) -> None:
         observed.clear()
         plan, workspace = Plan(), Workspace()
         switch = item["entry"]
@@ -690,8 +698,8 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
             == 0
         )
         assert bytes(transition.mapping) == bytes(plan)
-        assert set((2, at) for at in range(0x90C * 2, 0x99C * 2)) <= set(observed)
-        assert set((2, at) for at in range(0xC24 * 2, 0xC28 * 2)) <= set(observed)
+        assert {(2, at) for at in range(0x90C * 2, 0x99C * 2)} <= set(observed)
+        assert {(2, at) for at in range(0xC24 * 2, 0xC28 * 2)} <= set(observed)
         # Neither half may publish if a later CPU observation fails.
         failed = Transition()
         c.memset(c.byref(failed), 0xA5, c.sizeof(failed))
@@ -717,7 +725,7 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
         for fault in (-73, 73):
 
             @plan_dependency
-            def fail_cpu(_, mapping, address, value):
+            def fail_cpu(_, mapping, address, value, *, fault=fault):
                 return fault if mapping == 2 and address == 0x99C * 2 - 1 else 0
 
             status = lib.hpclang_rpl_bank_transition_prepare(
@@ -805,24 +813,24 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 < 0
             )
             assert length.value == 99 and not reads and not dependencies
-            fetch = dict(
-                address=continuation,
-                instruction_nibbles=2,
-                remap_rejected_before_read=True,
-                scope="Controlled return to inspected bank-body boundary; not arbitrary continuation qualification",
-            )
+            fetch = {
+                "address": continuation,
+                "instruction_nibbles": 2,
+                "remap_rejected_before_read": True,
+                "scope": "Controlled return to inspected bank-body boundary; not arbitrary continuation qualification",
+            }
         key = "exit_p1" if context_p else "entry_p0"
         if known_return:
             key += "_known_continuation"
-        item[key] = dict(
-            bank=plan.bank,
-            selector=plan.program.selector,
-            dependencies=len(observed),
-            original_mapping_match=True,
-            composed_cpu_match=True,
-            combined_output_failures_preserved=4,
-            continuation_fetch=fetch,
-        )
+        item[key] = {
+            "bank": plan.bank,
+            "selector": plan.program.selector,
+            "dependencies": len(observed),
+            "original_mapping_match": True,
+            "composed_cpu_match": True,
+            "combined_output_failures_preserved": 4,
+            "continuation_fetch": fetch,
+        }
         # No unsupported incoming context may publish a plan or dependencies.
         for p in (2, 15, 16):
             observed.clear()
@@ -835,6 +843,15 @@ def verify_alias_selectors(lib, read, ram, flash, cpu, banks, profile):
                 < 0
             )
             assert bytes(plan) == before and not observed
+
+    for item, context_p, known_return in (
+        (item, p, known)
+        for item in entries
+        for p in (0, 1)
+        if p or item["populated"]
+        for known in (False, True)
+    ):
+        verify_transition(item, context_p, known_return)
 
     from startup_configs import verify_startup_configurations
 

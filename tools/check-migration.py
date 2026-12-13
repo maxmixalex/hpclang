@@ -126,19 +126,21 @@ def scan(source, path):
         original = positions[at]
         line = bisect.bisect_left(lines, original)
         findings.append(
-            dict(
-                path=str(path),
-                line=line,
-                column=original - lines[line - 1],
-                rule=rule,
-                message=message,
-            )
+            {
+                "path": str(path),
+                "line": line,
+                "column": original - lines[line - 1],
+                "rule": rule,
+                "message": message,
+            }
         )
 
     for rule, pattern, message in RULES:
         for match in re.finditer(pattern, code):
             emit(match.start(), rule, message)
-    for match in re.finditer(r'^\s*#\s*include\s*[<"](hpgcc49|hpgcc3)\.h[>"]', comments, re.M):
+    for match in re.finditer(
+        r'^\s*#\s*include\s*[<"](hpgcc49|hpgcc3)\.h[>"]', comments, re.MULTILINE
+    ):
         # The directive itself must be code, not a line inside a raw string.
         at = comments.index("#", match.start(), match.end())
         if code[at] == "#":
@@ -208,13 +210,13 @@ def main(argv=None):
             findings.extend(scan(path.read_text(encoding=args.encoding), path))
         except (OSError, UnicodeError) as error:
             errors.append(f"{path}: {error}")
-    report = dict(
-        schema_version=1,
-        files=len(files),
-        findings=findings,
-        errors=errors,
-        scope="Lexical review only: no macro expansion, type/lifetime analysis or target validation; inactive preprocessor branches are included.",
-    )
+    report = {
+        "schema_version": 1,
+        "files": len(files),
+        "findings": findings,
+        "errors": errors,
+        "scope": "Lexical review only: no macro expansion, type/lifetime analysis or target validation; inactive preprocessor branches are included.",
+    }
     if args.json:
         print(json.dumps(report, ensure_ascii=True, indent=2))
     else:

@@ -45,7 +45,7 @@ class TemplateTests(unittest.TestCase):
                 layout = pack.recovery_layout(
                     library, (("admission", 6, image, 16, False),), reservation_offset=80
                 )
-                self.assertEqual(layout["reservation"], dict(name=name, bytes=capacity))
+                self.assertEqual(layout["reservation"], {"name": name, "bytes": capacity})
                 changed = bytearray(image)
                 changed[96] ^= 1
                 with self.assertRaisesRegex(ValueError, "match"):
@@ -109,7 +109,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_incomplete_pair_is_not_silently_ignored(self):
         library, _, layout = INSTALLATION.fixture()
-        for binding in (dict(journal_slot=0x180105), dict(authority_slot=0x181121)):
+        for binding in ({"journal_slot": 0x180105}, {"authority_slot": 0x181121}):
             with self.subTest(binding=binding), self.assertRaisesRegex(ValueError, "Incomplete"):
                 TEMPLATE.fixture(library, layout, **binding)
 

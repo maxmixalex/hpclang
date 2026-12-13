@@ -46,7 +46,7 @@ def boot_initializers(model, flash):
         return struct.unpack_from("<I", flash, address)[0]
 
     result = []
-    for (mode, offset, flags, _), expected in zip(INITIALIZERS, tops):
+    for (mode, offset, flags, _), expected in zip(INITIALIZERS, tops, strict=False):
         pc = anchor + offset
         instruction = word(pc)
         if (
@@ -59,11 +59,11 @@ def boot_initializers(model, flash):
         top = word(literal)
         if top != expected:
             raise ValueError(f"unrecognized boot stack top for mode {mode}")
-        result.append(dict(mode=mode, pc=pc, literal=literal, top=top))
-    return dict(
-        initializers=result,
-        scope="Static boot initializer decoding only; no observed coverage or reserved capacity.",
-    )
+        result.append({"mode": mode, "pc": pc, "literal": literal, "top": top})
+    return {
+        "initializers": result,
+        "scope": "Static boot initializer decoding only; no observed coverage or reserved capacity.",
+    }
 
 
 def verify(model, flash, trace):
@@ -138,27 +138,27 @@ def verify(model, flash, trace):
         if "low_sram" in observed and (low is None or not low["minimum"] <= top <= low["maximum"]):
             raise ValueError(f"missing low SRAM initializer coverage for mode {mode}")
         results.append(
-            dict(
-                mode=mode,
-                pc=pc,
-                literal=literal,
-                top=top,
-                observed_minimum=observed["minimum"],
-                top_minus_observed_minimum=top - observed["minimum"],
-                observed_writes=observed["writes"],
-                low_sram=low,
-            )
+            {
+                "mode": mode,
+                "pc": pc,
+                "literal": literal,
+                "top": top,
+                "observed_minimum": observed["minimum"],
+                "top_minus_observed_minimum": top - observed["minimum"],
+                "observed_writes": observed["writes"],
+                "low_sram": low,
+            }
         )
-    return dict(
-        version=1,
-        model=model,
-        initializers=results,
-        flash_sha256=hashlib.sha256(flash).hexdigest(),
-        trace_sha256=hashlib.sha256(trace).hexdigest(),
-        observations=list(rows.values()),
-        scope="ROM initializer reconciliation only. Differences are not reserved capacities; "
+    return {
+        "version": 1,
+        "model": model,
+        "initializers": results,
+        "flash_sha256": hashlib.sha256(flash).hexdigest(),
+        "trace_sha256": hashlib.sha256(trace).hexdigest(),
+        "observations": list(rows.values()),
+        "scope": "ROM initializer reconciliation only. Differences are not reserved capacities; "
         "borrowed stacks, other regions, unexecuted paths and transient memory remain separate.",
-    )
+    }
 
 
 def main():

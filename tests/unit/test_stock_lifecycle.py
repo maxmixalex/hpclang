@@ -27,26 +27,31 @@ class StockLifecycleTests(unittest.TestCase):
                 build = root / "build"
                 build.mkdir()
                 initial = build / "initial.json"
-                good = dict(status="pass", saw_pass=True, returned=True, return_settled=True)
+                good = {
+                    "status": "pass",
+                    "saw_pass": True,
+                    "returned": True,
+                    "return_settled": True,
+                }
                 initial.write_text(json.dumps(good | {"object_store_phase": 0x4F530300}))
                 checkpoint = build / "model-frame-memory-1.json"
                 checkpoint.write_text("initial measurement")
                 contract = root / "contract.json"
                 contract.write_text(
                     json.dumps(
-                        dict(
-                            version=1,
-                            family=family,
-                            initial_phase="0x4f530300",
-                            relaunches=[
-                                dict(sequence="reload.seq", phase=f"0x4f53030{i}") for i in (1, 2)
+                        {
+                            "version": 1,
+                            "family": family,
+                            "initial_phase": "0x4f530300",
+                            "relaunches": [
+                                {"sequence": "reload.seq", "phase": f"0x4f53030{i}"} for i in (1, 2)
                             ],
-                        )
+                        }
                     )
                 )
                 observed = []
 
-                def launch(command, *, env, **kwargs):
+                def launch(command, *, env, good=good, observed=observed, **kwargs):
                     # Match the observer's exclusive creation: a reused prefix
                     # must fail rather than silently replace an earlier report.
                     path = Path(env["HPCLANG_E2E_FRAME_PREFIX"] + "-memory-1.json")
@@ -57,12 +62,12 @@ class StockLifecycleTests(unittest.TestCase):
                         json.dumps(good | {"object_store_phase": 0x4F530300 + len(observed)})
                     )
 
-                env = dict(
-                    HPCLANG_E2E_FAMILY=family,
-                    TARGET="model",
-                    HPCLANG_X50NG_E2E_JSON=str(initial),
-                    HPCLANG_E2E_FRAME_PREFIX=str(build / "model-frame"),
-                )
+                env = {
+                    "HPCLANG_E2E_FAMILY": family,
+                    "TARGET": "model",
+                    "HPCLANG_X50NG_E2E_JSON": str(initial),
+                    "HPCLANG_E2E_FRAME_PREFIX": str(build / "model-frame"),
+                }
                 with (
                     mock.patch.dict(os.environ, env, clear=True),
                     mock.patch.object(
@@ -103,10 +108,10 @@ class StockLifecycleTests(unittest.TestCase):
                 + "\n"
                 'test -z "$LIFECYCLE"; test -z "${HPCLANG_STOCK_REQUIRE_OBJECT_PHASE:-}"',
             ]
-            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             path.write_text('{"version":2,"families":{}}', encoding="utf-8")
-            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("requires at least one family", result.stderr)
 

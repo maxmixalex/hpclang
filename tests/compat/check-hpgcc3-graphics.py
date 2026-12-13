@@ -25,7 +25,7 @@ def extract(archive):
     if digest != MEMBER_SHA256:
         raise ValueError(f"Unreviewed {MEMBER}: SHA256 {digest}")
     text = data.decode("ascii").replace("\r\n", "\n")
-    blocks = re.findall(r"\\code\n(.*?)\\endcode", text, re.S)
+    blocks = re.findall(r"\\code\n(.*?)\\endcode", text, re.DOTALL)
     if len(blocks) != 4:
         raise ValueError("Expected three self-contained programs and the external-XPM example")
     for name, block in zip(PROGRAMS, blocks[:3], strict=True):

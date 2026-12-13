@@ -118,7 +118,7 @@ def verify_observations(trace, profile):
                 values["minimum"] <= min(values["initial"], values["latest"]),
                 "minimum exceeds observed endpoints",
             )
-            minima.append(dict(phase=phase["phase"], usable=values["minimum"]))
+            minima.append({"phase": phase["phase"], "usable": values["minimum"]})
         else:
             require(
                 phase["minimum_sample"] == 0
@@ -131,15 +131,15 @@ def verify_observations(trace, profile):
         accepted += phase["accepted"]
         failed += phase["failed_allocations"]
     require(accepted > 0, "no qualified allocator returns observed")
-    return dict(
-        model=profile["model"],
-        phases=len(phases),
-        accepted=accepted,
-        failed_allocations=failed,
-        minima=minima,
-        ignored_before_first_phase=trace["ignored_before_first_phase"],
-        scope="One qualified allocation function. Empty phases are unsampled; boot, other allocators and native stacks are not bounded.",
-    )
+    return {
+        "model": profile["model"],
+        "phases": len(phases),
+        "accepted": accepted,
+        "failed_allocations": failed,
+        "minima": minima,
+        "ignored_before_first_phase": trace["ignored_before_first_phase"],
+        "scope": "One qualified allocation function. Empty phases are unsampled; boot, other allocators and native stacks are not bounded.",
+    }
 
 
 def main():

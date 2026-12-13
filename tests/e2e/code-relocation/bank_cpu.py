@@ -37,7 +37,8 @@ def verify_bank_cpu(lib, read, ram, flash, cpu):
     ]
     digest = hashlib.sha256()
     count = 0
-    for bank, p, cursor, pattern in itertools.product(range(14), (0, 1), range(8), (0, 1)):
+
+    def verify_cpu_case(bank: int, p: int, cursor: int, pattern: int) -> None:
         uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         for address, data in ((0, flash), (0x08000000, ram)):
             uc.mem_map(address, len(data))
@@ -116,13 +117,16 @@ def verify_bank_cpu(lib, read, ram, flash, cpu):
         assert bytes(guarded) == bytes(output)
         assert observed == list(range(0xC24 * 2, 0xC28 * 2)) + list(range(0x90C * 2, 0x99C * 2))
         digest.update(struct.pack("<4I", bank, p, cursor, pattern) + before + after)
+
+    for bank, p, cursor, pattern in itertools.product(range(14), (0, 1), range(8), (0, 1)):
+        verify_cpu_case(bank, p, cursor, pattern)
         count += 1
-    return dict(
-        cases=count,
-        guarded_nibbles_per_case=296,
-        compared_state_bytes=0x90,
-        cpu_cases_sha256=digest.hexdigest(),
-        consumed_return_slot_cleared=True,
-        other_return_slots_preserved=True,
-        scope="Controlled caller registers with pending Saturn interrupt cleared; not execution authorization",
-    )
+    return {
+        "cases": count,
+        "guarded_nibbles_per_case": 296,
+        "compared_state_bytes": 0x90,
+        "cpu_cases_sha256": digest.hexdigest(),
+        "consumed_return_slot_cleared": True,
+        "other_return_slots_preserved": True,
+        "scope": "Controlled caller registers with pending Saturn interrupt cleared; not execution authorization",
+    }

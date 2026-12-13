@@ -465,7 +465,7 @@ def check_ordinary_launcher(args, clean, *, transfer, emulator, completed, verif
             installed=not initial,
             execute=False,
             package_name=f"ordinary-launchers/{args.model}.hp",
-            remote_commands=commands + [prefix + "'AUTONOTE' RCL"],
+            remote_commands=[*commands, prefix + "'AUTONOTE' RCL"],
             actions="1500 chord rshift two\n3500 tap f1\n5500 capture toolbox\n6000 tap f1\n",
             execution_ms=32000,
             power_cut=(cut, args.flash_busy_reads // 2, 0x5555) if cut else None,
@@ -862,44 +862,44 @@ def check_resident_launcher(args, clean, *, transfer, emulator, completed, verif
 def run_application(args, clean, *, transfer, emulator, completed, verify_busy_reads):
     # Both launchers start from independent copies of the clean ROM. They
     # use separate saved states, USB bridges and output directories.
-    harness = dict(
-        transfer=transfer,
-        emulator=emulator,
-        completed=completed,
-        verify_busy_reads=verify_busy_reads,
-    )
+    harness = {
+        "transfer": transfer,
+        "emulator": emulator,
+        "completed": completed,
+        "verify_busy_reads": verify_busy_reads,
+    }
     with ThreadPoolExecutor(max_workers=1) as executor:
         ordinary = executor.submit(check_ordinary_launcher, args, clean, **harness)
         slot, size = check_resident_launcher(args, clean, **harness)
         ordinary.result()
 
-    result = dict(
-        status="pass",
-        model=args.model,
-        suite="application",
-        library=slot,
-        bytes=size,
-        automatic_replacement=True,
-        last_backup_compaction=True,
-        later_config_recall=True,
-        direct_replacement_order=True,
-        refused_pinned_target=True,
-        refused_earlier_configuration=True,
-        refused_unusable_reservation=True,
-        retired_enrollment=True,
-        stock_recall=["old", "new"],
-        warm_and_cold=True,
-        bank_identity_rebuilt=True,
-        retained_user_array=21000,
-        refused_low_memory=True,
-        restored_library=1023,
-        ordinary_port1_edit=True,
-        shared_launcher_recovered=True,
-        startup_recalled_old_note=True,
-        user_startup_preserved=True,
-        commit_restart=True,
-        log_reuse=True,
-        notebook_full_port=["ARMToolbox", "Port 1"],
-    )
+    result = {
+        "status": "pass",
+        "model": args.model,
+        "suite": "application",
+        "library": slot,
+        "bytes": size,
+        "automatic_replacement": True,
+        "last_backup_compaction": True,
+        "later_config_recall": True,
+        "direct_replacement_order": True,
+        "refused_pinned_target": True,
+        "refused_earlier_configuration": True,
+        "refused_unusable_reservation": True,
+        "retired_enrollment": True,
+        "stock_recall": ["old", "new"],
+        "warm_and_cold": True,
+        "bank_identity_rebuilt": True,
+        "retained_user_array": 21000,
+        "refused_low_memory": True,
+        "restored_library": 1023,
+        "ordinary_port1_edit": True,
+        "shared_launcher_recovered": True,
+        "startup_recalled_old_note": True,
+        "user_startup_preserved": True,
+        "commit_restart": True,
+        "log_reuse": True,
+        "notebook_full_port": ["ARMToolbox", "Port 1"],
+    }
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: installed SDK Port 2 application, recovery and log reuse", flush=True)

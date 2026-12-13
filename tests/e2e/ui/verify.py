@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import itertools
 import json
 import struct
 from pathlib import Path
@@ -85,16 +86,16 @@ def verify_stack_pointer(prefix: Path, artifact: Path | None = None) -> dict:
     )
     used = top - min(row["minimum"] for row in application)
     assert touched <= used < limit, f"{prefix}: exhausted or incomplete SP observation"
-    report = dict(
-        version=1,
-        stack_pointer_bytes=used,
-        stack_touched_bytes=touched,
-        stack_limit_bytes=limit,
-        observations=rows,
-        trace_sha256=hashlib.sha256(trace).hexdigest(),
-        memory_sha256=hashlib.sha256(Path(f"{prefix}-memory-1.json").read_bytes()).hexdigest(),
-        scope="Executed application SP writes in the shared User/System bank; excludes native firmware instructions, exception bank switches and unexecuted paths.",
-    )
+    report = {
+        "version": 1,
+        "stack_pointer_bytes": used,
+        "stack_touched_bytes": touched,
+        "stack_limit_bytes": limit,
+        "observations": rows,
+        "trace_sha256": hashlib.sha256(trace).hexdigest(),
+        "memory_sha256": hashlib.sha256(Path(f"{prefix}-memory-1.json").read_bytes()).hexdigest(),
+        "scope": "Executed application SP writes in the shared User/System bank; excludes native firmware instructions, exception bank switches and unexecuted paths.",
+    }
     if artifact is not None:
         payload = (artifact / "e2e.hpc").read_bytes()
         assert payload[:4] == b"HPC1" and len(payload) >= 16
@@ -132,15 +133,15 @@ def verify_stack_pointer(prefix: Path, artifact: Path | None = None) -> dict:
                 f"{prefix}: borrowed stack span differs from helper frame"
             )
             borrowed.append(
-                dict(
-                    mode=mode,
-                    helper="hpclang_cache_clean supervisor",
-                    frame_bytes=16,
-                    minimum=row["minimum"],
-                    maximum=row["maximum"],
-                    minimum_pc=row["minimum_pc"],
-                    writes=row["writes"],
-                )
+                {
+                    "mode": mode,
+                    "helper": "hpclang_cache_clean supervisor",
+                    "frame_bytes": 16,
+                    "minimum": row["minimum"],
+                    "maximum": row["maximum"],
+                    "minimum_pc": row["minimum_pc"],
+                    "writes": row["writes"],
+                }
             )
         report["borrowed_stacks"] = borrowed
         report["payload_sha256"] = hashlib.sha256(payload).hexdigest()
@@ -177,17 +178,17 @@ def verify_updates(prefix: Path) -> tuple[int, int, int, int]:
     assert input_us <= INPUT_BUDGET_US, f"{prefix}: input processing exceeds {INPUT_BUDGET_US} us"
     output.write_text(
         json.dumps(
-            dict(
-                version=1,
-                frame_max_us=frame_us,
-                input_max_us=input_us,
-                frame_limit_us=FRAME_BUDGET_US,
-                input_limit_us=INPUT_BUDGET_US,
-                frames=frames,
-                inputs=inputs,
-                source_sha256=hashlib.sha256(source_bytes).hexdigest(),
-                scope="Fixed UI workload processing in the emulator; excludes polling/queued input latency and hardware performance guarantees.",
-            ),
+            {
+                "version": 1,
+                "frame_max_us": frame_us,
+                "input_max_us": input_us,
+                "frame_limit_us": FRAME_BUDGET_US,
+                "input_limit_us": INPUT_BUDGET_US,
+                "frames": frames,
+                "inputs": inputs,
+                "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
+                "scope": "Fixed UI workload processing in the emulator; excludes polling/queued input latency and hardware performance guarantees.",
+            },
             indent=2,
         )
         + "\n"
@@ -268,7 +269,7 @@ def verify_pool(prefix: Path, model: int) -> int:
         workspace = 2 if model <= 3 else 0
         assert report["native_workspace_pages"] == workspace
         count = report["stage_pool_pages"] + workspace
-        assert 0 < report["stage_pool_pages"] and count <= 256
+        assert report["stage_pool_pages"] > 0 and count <= 256
         pages = report["physical_pages"]
         assert isinstance(pages, list) and len(pages) == count
         assert all(
@@ -356,7 +357,7 @@ def free_list_covers(
         spans.append((head, head + size + 20))
         previous, head = head, following
     spans.sort()
-    assert all(left[1] <= right[0] for left, right in zip(spans, spans[1:]))
+    assert all(left[1] <= right[0] for left, right in itertools.pairwise(spans))
     return any(start <= low and high <= stop for start, stop in spans)
 
 
@@ -467,24 +468,24 @@ def verify_budget(prefix: Path, model: str, artifact: Path) -> dict:
     assert required <= count <= layout["pool_capacity_pages"] == 256
     arena_overhead = 36864 - 4096 - static - stack_limit - heap_limit
     assert arena_overhead >= 0, f"{prefix}: static/stack/heap exceed RW arena"
-    report = dict(
-        version=1,
-        model=model,
-        payload_sha256=hashlib.sha256(payload).hexdigest(),
-        layout_sha256=hashlib.sha256(layout_bytes).hexdigest(),
-        pool_reserved_bytes=count * 4096,
-        pool_required_bytes=required * 4096,
-        pool_excess_bytes=(count - required) * 4096,
-        rw_bytes=36864,
-        static_bytes=static,
-        boot_bytes=4096,
-        stack_limit=stack_limit,
-        stack_touched=stack_peak,
-        heap_limit=heap_limit,
-        heap_extent_peak=heap_peak,
-        arena_other_bytes=arena_overhead,
-        scope="Observed pool and application arena; excludes native allocator overhead, stored objects and unsampled system peaks. Heap includes renderer and LCD allocations; do not add them again.",
-    )
+    report = {
+        "version": 1,
+        "model": model,
+        "payload_sha256": hashlib.sha256(payload).hexdigest(),
+        "layout_sha256": hashlib.sha256(layout_bytes).hexdigest(),
+        "pool_reserved_bytes": count * 4096,
+        "pool_required_bytes": required * 4096,
+        "pool_excess_bytes": (count - required) * 4096,
+        "rw_bytes": 36864,
+        "static_bytes": static,
+        "boot_bytes": 4096,
+        "stack_limit": stack_limit,
+        "stack_touched": stack_peak,
+        "heap_limit": heap_limit,
+        "heap_extent_peak": heap_peak,
+        "arena_other_bytes": arena_overhead,
+        "scope": "Observed pool and application arena; excludes native allocator overhead, stored objects and unsampled system peaks. Heap includes renderer and LCD allocations; do not add them again.",
+    }
     output.write_text(json.dumps(report, indent=2) + "\n")
     print(f"PASS: {prefix}: pool required/reserved {required * 4096}/{count * 4096} bytes")
     return report
@@ -548,18 +549,18 @@ def verify_stage_stack(prefix: Path, model: str, artifact: Path) -> dict:
     assert stage and max(row["maximum"] for row in stage) == top - 8
     minimum = min(row["minimum"] for row in stage)
     assert top - 4096 < minimum < top, f"{prefix}: exhausted launcher stack"
-    report = dict(
-        version=1,
-        model=model,
-        observed_bytes=top - minimum,
-        reserved_bytes=4096,
-        stack_top=top,
-        trace_sha256=hashlib.sha256(source).hexdigest(),
-        pool_sha256=hashlib.sha256(pool_bytes).hexdigest(),
-        layout_sha256=budget["layout_sha256"],
-        payload_sha256=budget["payload_sha256"],
-        scope="Observed shared-bank launcher SP assignments in this workload, including eight saved-entry bytes; excludes native/exception stacks and unexecuted paths.",
-    )
+    report = {
+        "version": 1,
+        "model": model,
+        "observed_bytes": top - minimum,
+        "reserved_bytes": 4096,
+        "stack_top": top,
+        "trace_sha256": hashlib.sha256(source).hexdigest(),
+        "pool_sha256": hashlib.sha256(pool_bytes).hexdigest(),
+        "layout_sha256": budget["layout_sha256"],
+        "payload_sha256": budget["payload_sha256"],
+        "scope": "Observed shared-bank launcher SP assignments in this workload, including eight saved-entry bytes; excludes native/exception stacks and unexecuted paths.",
+    }
     output.write_text(json.dumps(report, indent=2) + "\n")
     return report
 

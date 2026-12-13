@@ -191,17 +191,17 @@ def run_identity(args, clean, *, transfer, emulator, completed, verify_busy_read
         probe(transaction(pressure, label), label, result, pressure=True)
     (args.output / "result.json").write_text(
         json.dumps(
-            dict(
-                status="pass",
-                model=args.model,
-                suite="identity",
-                slot=slot,
-                free_bytes=gap,
-                program_bytes=copied,
-                sealed_identity=True,
-                modified_content_rejected=True,
-                low_memory=True,
-            ),
+            {
+                "status": "pass",
+                "model": args.model,
+                "suite": "identity",
+                "slot": slot,
+                "free_bytes": gap,
+                "program_bytes": copied,
+                "sealed_identity": True,
+                "modified_content_rejected": True,
+                "low_memory": True,
+            },
             indent=2,
         )
         + "\n"

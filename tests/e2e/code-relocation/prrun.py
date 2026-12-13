@@ -4,6 +4,7 @@ import argparse
 import ctypes as c
 import hashlib
 import importlib
+import itertools
 import json
 import struct
 import subprocess
@@ -164,7 +165,9 @@ if (
 assert 0x90000 + (len(launcher) - 8) * 2 < mapping(0x806F8) - 5
 cpu = 0x08000000 + (mapping.table - 128) * 4
 rows = []
-for cursor in range(8):
+
+
+def verify_cursor(cursor: int) -> None:
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     if args.execute_helper:
         uc.reg_write(UC_ARM_REG_CPSR, 0xD0)  # User mode, IRQ/FIQ initially masked.
@@ -194,11 +197,11 @@ for cursor in range(8):
             assert stage0 <= pc - 4 < stage0 + len(launcher) - 20
             assert uc.reg_read(UC_ARM_REG_R0) == 101
             assert uc.reg_read(UC_ARM_REG_R1) == allocation
-            release_calls.append(dict(instruction=hex(pc - 4), allocation=hex(allocation)))
+            release_calls.append({"instruction": hex(pc - 4), "allocation": hex(allocation)})
         elif stage0_active:
             handler = int.from_bytes(uc.mem_read(0x08000008, 4), "little")
             assert stage0 <= handler < stage0 + launcher.index(stage1_image) - 20
-            stage0_svcs.append(dict(instruction=hex(pc - 4), handler=hex(handler), cpsr=cpsr))
+            stage0_svcs.append({"instruction": hex(pc - 4), "handler": hex(handler), "cpsr": cpsr})
         else:
             assert pc == 0x159888
         syscalls.append(uc.reg_read(UC_ARM_REG_R0))
@@ -260,7 +263,7 @@ for cursor in range(8):
                 uc.emu_stop()
 
     def access(_, kind, at, size, value, user):
-        global depth, peak, minimum
+        nonlocal depth, peak, minimum
         if kind != UC_MEM_READ and at == cpu + 0x998:
             step = (value - int.from_bytes(uc.mem_read(at, 4), "little")) & 7
             assert step in (1, 7), step
@@ -328,16 +331,16 @@ for cursor in range(8):
         assert bytes(uc.mem_read(table, initial_bytes)) == initial_table
         added = descriptors[initial_bytes // 4 :]
         assert added and added[0] == ((allocation + 4095) & ~4095) | 0xFFE
-        assert all(b == a + 4096 for a, b in zip(added, added[1:]))
+        assert all(b == a + 4096 for a, b in itertools.pairwise(added))
         assert len(set(descriptors)) == len(descriptors)
         assert int.from_bytes(uc.mem_read(table + 4 * pages, 4), "little") == 0
-        pool = dict(
-            pages=pages,
-            initial_pages=initial_bytes // 4,
-            allocation=hex(allocation),
-            table=hex(table),
-            descriptors=[hex(value) for value in descriptors],
-        )
+        pool = {
+            "pages": pages,
+            "initial_pages": initial_bytes // 4,
+            "allocation": hex(allocation),
+            "table": hex(table),
+            "descriptors": [hex(value) for value in descriptors],
+        }
     if args.stage0_entry:
         # Unicorn's address aliases model translation only. Actual stage0
         # instructions must publish the expected descriptor, copy/clear the
@@ -402,24 +405,24 @@ for cursor in range(8):
         assert 20 <= offset < len(launcher) and 0 < parameters[6] <= len(launcher) - offset
         assert bytes(uc.mem_read(hpc, parameters[6])) == launcher[offset : offset + parameters[6]]
         rows.append(
-            dict(
-                cursor=cursor,
-                boundary="stage1-before-body",
-                helper_body_executed=True,
-                stage0_body_executed=True,
-                application_executed=False,
-                return_executed=False,
-                return_simulated=False,
-                translation_mode="modeled-page-aliases",
-                allocation_pool=pool,
-                stage0_svc_calls=stage0_svcs,
-                stage0_instruction_count=len(stage_trace),
-                stage1_memory_bytes=extent,
-                stage1_written_bytes=sum(stage_written[0x400 : 0x400 + extent]),
-                stage1_image_sha256=hashlib.sha256(stage1_image).hexdigest(),
-            )
+            {
+                "cursor": cursor,
+                "boundary": "stage1-before-body",
+                "helper_body_executed": True,
+                "stage0_body_executed": True,
+                "application_executed": False,
+                "return_executed": False,
+                "return_simulated": False,
+                "translation_mode": "modeled-page-aliases",
+                "allocation_pool": pool,
+                "stage0_svc_calls": stage0_svcs,
+                "stage0_instruction_count": len(stage_trace),
+                "stage1_memory_bytes": extent,
+                "stage1_written_bytes": sum(stage_written[0x400 : 0x400 + extent]),
+                "stage1_image_sha256": hashlib.sha256(stage1_image).hexdigest(),
+            }
         )
-        continue
+        return
     uc.hook_add(UC_HOOK_CODE, hook)
     resume = trace[-1] + 5
     writes = c.c_uint32()
@@ -504,51 +507,55 @@ for cursor in range(8):
             0 if i in used else 0xA1000 + 0x101 * i
         )
     rows.append(
-        dict(
-            cursor=cursor,
-            boundary="stage0-before-body"
+        {
+            "cursor": cursor,
+            "boundary": "stage0-before-body"
             if args.execute_helper
             else "first-rom-helper-before-body",
-            helper_target=hex(helper),
-            arm_dispatch=[hex(at) for at in dispatch],
-            helper_body_executed=args.execute_helper,
-            helper_instruction_count=len(helper_path),
-            svc_requests=syscalls,
-            svc_vector_entry=hex(vector_entry) if vector_entry is not None else None,
-            allocation_pool=pool,
-            rejected_pool_pages=args.reject_stage0_pool,
-            stage0_rejection_executed=args.reject_stage0_pool is not None,
-            kernel_release_calls=release_calls,
-            rejection_instruction_count=len(rejection_trace),
-            return_simulated=args.reject_stage0_pool is None,
-            application_executed=False,
-            original_resume=hex(original_resume),
-            resume=hex(resume),
-            relocation_writes=writes.value,
-            stack_peak=peak,
-            stack_final=depth,
-            trace=[hex(x) for x in trace],
-            entry_trace=[hex(x) for x in entry_trace],
-        )
+            "helper_target": hex(helper),
+            "arm_dispatch": [hex(at) for at in dispatch],
+            "helper_body_executed": args.execute_helper,
+            "helper_instruction_count": len(helper_path),
+            "svc_requests": syscalls,
+            "svc_vector_entry": hex(vector_entry) if vector_entry is not None else None,
+            "allocation_pool": pool,
+            "rejected_pool_pages": args.reject_stage0_pool,
+            "stage0_rejection_executed": args.reject_stage0_pool is not None,
+            "kernel_release_calls": release_calls,
+            "rejection_instruction_count": len(rejection_trace),
+            "return_simulated": args.reject_stage0_pool is None,
+            "application_executed": False,
+            "original_resume": hex(original_resume),
+            "resume": hex(resume),
+            "relocation_writes": writes.value,
+            "stack_peak": peak,
+            "stack_final": depth,
+            "trace": [hex(x) for x in trace],
+            "entry_trace": [hex(x) for x in entry_trace],
+        }
     )
+
+
+for cursor in range(8):
+    verify_cursor(cursor)
 assert all(
     hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
     for path, digest in sources.items()
 )
 report.write_text(
     json.dumps(
-        dict(
-            model=args.model,
-            sources=sources,
-            inputs={
+        {
+            "model": args.model,
+            "sources": sources,
+            "inputs": {
                 "sram": hashlib.sha256(ram).hexdigest(),
                 "flash": hashlib.sha256(flash).hexdigest(),
                 "launcher": hashlib.sha256(launcher).hexdigest(),
                 "driver": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 "stage1": hashlib.sha256(stage1_image).hexdigest() if stage1_image else None,
             },
-            rows=rows,
-        ),
+            "rows": rows,
+        },
         indent=2,
     )
     + "\n"

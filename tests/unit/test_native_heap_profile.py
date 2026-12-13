@@ -49,6 +49,7 @@ class HeapProfileInput(unittest.TestCase):
             ],
             capture_output=True,
             input=(HARNESS / "native-heap-env.sh").read_text().encode(),
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -64,6 +65,7 @@ class HeapProfileInput(unittest.TestCase):
             ],
             capture_output=True,
             input=(HARNESS / "native-heap-env.sh").read_text().encode(),
+            check=False,
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn(b"must be 0 or 1", result.stderr)

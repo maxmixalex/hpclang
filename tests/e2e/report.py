@@ -133,7 +133,7 @@ def build_sheet(
     sheet_height = rows * tile_height + (rows - 1) * gap
     canvas = bytearray(b"\xff" * (sheet_width * sheet_height))
 
-    for index, ((width, height, pixels), path) in enumerate(zip(frames, existing)):
+    for index, ((width, height, pixels), _path) in enumerate(zip(frames, existing, strict=False)):
         col = index % columns
         row = index // columns
         x0 = col * (tile_width + gap)
@@ -154,7 +154,7 @@ def build_sheet(
 
 
 def title(path: Path) -> str:
-    name = path.name[:-4] if path.name.endswith(".pgm") else path.name
+    name = path.name.removesuffix(".pgm")
     return name.replace("-", " ").replace("_", " ")
 
 
@@ -188,7 +188,7 @@ def emit_summary(
         print("~~~json")
         try:
             print(json.dumps(json.loads(path.read_text()), indent=2, sort_keys=True))
-        except Exception:
+        except json.JSONDecodeError:
             print(path.read_text().rstrip())
         print("~~~")
 
