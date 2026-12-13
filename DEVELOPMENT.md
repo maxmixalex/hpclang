@@ -44,6 +44,7 @@ Use `poetry run poe TASK --help` for the options.
 
 | Run after `poetry run poe` | What happens |
 | --- | --- |
+| `clean` | Preview reproducible outputs and their sizes. See [cleaning up](#cleaning-up). |
 | `format` or `format-check` | Rewrite or check maintained C, C++ and Python sources. Pass files or directories to limit the scope. |
 | `lint-check` | Run Ruff and ShellCheck. |
 | `type-check` | Run strict mypy across all maintained Python files. |
@@ -82,6 +83,19 @@ For quick Python checks from the project root, use `poetry run ruff check .`
 and `poetry run mypy .`. Tracked and new non-ignored source files are included. Vendor
 files and generated font assets are maintained separately. For history across
 a mechanical style change, use `git blame --ignore-revs-file .git-blame-ignore-revs PATH`.
+
+## Cleaning up
+
+Run `poetry run poe clean` from the checkout to see the directories and their
+file sizes. Once builds and tests have stopped, review the list and run
+`poetry run poe clean --apply` to delete those **entire directories**. Store
+personal files outside them.
+
+The command recognizes `build/unit`, `build/analysis-arm`, `build/sdk`, `site`,
+Ruff and mypy caches, and bytecode-only `__pycache__` folders beside Python
+sources. It skips unrecognized output directories and those containing tracked
+files or links. It keeps `build/installed`, `dist`, virtual environments,
+downloads, emulator state and test payloads.
 
 ## Where changes belong
 

@@ -21,6 +21,7 @@ dev = [
 ]
 
 [tool.poe.tasks]
+clean = { cmd = "python tools/project.py clean", env = { PYTHONDONTWRITEBYTECODE = "1" }, help = "Preview disposable check outputs and caches, or remove them with --apply" }
 check = { cmd = "python tools/project.py check", help = "Run Python, shell, native and documentation checks" }
 static-check = { cmd = "python tools/project.py static-check", help = "Check Python style, types and shell scripts" }
 lint-check = { cmd = "python tools/project.py lint-check", help = "Run Ruff and ShellCheck" }

@@ -41,6 +41,7 @@ poetry run poe check
 
 | 接在 `poetry run poe` 后面的命令 | 用途 |
 | --- | --- |
+| `clean` | 列出可重建的检查目录和大小。[清理说明](#清理检查产物)列出了具体范围。 |
 | `format`、`format-check` | 改写或检查 C、C++ 和 Python 格式。可以追加文件或目录限制范围。 |
 | `lint-check` | 运行 Ruff 和 ShellCheck。 |
 | `type-check` | 用严格模式的 mypy 检查整个项目的 Python 源码。 |
@@ -76,6 +77,15 @@ poetry run poe docs
 在仓库根目录也可以直接运行 `poetry run ruff check .` 和 `poetry run mypy .`。
 检查覆盖 Git 已跟踪的源码和未被忽略的新源码。第三方代码和自动生成的字体文件单独维护。
 追溯修改记录时，可用 `git blame --ignore-revs-file .git-blame-ignore-revs 路径` 跳过统一排版的提交。
+
+## 清理检查产物
+
+在仓库根目录运行 `poetry run poe clean` 查看各目录的文件大小和总用量。等构建和检查结束后，
+确认清单，再用 `poetry run poe clean --apply` 删除列出的**整个目录**。请把个人文件放在这些目录之外。
+
+清理范围包括 `build/unit`、`build/analysis-arm`、`build/sdk`、`site`、Ruff 与 mypy 的缓存，
+以及源码旁只含 Python 字节码的 `__pycache__`。命令会跳过无法识别的目录，也会保留含 Git 跟踪文件或符号链接的目录。
+默认安装目录 `build/installed`、`dist`、虚拟环境、下载资源、模拟器和测试存档都会保留。
 
 ## 文件放在哪里
 

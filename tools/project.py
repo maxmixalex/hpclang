@@ -257,6 +257,12 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                 default=min(os.cpu_count() or 2, 4),
                 help="parallel jobs (default: %(default)s)",
             )
+        if name == "clean":
+            command.add_argument(
+                "--apply",
+                action="store_true",
+                help="delete the listed directories after checks have stopped",
+            )
         if "format" in name:
             if not name.endswith("-check"):
                 command.add_argument(
@@ -387,6 +393,10 @@ def dispatch(args: argparse.Namespace) -> None:
             native=True,
             python=not task.startswith("cpp-"),
         )
+    elif task == "clean":
+        from clean import clean
+
+        clean(ROOT, sources(), apply=args.apply)
     elif task == "lint-check":
         lint(sources())
     elif task == "type-check":

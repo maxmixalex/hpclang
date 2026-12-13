@@ -307,3 +307,93 @@ class ProjectTests(unittest.TestCase):
                 run.call_args_list[-1],
                 call("cmake", "--install", project.BUILD / "sdk", "--prefix", dest),
             )
+
+
+class CleanTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve() / "checkout with spaces"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.write(".gitignore", "build/\n.ruff_cache/\n.mypy_cache/\n__pycache__/\nsite/\n")
+        self.write("tools/runner.py")
+
+    def write(self, name: str, text: str = "test") -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def clean(self, *options: str) -> str:
+        args = project.parse_args(["clean", *options])
+        output = io.StringIO()
+        with patch.object(project, "ROOT", self.root), contextlib.redirect_stdout(output):
+            project.dispatch(args)
+        return output.getvalue()
+
+    def test_preview_then_clean_generated_outputs_preserving_downloads_and_packages(self) -> None:
+        generated = [
+            self.write(
+                "build/unit/CMakeCache.txt", "CMAKE_PROJECT_NAME:STATIC=hpclang_unit_tests\n"
+            ),
+            self.write("build/sdk/CMakeCache.txt", "CMAKE_PROJECT_NAME:STATIC=hpclang\n"),
+            self.write(
+                "build/analysis-arm/launchers/compile_commands.json", '[{"file":"stage1.c"}]'
+            ),
+            self.write("site/index.html", '<meta name="generator" content="zensical-0.1">'),
+            self.write(".mypy_cache/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55"),
+            self.write("tools/__pycache__/runner.cpython-312.pyc"),
+        ]
+        retained = [
+            self.write(name)
+            for name in (
+                "build/installed/include/user.h",
+                "build/x50ng/dist/x50ng",
+                "build/notes.txt",
+                "build/e2e/runtime/e2e.hpc",
+                "build/hp50g-state/flash",
+                ".venv/bin/python",
+                ".cache/source.tar",
+                "dist/hpclang-sdk.zip",
+            )
+        ]
+        self.assertIn("Would remove", self.clean())
+        self.assertTrue(all(p.exists() for p in generated))
+        self.assertIn("Removed", self.clean("--apply"))
+        self.assertFalse(any(p.exists() for p in generated))
+        self.assertTrue(all(p.is_file() for p in retained))
+        self.assertIn("0.00 MiB in total", self.clean("--apply"))
+
+    def test_preserve_a_custom_sdk_installation_in_the_cmake_tree(self) -> None:
+        self.write("build/sdk/CMakeCache.txt", "CMAKE_PROJECT_NAME:STATIC=hpclang\n")
+        installed = self.write("build/sdk/share/hpclang/include/user.h")
+        self.assertIn("installed SDK", self.clean("--apply"))
+        self.assertTrue(installed.is_file())
+
+    def test_skip_tracked_files_unknown_outputs_and_mixed_caches(self) -> None:
+        keep = [
+            self.write("site/index.html", "User site"),
+            self.write("build/sdk/CMakeCache.txt", "CMAKE_PROJECT_NAME:STATIC=hpclang\n"),
+            self.write("build/sdk/saved.c"),
+            self.write("tools/__pycache__/notes.txt"),
+            self.write("tools/__pycache__/runner.pyc"),
+        ]
+        subprocess.run(["git", "add", "--force", "build/sdk/saved.c"], cwd=self.root, check=True)
+        self.assertIn("Keeping", self.clean("--apply"))
+        self.assertTrue(all(p.exists() for p in keep))
+
+    @unittest.skipIf(sys.platform == "win32", "symlink privileges vary on Windows")
+    def test_skip_redirected_build_parent_and_nested_symlink(self) -> None:
+        outside = self.root.parent / "outside"
+        (outside / "unit").mkdir(parents=True)
+        cache = outside / "unit/CMakeCache.txt"
+        cache.write_text("CMAKE_PROJECT_NAME:STATIC=hpclang_unit_tests\n", encoding="utf-8")
+        (self.root / "build").symlink_to(outside, target_is_directory=True)
+        page = self.write("site/index.html", '<meta name="generator" content="zensical-0.1">')
+        link = page.parent / "linked"
+        link.symlink_to(outside, target_is_directory=True)
+        self.clean("--apply")
+        self.assertTrue(cache.is_file())
+        self.assertTrue(page.is_file())
+        self.assertTrue(link.is_symlink())
