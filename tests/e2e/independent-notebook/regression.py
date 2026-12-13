@@ -28,7 +28,7 @@ import itertools
 from recovery_verify import home_object, home_string, require_stock_pc
 from run import completed, emulator, transfer
 
-entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify.py"))
+entry_verifier = runpy.run_path(str(E2E / "independent-entry/verify_entry.py"))
 free_list_covers = runpy.run_path(str(E2E / "ui/verify.py"))["free_list_covers"]
 allocator = runpy.run_path(str(E2E / "harness/verify-resource-snapshots.py"))
 verify_observations = runpy.run_path(str(E2E / "harness/verify-native-heap-trace.py"))[
@@ -44,7 +44,7 @@ LOW_MEMORY_RESULT = 124276
 REFUSED_RESULT = 124277
 
 
-builder = runpy.run_path(str(HERE / "build.py"))
+builder = runpy.run_path(str(HERE / "build_notebook.py"))
 pack = builder["pack"]
 EDITOR_RW_BYTES = builder["EDITOR_RW_BYTES"]
 LOW_MEMORY_RW_BYTES = 20480

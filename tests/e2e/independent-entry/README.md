@@ -46,7 +46,7 @@ interrupt-latency qualification.
 Validate a completed emulator state against the unchanged pre-run snapshot:
 
 ```sh
-python3 tests/e2e/independent-entry/verify.py \
+python3 tests/e2e/independent-entry/verify_entry.py \
   --artifact /tmp/independent-entry --state /path/to/final-state \
   --baseline /path/to/pre-run-state --report /tmp/entry-result.json
 python3 tests/e2e/independent-entry/check-snapshot.py \

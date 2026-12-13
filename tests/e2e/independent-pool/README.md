@@ -13,7 +13,7 @@ the temporary stack and restores caller registers on return.
 ```sh
 python3 tests/e2e/independent-entry/build.py --toolchain "$ATFE/bin" \
   --probe-source tests/e2e/independent-pool/probe.c --output /tmp/pool-build
-python3 tests/e2e/independent-pool/verify.py --artifact /tmp/pool-build \
+python3 tests/e2e/independent-pool/verify_pool.py --artifact /tmp/pool-build \
   --baseline /path/to/baseline --state /path/to/result/state \
   --report /tmp/pool-result.json
 ```
@@ -50,7 +50,7 @@ The RPL bounds are checked unchanged before returning.
 ```sh
 python3 tests/e2e/independent-entry/build.py --toolchain "$ATFE/bin" --stock-state \
   --probe-source tests/e2e/independent-pool/rpl-probe.c --output /tmp/rpl-pool
-python3 tests/e2e/independent-pool/verify.py --rpl --artifact /tmp/rpl-pool \
+python3 tests/e2e/independent-pool/verify_pool.py --rpl --artifact /tmp/rpl-pool \
   --baseline /path/to/baseline --state /path/to/result/state \
   --report /tmp/rpl-pool-result.json
 ```

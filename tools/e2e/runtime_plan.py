@@ -49,7 +49,8 @@ def plan(
             raise ValueError("Build must be universal or model")
         verifier = suite.get("verifier", "")
         if not isinstance(verifier, str) or (
-            verifier and not re.fullmatch(r"tests/e2e/[a-z0-9_-]+/verify\.py", verifier)
+            verifier
+            and not re.fullmatch(r"tests/e2e/[a-z0-9_-]+/verify(?:_[a-z0-9_]+)?\.py", verifier)
         ):
             raise ValueError("Invalid suite verifier path")
         selected = [

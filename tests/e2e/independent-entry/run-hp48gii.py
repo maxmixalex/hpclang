@@ -124,7 +124,7 @@ def restore_actions(out: Path) -> str:
 
 
 def check_home_note(state: Path, expected: bytes) -> None:
-    entry = runpy.run_path(str(HERE / "verify.py"))
+    entry = runpy.run_path(str(HERE / "verify_entry.py"))
     _, read, _ = entry["no_toolbox"](
         (state / "sram").read_bytes(), (state / "flash").read_bytes(), "hp48gii"
     )
@@ -157,7 +157,7 @@ def check_resume(phase: Path, expected: bytes, port0: bool, restore_backup: bool
 
 
 def stock_workspace(samples: Path, out: Path, port0: bool) -> None:
-    verifier = runpy.run_path(str(HERE / "verify.py"))
+    verifier = runpy.run_path(str(HERE / "verify_entry.py"))
     resources = runpy.run_path(str(E2E / "harness/verify-resource-snapshots.py"))
     flash = (out / "clean/state/flash").read_bytes()
     gaps: dict[str, dict[str, int]] = {}
@@ -209,6 +209,14 @@ def main(samples: Path) -> None:
     if args.notebook and args.fixture != "independent-hpc1":
         parser.error("--notebook requires --fixture independent-hpc1")
     fixture = E2E / args.fixture
+    if args.fixture == "independent-hpc1":
+        builder, verifier, snapshot_check = (
+            "build_hpc1.py",
+            "verify_hpc1.py",
+            "check_hpc1_snapshot.py",
+        )
+    else:
+        builder, verifier, snapshot_check = "build.py", "verify_entry.py", "check-snapshot.py"
     out = args.output.resolve()
     out.mkdir(parents=True)
     profile = json.loads((E2E / "targets/hp48gii.json").read_text())
@@ -224,7 +232,7 @@ def main(samples: Path) -> None:
     subprocess.run(
         [
             sys.executable,
-            fixture / "build.py",
+            fixture / builder,
             "--model",
             spec.model,
             "--toolchain",
@@ -325,7 +333,7 @@ def main(samples: Path) -> None:
         subprocess.run(
             [
                 sys.executable,
-                fixture / "verify.py",
+                fixture / verifier,
                 "--artifact",
                 artifact,
                 "--baseline",
@@ -337,7 +345,7 @@ def main(samples: Path) -> None:
             ],
             check=True,
         )
-    for script, report in (("verify.py", "report.json"), ("check-snapshot.py", "corruptions.json")):
+    for script, report in ((verifier, "report.json"), (snapshot_check, "corruptions.json")):
         subprocess.run(
             [
                 sys.executable,

@@ -9,7 +9,9 @@ from pathlib import Path
 
 
 def verify(build: Path, target: str, root: Path) -> None:
-    resources = runpy.run_path(str(root / "tests/e2e/notebook-entry/verify.py"))["verify_resources"]
+    resources = runpy.run_path(str(root / "tests/e2e/notebook-entry/verify_notebook_entry.py"))[
+        "verify_resources"
+    ]
     lifecycle = runpy.run_path(str(root / "tests/e2e/harness/stock-lifecycle.py"))["verify_result"]
     pixels = runpy.run_path(str(root / "tests/e2e/notebook/verify.py"))
     glyphs = pixels["font_rows"](root / "runtime/fonts/generated/newrpl_6a.S")

@@ -16,7 +16,7 @@ _script = Path(__file__).resolve()
 FIXTURE = _script.parent.relative_to(_script.parents[3])
 ENTRY = FIXTURE.parent / "independent-entry"
 INPUTS = (
-    *((FIXTURE / name).as_posix() for name in ("build.py", "app.c", "loader.c", "link.ld")),
+    *((FIXTURE / name).as_posix() for name in (_script.name, "app.c", "loader.c", "link.ld")),
     *((ENTRY / name).as_posix() for name in ("build.py", "entry.S")),
     "include/hpclang/abi.h",
     "include/hpclang/image-capabilities.h",

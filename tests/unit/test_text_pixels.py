@@ -5,8 +5,8 @@ from pathlib import Path
 from test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
-pixels = load_module("text_pixels", ROOT / "tests/e2e/system-services/verify.py")
-sieve = load_module("sieve_pixels", ROOT / "tests/e2e/hpgcc-system/verify.py")
+pixels = load_module("text_pixels", ROOT / "tests/e2e/system-services/verify_services.py")
+sieve = load_module("sieve_pixels", ROOT / "tests/e2e/hpgcc-system/verify_hpgcc_system.py")
 
 
 class TextPixelTests(unittest.TestCase):

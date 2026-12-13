@@ -10,7 +10,9 @@ import struct
 from pathlib import Path
 from typing import Any
 
-module = runpy.run_path(str(Path(__file__).resolve().parent.parent / "independent-entry/verify.py"))
+module = runpy.run_path(
+    str(Path(__file__).resolve().parent.parent / "independent-entry/verify_entry.py")
+)
 require = module["require"]
 
 

@@ -46,7 +46,7 @@ Use `poetry run poe TASK --help` for the options.
 | --- | --- |
 | `format` or `format-check` | Rewrite or check maintained C, C++ and Python sources. Pass files or directories to limit the scope. |
 | `lint-check` | Run Ruff and ShellCheck. |
-| `type-check` | Run strict mypy for each Python script directory. Independent harnesses can have the same entry-point name. |
+| `type-check` | Run strict mypy across all maintained Python files. |
 | `static-check` | Check Python style, formatting, types and shell scripts. |
 | `python-test` or `python-check` | Run Python tests alone or with static checks. Some fixtures build host probes. |
 | `cpp-configure`, `cpp-build`, `cpp-test` | Configure, build or test the host suite under `build/unit`. CTest includes Python discovery. |
@@ -75,7 +75,9 @@ Each build owns its output directory. The [test guide](tests/README.md) explains
 the additional firmware and emulator requirements for execution.
 
 The formatter reads [.clang-format](.clang-format) and the Ruff settings in
-`pyproject.toml`. Tracked and new non-ignored source files are included. Vendor
+`pyproject.toml`. Ruff formats Python files and Python snippets in Markdown.
+For quick Python checks from the project root, use `poetry run ruff check .`
+and `poetry run mypy .`. Tracked and new non-ignored source files are included. Vendor
 files and generated font assets are maintained separately. For history across
 a mechanical style change, use `git blame --ignore-revs-file .git-blame-ignore-revs PATH`.
 

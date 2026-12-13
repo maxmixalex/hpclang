@@ -99,13 +99,7 @@ def lint(files: Sequence[str]) -> None:
 
 
 def type_check(files: Sequence[str]) -> None:
-    # Many standalone harnesses use a local verify.py, run.py or build.py.
-    # They run in separate import contexts and must not shadow one another.
-    groups: dict[Path, list[str]] = {}
-    for name in files:
-        if name.endswith(".py"):
-            groups.setdefault(Path(name).parent, []).append(name)
-    for group in groups.values():
+    for group in batches(p for p in files if p.endswith(".py")):
         run(sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", *group)
 
 

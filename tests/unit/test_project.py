@@ -171,13 +171,13 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(db[-2:], ["--arm-build", str(expected)])
             self.assertEqual(run.call_args_list[-1].args, builds[0])
 
-    def test_separate_harnesses_keep_distinct_import_contexts(self) -> None:
+    def test_type_check_includes_scripts_across_directories(self) -> None:
         with patch.object(PROJECT, "run") as run:
-            PROJECT.type_check(["one/run.py", "one/verify.py", "two/verify.py", "two/app.c"])
-            self.assertEqual(run.call_count, 2)
-            self.assertEqual(run.call_args_list[0].args[-2:], ("one/run.py", "one/verify.py"))
-            self.assertEqual(run.call_args_list[1].args[-1], "two/verify.py")
-            self.assertNotIn("one/verify.py", run.call_args_list[1].args)
+            scripts = ["one/run.py", "one/verify_entry.py", "two/verify_pool.py"]
+            PROJECT.type_check([*scripts, "two/app.c"])
+            run.assert_called_once_with(
+                PROJECT.sys.executable, "-m", "mypy", "--config-file", "pyproject.toml", *scripts
+            )
 
     def test_failing_tool_status_reaches_the_caller(self) -> None:
         with patch.object(

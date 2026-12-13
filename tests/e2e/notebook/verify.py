@@ -57,9 +57,9 @@ def check_line(
 def verify(build: Path, target: str, height: int, source: Path) -> None:
     glyphs = font_rows(source)
     root = Path(__file__).resolve().parents[3]
-    verify_resources = runpy.run_path(str(root / "tests/e2e/notebook-entry/verify.py"))[
-        "verify_resources"
-    ]
+    verify_resources = runpy.run_path(
+        str(root / "tests/e2e/notebook-entry/verify_notebook_entry.py")
+    )["verify_resources"]
     for index, (text, status) in enumerate(
         (
             ("First saved note", "Saved; exit normally"),

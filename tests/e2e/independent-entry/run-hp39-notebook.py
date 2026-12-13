@@ -108,7 +108,9 @@ def verify_save(
     )
     verified = json.loads(report)
     resource = runpy.run_path(str(E2E / "harness/verify-resource-snapshots.py"))
-    stack_gap = runpy.run_path(str(E2E / "independent-pool/verify.py"))["stock_stack_gap_nibbles"]
+    stack_gap = runpy.run_path(str(E2E / "independent-pool/verify_pool.py"))[
+        "stock_stack_gap_nibbles"
+    ]
     gaps = {}
     for phase in ("action", "saved", "returned", "editor2", "final"):
         prefix = samples / f"{out.name}-{phase}"

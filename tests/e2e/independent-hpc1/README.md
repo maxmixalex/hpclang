@@ -20,9 +20,9 @@ the boot page, static data, the 8 KiB stack and the measured editor heap.
 Images with larger static data can use up to twelve writable pages.
 
 ```sh
-python3 tests/e2e/independent-hpc1/build.py \
+python3 tests/e2e/independent-hpc1/build_hpc1.py \
   --toolchain "$ATFE/bin" --output /tmp/hpc1-build
-python3 tests/e2e/independent-hpc1/check-build.py --toolchain "$ATFE/bin"
+python3 tests/e2e/independent-hpc1/check_hpc1_build.py --toolchain "$ATFE/bin"
 ```
 
 Select `--model hp48gii` or `--model hp49gplus` for those builds. The default is
@@ -89,10 +89,10 @@ the baseline; successful USB transfer alone does not prove execution. Preserve t
 `flash` and `sram` files, then run:
 
 ```sh
-python3 tests/e2e/independent-hpc1/verify.py \
+python3 tests/e2e/independent-hpc1/verify_hpc1.py \
   --artifact /tmp/hpc1-build --baseline /path/to/baseline \
   --state /path/to/result/state --report /tmp/hpc1-verified.json
-python3 tests/e2e/independent-hpc1/check-snapshot.py \
+python3 tests/e2e/independent-hpc1/check_hpc1_snapshot.py \
   --artifact /tmp/hpc1-build --baseline /path/to/baseline \
   --state /path/to/result/state --report /tmp/hpc1-negative.json
 ```

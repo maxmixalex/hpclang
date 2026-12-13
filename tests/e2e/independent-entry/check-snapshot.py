@@ -6,7 +6,7 @@ import json
 import tempfile
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("verify", Path(__file__).with_name("verify.py"))
+spec = importlib.util.spec_from_file_location("verify", Path(__file__).with_name("verify_entry.py"))
 if spec is None or spec.loader is None:
     raise ImportError("Could not load the sibling snapshot verifier")
 m = importlib.util.module_from_spec(spec)

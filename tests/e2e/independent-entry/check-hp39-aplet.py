@@ -146,7 +146,7 @@ def check(
                 ):
                     raise ValueError("invalid C workspace or execution address")
             # Stock may relocate the directory after the payload records its addresses.
-            check_payload = runpy.run_path(str(Path(__file__).with_name("verify.py")))[
+            check_payload = runpy.run_path(str(Path(__file__).with_name("verify_entry.py")))[
                 "check_payload"
             ]
             check_payload(actual, meta, base, check_workspace)
@@ -291,7 +291,7 @@ def main() -> None:
     workspace_check = None
     report = {}
     if args.rpl_pool or args.bitmap_pool:
-        verifier = Path(__file__).resolve().parents[1] / "independent-pool/verify.py"
+        verifier = Path(__file__).resolve().parents[1] / "independent-pool/verify_pool.py"
         validate = runpy.run_path(str(verifier))[
             "check_bitmap_workspace" if args.bitmap_pool else "check_rpl_workspace"
         ]

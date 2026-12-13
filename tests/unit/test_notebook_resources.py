@@ -8,12 +8,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify.py"))["verify_resources"]
+VERIFY = runpy.run_path(str(ROOT / "tests/e2e/notebook-entry/verify_notebook_entry.py"))[
+    "verify_resources"
+]
 
 
 class NotebookResourcesTests(unittest.TestCase):
     def test_independent_image_fits_selected_rw_mapping(self) -> None:
-        builder = runpy.run_path(str(ROOT / "tests/e2e/independent-notebook/build.py"))
+        builder = runpy.run_path(str(ROOT / "tests/e2e/independent-notebook/build_notebook.py"))
         for static, mapping in ((4320, 32768), (8192, 32768), (8193, 36864), (20480, 45056)):
             with self.subTest(static=static):
                 self.assertEqual(builder["editor_rw_bytes"](static), mapping)

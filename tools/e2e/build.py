@@ -252,7 +252,7 @@ class Build:
             )
         if self.suite == "object-mutation":
             subprocess.run(
-                [sys.executable, E2E / self.suite / "fixtures.py", out / "stock-fixtures"],
+                [sys.executable, E2E / self.suite / "mutation_fixtures.py", out / "stock-fixtures"],
                 check=True,
             )
         for name in CONTRACTS:

@@ -16,7 +16,7 @@ from typing import Any
 
 def check(toolchain: Path, model: str = "hp50g") -> dict[str, Any]:
     source = Path(__file__).resolve().parents[3]
-    fixture = runpy.run_path(str(Path(__file__).with_name("build.py")))
+    fixture = runpy.run_path(str(Path(__file__).with_name("build_hpc1.py")))
     inputs = {
         name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in fixture["INPUTS"]
     }
@@ -32,7 +32,7 @@ def check(toolchain: Path, model: str = "hp50g") -> dict[str, Any]:
             subprocess.run(
                 [
                     sys.executable,
-                    str(root / "source" / fixture["FIXTURE"] / "build.py"),
+                    str(root / "source" / fixture["FIXTURE"] / "build_hpc1.py"),
                     "--model",
                     model,
                     "--toolchain",

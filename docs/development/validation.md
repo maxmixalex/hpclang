@@ -33,8 +33,8 @@ Run `poetry run poe format` to rewrite C, C++ and Python sources locally.
 CI checks the committed result. The inventory covers tracked files and new
 non-ignored files, excluding vendor trees, generated font assets and build
 outputs. Ruff checks Python imports and code quality. ShellCheck reports
-shell warnings. Strict mypy runs by directory so unrelated launch scripts
-can keep their local entry-point names.
+shell warnings. Strict mypy checks all maintained Python files together.
+Use `poetry run mypy .` at the project root for the standalone type check.
 
 `cpp-tidy` and `analyze` read CMake compilation databases for the host tests,
 application examples and ARM test projects. Additional configurations include

@@ -43,7 +43,7 @@ poetry run poe check
 | --- | --- |
 | `format`、`format-check` | 改写或检查 C、C++ 和 Python 格式。可以追加文件或目录限制范围。 |
 | `lint-check` | 运行 Ruff 和 ShellCheck。 |
-| `type-check` | 按脚本目录运行严格模式的 mypy，隔开不同测试中的同名入口。 |
+| `type-check` | 用严格模式的 mypy 检查整个项目的 Python 源码。 |
 | `static-check` | 检查 Python 代码风格、格式、类型和 Shell 脚本。 |
 | `python-test`、`python-check` | 单独跑 Python 测试，或连同静态检查一起跑。部分测试会编译主机程序。 |
 | `cpp-configure`、`cpp-build`、`cpp-test` | 在 `build/unit` 配置、构建或运行主机测试。CTest 也会发现并执行 Python 测试。 |
@@ -70,8 +70,9 @@ poetry run poe docs
 只想为一款机型编译模拟测试程序时，可以运行 `poetry run poe e2e notebook --family hp39 --model hp39gs`。
 为每个构建指定单独的输出目录。运行测试所需的固件和模拟器见[测试指南](tests/README.md)。
 
-格式规则在 [.clang-format](.clang-format) 和 `pyproject.toml` 中。检查覆盖 Git
-已跟踪的源码和未被忽略的新源码。第三方代码和自动生成的字体文件单独维护。
+格式规则在 [.clang-format](.clang-format) 和 `pyproject.toml` 中。Ruff 会排版 Python 源码和 Markdown 里的 Python 示例。
+在仓库根目录也可以直接运行 `poetry run ruff check .` 和 `poetry run mypy .`。
+检查覆盖 Git 已跟踪的源码和未被忽略的新源码。第三方代码和自动生成的字体文件单独维护。
 追溯修改记录时，可用 `git blame --ignore-revs-file .git-blame-ignore-revs 路径` 跳过统一排版的提交。
 
 ## 文件放在哪里

@@ -13,6 +13,16 @@ PROFILES = [json.loads(path.read_text()) for path in (ROOT / "tests/e2e/targets"
 
 
 class RuntimePlanTests(unittest.TestCase):
+    def test_planned_verifiers_exist(self) -> None:
+        suites = json.loads((ROOT / "tests/e2e/runtime-suites.json").read_text())
+        result = MODULE.plan(suites, PROFILES)
+        verifiers = {
+            job["suite"]["verifier"] for kind in ("stock", "direct") for job in result[kind]
+        }
+        for script in verifiers - {""}:
+            with self.subTest(script=script):
+                self.assertTrue((ROOT / script).is_file(), script)
+
     def test_window_split_preserves_all_model_and_context_coverage(self) -> None:
         suites = json.loads((ROOT / "tests/e2e/runtime-suites.json").read_text())
         names = {"hpgcc-window", "hpgcc-window-dialogs"}
@@ -80,6 +90,8 @@ class RuntimePlanTests(unittest.TestCase):
             {"families": ["typo"]},
             {"build": "typo"},
             {"verifier": "../verify.py"},
+            {"verifier": "tests/e2e/demo/verify_../escape.py"},
+            {"verifier": "tests/e2e/demo/verify_.py"},
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 MODULE.plan([{**base, **change}], PROFILES)
