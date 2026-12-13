@@ -27,8 +27,8 @@ to create transfer folders.
 
 | Directory | What you can learn |
 | --- | --- |
-| [hello](hello/) | Draw a greeting, wait two seconds and return to the OS in C or C++. |
-| [tone](tone/main.c) | Play an 880 Hz tone for 100 ms. |
+| [hello](hello/README.md) | Draw a greeting, wait two seconds and return to the OS in C or C++. |
+| [tone](tone/README.md) | Play an 880 Hz tone for 100 ms. |
 | [checklist](checklist/README.md) | Keep keyboard focus on the same item when the order changes. |
 | [declarative-ui](declarative-ui/README.md) | Combine a device list, controlled fields, background events and a canvas. |
 | [declarative-ui-cpp](declarative-ui-cpp/README.md) | Use C++ scopes to build a counter with Add, Reset and Quit. |

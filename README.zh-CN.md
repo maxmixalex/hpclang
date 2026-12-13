@@ -33,15 +33,16 @@ cmake -S hello -B build/hello -DCMAKE_BUILD_TYPE=MinSizeRel \
 cmake --build build/hello
 ```
 
-试着修改本地 `hello` 目录里的 [main.c](examples/hello/main.c) 或 [main.cpp](examples/hello/main.cpp)，
-再执行最后一条命令。两个程序都会显示约两秒钟的问候语，然后返回计算器原厂系统。
+两个程序都会显示约两秒钟的问候语，然后返回计算器原厂系统。
+你可以在本地 `hello` 目录的 [main.c](examples/hello/main.c) 或 [main.cpp](examples/hello/main.cpp)
+里[换一句问候语](examples/hello/README.md#change-the-greeting)，再执行最后一条命令。
 
 ## 在计算器上运行
 
 | 机型 | 需要传输的文件 |
 | --- | --- |
 | HP 39g+、39gs、40gs | [准备 Aplet 资源](docs/sdk/getting-started.md#package-an-hp39-aplet)，在 CMake 配置命令中加入 `-DHP39_APLET_ASSETS=/path/to/data`，重新构建。传输对应机型的 Aplet 文件夹，`footprint.json` 留在电脑上。 |
-| HP 48gII、49g+、50g | [配置 ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g)，从 `build/hello/hello_c-launchers/` 或 `hello_cpp-launchers/` 选择对应机型的 `.hp` 文件。 |
+| HP 48gII、49g+、50g | [配置 ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g)，从 `build/hello/hello_c-launchers/` 或 `build/hello/hello_cpp-launchers/` 选择对应机型的 `.hp` 文件。 |
 
 `.hpc` 是供启动器打包的应用镜像。常规应用运行在原厂系统上，所需的 Aplet 资源或 ARMToolbox 库需要另外准备。
 
@@ -49,7 +50,7 @@ cmake --build build/hello
 
 | 示例 | 操作 |
 | --- | --- |
-| [提示音](docs/sdk/getting-started.md#play-a-calculator-tone) | 改变音调和持续时间。 |
+| [提示音](examples/tone/README.md) | 改变音调和持续时间。 |
 | [清单](examples/checklist/README.md) | 按 Enter 勾选一行，再按 **2** 反转列表，观察焦点如何跟随这一项。 |
 | [设备管理器](examples/declarative-ui/README.md) | 重试模拟扫描，切换波形。 |
 | [C++ 计数器](examples/declarative-ui-cpp/README.md) | 用按键增加计数、清零和退出。 |

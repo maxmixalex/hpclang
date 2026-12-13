@@ -35,7 +35,8 @@ cmake --build build/hello
 ```
 
 Edit [main.c](examples/hello/main.c) or [main.cpp](examples/hello/main.cpp) in
-your `hello` copy to change the greeting. Both programs display it for about
+your `hello` copy to [change the greeting](examples/hello/README.md#change-the-greeting).
+Run the last command again. Both programs display the greeting for about
 two seconds, then return to the calculator OS.
 
 ## Run it on your calculator
@@ -43,7 +44,7 @@ two seconds, then return to the calculator OS.
 | Models | What to transfer |
 | --- | --- |
 | HP 39g+, 39gs, 40gs | [Prepare the Aplet assets](docs/sdk/getting-started.md#package-an-hp39-aplet) and reconfigure with `-DHP39_APLET_ASSETS=/path/to/data`. Rebuild and transfer the selected model's Aplet folder. Keep `footprint.json` on the computer. |
-| HP 48gII, 49g+, 50g | [Set up ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g) and send the matching `.hp` object from `build/hello/hello_c-launchers/` or `hello_cpp-launchers/`. |
+| HP 48gII, 49g+, 50g | [Set up ARMToolbox](docs/sdk/getting-started.md#transfer-and-launch-on-hp48gii-hp49g-or-hp50g) and send the matching `.hp` object from `build/hello/hello_c-launchers/` or `build/hello/hello_cpp-launchers/`. |
 
 The `.hpc` file is the application image embedded by the launcher. Standard
 builds use the calculator's original OS. Obtain the model-specific Aplet
@@ -53,7 +54,7 @@ resources or ARMToolbox library separately.
 
 | Example | Try this |
 | --- | --- |
-| [Tone](docs/sdk/getting-started.md#play-a-calculator-tone) | Change the pitch and duration of a beep. |
+| [Tone](examples/tone/README.md) | Change the pitch and duration of a beep. |
 | [Checklist](examples/checklist/README.md) | Toggle a row with Enter. Press **2** to reverse the list and follow the focus. |
 | [Device manager](examples/declarative-ui/README.md) | Retry a simulated scan and change the waveform. |
 | [C++ counter](examples/declarative-ui-cpp/README.md) | Add, reset and quit from the keyboard. |
