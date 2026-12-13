@@ -63,8 +63,10 @@ jobs:
       - uses: ./.github/actions/setup-project
       - name: Install ShellCheck
         run: bash tools/ci/install-packages.sh shellcheck
-      - name: Check Python, typing and shell scripts
-        run: poetry run poe static-check
+      - name: Fetch the native font test fixture
+        run: git lfs pull --include="tests/e2e/fixtures/hp39gplus/flash.bin.xz"
+      - name: Check and test Python tools, types and shell scripts
+        run: poetry run poe python-check
       - name: Check C and C++ formatting
         run: poetry run poe cpp-format-check
 

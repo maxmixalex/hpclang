@@ -21,6 +21,14 @@ files matching `unit/test_*.py` are discovered automatically. Run the Python
 subset with `poetry run poe python-test`. To repeat one native test after a
 build, use `ctest --test-dir build/unit -R '^rpl_port$' --output-on-failure`.
 
+The Quality workflow runs `poetry run poe python-check`, including the native
+font tests. If you skipped Git LFS downloads, fetch just the HP 39g+ fixture
+before running the host tests.
+
+```sh
+git lfs pull --include="tests/e2e/fixtures/hp39gplus/flash.bin.xz"
+```
+
 Keep these tests independent of a running emulator and Stock UI navigation.
 Use a small fixture for hardware-independent behavior. Some tests read
 checked-in reference data and compile probes with the host compiler.

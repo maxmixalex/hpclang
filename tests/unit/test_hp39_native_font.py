@@ -24,7 +24,13 @@ class NativeFontIdentityTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.nor = lzma.decompress((ROOT / "tests/e2e/fixtures/hp39gplus/flash.bin.xz").read_bytes())
+        fixture = "tests/e2e/fixtures/hp39gplus/flash.bin.xz"
+        data = (ROOT / fixture).read_bytes()
+        if data.startswith(b"version https://git-lfs.github.com/spec/"):
+            raise RuntimeError(
+                f"Fetch the HP 39g+ font fixture with git lfs pull --include={fixture}"
+            )
+        cls.nor = lzma.decompress(data)
         cls.bases = oracle.BASES["hp39gplus"]
 
     def test_d155_matches_reviewed_ascii_and_editline(self) -> None:
